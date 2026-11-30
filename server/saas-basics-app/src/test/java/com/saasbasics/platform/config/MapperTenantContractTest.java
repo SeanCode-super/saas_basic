@@ -31,7 +31,7 @@ class MapperTenantContractTest {
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL
     );
     private static final Pattern TENANT_COLUMN = Pattern.compile(
-            "^\\s*`?tenant_id`?\\s+\\w+", Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
+            "(?:^|,)\\s*`?tenant_id`?\\s+\\w+", Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
     private static final Pattern ADD_TENANT_COLUMN = Pattern.compile(
             "\\bALTER\\s+TABLE\\s+`?(\\w+)`?\\s+ADD\\s+(?:COLUMN\\s+)?`?tenant_id`?\\s+",
             Pattern.CASE_INSENSITIVE);

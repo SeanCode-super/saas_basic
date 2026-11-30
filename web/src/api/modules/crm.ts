@@ -30,6 +30,7 @@ export interface CrmClueRow {
 }
 
 export interface CrmCustomerRow {
+  customerType?: string;
   id: number;
   customerCode: string;
   name: string;
@@ -52,6 +53,7 @@ export interface CrmCustomerRow {
 }
 
 export interface CrmBusinessRow {
+  opportunityId?: number;
   id: number;
   businessCode: string;
   name: string;
@@ -101,6 +103,8 @@ export interface CrmReceivableRow {
 }
 
 export interface CrmFollowUpRecordRow {
+  eventSource?:string;
+  businessName?:string;
   id: number;
   bizType: string;
   bizId: number;
@@ -132,7 +136,7 @@ export async function convertClueToCustomer(id: number): Promise<ApiResponse<Crm
   return res.data;
 }
 
-export async function listCrmCustomers(params?: { isPool?: number; keyword?: string; level?: string }): Promise<ApiResponse<CrmCustomerRow[]>> {
+export async function listCrmCustomers(params?: { isPool?: number; mine?: boolean; id?: number; keyword?: string; level?: string; page?:number; size?:number }): Promise<ApiResponse<CrmCustomerRow[]>> {
   const res = await http.get<ApiResponse<CrmCustomerRow[]>>("/crm/customers", { params });
   return res.data;
 }
@@ -147,8 +151,13 @@ export async function claimCrmCustomer(id: number): Promise<ApiResponse<boolean>
   return res.data;
 }
 
-export async function returnCustomerToPool(id: number): Promise<ApiResponse<boolean>> {
-  const res = await http.post<ApiResponse<boolean>>(`/crm/customers/${id}/return-to-pool`);
+export async function estateWorkspaceEnabled():Promise<boolean> {
+  const response=await http.get<ApiResponse<boolean>>("/crm/estate-integration");
+  return response.data.data === true;
+}
+
+export async function returnCustomerToPool(id: number, reason:string): Promise<ApiResponse<boolean>> {
+  const res = await http.post<ApiResponse<boolean>>(`/crm/customers/${id}/return-to-pool`,{reason});
   return res.data;
 }
 

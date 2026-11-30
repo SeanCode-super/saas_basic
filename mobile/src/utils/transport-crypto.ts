@@ -1,3 +1,5 @@
+import "./object-has-own.js";
+import { withSecureRandom } from "./secure-random";
 import { x25519 } from "@noble/curves/ed25519.js";
 import { gcm } from "@noble/ciphers/aes.js";
 import { extract, expand } from "@noble/hashes/hkdf.js";
@@ -143,28 +145,6 @@ export function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-function getRandomBytes(length: number): Uint8Array {
-  const buf = new Uint8Array(length);
-  const gCrypto = typeof globalThis !== "undefined" ? (globalThis as { crypto?: Crypto }).crypto : undefined;
-  if (gCrypto && typeof gCrypto.getRandomValues === "function") {
-    gCrypto.getRandomValues(buf);
-    return buf;
-  }
-  const wxObj = typeof globalThis !== "undefined"
-    ? (globalThis as { wx?: { getRandomValues?: (opts: { length: number }) => { randomValues: ArrayBuffer } } }).wx
-    : undefined;
-  if (wxObj && typeof wxObj.getRandomValues === "function") {
-    const res = wxObj.getRandomValues({ length });
-    if (res?.randomValues) {
-      return new Uint8Array(res.randomValues);
-    }
-  }
-  for (let i = 0; i < length; i++) {
-    buf[i] = Math.floor(Math.random() * 256);
-  }
-  return buf;
-}
-
 function concatBytes(...chunks: Uint8Array[]): Uint8Array {
   const total = chunks.reduce((sum, c) => sum + c.length, 0);
   const out = new Uint8Array(total);
@@ -180,10 +160,6 @@ function wipeBytes(...arrays: Uint8Array[]): void {
   for (const arr of arrays) {
     arr.fill(0);
   }
-}
-
-function randomNonce(): string {
-  return bytesToBase64(getRandomBytes(16)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
 export function normalizeApiPathname(baseUrl: string | undefined, requestUrl: string | undefined): string {
@@ -279,22 +255,31 @@ function buildAad(
   return utf8Encode(`${direction}|${method.toUpperCase()}|${path}|${kid}|${ts}|${nonce}`);
 }
 
-export function prepareEncryptedTransmission(params: {
+interface TransmissionOptions {
   policy: PublicTransportPolicy;
   method: string;
   path: string;
   body?: unknown;
   queryString?: string;
-}): PreparedTransmission {
+}
+
+export function prepareEncryptedTransmission(params: TransmissionOptions): PreparedTransmission | Promise<PreparedTransmission> {
+  return withSecureRandom(72, entropy => prepareWithEntropy(params, entropy));
+}
+
+function prepareWithEntropy(params: TransmissionOptions, entropy: Uint8Array): PreparedTransmission {
   const { policy, path } = params;
   const method = (params.method || "GET").toUpperCase();
   const serverPub = base64ToBytes(policy.publicKey);
-  const esk = getRandomBytes(32);
-  const epk = x25519.getPublicKey(esk);
+  const esk = entropy.subarray(0, 32);
+  // Noble's fixed-base optimization needs WebCrypto for scalar blinding. RFC 7748
+  // also defines the public key directly as X25519(secret, u=9) on its Montgomery ladder.
+  const epk = typeof globalThis !== "undefined" && typeof globalThis.crypto?.getRandomValues === "function"
+    ? x25519.getPublicKey(esk) : x25519.scalarMult(esk, x25519.GuBytes);
   const sharedSecret = x25519.getSharedSecret(esk, serverPub);
 
   const ts = Date.now() + (policy.clockOffsetMs || 0);
-  const nonce = randomNonce();
+  const nonce = bytesToBase64(entropy.subarray(32, 48)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
   const salt = utf8Encode(`saas-transport-v1|${ts}|${nonce}`);
   const ikm = concatBytes(sharedSecret, epk, serverPub);
   const prk = extract(sha256, ikm, salt);
@@ -313,7 +298,7 @@ export function prepareEncryptedTransmission(params: {
   };
 
   if (params.queryString && policy.encryptQuery) {
-    const qIv = getRandomBytes(12);
+    const qIv = entropy.subarray(48, 60);
     const qAad = buildAad("QRY", method, path, policy.activeKid, ts, nonce);
     const qCt = gcm(reqKey, qIv, qAad).encrypt(utf8Encode(params.queryString));
     headers["X-Enc-Query"] = `${bytesToBase64(qIv)}.${bytesToBase64(qCt)}`;
@@ -323,7 +308,7 @@ export function prepareEncryptedTransmission(params: {
   const hasBody = params.body !== undefined && params.body !== null && params.body !== "";
   if (hasBody && policy.encryptRequest) {
     const jsonText = typeof params.body === "string" ? params.body : JSON.stringify(params.body);
-    const reqIv = getRandomBytes(12);
+    const reqIv = entropy.subarray(60, 72);
     const reqAad = buildAad("REQ", method, path, policy.activeKid, ts, nonce);
     const reqCt = gcm(reqKey, reqIv, reqAad).encrypt(utf8Encode(jsonText));
     envelope = {

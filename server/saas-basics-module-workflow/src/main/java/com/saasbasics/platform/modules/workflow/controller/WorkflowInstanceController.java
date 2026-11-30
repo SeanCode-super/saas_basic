@@ -51,6 +51,12 @@ public class WorkflowInstanceController {
         return ApiResponse.success(instanceService.listInstances(category, status, keyword, onlyMine));
     }
 
+    @GetMapping("/mine")
+    @RequirePermission("workflow:task:query")
+    public ApiResponse<List<ProcessInstanceResponse>> mine() {
+        return ApiResponse.success(instanceService.listInstances(null, null, null, true));
+    }
+
     @GetMapping("/{id}")
     @RequirePermission("workflow:instance:query")
     public ApiResponse<ProcessInstanceDetailResponse> detail(@PathVariable Long id) {

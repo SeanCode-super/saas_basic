@@ -1,0 +1,60 @@
+/* Map controls need an opaque surface over both street and satellite layers. */
+.re-map-theme {
+  --re-map-paper: var(--sb-stage-bg);
+  --re-map-band: color-mix(in srgb, var(--sb-primary-color) 6%, var(--sb-stage-bg));
+  --re-map-hover: color-mix(in srgb, var(--sb-primary-color) 12%, var(--sb-stage-bg));
+
+  .el-radio-group:has(.el-radio-button) .el-radio-button.is-active:not(.is-disabled) .el-radio-button__inner {
+    border-color: var(--sb-primary-color) !important;
+    background: var(--sb-primary-color) !important;
+    color: var(--sb-on-primary) !important;
+  }
+
+  .leaflet-container .leaflet-bar {
+    overflow: hidden;
+    border: 1px solid var(--sb-border-strong);
+    border-radius: var(--sb-radius-control);
+    background: var(--re-map-paper);
+    box-shadow: var(--sb-shadow-md);
+  }
+
+  .leaflet-container .leaflet-bar a {
+    border-bottom-color: var(--sb-border-color);
+    background: var(--re-map-paper);
+    color: var(--sb-text-secondary);
+  }
+
+  .leaflet-container .leaflet-bar a:hover:not(.leaflet-disabled),
+  .leaflet-container .leaflet-bar a:focus-visible {
+    background: var(--re-map-hover);
+    color: var(--sb-badge-primary-text);
+  }
+
+  .leaflet-container .leaflet-bar a:focus-visible {
+    outline: 2px solid var(--sb-primary-color);
+    outline-offset: -3px;
+  }
+
+  .leaflet-container .leaflet-bar a.leaflet-disabled {
+    background: var(--re-map-paper);
+    color: var(--sb-text-disabled);
+  }
+
+  .leaflet-container .leaflet-control-attribution {
+    background: var(--re-map-paper);
+    color: var(--sb-text-muted);
+    font-size: 10px;
+  }
+
+  .leaflet-container .leaflet-control-attribution a { color: var(--sb-badge-primary-text); }
+  .leaflet-container .leaflet-tooltip {
+    border-color: var(--sb-border-color);
+    background: var(--re-map-paper);
+    color: var(--sb-text-primary);
+    box-shadow: var(--sb-shadow-md);
+  }
+  .leaflet-container .leaflet-tooltip-left::before { border-left-color: var(--re-map-paper); }
+  .leaflet-container .leaflet-tooltip-right::before { border-right-color: var(--re-map-paper); }
+  .leaflet-container .leaflet-tooltip-top::before { border-top-color: var(--re-map-paper); }
+  .leaflet-container .leaflet-tooltip-bottom::before { border-bottom-color: var(--re-map-paper); }
+}

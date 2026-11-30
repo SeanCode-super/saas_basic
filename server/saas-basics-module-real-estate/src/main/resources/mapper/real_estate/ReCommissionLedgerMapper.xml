@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReCommissionLedgerMapper">
+ <select id="visible" resultType="com.saasbasics.platform.modules.real_estate.entity.ReCommissionLedgerEntity">
+  SELECT c.* FROM biz_re_commission_ledger c LEFT JOIN biz_re_order o ON o.tenant_id=c.tenant_id AND o.id=c.order_id
+  WHERE c.tenant_id=#{tenant}
+  <if test="ids!=null">AND c.id IN <foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach></if>
+  <if test="order!=null">AND c.order_id=#{order}</if><if test="beneficiary!=null">AND c.beneficiary_user_id=#{beneficiary}</if>
+  <if test="manage and !scope.all">AND (c.beneficiary_user_id=#{scope.userId} OR o.owner_user_id=#{scope.userId} OR o.owner_dept_id IN <foreach collection="scope.departments" item="d" open="(" close=")" separator=",">#{d}</foreach>)</if>
+  <if test="project!=null">AND c.project_id=#{project}</if>
+  <if test="before!=null">AND c.id&lt;#{before}</if>
+  <if test="adjustments">AND c.ledger_type IN ('ADJUSTMENT','CLAWBACK','TIER_REVERSAL','PENALTY_SPLIT')</if>
+  ORDER BY c.id DESC LIMIT #{size}
+ </select>
+ <sql id="authorizedOrder">o.owner_user_id=#{scope.userId} OR o.owner_dept_id IN <foreach collection="scope.departments" item="d" open="(" close=")" separator=",">#{d}</foreach></sql>
+ <select id="disputes" resultType="com.saasbasics.platform.modules.real_estate.entity.ReCommissionDisputeEntity">
+  SELECT d.* FROM biz_re_commission_dispute d LEFT JOIN biz_re_order o ON o.tenant_id=d.tenant_id AND o.id=d.order_id
+  WHERE d.tenant_id=#{tenant} AND (d.appellant_user_id=#{scope.userId}
+  <if test="manage"> OR #{scope.all} OR <include refid="authorizedOrder"/></if>) ORDER BY d.id DESC LIMIT 100
+ </select>
+ <select id="deficits" resultType="com.saasbasics.platform.modules.real_estate.entity.RePersonalDeficitLedgerEntity">
+  SELECT d.* FROM biz_re_personal_deficit_ledger d LEFT JOIN biz_re_order o ON o.tenant_id=d.tenant_id AND o.id=d.order_id
+  WHERE d.tenant_id=#{tenant} <if test="beneficiary!=null">AND d.beneficiary_user_id=#{beneficiary}</if>
+  AND (d.beneficiary_user_id=#{scope.userId}<if test="manage"> OR #{scope.all} OR <include refid="authorizedOrder"/></if>) ORDER BY d.id DESC LIMIT 100
+ </select>
+ <select id="lockForPayment" resultType="com.saasbasics.platform.modules.real_estate.entity.ReCommissionLedgerEntity">SELECT * FROM biz_re_commission_ledger WHERE tenant_id=#{tenant} AND id=#{id} FOR UPDATE</select>
+ <select id="reversed" resultType="java.math.BigDecimal">
+   SELECT COALESCE(-SUM(commission_amount),0) FROM biz_re_commission_ledger
+   WHERE tenant_id=#{tenant} AND source_ledger_id=#{source} AND ledger_type IN ('CLAWBACK','TIER_REVERSAL')
+ </select>
+ <select id="settledRefunds" resultType="java.math.BigDecimal">
+   SELECT COALESCE(SUM(amount),0) FROM biz_re_finance_document
+   WHERE tenant_id=#{tenant} AND source_receipt_id=#{receipt} AND status='SETTLED' AND document_kind='REFUND'
+ </select>
+ <insert id="recordRefundDeficit">
+   INSERT INTO biz_re_personal_deficit_ledger(tenant_id,project_id,order_id,beneficiary_user_id,source_ledger_id,trigger_reason,
+    deficit_amount,remaining_deficit_amount,settlement_month,status)
+   VALUES(#{row.tenantId},#{row.projectId},#{row.orderId},#{row.beneficiaryUserId},#{row.id},'已发佣金退款冲回',
+    #{amount},#{amount},#{row.settlementMonth},'PENDING_OFFSET')
+ </insert>
+</mapper>

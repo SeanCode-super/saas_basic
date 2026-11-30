@@ -7,6 +7,7 @@ import com.saasbasics.platform.common.auth.AuthPrincipal;
 import com.saasbasics.platform.common.auth.CurrentDepartmentResolver;
 import com.saasbasics.platform.common.auth.DataPermissionContext;
 import com.saasbasics.platform.common.auth.DataScope;
+import com.saasbasics.platform.common.crm.CustomerPrivacyExtension;
 import com.saasbasics.platform.common.exception.BizException;
 import com.saasbasics.platform.modules.crm.dto.*;
 import com.saasbasics.platform.modules.crm.entity.*;
@@ -39,6 +40,10 @@ public class CrmService {
     private final CrmReceivableMapper receivableMapper;
     private final CrmFollowUpRecordMapper followUpRecordMapper;
     private final ObjectProvider<CurrentDepartmentResolver> departmentResolverProvider;
+    private final ObjectProvider<CustomerPrivacyExtension> privacyExtensionProvider;
+
+    private static final int DEFAULT_LIST_LIMIT = 100;
+    private static final int MAX_LIST_LIMIT = 200;
 
     private static final List<String> DEFAULT_QUICK_PHRASES = List.of(
             "完成现场产品功能演示，信息化负责人对多部门协同流程评价良好",
@@ -76,7 +81,20 @@ public class CrmService {
             CrmReceivableMapper receivableMapper,
             CrmFollowUpRecordMapper followUpRecordMapper
     ) {
-        this(clueMapper, customerMapper, businessMapper, contractMapper, receivableMapper, followUpRecordMapper, null);
+        this(clueMapper, customerMapper, businessMapper, contractMapper, receivableMapper, followUpRecordMapper, null, null);
+    }
+
+    public CrmService(
+            CrmClueMapper clueMapper,
+            CrmCustomerMapper customerMapper,
+            CrmBusinessMapper businessMapper,
+            CrmContractMapper contractMapper,
+            CrmReceivableMapper receivableMapper,
+            CrmFollowUpRecordMapper followUpRecordMapper,
+            ObjectProvider<CurrentDepartmentResolver> departmentResolverProvider
+    ) {
+        this(clueMapper, customerMapper, businessMapper, contractMapper, receivableMapper, followUpRecordMapper,
+                departmentResolverProvider, null);
     }
 
     @Autowired
@@ -87,7 +105,8 @@ public class CrmService {
             CrmContractMapper contractMapper,
             CrmReceivableMapper receivableMapper,
             CrmFollowUpRecordMapper followUpRecordMapper,
-            ObjectProvider<CurrentDepartmentResolver> departmentResolverProvider
+            ObjectProvider<CurrentDepartmentResolver> departmentResolverProvider,
+            ObjectProvider<CustomerPrivacyExtension> privacyExtensionProvider
     ) {
         this.clueMapper = clueMapper;
         this.customerMapper = customerMapper;
@@ -96,6 +115,7 @@ public class CrmService {
         this.receivableMapper = receivableMapper;
         this.followUpRecordMapper = followUpRecordMapper;
         this.departmentResolverProvider = departmentResolverProvider;
+        this.privacyExtensionProvider = privacyExtensionProvider;
     }
 
     private Long getCurrentTenantId() {
@@ -130,6 +150,42 @@ public class CrmService {
         }
     }
 
+    private String maskMobile(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.length() <= 4) {
+            return "****";
+        }
+        if (trimmed.length() <= 7) {
+            return trimmed.substring(0, 2) + "****";
+        }
+        return trimmed.substring(0, 3) + "****" + trimmed.substring(trimmed.length() - 4);
+    }
+
+    private String maskEmail(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        int at = value.indexOf('@');
+        if (at <= 1) {
+            return "***";
+        }
+        return value.charAt(0) + "***" + value.substring(at);
+    }
+
+    private String buildLimitClause(Integer page, Integer size) {
+        int safeSize = (size == null || size < 1) ? DEFAULT_LIST_LIMIT : Math.min(size, MAX_LIST_LIMIT);
+        int safePage = (page == null || page < 1) ? 1 : page;
+        int offset = (safePage - 1) * safeSize;
+        return offset > 0 ? ("LIMIT " + offset + ", " + safeSize) : ("LIMIT " + safeSize);
+    }
+
+    private CustomerPrivacyExtension privacyExtension() {
+        return privacyExtensionProvider != null ? privacyExtensionProvider.getIfAvailable() : null;
+    }
+
     // ==================== 1. 核心看板与数据统计 ====================
     public CrmStatisticsResponse getStatistics() {
         Long tenantId = getCurrentTenantId();
@@ -138,10 +194,7 @@ public class CrmService {
                 .eq(CrmCustomerEntity::getTenantId, tenantId)
                 .eq(CrmCustomerEntity::getDeleted, 0));
 
-        Long poolCustomers = withPoolScopeBypass(() -> customerMapper.selectCount(new LambdaQueryWrapper<CrmCustomerEntity>()
-                .eq(CrmCustomerEntity::getTenantId, tenantId)
-                .eq(CrmCustomerEntity::getIsPool, 1)
-                .eq(CrmCustomerEntity::getDeleted, 0)));
+        long poolCustomers = poolCustomerCount();
 
         Long totalClues = clueMapper.selectCount(new LambdaQueryWrapper<CrmClueEntity>()
                 .eq(CrmClueEntity::getTenantId, tenantId)
@@ -188,6 +241,10 @@ public class CrmService {
 
     // ==================== 2. 线索管理 (Clue) ====================
     public List<CrmClueResponse> listClues(String status, String keyword) {
+        return listClues(status, keyword, 1, DEFAULT_LIST_LIMIT);
+    }
+
+    public List<CrmClueResponse> listClues(String status, String keyword, Integer page, Integer size) {
         Long tenantId = getCurrentTenantId();
         LambdaQueryWrapper<CrmClueEntity> wrapper = new LambdaQueryWrapper<CrmClueEntity>()
                 .eq(CrmClueEntity::getTenantId, tenantId)
@@ -202,6 +259,7 @@ public class CrmService {
                     .or().like(CrmClueEntity::getContactName, keyword)
                     .or().like(CrmClueEntity::getMobile, keyword));
         }
+        wrapper.last(buildLimitClause(page, size));
 
         return clueMapper.selectList(wrapper).stream().map(c -> new CrmClueResponse(
                 c.getId(), c.getName(), c.getContactName(), c.getMobile(), c.getTelephone(),
@@ -327,35 +385,106 @@ public class CrmService {
 
     // ==================== 3. 客户与公海池管理 (Customer & Pool) ====================
     public List<CrmCustomerResponse> listCustomers(Integer isPool, String keyword, String level) {
+        return listCustomers(isPool, keyword, level, 1, DEFAULT_LIST_LIMIT);
+    }
+
+    public List<CrmCustomerResponse> listCustomers(Integer isPool, String keyword, String level, Integer page, Integer size) {
+        return listCustomers(isPool, keyword, level, page, size, false, null);
+    }
+
+    private void restrictPool(LambdaQueryWrapper<CrmCustomerEntity> query, Long department) {
+        var actor = AuthContext.get();
+        if (actor != null && actor.isSuperAdmin()) return;
+        // Historical tenant pools have no department. New entries keep their originating store.
+        query.and(w -> {
+            w.isNull(CrmCustomerEntity::getDeptId);
+            if (department != null) w.or().eq(CrmCustomerEntity::getDeptId, department);
+        });
+    }
+
+    public boolean estateWorkspaceEnabled() {
+        var extension = privacyExtension();
+        return extension != null && extension.crmWorkspaceEnabled();
+    }
+
+    public long poolCustomerCount() {
+        var query = new LambdaQueryWrapper<CrmCustomerEntity>().eq(CrmCustomerEntity::getTenantId, getCurrentTenantId())
+                .eq(CrmCustomerEntity::getDeleted, 0).eq(CrmCustomerEntity::getIsPool, 1);
+        restrictPool(query, resolveCurrentDeptId());
+        return withPoolScopeBypass(() -> customerMapper.selectCount(query));
+    }
+
+    public List<CrmCustomerResponse> listCustomers(Integer isPool, String keyword, String level, Integer page,
+                                                   Integer size, boolean mine, Long id) {
         Long tenantId = getCurrentTenantId();
+        Long viewerUserId = getCurrentUserId();
+        boolean queryingPool = Integer.valueOf(1).equals(isPool);
+        String trimmedKeyword = keyword != null ? keyword.trim() : null;
+        boolean hasKeyword = trimmedKeyword != null && !trimmedKeyword.isBlank();
+
         LambdaQueryWrapper<CrmCustomerEntity> wrapper = new LambdaQueryWrapper<CrmCustomerEntity>()
                 .eq(CrmCustomerEntity::getTenantId, tenantId)
                 .eq(CrmCustomerEntity::getDeleted, 0)
                 .orderByDesc(CrmCustomerEntity::getId);
 
+        if (queryingPool) restrictPool(wrapper, resolveCurrentDeptId());
+        wrapper.eq(mine, CrmCustomerEntity::getOwnerUserId, viewerUserId)
+                .eq(id != null, CrmCustomerEntity::getId, id);
         if (isPool != null) {
             wrapper.eq(CrmCustomerEntity::getIsPool, isPool);
         }
         if (level != null && !level.isBlank()) {
             wrapper.eq(CrmCustomerEntity::getLevel, level);
         }
-        if (keyword != null && !keyword.isBlank()) {
-            wrapper.and(w -> w.like(CrmCustomerEntity::getName, keyword)
-                    .or().like(CrmCustomerEntity::getCustomerCode, keyword)
-                    .or().like(CrmCustomerEntity::getMobile, keyword));
+        if (hasKeyword) {
+            if (queryingPool) {
+                // 公海池待认领仅允许按脱敏名称或客户编号筛选，禁止按手机号模糊反查
+                wrapper.and(w -> w.like(CrmCustomerEntity::getName, trimmedKeyword)
+                        .or().like(CrmCustomerEntity::getCustomerCode, trimmedKeyword));
+            } else {
+                wrapper.and(w -> w.like(CrmCustomerEntity::getName, trimmedKeyword)
+                        .or().like(CrmCustomerEntity::getCustomerCode, trimmedKeyword)
+                        .or(wp -> wp.eq(CrmCustomerEntity::getIsPool, 0).like(CrmCustomerEntity::getMobile, trimmedKeyword)));
+            }
         }
+        wrapper.last(buildLimitClause(page, size));
 
-        List<CrmCustomerEntity> customerEntities = Integer.valueOf(1).equals(isPool)
+        List<CrmCustomerEntity> customerEntities = queryingPool
                 ? withPoolScopeBypass(() -> customerMapper.selectList(wrapper))
                 : customerMapper.selectList(wrapper);
 
-        return customerEntities.stream().map(c -> new CrmCustomerResponse(
-                c.getId(), c.getCustomerCode(), c.getName(), c.getIndustry(), c.getLevel(),
-                c.getSource(), c.getMobile(), c.getTelephone(), c.getEmail(), c.getAddress(),
-                c.getDealStatus(), c.getIsPool(), c.getLockStatus(), c.getOwnerUserId(),
-                c.getOwnerUserName(), c.getLastContactTime(), c.getNextContactTime(),
-                c.getRemark(), c.getCreatedAt()
-        )).collect(Collectors.toList());
+        CustomerPrivacyExtension ext = privacyExtension();
+        return customerEntities.stream()
+                .filter(c -> !(hasKeyword && ext != null && ext.isSummaryOnlyForViewer(tenantId, c.getId(), viewerUserId)))
+                .map(c -> {
+                    boolean poolRecord = Integer.valueOf(1).equals(c.getIsPool());
+                    boolean summaryOnly = !poolRecord && ext != null && ext.isSummaryOnlyForViewer(tenantId, c.getId(), viewerUserId);
+                    boolean maskSensitive = poolRecord || summaryOnly;
+                    var response = new CrmCustomerResponse(
+                            c.getId(),
+                            c.getCustomerCode(),
+                            summaryOnly ? "私密客户(" + c.getCustomerCode() + ")" : c.getName(),
+                            c.getIndustry(),
+                            c.getLevel(),
+                            c.getSource(),
+                            maskSensitive ? maskMobile(c.getMobile()) : c.getMobile(),
+                            maskSensitive ? maskMobile(c.getTelephone()) : c.getTelephone(),
+                            maskSensitive ? maskEmail(c.getEmail()) : c.getEmail(),
+                            summaryOnly ? null : c.getAddress(),
+                            c.getDealStatus(),
+                            c.getIsPool(),
+                            c.getLockStatus(),
+                            c.getOwnerUserId(),
+                            c.getOwnerUserName(),
+                            c.getLastContactTime(),
+                            c.getNextContactTime(),
+                            summaryOnly ? "[仅共享摘要]" : c.getRemark(),
+                            c.getCreatedAt()
+                    );
+                    response.setCustomerType(c.getCustomerType());
+                    return response;
+                })
+                .collect(Collectors.toList());
     }
 
     public CrmCustomerResponse createCustomer(CrmCustomerSaveRequest req) {
@@ -366,10 +495,13 @@ public class CrmService {
         CrmCustomerEntity entity = new CrmCustomerEntity();
         entity.setTenantId(tenantId);
         entity.setCustomerCode("CUST-" + DateTimeFormatter.ofPattern("yyyyMMdd").format(LocalDateTime.now()) + "-" + UUID.randomUUID().toString().replace("-", ""));
-        entity.setName(req.getName());
-        entity.setIndustry(req.getIndustry() != null ? req.getIndustry() : "INTERNET");
+        String kind = req.getCustomerType() == null ? "ENTERPRISE" : req.getCustomerType();
+        if (!java.util.Set.of("PERSON", "ENTERPRISE").contains(kind)) throw new BizException("PARAM_ERROR", "客户类型无效");
+        entity.setCustomerType(kind);
+        entity.setName(req.getName().trim());
+        entity.setIndustry("PERSON".equals(kind) ? "" : java.util.Objects.toString(req.getIndustry(), ""));
         entity.setLevel(req.getLevel() != null ? req.getLevel() : "B");
-        entity.setSource(req.getSource() != null ? req.getSource() : "ONLINE");
+        entity.setSource(req.getSource() != null ? req.getSource() : "UNKNOWN");
         entity.setMobile(req.getMobile());
         entity.setTelephone(req.getTelephone());
         entity.setEmail(req.getEmail());
@@ -391,7 +523,7 @@ public class CrmService {
 
         customerMapper.insert(entity);
 
-        return new CrmCustomerResponse(
+        var response = new CrmCustomerResponse(
                 entity.getId(), entity.getCustomerCode(), entity.getName(), entity.getIndustry(),
                 entity.getLevel(), entity.getSource(), entity.getMobile(), entity.getTelephone(),
                 entity.getEmail(), entity.getAddress(), entity.getDealStatus(), entity.getIsPool(),
@@ -399,56 +531,90 @@ public class CrmService {
                 entity.getLastContactTime(), entity.getNextContactTime(), entity.getRemark(),
                 entity.getCreatedAt()
         );
+        response.setCustomerType(kind);
+        return response;
     }
 
     @Transactional
     public void claimCustomer(Long customerId) {
         Long tenantId = getCurrentTenantId();
+        Long userId = getCurrentUserId();
+        String userName = getCurrentUserName();
+        Long deptId = resolveCurrentDeptId();
         withPoolScopeBypass(() -> {
             CrmCustomerEntity customer = customerMapper.selectById(customerId);
-            if (customer == null || customer.getDeleted() == 1 || !tenantId.equals(customer.getTenantId())) {
+            if (customer == null || Integer.valueOf(1).equals(customer.getDeleted()) || !tenantId.equals(customer.getTenantId())) {
                 throw new BizException("CUSTOMER_NOT_FOUND", "指定的客户档案不存在");
             }
-            if (customer.getIsPool() == 0) {
+            if (customer.getDeptId() != null && !customer.getDeptId().equals(deptId)
+                    && (AuthContext.get() == null || !AuthContext.get().isSuperAdmin())) {
+                throw new BizException("CUSTOMER_NOT_FOUND", "指定的客户档案不存在");
+            }
+            if (!Integer.valueOf(1).equals(customer.getIsPool())) {
                 throw new BizException("ALREADY_CLAIMED", "该客户已被其他销售人员领取");
             }
 
-            customer.setIsPool(0);
-            customer.setOwnerUserId(getCurrentUserId());
-            customer.setDeptId(resolveCurrentDeptId());
-            customer.setOwnerUserName(getCurrentUserName());
-            customer.setLastContactTime(LocalDateTime.now());
-            customer.setUpdatedAt(LocalDateTime.now());
-            customerMapper.updateById(customer);
+            LocalDateTime now = LocalDateTime.now();
+            LambdaUpdateWrapper<CrmCustomerEntity> claimWrapper = new LambdaUpdateWrapper<CrmCustomerEntity>()
+                    .eq(CrmCustomerEntity::getId, customerId)
+                    .eq(CrmCustomerEntity::getTenantId, tenantId)
+                    .eq(CrmCustomerEntity::getIsPool, 1)
+                    .eq(CrmCustomerEntity::getDeleted, 0)
+                    .set(CrmCustomerEntity::getIsPool, 0)
+                    .set(CrmCustomerEntity::getOwnerUserId, userId)
+                    .set(CrmCustomerEntity::getDeptId, deptId)
+                    .set(CrmCustomerEntity::getOwnerUserName, userName)
+                    .set(CrmCustomerEntity::getLastContactTime, now)
+                    .set(CrmCustomerEntity::getUpdatedAt, now)
+                    .set(CrmCustomerEntity::getUpdatedBy, userId);
+            int affected = customerMapper.update(null, claimWrapper);
+            if (affected == 0) {
+                throw new BizException("ALREADY_CLAIMED", "该客户已被其他销售人员领取");
+            }
             return null;
         });
 
-        addInternalFollowUp("CUSTOMER", customerId, "销售员 [" + getCurrentUserName() + "] 从公海池成功抢单认领该客户");
+        addInternalFollowUp("CUSTOMER", customerId, "销售员 [" + userName + "] 从公海池成功抢单认领该客户");
     }
 
     @Transactional
-    public void returnCustomerToPool(Long customerId) {
+    public void returnCustomerToPool(Long customerId) { returnCustomerToPool(customerId, null); }
+
+    @Transactional
+    public void returnCustomerToPool(Long customerId, String reason) {
+        String note = reason == null ? "" : reason.strip();
+        if (note.length() > 256) throw new BizException("PARAM_ERROR", "交接原因最多 256 字");
         Long tenantId = getCurrentTenantId();
-        CrmCustomerEntity customer = customerMapper.selectById(customerId);
-        if (customer == null || customer.getDeleted() == 1 || !tenantId.equals(customer.getTenantId())) {
+        CrmCustomerEntity customer = customerMapper.selectOne(new LambdaQueryWrapper<CrmCustomerEntity>()
+                .eq(CrmCustomerEntity::getTenantId,tenantId).eq(CrmCustomerEntity::getId,customerId)
+                .eq(CrmCustomerEntity::getDeleted,0).last("FOR UPDATE"));
+        if (customer == null || Integer.valueOf(1).equals(customer.getDeleted()) || !tenantId.equals(customer.getTenantId())) {
             throw new BizException("CUSTOMER_NOT_FOUND", "指定的客户档案不存在");
         }
-        if (customer.getLockStatus() == 1) {
+        if (Integer.valueOf(1).equals(customer.getLockStatus())) {
             throw new BizException("CUSTOMER_LOCKED", "该客户处于锁定保护状态，严禁退回公海");
+        }
+        CustomerPrivacyExtension ext = privacyExtension();
+        if (ext != null && ext.blocksWholeCustomerReturnToPool(tenantId, customerId)) {
+            throw new BizException("MULTI_OPPORTUNITY_POOL_CONFLICT",
+                    "该客户存在活跃房产购房机会，请在房产工作台选择具体机会投海，禁止整户退海");
         }
 
         LambdaUpdateWrapper<CrmCustomerEntity> clearPoolWrapper = new LambdaUpdateWrapper<CrmCustomerEntity>()
                 .eq(CrmCustomerEntity::getId, customerId)
                 .eq(CrmCustomerEntity::getTenantId, tenantId)
+                .eq(CrmCustomerEntity::getIsPool, 0)
+                .eq(CrmCustomerEntity::getLockStatus, 0)
+                .eq(CrmCustomerEntity::getOwnerUserId, customer.getOwnerUserId())
                 .set(CrmCustomerEntity::getIsPool, 1)
                 .set(CrmCustomerEntity::getOwnerUserId, null)
-                .set(CrmCustomerEntity::getDeptId, null)
                 .set(CrmCustomerEntity::getOwnerUserName, "公海池")
                 .set(CrmCustomerEntity::getUpdatedAt, LocalDateTime.now())
                 .set(CrmCustomerEntity::getUpdatedBy, getCurrentUserId());
-        customerMapper.update(null, clearPoolWrapper);
-
-        addInternalFollowUp("CUSTOMER", customerId, "销售人员退回客户至公海池，开放全体销售认领");
+        if (customerMapper.update(null, clearPoolWrapper) != 1) {
+            throw new BizException("CUSTOMER_CHANGED", "该客户状态已变更，请刷新客户列表");
+        }
+        addInternalFollowUp("CUSTOMER", customerId, "整位客户已转入公海" + (note.isEmpty() ? "" : " · " + note));
     }
 
     public void toggleCustomerLock(Long customerId) {
@@ -478,7 +644,15 @@ public class CrmService {
 
     // ==================== 4. 商机漏斗 (Business Opportunity) ====================
     public List<CrmBusinessResponse> listBusinesses(String stage, String keyword) {
+        return listBusinesses(stage, keyword, 1, DEFAULT_LIST_LIMIT);
+    }
+
+    public List<CrmBusinessResponse> listBusinesses(String stage, String keyword, Integer page, Integer size) {
         Long tenantId = getCurrentTenantId();
+        Long viewerUserId = getCurrentUserId();
+        String trimmedKeyword = keyword != null ? keyword.trim() : null;
+        boolean hasKeyword = trimmedKeyword != null && !trimmedKeyword.isBlank();
+
         LambdaQueryWrapper<CrmBusinessEntity> wrapper = new LambdaQueryWrapper<CrmBusinessEntity>()
                 .eq(CrmBusinessEntity::getTenantId, tenantId)
                 .eq(CrmBusinessEntity::getDeleted, 0)
@@ -487,23 +661,50 @@ public class CrmService {
         if (stage != null && !stage.isBlank()) {
             wrapper.eq(CrmBusinessEntity::getStage, stage);
         }
-        if (keyword != null && !keyword.isBlank()) {
-            wrapper.and(w -> w.like(CrmBusinessEntity::getName, keyword)
-                    .or().like(CrmBusinessEntity::getCustomerName, keyword)
-                    .or().like(CrmBusinessEntity::getBusinessCode, keyword));
+        if (hasKeyword) {
+            wrapper.and(w -> w.like(CrmBusinessEntity::getName, trimmedKeyword)
+                    .or().like(CrmBusinessEntity::getCustomerName, trimmedKeyword)
+                    .or().like(CrmBusinessEntity::getBusinessCode, trimmedKeyword));
         }
+        wrapper.last(buildLimitClause(page, size));
 
-        return businessMapper.selectList(wrapper).stream().map(b -> new CrmBusinessResponse(
-                b.getId(), b.getBusinessCode(), b.getName(), b.getCustomerId(), b.getCustomerName(),
-                b.getTotalPrice(), b.getDealDate(), b.getStage(), b.getWinRate(), b.getLossReason(),
-                b.getOwnerUserId(), b.getOwnerUserName(), b.getRemark(), b.getCreatedAt()
-        )).collect(Collectors.toList());
+        CustomerPrivacyExtension ext = privacyExtension();
+        return businessMapper.selectList(wrapper).stream()
+                .filter(b -> !(hasKeyword && ext != null && ext.isBusinessSummaryOnlyForViewer(tenantId, b.getId(), viewerUserId)))
+                .map(b -> {
+                    boolean summaryOnly = ext != null && ext.isBusinessSummaryOnlyForViewer(tenantId, b.getId(), viewerUserId);
+                    var response = new CrmBusinessResponse(
+                            b.getId(),
+                            b.getBusinessCode(),
+                            summaryOnly ? "私密购房机会(" + b.getBusinessCode() + ")" : b.getName(),
+                            b.getCustomerId(),
+                            summaryOnly ? "私密客户" : b.getCustomerName(),
+                            summaryOnly ? null : b.getTotalPrice(),
+                            b.getDealDate(),
+                            b.getStage(),
+                            b.getWinRate(),
+                            summaryOnly ? null : b.getLossReason(),
+                            b.getOwnerUserId(),
+                            b.getOwnerUserName(),
+                            summaryOnly ? "[仅共享摘要]" : b.getRemark(),
+                            b.getCreatedAt()
+                    );
+                    if (ext != null && ext.crmWorkspaceEnabled() && !summaryOnly && !ext.hidesFollowUpsForViewer(tenantId,"BUSINESS",b.getId(),viewerUserId)) response.setOpportunityId(ext.linkedOpportunityId(tenantId, b.getId()));
+                    return response;
+                })
+                .collect(Collectors.toList());
     }
 
     public CrmBusinessResponse createBusiness(CrmBusinessSaveRequest req) {
         Long tenantId = getCurrentTenantId();
+        if (req.getCustomerId() == null) {
+            throw new BizException("CUSTOMER_NOT_FOUND", "关联客户不能为空");
+        }
         CrmCustomerEntity customer = customerMapper.selectById(req.getCustomerId());
-        String customerName = customer != null ? customer.getName() : "未命名客户";
+        if (customer == null || Integer.valueOf(1).equals(customer.getDeleted()) || !tenantId.equals(customer.getTenantId())) {
+            throw new BizException("CUSTOMER_NOT_FOUND", "指定的客户档案不存在");
+        }
+        String customerName = customer.getName();
 
         CrmBusinessEntity entity = new CrmBusinessEntity();
         entity.setTenantId(tenantId);
@@ -544,6 +745,10 @@ public class CrmService {
             throw new BizException("BUSINESS_NOT_FOUND", "指定的销售商机不存在");
         }
 
+        var extension = privacyExtension();
+        if (extension != null && extension.linkedOpportunityId(tenantId, businessId) != null) {
+            throw new BizException("ESTATE_TRADE_REQUIRED", "请从关联购房需求办理认购或签约");
+        }
         business.setStage(stage);
         if (winRate != null) {
             business.setWinRate(winRate);
@@ -581,6 +786,10 @@ public class CrmService {
 
     // ==================== 5. 商务合同 (Contract) ====================
     public List<CrmContractResponse> listContracts(String status, String keyword) {
+        return listContracts(status, keyword, 1, DEFAULT_LIST_LIMIT);
+    }
+
+    public List<CrmContractResponse> listContracts(String status, String keyword, Integer page, Integer size) {
         Long tenantId = getCurrentTenantId();
         LambdaQueryWrapper<CrmContractEntity> wrapper = new LambdaQueryWrapper<CrmContractEntity>()
                 .eq(CrmContractEntity::getTenantId, tenantId)
@@ -595,6 +804,7 @@ public class CrmService {
                     .or().like(CrmContractEntity::getContractNo, keyword)
                     .or().like(CrmContractEntity::getCustomerName, keyword));
         }
+        wrapper.last(buildLimitClause(page, size));
 
         return contractMapper.selectList(wrapper).stream().map(c -> new CrmContractResponse(
                 c.getId(), c.getContractNo(), c.getName(), c.getCustomerId(), c.getCustomerName(),
@@ -605,13 +815,22 @@ public class CrmService {
 
     public CrmContractResponse createContract(CrmContractSaveRequest req) {
         Long tenantId = getCurrentTenantId();
+        if (req.getCustomerId() == null) {
+            throw new BizException("CUSTOMER_NOT_FOUND", "关联合同客户不能为空");
+        }
         CrmCustomerEntity customer = customerMapper.selectById(req.getCustomerId());
-        String customerName = customer != null ? customer.getName() : "客户档案";
+        if (customer == null || Integer.valueOf(1).equals(customer.getDeleted()) || !tenantId.equals(customer.getTenantId())) {
+            throw new BizException("CUSTOMER_NOT_FOUND", "关联合同客户不存在");
+        }
+        String customerName = customer.getName();
 
         String businessName = "";
         if (req.getBusinessId() != null) {
             CrmBusinessEntity biz = businessMapper.selectById(req.getBusinessId());
-            if (biz != null) businessName = biz.getName();
+            if (biz == null || Integer.valueOf(1).equals(biz.getDeleted()) || !tenantId.equals(biz.getTenantId())) {
+                throw new BizException("BUSINESS_NOT_FOUND", "关联合同商机不存在");
+            }
+            businessName = biz.getName();
         }
 
         CrmContractEntity entity = new CrmContractEntity();
@@ -675,6 +894,10 @@ public class CrmService {
 
     // ==================== 6. 财务回款 (Receivable) ====================
     public List<CrmReceivableResponse> listReceivables(String status) {
+        return listReceivables(status, 1, DEFAULT_LIST_LIMIT);
+    }
+
+    public List<CrmReceivableResponse> listReceivables(String status, Integer page, Integer size) {
         Long tenantId = getCurrentTenantId();
         LambdaQueryWrapper<CrmReceivableEntity> wrapper = new LambdaQueryWrapper<CrmReceivableEntity>()
                 .eq(CrmReceivableEntity::getTenantId, tenantId)
@@ -684,6 +907,7 @@ public class CrmService {
         if (status != null && !status.isBlank()) {
             wrapper.eq(CrmReceivableEntity::getStatus, status);
         }
+        wrapper.last(buildLimitClause(page, size));
 
         return receivableMapper.selectList(wrapper).stream().map(r -> new CrmReceivableResponse(
                 r.getId(), r.getReceivableNo(), r.getContractId(), r.getContractName(),
@@ -694,8 +918,11 @@ public class CrmService {
 
     public CrmReceivableResponse createReceivable(CrmReceivableSaveRequest req) {
         Long tenantId = getCurrentTenantId();
+        if (req.getContractId() == null) {
+            throw new BizException("CONTRACT_NOT_FOUND", "关联合同不存在");
+        }
         CrmContractEntity contract = contractMapper.selectById(req.getContractId());
-        if (contract == null) {
+        if (contract == null || Integer.valueOf(1).equals(contract.getDeleted()) || !tenantId.equals(contract.getTenantId())) {
             throw new BizException("CONTRACT_NOT_FOUND", "关联合同不存在");
         }
 
@@ -727,16 +954,37 @@ public class CrmService {
         );
     }
 
+    @Transactional
     public void approveReceivable(Long receivableId) {
         Long tenantId = getCurrentTenantId();
         CrmReceivableEntity entity = receivableMapper.selectById(receivableId);
-        if (entity == null || entity.getDeleted() == 1 || !tenantId.equals(entity.getTenantId())) {
+        if (entity == null || Integer.valueOf(1).equals(entity.getDeleted()) || !tenantId.equals(entity.getTenantId())) {
             throw new BizException("RECEIVABLE_NOT_FOUND", "指定的回款单据不存在");
         }
+        if ("APPROVED".equalsIgnoreCase(entity.getStatus())) {
+            return;
+        }
+        if (!"PENDING".equalsIgnoreCase(entity.getStatus())) {
+            throw new BizException("RECEIVABLE_STATUS_INVALID", "当前回款状态不允许核准: " + entity.getStatus());
+        }
 
-        entity.setStatus("APPROVED");
-        entity.setUpdatedAt(LocalDateTime.now());
-        receivableMapper.updateById(entity);
+        LocalDateTime now = LocalDateTime.now();
+        LambdaUpdateWrapper<CrmReceivableEntity> updateWrapper = new LambdaUpdateWrapper<CrmReceivableEntity>()
+                .eq(CrmReceivableEntity::getId, receivableId)
+                .eq(CrmReceivableEntity::getTenantId, tenantId)
+                .eq(CrmReceivableEntity::getStatus, "PENDING")
+                .eq(CrmReceivableEntity::getDeleted, 0)
+                .set(CrmReceivableEntity::getStatus, "APPROVED")
+                .set(CrmReceivableEntity::getUpdatedAt, now)
+                .set(CrmReceivableEntity::getUpdatedBy, getCurrentUserId());
+        int affected = receivableMapper.update(null, updateWrapper);
+        if (affected == 0) {
+            CrmReceivableEntity latest = receivableMapper.selectById(receivableId);
+            if (latest != null && "APPROVED".equalsIgnoreCase(latest.getStatus())) {
+                return;
+            }
+            throw new BizException("RECEIVABLE_STATUS_CONFLICT", "回款单状态已变更，请刷新后重试");
+        }
     }
 
     public void deleteReceivable(Long receivableId) {
@@ -754,25 +1002,80 @@ public class CrmService {
 
     // ==================== 7. 全链路跟进记录 (Follow-Up Records) ====================
     public List<CrmFollowUpRecordResponse> listFollowUpRecords(String bizType, Long bizId) {
+        return listFollowUpRecords(bizType, bizId, 1, DEFAULT_LIST_LIMIT);
+    }
+
+    public List<CrmFollowUpRecordResponse> listFollowUpRecords(String bizType, Long bizId, Integer page, Integer size) {
         Long tenantId = getCurrentTenantId();
+        Long viewerUserId = getCurrentUserId();
+        CustomerPrivacyExtension ext = privacyExtension();
+        if (ext != null && bizType != null && bizId != null
+                && ext.hidesFollowUpsForViewer(tenantId, bizType, bizId, viewerUserId)) {
+            return List.of();
+        }
         LambdaQueryWrapper<CrmFollowUpRecordEntity> wrapper = new LambdaQueryWrapper<CrmFollowUpRecordEntity>()
                 .eq(CrmFollowUpRecordEntity::getTenantId, tenantId)
                 .eq(CrmFollowUpRecordEntity::getDeleted, 0);
-        if (bizType != null && !bizType.isBlank()) {
-            wrapper.eq(CrmFollowUpRecordEntity::getBizType, bizType);
+        java.util.Map<Long,String> businessNames = new java.util.HashMap<>();
+        if ("CUSTOMER".equalsIgnoreCase(bizType) && bizId != null) {
+            var customer = customerMapper.selectById(bizId);
+            if (customer == null || !tenantId.equals(customer.getTenantId()) || Integer.valueOf(1).equals(customer.getDeleted())) return List.of();
+            var visibleBusinesses = businessMapper.selectList(new LambdaQueryWrapper<CrmBusinessEntity>()
+                    .eq(CrmBusinessEntity::getTenantId, tenantId).eq(CrmBusinessEntity::getCustomerId, bizId)
+                    .eq(CrmBusinessEntity::getDeleted, 0)).stream()
+                    .filter(b -> ext == null || !ext.hidesFollowUpsForViewer(tenantId, "BUSINESS", b.getId(), viewerUserId))
+                    .peek(b -> businessNames.put(b.getId(), b.getName()))
+                    .map(CrmBusinessEntity::getId).toList();
+            wrapper.and(w -> {
+                w.eq(CrmFollowUpRecordEntity::getBizType, "CUSTOMER").eq(CrmFollowUpRecordEntity::getBizId, bizId);
+                if (!visibleBusinesses.isEmpty()) w.or(branch -> branch.eq(CrmFollowUpRecordEntity::getBizType, "BUSINESS")
+                        .in(CrmFollowUpRecordEntity::getBizId, visibleBusinesses));
+            });
+        } else {
+            wrapper.eq(bizType != null && !bizType.isBlank(), CrmFollowUpRecordEntity::getBizType, bizType)
+                    .eq(bizId != null, CrmFollowUpRecordEntity::getBizId, bizId);
         }
-        if (bizId != null) {
-            wrapper.eq(CrmFollowUpRecordEntity::getBizId, bizId);
+        int limit = size == null || size < 1 ? DEFAULT_LIST_LIMIT : Math.min(size, MAX_LIST_LIMIT);
+        long offset = (Math.max(1, page == null ? 1 : page) - 1L) * limit;
+        boolean aggregate = ext != null && !businessNames.isEmpty() && ext.crmWorkspaceEnabled();
+        wrapper.orderByDesc(CrmFollowUpRecordEntity::getCreatedAt, CrmFollowUpRecordEntity::getId)
+                .last(aggregate ? "LIMIT " + (offset + limit) : "LIMIT " + offset + ", " + limit);
+        var records = followUpRecordMapper.selectList(wrapper).stream()
+                .filter(r -> ext == null || !ext.hidesFollowUpsForViewer(tenantId, r.getBizType(), r.getBizId(), viewerUserId))
+                .map(r -> {
+                    var row = new CrmFollowUpRecordResponse(r.getId(), r.getBizType(), r.getBizId(), r.getFollowType(),
+                            r.getContent(), r.getNextContactTime(), r.getContactUserName(), r.getCreatedAt());
+                    if ("BUSINESS".equals(r.getBizType())) row.setBusinessName(businessNames.get(r.getBizId()));
+                    return row;
+                }).collect(Collectors.toCollection(java.util.ArrayList::new));
+        if (!aggregate) return records;
+        for (var event : ext.customerActivities(tenantId, List.copyOf(businessNames.keySet()), offset + limit)) {
+            var row = new CrmFollowUpRecordResponse(event.id(), "BUSINESS", event.businessId(), event.source(),
+                    event.content(), null, event.actor(), event.occurredAt());
+            row.setBusinessName(businessNames.get(event.businessId()));
+            row.setEventSource(event.source());
+            records.add(row);
         }
-        wrapper.orderByDesc(CrmFollowUpRecordEntity::getId);
-        return followUpRecordMapper.selectList(wrapper).stream().map(r -> new CrmFollowUpRecordResponse(
-                r.getId(), r.getBizType(), r.getBizId(), r.getFollowType(), r.getContent(),
-                r.getNextContactTime(), r.getContactUserName(), r.getCreatedAt()
-        )).collect(Collectors.toList());
+        return records.stream().sorted(java.util.Comparator
+                .comparing(CrmFollowUpRecordResponse::getCreatedAt, java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))
+                .thenComparing(CrmFollowUpRecordResponse::getEventSource)
+                .thenComparing(CrmFollowUpRecordResponse::getId, java.util.Comparator.reverseOrder()))
+                .skip(offset).limit(limit).toList();
     }
 
     public CrmFollowUpRecordResponse addFollowUpRecord(CrmFollowUpRecordSaveRequest req) {
         Long tenantId = getCurrentTenantId();
+        if ("CUSTOMER".equalsIgnoreCase(req.getBizType())) {
+            CrmCustomerEntity customer = customerMapper.selectById(req.getBizId());
+            if (customer == null || Integer.valueOf(1).equals(customer.getDeleted()) || !tenantId.equals(customer.getTenantId())) {
+                throw new BizException("CUSTOMER_NOT_FOUND", "指定的客户档案不存在");
+            }
+        } else if ("BUSINESS".equalsIgnoreCase(req.getBizType())) {
+            CrmBusinessEntity biz = businessMapper.selectById(req.getBizId());
+            if (biz == null || Integer.valueOf(1).equals(biz.getDeleted()) || !tenantId.equals(biz.getTenantId())) {
+                throw new BizException("BUSINESS_NOT_FOUND", "指定的销售商机不存在");
+            }
+        }
         CrmFollowUpRecordEntity entity = new CrmFollowUpRecordEntity();
         entity.setTenantId(tenantId);
         entity.setBizType(req.getBizType());
@@ -792,7 +1095,7 @@ public class CrmService {
 
         if ("CUSTOMER".equalsIgnoreCase(req.getBizType())) {
             CrmCustomerEntity customer = customerMapper.selectById(req.getBizId());
-            if (customer != null) {
+            if (customer != null && tenantId.equals(customer.getTenantId())) {
                 customer.setLastContactTime(LocalDateTime.now());
                 if (req.getNextContactTime() != null) {
                     customer.setNextContactTime(req.getNextContactTime());

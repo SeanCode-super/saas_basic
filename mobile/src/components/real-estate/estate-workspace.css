@@ -1,0 +1,85 @@
+/* Shared surfaces and controls for the mobile business pages. Map canvases retain their own layout. */
+.estate-page[class] {
+  min-height:100vh;
+  min-height:100dvh;
+  min-width:0;
+  padding:calc(10px + env(safe-area-inset-top)) 14px calc(26px + env(safe-area-inset-bottom));
+  background:transparent;
+  color:var(--ios-text-primary);
+  font-size:15px;
+  line-height:1.5;
+}
+.estate-panel,.estate-page[class] :is(.re-card,.re-create-card,.re-sheet-card,.trade-card,.work-row,.trade-form,.re-detail-card,.unit-card,.mobile-inbox,.report,.book,.re-kpi-card,.follow-history,.re-empty,.re-empty-box,.trade-page-empty) {
+  min-width:0;
+  margin:0 0 12px;
+  padding:15px;
+  border:1px solid var(--ios-glass-border-subtle);
+  border-radius:var(--ios-radius-lg);
+  background:var(--ios-glass-bg);
+  box-shadow:var(--ios-glass-shadow-sm);
+  overflow-wrap:anywhere;
+}
+.estate-page[class] :is(.re-mobile-header,.re-wb-header,.trade-header,.header-bar){gap:8px;flex-wrap:wrap;margin:6px 0 14px}
+.estate-page[class] :is(.re-mobile-title,.re-wb-title,.trade-header>.title,.header-bar .title){color:var(--ios-text-primary);font-size:21px;font-weight:700;line-height:1.35;letter-spacing:-.02em}
+.estate-page[class] :is(.re-card-title,.re-title,.row-title,.trade-title){font-size:16px;line-height:1.45;font-weight:650;color:var(--ios-text-primary)}
+.estate-page[class] :is(.re-meta,.muted,.re-empty,.re-wb-date,.re-sub,.reason){color:var(--ios-text-secondary);line-height:1.55}
+.estate-page[class] :is(.re-empty,.re-empty-box,.trade-page-empty){padding:22px 15px;text-align:center}
+.estate-page[class] .message{margin:10px 0;padding:14px;border:1px solid var(--ios-glass-border-subtle);border-radius:var(--ios-radius-md);background:var(--ios-glass-bg);color:var(--ios-text-secondary)}
+.estate-page[class] :is(.re-wb-tabs,.re-tabs,.trade-menu,.proj-sections){
+  display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:5px;margin:8px 0 14px;
+  background:#eaf0f6;border-radius:var(--ios-radius-md);
+}
+.estate-page[class] :is(.re-wb-tabs,.re-tabs,.trade-menu,.proj-sections) button {
+  flex:1 1 auto;min-width:0;min-height:40px;margin:0;padding:8px 7px;line-height:1.4;font-size:13px;font-weight:550;
+  border-radius:var(--ios-radius-sm);border:0;background:transparent;color:var(--ios-text-secondary);
+}
+.estate-page[class] :is(.re-wb-tabs,.re-tabs,.trade-menu,.proj-sections) :is(.active,.selected,.chosen){
+  background:var(--ios-glass-bg-elevated);box-shadow:var(--ios-glass-shadow-sm);color:var(--ios-primary-dark);
+}
+.estate-page[class] :is(.field,.row-title,.card-head,.re-card-top,.re-row-actions,.re-actions,.trade-actions,.re-search-row,.re-quick-bar){min-width:0;gap:8px;flex-wrap:wrap}
+.estate-page[class] :is(.field,.row-title,.card-head,.re-card-top)>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.estate-page[class] button{max-width:100%;line-height:1.4;margin-left:0;margin-right:0;white-space:normal;overflow-wrap:anywhere}
+.estate-page[class] :is(.re-btn,.re-submit-btn,.re-add-btn,.re-search-btn,.re-mini-btn,.re-drop-btn,.re-pill-btn,.trade-actions button,.buttons button,.trade-header button,.agenda-reset,.evidence>button){
+  display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 12px;margin:0;border-radius:var(--ios-radius-sm);font-size:14px;font-weight:550;
+}
+.estate-page[class] :is(.re-btn-primary,.re-primary,.re-add-btn,.re-search-btn,.re-submit-btn,.re-pill-btn.active,button[type="primary"]):not([disabled]){
+  background:var(--ios-primary);color:white;border-color:var(--ios-primary);
+}
+.estate-page[class] :is(.re-btn-secondary,.re-secondary,.agenda-reset,.re-mini-btn,.trade-actions button:not([type]),.buttons button:not([type]),.evidence>button){background:#edf3fd;border:1px solid #d5e2f3;color:var(--ios-primary-dark)}
+.estate-page[class] .agenda-reset{margin:0 0 12px}.estate-page[class] .evidence{margin:12px 0}
+.estate-page[class] :is(.re-input,.re-textarea,.buyer-input,.re-search-input,.trade-form input,.work-forms input,.work-forms textarea,.choice,.re-picker-box,.choice-value){
+  min-width:0;max-width:100%;border:1px solid #cbd6e3;border-radius:var(--ios-radius-sm);background:var(--ios-glass-bg-elevated);color:var(--ios-text-primary);box-sizing:border-box;
+}
+.estate-page[class] :is(input,textarea,picker){min-width:0;max-width:100%}
+.estate-page[class] .re-sheet-mask{z-index:1000;align-items:flex-end;justify-content:center}
+.estate-page[class] .re-sheet-body{box-sizing:border-box;width:100%;max-width:430px;max-height:86vh;max-height:86dvh;overflow-y:auto;overscroll-behavior:contain;padding:18px 16px calc(18px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;background:var(--ios-glass-bg-elevated)}
+.estate-page[class] .re-sheet-body :is(.re-input,.re-textarea){width:100%}
+.estate-page[class] .re-date-pills{display:flex;align-items:center;flex-wrap:wrap;gap:5px}.estate-page[class] .re-date-pills .re-pill-btn{padding:7px 10px;font-size:13px}
+.estate-page[class] .re-date-pills picker .re-pill-btn{display:flex;align-items:center}
+.estate-page[class] .re-quick-bar .re-btn,.estate-page[class] .re-row-actions .re-btn{flex:1 1 88px}
+.estate-page[class] .re-btn[disabled],.estate-page[class] button[disabled]{opacity:.62}
+.estate-page button:focus-visible,.mobile-workbench button:focus-visible{outline:2px solid var(--ios-primary);outline-offset:2px}
+@media(max-width:360px){.estate-page[class]{padding-left:10px;padding-right:10px}.estate-page[class] .re-wb-header{align-items:flex-start}.estate-page[class] .re-quick-bar .re-btn{padding:8px}}
+
+.estate-page[class] .trade-page-empty{display:block;width:100%;margin-top:12px}
+.estate-page[class] :is(.re-search-input,.re-input,.trade-form input,.buyer-input,.work-forms input,.re-search-row input){
+  height:44px;min-height:44px;padding:0 12px;line-height:44px;
+}
+.estate-page[class] .re-search-row{align-items:center}
+.estate-page[class] .re-search-row .re-search-input{margin-bottom:0;flex:1 1 140px}
+.estate-page[class] .re-search-row .re-search-btn{min-height:44px}
+.estate-page[class] .re-search-row .uni-input-wrapper,.estate-page[class] .re-input .uni-input-wrapper{height:100%}
+.estate-page[class] .re-wb-tabs .re-tab{display:flex;align-items:center;justify-content:center}
+
+.estate-page[class] button[size="mini"]:not(.plan-dot),.estate-page[class] .project-primary{
+  display:inline-flex;min-height:40px;align-items:center;justify-content:center;vertical-align:middle;
+  padding:7px 11px;line-height:1.4;font-size:13px;font-weight:550;border-radius:var(--ios-radius-sm);
+}
+.estate-page[class] :is(.model-tools,.model-editor,.project-dossier,.project-search,.location-actions) button:not(.plan-dot):not([disabled]){
+  color:var(--ios-primary-dark);background:#edf3fd;border:1px solid #d5e2f3;
+}
+.estate-page[class] .re-kpi-val{color:var(--ios-text-primary)}
+
+/* Reserve the loading line immediately. Fast reads finish before the hint appears. */
+.estate-page .estate-load-hint{animation:estate-load-hint .18s step-end both}
+@keyframes estate-load-hint{from{opacity:0}to{opacity:1}}

@@ -69,6 +69,9 @@ export default defineConfig({
     }
   },
   server: {
+    fs: { allow: [".", fileURLToPath(new URL("../shared/real-estate", import.meta.url)),
+      ...["real-estate-project-fields.json","real-estate-navigation.json"].map(file=>
+        fileURLToPath(new URL("../server/saas-basics-module-real-estate/src/main/resources/"+file, import.meta.url)))] },
     port: 9527,
     host: "0.0.0.0",
     allowedHosts: true,

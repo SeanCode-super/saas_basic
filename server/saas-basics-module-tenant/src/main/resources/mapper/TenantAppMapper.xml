@@ -25,11 +25,37 @@
         UPDATE iam_menu SET status = 'DISABLED'
         WHERE tenant_id = #{tenantId} AND menu_code = #{menuCode} AND deleted = 0
     </update>
+    <update id="disableAppMenus">
+        UPDATE iam_menu SET status = 'DISABLED'
+        WHERE tenant_id = #{tenantId} AND app_code = #{appCode} AND deleted = 0
+    </update>
     <insert id="enableMenu">
         INSERT INTO iam_menu (tenant_id, app_code, menu_code, menu_name, route_path, component_path, permission_code, status)
         VALUES (#{tenantId}, #{appCode}, #{menuCode}, #{name}, CONCAT('/apps/', #{appCode}), #{component},
                 CONCAT('biz_', #{appCode}, ':query'), 'ENABLED')
         ON DUPLICATE KEY UPDATE menu_name = #{name}, component_path = #{component}, app_code = #{appCode}, status = 'ENABLED'
+    </insert>
+    <insert id="enableDirectoryMenu">
+        INSERT INTO iam_menu (tenant_id, parent_id, menu_type, app_code, menu_code, menu_name, route_path, component_path, permission_code, icon, sort_no, meta_json, status)
+        VALUES (#{tenantId}, 0, 'DIRECTORY', #{appCode}, #{menuCode}, #{name}, CONCAT('/apps/', #{appCode}), NULL,
+                CONCAT('biz_', #{appCode}, ':query'), #{icon}, 8, #{metaJson}, 'ENABLED')
+        ON DUPLICATE KEY UPDATE menu_type = 'DIRECTORY', parent_id = 0, menu_name = #{name}, component_path = NULL,
+                                app_code = #{appCode}, icon = #{icon}, meta_json = #{metaJson}, status = 'ENABLED'
+    </insert>
+    <select id="findMenuId" resultType="java.lang.Long">
+        SELECT id FROM iam_menu
+        WHERE tenant_id = #{tenantId} AND menu_code = #{menuCode} AND deleted = 0
+        LIMIT 1
+    </select>
+    <insert id="enableChildMenu">
+        INSERT INTO iam_menu (tenant_id, parent_id, menu_type, app_code, menu_code, menu_name, route_path, component_path, permission_code, icon, sort_no, status)
+        VALUES (#{tenantId}, #{parentId}, #{item.type}, #{appCode}, #{item.code}, #{item.name}, #{item.routePath},
+                CASE WHEN #{item.type} = 'DIRECTORY' THEN NULL ELSE #{component} END,
+                CONCAT('biz_', #{appCode}, ':', #{item.action}), #{item.icon}, #{item.sortNo}, 'ENABLED')
+        ON DUPLICATE KEY UPDATE parent_id = #{parentId}, menu_type = #{item.type}, menu_name = #{item.name},
+                                route_path = #{item.routePath}, component_path = CASE WHEN #{item.type} = 'DIRECTORY' THEN NULL ELSE #{component} END,
+                                permission_code = CONCAT('biz_', #{appCode}, ':', #{item.action}),
+                                app_code = #{appCode}, icon = #{item.icon}, sort_no = #{item.sortNo}, status = 'ENABLED'
     </insert>
     <sql id="generatedAdminRole">
         r.tenant_id = #{tenantId} AND r.deleted = 0 AND r.status = 'ENABLED'
@@ -39,7 +65,7 @@
     <insert id="grantGeneratedMenu">
         INSERT INTO iam_role_menu (tenant_id,role_id,menu_id,created_by,updated_by)
         SELECT r.tenant_id,r.id,m.id,#{actor},#{actor} FROM iam_role r
-        JOIN iam_menu m ON m.tenant_id=r.tenant_id AND m.menu_code=CONCAT('ext_',#{code}) AND m.deleted=0
+        JOIN iam_menu m ON m.tenant_id=r.tenant_id AND (m.app_code=#{code} OR m.menu_code=CONCAT('ext_',#{code})) AND m.status='ENABLED' AND m.deleted=0
         WHERE <include refid="generatedAdminRole"/>
         AND NOT EXISTS (SELECT 1 FROM iam_role_menu g WHERE g.tenant_id=r.tenant_id
             AND g.role_id=r.id AND g.menu_id=m.id AND g.deleted=0)
@@ -52,5 +78,65 @@
         WHERE <include refid="generatedAdminRole"/>
         AND NOT EXISTS (SELECT 1 FROM iam_role_api g WHERE g.tenant_id=r.tenant_id
             AND g.role_id=r.id AND g.api_resource_id=a.id AND g.deleted=0)
+    </insert>
+    <select id="findPresetRole" resultType="java.lang.Long">
+        SELECT id FROM iam_role WHERE tenant_id=#{tenantId} AND role_code=#{code} AND deleted=0
+    </select>
+    <insert id="createPresetRole">
+        INSERT INTO iam_role (tenant_id, role_code, role_name, data_scope_type, created_by, updated_by)
+        VALUES (#{tenantId}, #{role.code}, #{role.name}, #{role.scope}, #{actor}, #{actor})
+    </insert>
+    <insert id="grantWorkflowInbox">
+        INSERT INTO iam_role_api (tenant_id,role_id,api_resource_id,created_by,updated_by)
+        SELECT a.tenant_id,#{roleId},a.id,#{actor},#{actor} FROM iam_api_resource a
+        WHERE a.tenant_id=#{tenantId} AND a.deleted=0 AND a.status='ENABLED'
+          AND (a.resource_code='workflow:task:query' OR (#{reviewer} AND a.resource_code='workflow:task:write'))
+          AND NOT EXISTS (SELECT 1 FROM iam_role_api g WHERE g.tenant_id=a.tenant_id AND g.role_id=#{roleId} AND g.api_resource_id=a.id)
+    </insert>
+    <insert id="grantCustomerMenus">
+        INSERT INTO iam_role_menu (tenant_id,role_id,menu_id,created_by,updated_by)
+        SELECT m.tenant_id,#{roleId},m.id,#{actor},#{actor} FROM iam_menu m WHERE m.tenant_id=#{tenantId}
+        AND m.menu_code IN ('crm','crm_customer') AND m.deleted=0 AND m.status='ENABLED'
+        AND NOT EXISTS (SELECT 1 FROM iam_role_menu g WHERE g.tenant_id=m.tenant_id AND g.role_id=#{roleId} AND g.menu_id=m.id)
+    </insert>
+    <insert id="grantCustomerAccess">
+        INSERT INTO iam_role_api (tenant_id,role_id,api_resource_id,created_by,updated_by)
+        SELECT a.tenant_id,#{roleId},a.id,#{actor},#{actor} FROM iam_api_resource a WHERE a.tenant_id=#{tenantId}
+        AND a.resource_code IN ('crm:customer:query','crm:customer:create','crm:customer:claim','crm:customer:return') AND a.deleted=0 AND a.status='ENABLED'
+        AND NOT EXISTS (SELECT 1 FROM iam_role_api g WHERE g.tenant_id=a.tenant_id AND g.role_id=#{roleId} AND g.api_resource_id=a.id)
+    </insert>
+    <insert id="grantPresetMenus">
+        INSERT INTO iam_role_menu (tenant_id, role_id, menu_id, created_by, updated_by)
+        SELECT m.tenant_id, #{roleId}, m.id, #{actor}, #{actor} FROM iam_menu m
+        WHERE m.tenant_id=#{tenantId} AND m.app_code=#{appCode} AND m.deleted=0 AND m.status='ENABLED'
+        AND m.menu_code IN <foreach collection="codes" item="code" open="(" close=")" separator=",">#{code}</foreach>
+    </insert>
+    <insert id="grantPresetActions">
+        INSERT INTO iam_role_api (tenant_id, role_id, api_resource_id, created_by, updated_by)
+        SELECT a.tenant_id, #{roleId}, a.id, #{actor}, #{actor} FROM iam_api_resource a
+        WHERE a.tenant_id=#{tenantId} AND a.deleted=0 AND a.status='ENABLED'
+        AND a.resource_code IN <foreach collection="codes" item="code" open="(" close=")" separator=",">CONCAT('biz_', #{appCode}, ':', #{code})</foreach>
+    </insert>
+    <insert id="migrateLegacyRoleMenu">
+        INSERT INTO iam_role_menu (tenant_id, role_id, menu_id, created_by, updated_by)
+        SELECT old.tenant_id, granted.role_id, leaf.id, 0, 0
+        FROM iam_menu old JOIN iam_role_menu granted ON granted.menu_id=old.id AND granted.tenant_id=old.tenant_id AND granted.deleted=0
+        JOIN iam_menu leaf ON leaf.tenant_id=old.tenant_id AND leaf.app_code='real_estate' AND leaf.deleted=0
+        JOIN iam_api_resource action ON action.tenant_id=old.tenant_id AND action.resource_code=leaf.permission_code AND action.deleted=0
+        JOIN iam_role_api permitted ON permitted.tenant_id=old.tenant_id AND permitted.role_id=granted.role_id
+                                   AND permitted.api_resource_id=action.id AND permitted.deleted=0
+        WHERE old.tenant_id=#{tenantId} AND old.menu_code=#{previous} AND old.deleted=0
+          AND leaf.menu_code IN <foreach collection="codes" item="code" open="(" close=")" separator=",">#{code}</foreach>
+          AND NOT EXISTS (SELECT 1 FROM iam_role_menu g WHERE g.tenant_id=old.tenant_id AND g.role_id=granted.role_id AND g.menu_id=leaf.id AND g.deleted=0)
+    </insert>
+    <insert id="migrateLegacySubjectMenu">
+        INSERT INTO iam_menu_permission (tenant_id, menu_id, menu_code, subject_type, subject_value, button_codes_json, status, created_by, updated_by)
+        SELECT old.tenant_id, leaf.id, leaf.menu_code, g.subject_type, g.subject_value, JSON_ARRAY(), 'ENABLED', 0, 0
+        FROM iam_menu old JOIN iam_menu_permission g ON g.menu_id=old.id AND g.tenant_id=old.tenant_id AND g.deleted=0 AND g.status='ENABLED'
+        JOIN iam_menu leaf ON leaf.tenant_id=old.tenant_id AND leaf.app_code='real_estate' AND leaf.deleted=0
+        WHERE old.tenant_id=#{tenantId} AND old.menu_code=#{previous} AND old.deleted=0
+          AND leaf.menu_code IN <foreach collection="codes" item="code" open="(" close=")" separator=",">#{code}</foreach>
+          AND NOT EXISTS (SELECT 1 FROM iam_menu_permission existing WHERE existing.tenant_id=old.tenant_id AND existing.menu_id=leaf.id
+                          AND existing.subject_type=g.subject_type AND existing.subject_value=g.subject_value)
     </insert>
 </mapper>

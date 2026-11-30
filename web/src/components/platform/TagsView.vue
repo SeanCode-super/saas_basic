@@ -16,6 +16,7 @@ import {
   Remove
 } from "@element-plus/icons-vue";
 import { useMenuStore } from "@/stores/modules/menu";
+import { matchMenuTrail } from "@/utils/menu-navigation";
 import { resolveRouteTagTitle } from "@/utils/tag-title";
 
 interface TagItem {
@@ -97,6 +98,9 @@ watch(
 watch(
   () => menuStore.navigation,
   () => {
+    // Remove finance/customer record tabs as soon as this identity or job loses the corresponding page.
+    visitedTags.value = visitedTags.value.filter((tag) => !tag.rawPath.startsWith("/apps/real_estate/") ||
+      matchMenuTrail(menuStore.navigation, tag.rawPath, tag.rawQuery || {}).length > 0);
     visitedTags.value.forEach((tag) => {
       if (tag.rawPath !== "/dashboard") {
         tag.title = computeTagTitle(tag.rawPath, tag.rawQuery, tag.routeTitle);

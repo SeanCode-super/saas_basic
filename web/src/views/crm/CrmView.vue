@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
+import { useMenuStore } from "@/stores/modules/menu";
+import { useAuthStore } from "@/stores/modules/auth";
+import { listReOpportunities, type ReOpportunitySummary } from "@/api/modules/real-estate";
+import { crmStageLabel } from "../../../../shared/real-estate/crm";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   Calendar,
@@ -47,6 +51,7 @@ import {
   listCrmCustomers,
   listCrmFollowUpRecords,
   listCrmReceivables,
+  estateWorkspaceEnabled,
   returnCustomerToPool,
   toggleCustomerLock,
   updateCrmBusinessStage,
@@ -65,6 +70,19 @@ import ExportDialog from "@/components/platform/ExportDialog.vue";
 import { fetchCrmCopilotSuggestion, type KnowledgeCitation } from "@/api/modules/ai";
 
 const route = useRoute();
+const router = useRouter(), menus = useMenuStore(), auth = useAuthStore();
+const demandPath = "/apps/real_estate/customers/opportunities";
+const integrationEnabled = ref(false);
+const canSeeDemands = computed(() => integrationEnabled.value && menus.enabledMenus.some(m => m.routePath === demandPath));
+const canSeePool = computed(() => integrationEnabled.value && menus.enabledMenus.some(m => m.routePath === "/apps/real_estate/customers/pool"));
+const demands = ref<ReOpportunitySummary[]>([]);
+const demandIssue = ref("");
+async function openDemand(id?: number) {
+  const target = currentFollowUpTarget.value;
+  const filters={pool:customerPoolFilter.value===1?"people":undefined,search:customerSearch.value||undefined,level:customerLevelFilter.value||undefined,customerPage:crmPage.value>1?String(crmPage.value):undefined};
+  await router.replace({query:{...route.query,...filters,customerId:target.bizId,opportunityId:id}});
+  void router.push(id ? demandPath+"/"+id : {path:demandPath, query:{...filters,customerId:target.bizId,salutation:target.title,intent:"create"}});
+}
 const activeTab = ref<"customers" | "clues" | "businesses" | "contracts" | "receivables">("customers");
 const loading = ref(false);
 const exportDialogVisible = ref(false);
@@ -107,8 +125,9 @@ const stats = ref<CrmStatistics>({
 // 1. 客户与公海池
 const customers = ref<CrmCustomerRow[]>([]);
 const customerPoolFilter = ref<number>(0); // 0: 我的客户, 1: 公海池
-const customerSearch = ref("");
-const customerLevelFilter = ref("");
+const customerSearch = ref(typeof route.query.search==="string" ? route.query.search : "");
+watch(()=>route.query.pool, p=>{if(p==="people"){customerPoolFilter.value=1;void loadCustomers();}}, {flush:"post"});
+const customerLevelFilter = ref(typeof route.query.level==="string" ? route.query.level : "");
 const customerDialogVisible = ref(false);
 const industryMap: Record<string, string> = {
   NEW_ENERGY: "新能源动力科技",
@@ -127,10 +146,11 @@ function formatIndustry(val?: string) {
 }
 
 const customerForm = reactive({
+  customerType: "PERSON",
   name: "",
-  industry: "互联网高科技",
+  industry: "",
   level: "B",
-  source: "ONLINE",
+  source: "UNKNOWN",
   mobile: "",
   telephone: "",
   email: "",
@@ -273,7 +293,7 @@ async function loadStats() {
 }
 
 // 统一分页
-const crmPage = ref(1);
+const crmPage = ref(Math.max(1,Number(route.query.customerPage)||1));
 const crmPageSize = ref(10);
 
 const currentCrmList = computed(() => {
@@ -288,6 +308,7 @@ const currentCrmList = computed(() => {
 });
 
 const paginatedCrmList = computed(() => {
+  if (activeTab.value === "customers") return customers.value;
   const start = (crmPage.value - 1) * crmPageSize.value;
   return currentCrmList.value.slice(start, start + crmPageSize.value);
 });
@@ -297,19 +318,37 @@ watch(activeTab, () => {
 });
 
 // 加载客户列表
+const hasMoreCustomers = ref(false);
+let customerListRequest = 0;
+function searchCustomers() {
+  crmPage.value=1;
+  void loadCustomers();
+}
+function changeCustomerPage(delta:number) {
+  crmPage.value=Math.max(1,crmPage.value+delta);
+  void loadCustomers();
+}
 async function loadCustomers() {
+  const ticket=++customerListRequest;
+  const page=crmPage.value, size=crmPageSize.value;
   loading.value = true;
+  const filters={isPool:customerPoolFilter.value,mine:customerPoolFilter.value===0,
+    keyword:customerSearch.value,level:customerLevelFilter.value};
   try {
-    const res = await listCrmCustomers({
-      isPool: customerPoolFilter.value,
-      keyword: customerSearch.value,
-      level: customerLevelFilter.value
-    });
-    customers.value = res.data || [];
+    const result=await listCrmCustomers({...filters,page,size});
+    if(ticket!==customerListRequest)return;
+    const rows=result.data || [];
+    if (!rows.length && page>1) { searchCustomers();return; }
+    customers.value=rows;
+    hasMoreCustomers.value=false;
+    if (rows.length===size) {
+      const next=await listCrmCustomers({...filters,page:page*size+1,size:1});
+      if(ticket===customerListRequest)hasMoreCustomers.value=Boolean(next.data?.length);
+    }
   } catch (err: any) {
-    ElMessage.error(err.message || "加载客户列表失败");
+    if(ticket===customerListRequest)ElMessage.error(err.message || "加载客户列表失败");
   } finally {
-    loading.value = false;
+    if(ticket===customerListRequest)loading.value=false;
   }
 }
 
@@ -415,16 +454,20 @@ async function handleClaim(row: CrmCustomerRow) {
 
 async function handleReturnToPool(row: CrmCustomerRow) {
   try {
-    await ElMessageBox.confirm(`确认将客户 [${row.name}] 退回公海池吗？公海池内所有销售人员均可重新认领抢单。`, "退回公海确认", {
+    const answer = await ElMessageBox.prompt(`将交出「${row.name}」的客户维护权，请填写交接原因。`, "将整位客户转入公海", {
+      inputValidator: value => Boolean(value?.trim() && value.trim().length <= 256) || "请输入 1 至 256 字的交接原因",
       confirmButtonText: "确认退回",
       cancelButtonText: "取消",
       type: "warning"
     });
-    await returnCustomerToPool(row.id);
+    await returnCustomerToPool(row.id, answer.value.trim());
     ElMessage.success("已退回公海池");
     loadCustomers();
     loadStats();
   } catch (err: any) {
+    if (canSeeDemands.value && String(err?.response?.data?.code || err?.message).match(/MULTI_OPPORTUNITY_POOL_CONFLICT|ACTIVE_OPPORTUNITY|购房|房产/)) {
+      await openFollowUpDrawer("CUSTOMER", row.id, row.name);
+    }
     if (err !== "cancel") ElMessage.error(err.message || "操作失败");
   }
 }
@@ -681,6 +724,13 @@ async function openFollowUpDrawer(bizType: string, bizId: number, title: string)
   followUpForm.nextContactTime = "";
   crmCopilotAdvice.value = null;
   followUpDrawerVisible.value = true;
+  demands.value = [];
+  demandIssue.value = "";
+  if (bizType === "CUSTOMER" && canSeeDemands.value) {
+    void listReOpportunities({customerId:bizId,size:100}).then(rows => {
+      if (currentFollowUpTarget.value.bizId === bizId && currentFollowUpTarget.value.bizType === bizType) demands.value = rows;
+    }).catch(error => { if(currentFollowUpTarget.value.bizId===bizId) demandIssue.value = error.message || "购房需求读取失败"; });
+  }
   await loadFollowUpRecords();
 }
 
@@ -718,7 +768,23 @@ async function handleAddFollowUp() {
   }
 }
 
+watch(() => route.query.customerId, async id => {
+  if (!Number(id)) return;
+  try {
+    const row = (await listCrmCustomers({id:Number(id)})).data?.[0];
+    if (row && Number(route.query.customerId)===row.id) await openFollowUpDrawer("CUSTOMER",row.id,row.name);
+    else ElMessage.warning("当前岗位无法查看该客户主档");
+  } catch(error: any) { ElMessage.error(error.message || "无法读取客户档案"); }
+}, {immediate:true});
 onMounted(() => {
+  void estateWorkspaceEnabled().then(enabled => {
+    integrationEnabled.value=enabled;
+    if(enabled && followUpDrawerVisible.value && currentFollowUpTarget.value.bizType==="CUSTOMER"){
+      const target=currentFollowUpTarget.value;
+      void openFollowUpDrawer(target.bizType,target.bizId,target.title);
+    }
+  }).catch(error => {demandIssue.value=error.message || "房产工作区读取失败";});
+  if(route.query.pool==="people")customerPoolFilter.value=1;
   syncTabFromRoute();
   refreshAll();
 });
@@ -773,28 +839,29 @@ onMounted(() => {
         <el-tab-pane label="客户档案与公海池" name="customers">
           <div class="tab-toolbar">
             <div class="left-actions">
-              <el-radio-group v-model="customerPoolFilter" @change="loadCustomers" size="default">
+              <el-radio-group v-model="customerPoolFilter" @change="searchCustomers" size="default">
                 <el-radio-button :value="0">我的客户</el-radio-button>
-                <el-radio-button :value="1">公海池客户 (待抢单)</el-radio-button>
+                <el-radio-button :value="1">待领客户（{{ stats.poolCustomerCount }} 人）</el-radio-button>
               </el-radio-group>
-              <el-select v-model="customerLevelFilter" placeholder="客户等级" clearable style="width: 130px; margin-left: 12px" @change="loadCustomers">
+              <el-button v-if="canSeePool" @click="router.push('/apps/real_estate/customers/pool')">待接购房需求</el-button>
+              <el-select v-model="customerLevelFilter" placeholder="客户等级" clearable style="width: 130px; margin-left: 12px" @change="searchCustomers">
                 <el-option label="A 级核心" value="A" />
                 <el-option label="B 级重要" value="B" />
                 <el-option label="C 级普通" value="C" />
                 <el-option label="D 级意向" value="D" />
               </el-select>
-              <el-input v-model="customerSearch" placeholder="搜索客户名/编码/手机" clearable style="width: 220px; margin-left: 12px" @keyup.enter="loadCustomers" />
-              <el-button type="primary" :icon="RefreshRight" @click="loadCustomers" style="margin-left: 8px">查询</el-button>
+              <el-input v-model="customerSearch" placeholder="搜索客户名/编码/手机" clearable style="width: 220px; margin-left: 12px" @keyup.enter="searchCustomers" />
+              <el-button type="primary" :icon="RefreshRight" @click="searchCustomers" style="margin-left: 8px">查询</el-button>
             </div>
             <div class="right-actions">
               <el-button :icon="ChatRound" @click="openPhrasesConfigModal">外勤快捷话术配置</el-button>
-              <el-button type="primary" :icon="Plus" @click="customerDialogVisible = true">新建客户</el-button>
+              <el-button v-if="auth.hasPermission('crm:customer:create')" type="primary" :icon="Plus" @click="customerDialogVisible = true">新建客户</el-button>
             </div>
           </div>
 
           <el-table :data="paginatedCrmList" v-loading="loading" stripe border style="width: 100%">
             <el-table-column prop="customerCode" label="客户编号" width="136" show-overflow-tooltip />
-            <el-table-column prop="name" label="企业客户名称" min-width="172" show-overflow-tooltip>
+            <el-table-column prop="name" label="客户名称" min-width="172" show-overflow-tooltip>
               <template #default="{ row }">
                 <span class="customer-name-link" @click="openFollowUpDrawer('CUSTOMER', row.id, row.name)">{{ row.name }}</span>
                 <el-tag size="small" type="danger" v-if="row.lockStatus === 1" style="margin-left: 6px">锁定</el-tag>
@@ -828,13 +895,13 @@ onMounted(() => {
             <el-table-column prop="lastContactTime" label="最后跟进时间" width="128" show-overflow-tooltip />
             <el-table-column label="操作" width="320" align="center" fixed="right">
               <template #default="{ row }">
-                <el-button v-if="row.isPool === 1" link type="success" size="small" :icon="TrendCharts" @click="handleClaim(row)">抢单认领</el-button>
+                <el-button v-if="row.isPool === 1 && auth.hasPermission('crm:customer:claim')" link type="success" size="small" :icon="TrendCharts" @click="handleClaim(row)">抢单认领</el-button>
                 <template v-else>
                   <el-button link type="primary" size="small" :icon="Calendar" @click="openFollowUpDrawer('CUSTOMER', row.id, row.name)">跟进记录</el-button>
                   <el-button link type="warning" size="small" :icon="row.lockStatus === 1 ? Unlock : Lock" @click="handleToggleLock(row)">
                     {{ row.lockStatus === 1 ? '解锁' : '锁定' }}
                   </el-button>
-                  <el-button link type="danger" size="small" :icon="Share" @click="handleReturnToPool(row)">退回公海</el-button>
+                  <el-button v-if="auth.hasPermission('crm:customer:return')" link type="danger" size="small" :icon="Share" @click="handleReturnToPool(row)">将整位客户转入公海</el-button>
                 </template>
                 <el-button link type="danger" size="small" :icon="Delete" @click="handleDeleteCustomer(row)">删除</el-button>
               </template>
@@ -915,7 +982,7 @@ onMounted(() => {
             <el-table-column prop="stage" label="当前所处阶段" width="140" align="center">
               <template #default="{ row }">
                 <el-tag :type="row.stage === 'WON' ? 'success' : row.stage === 'LOST' ? 'danger' : 'primary'" effect="plain">
-                  {{ row.stage === 'INITIAL' ? '初步接洽' : row.stage === 'PROPOSAL' ? '方案报价' : row.stage === 'NEGOTIATION' ? '商务谈判' : row.stage === 'WON' ? '赢单成交' : '输单' }}
+                  {{ crmStageLabel(row.stage) }}
                 </el-tag>
               </template>
             </el-table-column>
@@ -927,7 +994,8 @@ onMounted(() => {
             <el-table-column prop="dealDate" label="预计结单日" width="120" />
             <el-table-column label="操作" min-width="240">
               <template #default="{ row }">
-                <el-button link type="primary" size="small" :icon="TrendCharts" @click="openStageDialog(row)">推进阶段</el-button>
+                <el-button v-if="row.opportunityId && canSeeDemands && auth.hasPermission('biz_real_estate:trade')" link type="primary" size="small" @click="router.push({path:'/apps/real_estate/contracts/quotes',query:{opportunityId:row.opportunityId}})">办理购房交易</el-button>
+                <el-button v-else-if="!row.opportunityId" link type="primary" size="small" :icon="TrendCharts" @click="openStageDialog(row)">推进阶段</el-button>
                 <el-button link type="info" size="small" :icon="Calendar" @click="openFollowUpDrawer('BUSINESS', row.id, row.name)">跟进</el-button>
                 <el-button link type="danger" size="small" :icon="Delete" @click="handleDeleteBusiness(row)">删除</el-button>
               </template>
@@ -1036,7 +1104,15 @@ onMounted(() => {
       </el-tabs>
 
       <div class="crm-pagination-bar">
-        <el-pagination
+        <template v-if="activeTab==='customers'">
+          <el-select v-model="crmPageSize" aria-label="每页客户数量" style="width:110px" @change="searchCustomers">
+            <el-option v-for="n in [10,20,50,100]" :key="n" :value="n" :label="n+' 条/页'"/>
+          </el-select>
+          <el-button :disabled="loading || crmPage===1" @click="changeCustomerPage(-1)">上一页</el-button>
+          <span>第 {{crmPage}} 页</span>
+          <el-button :disabled="loading || !hasMoreCustomers" @click="changeCustomerPage(1)">下一页</el-button>
+        </template>
+        <el-pagination v-else
           v-model:current-page="crmPage"
           v-model:page-size="crmPageSize"
           :page-sizes="[10, 20, 50, 100]"
@@ -1048,12 +1124,13 @@ onMounted(() => {
     </el-card>
 
     <!-- 弹窗 1：新建客户 -->
-    <WorkspacePanel v-model="customerDialogVisible" title="录入企业客户" width="600px">
+    <WorkspacePanel v-model="customerDialogVisible" title="新建客户档案" width="600px">
       <el-form :model="customerForm" label-width="100px">
-        <el-form-item label="企业全称" required>
-          <el-input v-model="customerForm.name" placeholder="请输入企业法定全称" />
+        <el-form-item label="客户类型"><el-radio-group v-model="customerForm.customerType"><el-radio-button value="PERSON">个人</el-radio-button><el-radio-button value="ENTERPRISE">企业</el-radio-button></el-radio-group></el-form-item>
+        <el-form-item :label="customerForm.customerType==='PERSON'?'客户称谓':'企业全称'" required>
+          <el-input v-model="customerForm.name" :placeholder="customerForm.customerType==='PERSON'?'如：张女士':'企业法定全称'" />
         </el-form-item>
-        <el-form-item label="所属行业">
+        <el-form-item v-if="customerForm.customerType==='ENTERPRISE'" label="所属行业">
           <el-select v-model="customerForm.industry" style="width: 100%">
             <el-option label="互联网高科技" value="互联网高科技" />
             <el-option label="智能高端制造" value="智能高端制造" />
@@ -1070,10 +1147,11 @@ onMounted(() => {
           </el-radio-group>
         </el-form-item>
         <el-form-item label="手机号码">
-          <el-input v-model="customerForm.mobile" placeholder="负责人或对接人联系电话" />
+          <el-input v-model="customerForm.mobile" placeholder="手机号码（选填）" />
         </el-form-item>
+        <el-form-item label="固定电话"><el-input v-model="customerForm.telephone" placeholder="固定电话（选填）"/></el-form-item>
         <el-form-item label="联系地址">
-          <el-input v-model="customerForm.address" placeholder="公司经营或发票寄送地址" />
+          <el-input v-model="customerForm.address" :placeholder="customerForm.customerType==='PERSON'?'联系地址（选填）':'公司经营或发票寄送地址'" />
         </el-form-item>
         <el-form-item label="客户备注">
           <el-input v-model="customerForm.remark" type="textarea" :rows="2" placeholder="客户背景与核心诉求描述" />
@@ -1235,6 +1313,12 @@ onMounted(() => {
     <!-- 抽屉：全生命周期跟进记录与时间轴 -->
     <el-drawer v-model="followUpDrawerVisible" :title="'跟进轨迹时间轴 - ' + currentFollowUpTarget.title" size="460px">
       <div class="follow-up-drawer-content">
+        <section v-if="currentFollowUpTarget.bizType==='CUSTOMER' && canSeeDemands">
+          <h3>购房需求</h3>
+          <p v-if="demandIssue">{{ demandIssue }}</p>
+          <p v-for="d in demands" :key="d.id"><el-button :link="Number(route.query.opportunityId)!==d.id" type="primary" @click="openDemand(d.id)">{{ d.title }}</el-button> · {{ d.ownerUserName }}</p>
+          <el-button v-if="auth.hasPermission('biz_real_estate:create')" @click="openDemand()">新增购房需求</el-button>
+        </section>
         <!-- 新增跟进输入框 -->
         <el-card shadow="never" class="add-follow-up-box">
           <div class="follow-up-type-select">
@@ -1297,16 +1381,17 @@ onMounted(() => {
           <el-timeline v-if="followUpRecords.length > 0">
             <el-timeline-item
               v-for="item in followUpRecords"
-              :key="item.id"
+              :key="(item.eventSource || 'FOLLOW_UP') + item.id"
               :timestamp="item.createdAt"
               placement="top"
               type="primary"
             >
               <el-card shadow="hover" class="timeline-card">
                 <div class="timeline-header">
-                  <el-tag size="small" effect="plain">{{ item.followType }}</el-tag>
+                  <el-tag size="small" effect="plain">{{ ({INVITATION:'邀约',APPOINTMENT:'带看',HANDOVER:'交接'} as Record<string,string>)[item.followType] || item.followType }}</el-tag>
                   <span class="timeline-operator">跟进人: {{ item.contactUserName }}</span>
                 </div>
+                <div v-if="item.businessName">{{ item.businessName }}</div>
                 <div class="timeline-content">{{ item.content }}</div>
                 <div v-if="item.nextContactTime" class="timeline-next-time">
                   下次联系: {{ item.nextContactTime }}

@@ -1,37 +1,35 @@
 <template>
   <view class="crm-customer-page">
     <!-- YouTube 同款 iOS 27 晶透标签横向胶囊栏 -->
-    <scroll-view scroll-x class="ios27-chip-scroll" :show-scrollbar="false" style="padding-left: 0; padding-right: 0; margin-bottom: 12px;">
+    <scroll-view scroll-x :scroll-into-view="'crm-tab-'+activeTab" class="ios27-chip-scroll" :show-scrollbar="false" style="padding-left: 0; padding-right: 0; margin-bottom: 12px;">
       <view class="ios27-chip-group">
         <view
-          class="ios27-chip"
+          id="crm-tab-all" class="ios27-chip"
           :class="{ 'is-active': activeTab === 'all' }"
           @click="switchTab('all')"
         >
           <text>全部客户</text>
-          <text class="ios27-chip-badge">{{ customers.length }}</text>
         </view>
         <view
-          class="ios27-chip"
+          id="crm-tab-mine" class="ios27-chip"
           :class="{ 'is-active': activeTab === 'mine' }"
           @click="switchTab('mine')"
         >
           <text>我的私海</text>
-          <text class="ios27-chip-badge">{{ mineCount }}</text>
         </view>
         <view
-          class="ios27-chip"
+          id="crm-tab-pool" class="ios27-chip"
           :class="{ 'is-active': activeTab === 'pool' }"
           @click="switchTab('pool')"
         >
-          <text>公海池待抢</text>
-          <text class="ios27-chip-badge">{{ poolCount }}</text>
+          <text>待领客户{{ poolCount == null ? '' : ' · '+poolCount+' 人' }}</text>
         </view>
+        <view v-if="estatePool" id="crm-tab-demands" class="ios27-chip" :class="{'is-active':activeTab==='demands'}" @click="switchTab('demands')"><text>待接购房需求{{ demandCount == null ? '' : ' · '+demandCount+' 条' }}</text></view>
       </view>
     </scroll-view>
 
     <!-- 搜索栏 -->
-    <view class="search-bar">
+    <view v-if="activeTab!=='demands'" class="search-bar">
       <AppIcon name="search" :size="16" color="#94a3b8" />
       <input
         v-model="keyword"
@@ -43,11 +41,20 @@
     </view>
 
     <!-- 骨架屏加载态 -->
-    <view v-if="loading" class="state-box">
+    <view v-if="loading && !customersReady" class="state-box">
       <AppSkeleton type="list" :count="3" />
     </view>
 
     <!-- 优雅空状态 -->
+    <view v-else-if="loadError" class="state-box"><AppEmpty :title="loadError" action-text="重新读取" @action="loadData()"/></view>
+    <view v-else-if="activeTab==='demands'" class="customer-list">
+      <AppEmpty v-if="!poolDemands.length" title="当前没有待接购房需求" description="门店有可认领的购房需求时，会出现在这里。"/>
+      <view v-for="d in poolDemands" :key="d.opportunityId" class="customer-card">
+        <text class="customer-name">{{ d.opportunityCode }}</text><text v-if="d.dropReason">{{ d.dropReason }}</text>
+        <text v-if="d.nextAction">下一步 · {{ d.nextAction }}</text>
+        <button class="action-btn is-claim" @click="claimDemand(d.opportunityId)">认领这条需求</button>
+      </view>
+    </view>
     <view v-else-if="filteredList.length === 0" class="state-box">
       <AppEmpty
         type="data"
@@ -82,16 +89,16 @@
             <text class="meta-label">对接联系：</text>
             <text class="meta-value">{{ item.contactName || '经办人' }}</text>
           </view>
-          <view class="meta-row" @click.stop="makeCall(item.phone)">
+          <view class="meta-row" @click.stop="makeCall(item.phone, item.inPool)">
             <text class="meta-label">联系电话：</text>
             <view class="meta-phone-wrap">
               <AppIcon name="phone" :size="12" color="#0284c7" />
-              <text class="meta-value phone-value">{{ item.phone || '13800138000' }}</text>
+              <text class="meta-value phone-value">{{ formatPhoneDisplay(item.phone, item.inPool) }}</text>
             </view>
           </view>
           <view class="meta-row">
-            <text class="meta-label">所属行业：</text>
-            <text class="meta-value">{{ formatIndustry(item.industry) }}</text>
+            <text class="meta-label">{{item.customerType==='PERSON'?'客户类型：':'所属行业：'}}</text>
+            <text class="meta-value">{{item.customerType==='PERSON'?'个人':formatIndustry(item.industry)}}</text>
           </view>
           <view class="meta-row">
             <text class="meta-label">客户经理：</text>
@@ -102,7 +109,7 @@
         <!-- 移动端快捷操作条 -->
         <view class="card-actions" @click.stop>
           <template v-if="item.inPool">
-            <button class="action-btn is-claim" @click="handleClaim(item)">
+            <button v-if="customerAction('claim')" class="action-btn is-claim" @click="handleClaim(item)">
               立即认领抢单
             </button>
             <button class="action-btn is-delete" @click="handleDelete(item)">
@@ -113,8 +120,8 @@
             <button class="action-btn is-follow" @click="goFollowUp(item)">
               写外勤拜访
             </button>
-            <button class="action-btn is-return" @click="handleReturn(item)">
-              退回公海
+            <button v-if="customerAction('return')" class="action-btn is-return" @click="handleReturn(item)">
+              将整位客户转入公海
             </button>
             <button class="action-btn is-delete" @click="handleDelete(item)">
               删除
@@ -125,7 +132,8 @@
     </view>
 
     <!-- 底部悬浮新建按钮 -->
-    <view class="float-btn" @click="openCreateModal">
+    <button v-if="more" @click="loadData(false,true)">加载更多</button>
+    <view v-if="activeTab!=='demands' && customerAction('create')" class="float-btn" @click="openCreateModal">
       <text class="float-icon">+</text>
       <text class="float-label">新建客户</text>
     </view>
@@ -133,7 +141,7 @@
     <!-- 1. 客户全景档案抽屉 -->
     <AppModal
       v-model:visible="detailModalVisible"
-      title="企业客户全景档案"
+      title="客户档案"
       mode="sheet"
       :show-cancel="false"
       confirm-text="关闭返回"
@@ -147,7 +155,7 @@
               {{ selectedCustomer.inPool ? '公海共享' : '专属私海' }}
             </text>
           </view>
-          <text class="sheet-code">统一客户编码：{{ selectedCustomer.customerCode || 'CUST-2026-AUTO' }}</text>
+          <text class="sheet-code">客户编码：{{ selectedCustomer.customerCode }}</text>
         </view>
 
         <view class="sheet-info-grid">
@@ -175,9 +183,21 @@
         </view>
 
         <view class="sheet-action-btns">
-          <button class="sheet-btn btn-call" @click="makeCall(selectedCustomer.phone)">
+          <template v-if="estateQuery && !selectedCustomer.inPool">
+            <text>购房需求</text>
+            <text v-if="demandError">{{ demandError }}</text>
+            <button v-for="d in demands" :key="d.id" class="sheet-btn btn-follow" @click="openDemand(d.id)">{{d.title}} · {{ d.ownerUserName }}</button>
+            <button v-if="hasReAction('create')" class="sheet-btn btn-follow" @click="newDemand">新增购房需求</button>
+          </template>
+          <button
+            class="sheet-btn btn-call"
+            :disabled="selectedCustomer.inPool || !selectedCustomer.phone || selectedCustomer.phone.includes('*')"
+            @click="makeCall(selectedCustomer.phone, selectedCustomer.inPool)"
+          >
             <AppIcon name="phone" :size="16" color="#ffffff" />
-            <text>直接呼叫 ({{ selectedCustomer.phone || '暂无号码' }})</text>
+            <text>
+              {{ selectedCustomer.inPool ? '公海待认领（认领后查看号码）' : `直接呼叫 (${formatPhoneDisplay(selectedCustomer.phone, selectedCustomer.inPool)})` }}
+            </text>
           </button>
           <button class="sheet-btn btn-follow" @click="goFollowUp(selectedCustomer)">
             <AppIcon name="edit" :size="16" color="#0284c7" />
@@ -201,20 +221,21 @@
     >
       <view class="create-form">
         <view class="form-row">
-          <text class="form-label">企业全称 *</text>
-          <input v-model="createForm.name" class="form-input" placeholder="输入客户企业法人全称..." />
+          <picker :range="['个人','企业']" @change="createForm.customerType=Number($event.detail.value)===1?'ENTERPRISE':'PERSON'"><view class="form-input">客户类型 · {{createForm.customerType==='PERSON'?'个人':'企业'}}</view></picker>
+          <text class="form-label">{{createForm.customerType==='PERSON'?'客户称谓':'企业全称'}} *</text>
+          <input v-model="createForm.name" class="form-input" :placeholder="createForm.customerType==='PERSON'?'如：张女士':'输入企业法定全称'" />
         </view>
-        <view class="form-row">
+        <view v-if="createForm.customerType==='ENTERPRISE'" class="form-row">
           <text class="form-label">所属行业</text>
           <input v-model="createForm.industry" class="form-input" placeholder="例如: 人工智能 / 高端制造" />
         </view>
         <view class="form-row">
-          <text class="form-label">对接联系人</text>
-          <input v-model="createForm.contactName" class="form-input" placeholder="输入关键联系人姓名" />
+          <text class="form-label">座机（选填）</text>
+          <input v-model="createForm.telephone" class="form-input" placeholder="区号及号码" />
         </view>
         <view class="form-row">
-          <text class="form-label">联系电话</text>
-          <input v-model="createForm.phone" class="form-input" placeholder="输入手机号或座机" />
+          <text class="form-label">手机号（选填）</text>
+          <input v-model="createForm.phone" class="form-input" placeholder="未留电话可直接保存" />
         </view>
       </view>
     </AppModal>
@@ -222,7 +243,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, reactive, ref } from "vue";
 import { onPullDownRefresh, onShow } from "@dcloudio/uni-app";
 import AppIcon from "../../components/ui/AppIcon.vue";
 import AppSkeleton from "../../components/ui/AppSkeleton.vue";
@@ -240,13 +261,28 @@ import {
   formatCustomerLevel,
   formatOwnerName
 } from "../../utils/dict";
-import { getCachedData, setCachedData } from "../../utils/warm-cache";
+import { sessionGeneration } from "../../utils/warm-cache";
+import { takeCrmDestination, rememberPoolTab, type CustomerTab } from "../../utils/crm-navigation";
+import { estateReadState } from "../../utils/re-read-state";
+import { currentReUser, estateViewScope, estateAccessDenied, hasReAction, mobileWorkUrl, workspaceNavigation } from "../../utils/re-navigation";
+import { request } from "../../utils/request";
+import { apiListRealEstateOpportunities, apiListRePoolOpportunities, apiClaimRePoolOpportunity, type MobileReOpportunitySummary } from "../../api/real-estate";
 
-const activeTab = ref<"all" | "mine" | "pool">("all");
+const activeTab = ref<CustomerTab>("all");
+const estatePool = ref(false), estateQuery = ref(false), poolDemands = ref<any[]>([]), demands = ref<MobileReOpportunitySummary[]>([]);
+const loadError = ref(""), demandError=ref(""), more=ref(false);
+const poolCount=ref<number>(), demandCount=ref<number>();
+let sequence=0, currentPage=1;
 const keyword = ref("");
-const loading = ref(false);
+function customerAction(action:string) {
+  const permissions:string[]=currentReUser()?.permissions || [];
+  return permissions.some(p=>p==="*" || p==="*:*:*" || p==="crm:customer:"+action);
+}
+const loading = ref(true);
+const customerState=estateReadState(), customersReady=customerState.ready;
+let lastScope="", countSequence=0;
 // 核心优化：温热缓存初始挂载，实现 0 毫秒首帧直出，绝不让用户看到骨架屏跳闪
-const customers = ref<any[]>(getCachedData("CUSTOMERS", []));
+const customers = ref<any[]>([]);
 
 // 详情抽屉
 const detailModalVisible = ref(false);
@@ -257,13 +293,12 @@ const createModalVisible = ref(false);
 const createSubmitting = ref(false);
 const createForm = reactive({
   name: "",
-  industry: "科技互联网",
-  contactName: "",
+  industry: "",
+  customerType:"PERSON",
+  telephone: "",
   phone: ""
 });
 
-const mineCount = computed(() => customers.value.filter((c) => !c.inPool).length);
-const poolCount = computed(() => customers.value.filter((c) => c.inPool).length);
 
 const filteredList = computed(() => {
   return customers.value.filter((item) => {
@@ -280,13 +315,20 @@ const filteredList = computed(() => {
   });
 });
 
-async function loadData(isRefresh = false) {
-  // 若已有缓存/温热数据，绝对不展示突兀的整页骨架屏，后台静默校准数据
-  if (!isRefresh && customers.value.length === 0) {
-    loading.value = true;
-  }
+async function loadData(_refresh = false, append = false) {
+  const version=++sequence, generation=sessionGeneration(), page=append?currentPage+1:1;
+  const view=customerState.begin(activeTab.value,keyword.value.trim());
+  const current=()=>sequence===version && sessionGeneration()===generation && view.current();
+  loading.value=true; loadError.value="";
+  if (view.changed) { customers.value=[]; poolDemands.value=[]; more.value=false; }
   try {
+    if(activeTab.value==="demands") {
+      const rows=await apiListRePoolOpportunities(page);
+      if(current()){ view.confirm();poolDemands.value=append?[...poolDemands.value,...rows]:rows; more.value=rows.length===20; currentPage=page; }
+      return;
+    }
     const list = await apiGetCustomers({
+      mine: activeTab.value==="mine", page,
       isPool: activeTab.value === "all" ? undefined : (activeTab.value === "pool" ? 1 : 0),
       keyword: keyword.value.trim() || undefined
     });
@@ -300,32 +342,58 @@ async function loadData(isRefresh = false) {
       level: formatCustomerLevel(c.level),
       customerCode: (c.customerCode || "").replace("CUST-", "KH-")
     }));
-    customers.value = mapped;
-    setCachedData("CUSTOMERS", mapped);
-  } catch {
-    // 接口异常时保持当前界面稳定，不弹错误白屏
+    if(current()){view.confirm();customers.value=append?[...customers.value,...mapped]:mapped;more.value=list.length===50;currentPage=page;}
+  } catch (error:any) {
+    if(current()){if(estateAccessDenied(error)){customers.value=[];poolDemands.value=[];customersReady.value=false;}loadError.value=error.message || "读取失败";}
   } finally {
-    loading.value = false;
+    if(current()) loading.value = false;
     uni.stopPullDownRefresh();
   }
 }
 
-onMounted(() => {
-  // 静默更新，不干扰界面显示
-  loadData(true);
-});
-
-onShow(() => {
-  // 切换回前台时静默对齐最新状态
-  loadData(true);
+async function refreshCounts() {
+  const generation=sessionGeneration(), scope=estateViewScope(), ticket=++countSequence;
+  const [people,items]=await Promise.allSettled([
+    request<number>({url:"/api/crm/customers/pool-count",silent:true}),
+    estatePool.value?request<number>({url:"/api/real-estate/pools/opportunities/count",silent:true}):Promise.resolve(undefined)
+  ]);
+  if(generation!==sessionGeneration() || ticket!==countSequence || scope!==estateViewScope())return;
+  if(people.status==="fulfilled")poolCount.value=people.value;
+  else if(estateAccessDenied(people.reason))poolCount.value=undefined;
+  if(items.status==="fulfilled")demandCount.value=items.value;
+  else if(estateAccessDenied(items.reason))demandCount.value=undefined;
+}
+onShow(async () => {
+  const target=takeCrmDestination(), generation=sessionGeneration();
+  const scope=estateViewScope();
+  if (scope!==lastScope || target && target.tab!==activeTab.value) {
+    customersReady.value=false;loading.value=true;customers.value=[];poolDemands.value=[];more.value=false;
+    detailModalVisible.value=false;selectedCustomer.value=null;
+  }
+  if(scope!==lastScope){lastScope=scope;poolCount.value=undefined;demandCount.value=undefined;estateQuery.value=false;estatePool.value=false;}
+  if(target) {activeTab.value=target.tab;keyword.value="";}
+  try {
+    const [nav,integrated]=await Promise.all([workspaceNavigation(),request<boolean>({url:"/api/crm/estate-integration",silent:true})]);
+    const paths=(integrated?nav.groups:[]).flatMap(g=>g.pages.map(p=>g.key+"/"+p.key));
+    if(generation!==sessionGeneration())return;
+    estatePool.value=paths.includes("customers/pool"); estateQuery.value=paths.includes("customers/opportunities");
+  } catch {estatePool.value=false;estateQuery.value=false;}
+  if(activeTab.value==="demands" && !estatePool.value)activeTab.value="pool";
+  void refreshCounts();void loadData();
+  if(target?.customerId) {
+    const [row]=await apiGetCustomers({id:target.customerId});
+    if(row)openCustomerDetail({...row,inPool:row.isPool===1,phone:row.mobile || row.telephone,ownerName:row.ownerUserName});
+    else uni.showToast({title:"当前岗位无法查看该客户主档",icon:"none"});
+  } else if(detailModalVisible.value && selectedCustomer.value) openCustomerDetail(selectedCustomer.value);
 });
 
 onPullDownRefresh(() => {
   loadData(true);
 });
 
-function switchTab(tab: "all" | "mine" | "pool") {
+function switchTab(tab: CustomerTab) {
   activeTab.value = tab;
+  rememberPoolTab(tab);
   loadData(true);
 }
 
@@ -342,10 +410,37 @@ function resetFilter() {
 function openCustomerDetail(cust: any) {
   selectedCustomer.value = cust;
   detailModalVisible.value = true;
+  demandError.value="";demands.value=[];
+  if(estateQuery.value && !cust.inPool) apiListRealEstateOpportunities({customerId:cust.id}).then(rows=>{
+    if(selectedCustomer.value?.id===cust.id)demands.value=rows;
+  }).catch(error=>{if(selectedCustomer.value?.id===cust.id)demandError.value=error.message || "需求读取失败";});
+}
+function openDemand(id:number){uni.navigateTo({url:mobileWorkUrl("customers","opportunities",id)});}
+function newDemand(){
+  const c=selectedCustomer.value;
+  uni.navigateTo({url:mobileWorkUrl("customers","opportunities")+"&intent=create&customerId="+c.id+"&salutation="+encodeURIComponent(c.name)});
+}
+async function claimDemand(id:number) {
+  try {await apiClaimRePoolOpportunity(id);openDemand(id);}
+  finally {void loadData();void refreshCounts();}
 }
 
-function makeCall(phone: string) {
-  if (!phone) return;
+function formatPhoneDisplay(phone?: string, inPool?: boolean) {
+  if (inPool) {
+    return phone && phone.includes("*") ? phone : "认领后可见";
+  }
+  return phone || "暂无号码";
+}
+
+function makeCall(phone: string, inPool = false) {
+  if (inPool) {
+    uni.showToast({ title: "公海客户请先认领后再联系", icon: "none" });
+    return;
+  }
+  if (!phone || phone.includes("*")) {
+    uni.showToast({ title: "当前暂无可拨打的完整号码", icon: "none" });
+    return;
+  }
   uni.makePhoneCall({
     phoneNumber: phone,
     fail: () => {
@@ -373,7 +468,7 @@ function handleClaim(item: any) {
           uni.showToast({ title: "抢单认领成功！", icon: "success" });
           loadData(true);
         } catch {
-          // The request layer reports the rejection; preserve server state.
+          await loadData(); await refreshCounts();
         }
       }
     }
@@ -382,16 +477,18 @@ function handleClaim(item: any) {
 
 function handleReturn(item: any) {
   uni.showModal({
-    title: "退回公海确认",
-    content: `确定将【${item.name}】退回公海池吗？退回后其他销售均可抢单。`,
+    title: `将「${item.name}」整户转入公海`,
+    editable:true, placeholderText:"请填写交接原因",
     success: async (res) => {
       if (res.confirm) {
         try {
-          await apiReturnCustomerToPool(item.id);
+          const reason=(res.content || "").trim();
+          if(!reason || reason.length>256){uni.showToast({title:"请填写 1 至 256 字的原因",icon:"none"});return;}
+          await apiReturnCustomerToPool(item.id,reason);
           uni.showToast({ title: "已退回公海", icon: "none" });
           loadData(true);
-        } catch {
-          // The request layer reports the rejection; preserve server state.
+        } catch (error:any) {
+          if(estateQuery.value && /购房|房产/.test(error.message)) openCustomerDetail(item);
         }
       }
     }
@@ -424,26 +521,26 @@ function handleDelete(item: any) {
 
 function openCreateModal() {
   createForm.name = "";
-  createForm.industry = "科技互联网";
-  createForm.contactName = "";
+  createForm.industry = "";
+  createForm.customerType = "PERSON";
+  createForm.telephone = "";
   createForm.phone = "";
   createModalVisible.value = true;
 }
 
 async function submitCreateCustomer() {
   if (!createForm.name.trim()) {
-    uni.showToast({ title: "请输入企业全称", icon: "none" });
+    uni.showToast({ title: "请填写客户名称", icon: "none" });
     return;
   }
   createSubmitting.value = true;
   try {
     await apiCreateCustomer({
       name: createForm.name.trim(),
-      industry: createForm.industry.trim() || "科技互联网",
-      level: "A 级客户",
-      contactName: createForm.contactName.trim() || "企业负责人",
-      phone: createForm.phone.trim() || "13800000000",
-      inPool: false
+      customerType:createForm.customerType,
+      industry:createForm.customerType==="ENTERPRISE"?createForm.industry.trim():undefined,
+      mobile:createForm.phone.trim() || undefined,
+      telephone:createForm.telephone.trim() || undefined
     });
     uni.showToast({ title: "客户已录入私海", icon: "success" });
     createModalVisible.value = false;
@@ -455,9 +552,6 @@ async function submitCreateCustomer() {
   }
 }
 
-onMounted(() => {
-  loadData();
-});
 </script>
 
 <style scoped>

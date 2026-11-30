@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
+import ReReminderInbox from "@/views/real_estate/ReReminderInbox.vue";
+import {useMenuStore} from "@/stores/modules/menu";
+import {estateWorkspaceEnabled} from "@/api/modules/crm";
+import {http} from "@/api/http";
 import { useRouter } from "vue-router";
 import {
   Bell,
@@ -18,6 +22,28 @@ const router = useRouter();
 const notificationStore = useNotificationStore();
 const activeCategory = ref<NotifyCategory>("ALL");
 const popoverVisible = ref(false);
+const menu=useMenuStore(),estateUnread=ref(0),estateRevision=ref(0);
+const estateAvailable=ref(false);
+const hasEstateMenu=computed(()=>menu.enabledMenus.some(m=>m.visible && m.routePath==="/apps/real_estate/work/notifications"));
+const estateInbox=computed(()=>hasEstateMenu.value && estateAvailable.value);
+const totalUnread=computed(()=>notificationStore.unreadCount+estateUnread.value);
+let countSequence=0;
+async function countEstate() {
+  const ticket=++countSequence;
+  if(!hasEstateMenu.value){estateAvailable.value=false;estateUnread.value=0;return;}
+  try{
+    const enabled=await estateWorkspaceEnabled();
+    if(ticket!==countSequence)return;
+    estateAvailable.value=enabled;
+    const count=enabled ? (await http.get("/real-estate/notifications/unread-count")).data.data : 0;
+    if(ticket===countSequence)estateUnread.value=count;
+  }catch{ /* The notification list has its own retry action. */ }
+}
+watch([hasEstateMenu,popoverVisible],()=>{estateRevision.value++;void countEstate();},{immediate:true});
+async function readAll() {
+  await notificationStore.markAllRead();
+  if(estateInbox.value){await http.post("/real-estate/notifications/read-all");estateRevision.value++;await countEstate();}
+}
 const testSending = ref(false);
 
 const filteredMessages = computed(() => {
@@ -98,8 +124,8 @@ onMounted(() => {
     <template #reference>
       <button class="notif-trigger-btn" aria-label="消息通知中心">
         <el-badge
-          :value="notificationStore.unreadCount"
-          :hidden="notificationStore.unreadCount === 0"
+          :value="totalUnread"
+          :hidden="totalUnread === 0"
           :max="99"
           class="notif-badge"
         >
@@ -123,8 +149,8 @@ onMounted(() => {
             link
             type="primary"
             size="small"
-            :disabled="notificationStore.unreadCount === 0"
-            @click="notificationStore.markAllRead()"
+            :disabled="totalUnread === 0"
+            @click="readAll"
           >
             全部已读
           </el-button>
@@ -165,6 +191,7 @@ onMounted(() => {
 
       <!-- Message List -->
       <div v-loading="notificationStore.loading" class="notif-list">
+        <ReReminderInbox v-if="popoverVisible && estateInbox && activeCategory==='ALL'" :revision="estateRevision" @read="countEstate"/>
         <div
           v-for="item in filteredMessages"
           :key="item.id"
@@ -190,7 +217,7 @@ onMounted(() => {
           </div>
         </div>
 
-        <div v-if="filteredMessages.length === 0" class="notif-empty">
+        <div v-if="filteredMessages.length === 0 && (activeCategory!=='ALL' || !estateInbox)" class="notif-empty">
           <el-icon :size="32" class="empty-icon"><CircleCheck /></el-icon>
           <span>暂无未读消息</span>
         </div>

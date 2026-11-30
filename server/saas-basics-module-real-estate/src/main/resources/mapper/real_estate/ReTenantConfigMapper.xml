@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReTenantConfigMapper">
+  <select id="salesCities" resultType="string">
+    SELECT sales_cities FROM biz_re_tenant_config WHERE tenant_id = #{tenantId} AND deleted = 0
+    <if test="lock">FOR UPDATE</if>
+  </select>
+  <insert id="ensureCityConfig">
+    INSERT INTO biz_re_tenant_config (tenant_id, created_by, updated_by) VALUES (#{tenantId}, #{actor}, #{actor})
+    ON DUPLICATE KEY UPDATE id = id
+  </insert>
+  <update id="updateSalesCities">
+    UPDATE biz_re_tenant_config SET sales_cities = #{cities,typeHandler=org.apache.ibatis.type.StringTypeHandler},
+      updated_by = #{actor}, updated_at = CURRENT_TIMESTAMP
+    WHERE tenant_id = #{tenantId} AND deleted = 0
+  </update>
+</mapper>

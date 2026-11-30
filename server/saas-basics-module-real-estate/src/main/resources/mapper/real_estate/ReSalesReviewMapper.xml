@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReSalesReviewMapper">
+ <sql id="visitScope"> (#{scope.all} OR a.owner_user_id=#{scope.userId} OR a.owner_dept_id IN <foreach collection="scope.departments" item="d" open="(" close=")" separator=",">#{d}</foreach>) </sql>
+ <select id="timezone" resultType="string">SELECT timezone FROM plat_tenant WHERE id=#{tenant} AND deleted=0</select>
+ <select id="attendance" resultType="java.util.LinkedHashMap">
+  SELECT COUNT(CASE WHEN timelyCancel=0 AND walkIn=0 THEN 1 END) due,
+         COUNT(CASE WHEN timelyCancel=0 AND walkIn=0 AND arrived=1 THEN 1 END) fulfilled,
+         COUNT(CASE WHEN timelyCancel=1 THEN 1 END) cancelled,COUNT(CASE WHEN walkIn=1 THEN 1 END) walkIns
+  FROM (SELECT a.visit_mode='WALK_IN' walkIn, a.status IN ('COMPLETED','LATE_COMPLETED') arrived,
+          IF(a.status='CANCELLED' AND a.cancelled_at &lt; a.scheduled_start_at,1,0) timelyCancel
+        FROM biz_re_visit_appointment a JOIN biz_re_appointment_chain c ON c.tenant_id=a.tenant_id AND c.id=a.chain_id AND c.active_appointment_id=a.id
+        LEFT JOIN biz_re_invitation i ON i.tenant_id=a.tenant_id AND i.id=a.invitation_id AND i.deleted=0
+        WHERE a.tenant_id=#{tenant} AND a.deleted=0 AND <include refid="visitScope"/>
+          AND ((a.visit_mode='WALK_IN' AND a.status IN ('COMPLETED','LATE_COMPLETED') AND a.actual_start_at &gt;= #{start} AND a.actual_start_at &lt; #{until})
+            OR (a.visit_mode&lt;&gt;'WALK_IN' AND i.status='ACCEPTED' AND a.scheduled_start_at &gt;= #{start} AND a.scheduled_start_at &lt; #{until}))
+          <if test="project != null">AND a.project_code=(SELECT project_code FROM biz_re_project WHERE tenant_id=#{tenant} AND id=#{project} AND deleted=0)</if>) samples
+ </select>
+ <select id="transactions" resultType="java.util.LinkedHashMap">
+   SELECT COUNT(CASE WHEN signed_at &gt;= #{start} AND signed_at &lt; #{end} THEN 1 END) signed,
+          COUNT(CASE WHEN cancelled_at &gt;= #{start} AND cancelled_at &lt; #{end} THEN 1 END) rescinded
+   FROM biz_re_order o WHERE o.tenant_id=#{tenant} AND o.deleted=0 AND o.signed_at IS NOT NULL
+     AND (#{scope.all} OR o.owner_user_id=#{scope.userId} OR o.owner_dept_id IN <foreach collection="scope.departments" item="d" open="(" close=")" separator=",">#{d}</foreach>)
+     <if test="project!=null">AND o.project_id=#{project}</if>
+ </select>
+ <select id="feedback" resultType="java.util.LinkedHashMap">
+  SELECT u.id,u.unit_label unitLabel,p.project_name project,COUNT(DISTINCT a.id) samples,
+   COUNT(DISTINCT CASE WHEN d.decision='PASS' THEN a.id END) changed,
+   COUNT(DISTINCT CASE WHEN d.decision IS NULL OR (d.decision='PASS' AND (d.reason_code IS NULL OR d.reason_code='UNKNOWN')) THEN a.id END) unknownReasons,
+   COUNT(DISTINCT CASE WHEN d.reason_code='PRICE' THEN a.id END) priceReasons,COUNT(DISTINCT CASE WHEN d.reason_code='LAYOUT' THEN a.id END) layoutReasons,
+   COUNT(DISTINCT CASE WHEN d.reason_code='SURROUNDINGS' THEN a.id END) surroundingsReasons
+  FROM biz_re_visit_appointment a JOIN biz_re_project p ON p.tenant_id=a.tenant_id AND p.project_code=a.project_code AND p.deleted=0
+   JOIN JSON_TABLE(IF(JSON_VALID(a.unit_labels_json),a.unit_labels_json,JSON_ARRAY()),'$[*]' COLUMNS(label VARCHAR(128) PATH '$')) labels
+   JOIN biz_re_unit u ON u.tenant_id=a.tenant_id AND u.project_id=p.id AND u.unit_label=labels.label COLLATE utf8mb4_unicode_ci AND u.deleted=0
+   LEFT JOIN biz_re_visit_unit_decision d ON d.tenant_id=a.tenant_id AND d.appointment_id=a.id AND d.unit_id=u.id
+  WHERE a.tenant_id=#{tenant} AND a.deleted=0 AND a.status IN ('COMPLETED','LATE_COMPLETED') AND a.actual_start_at &gt;= #{start} AND a.actual_start_at &lt; #{end}
+    AND <include refid="visitScope"/> <if test="project!=null">AND p.id=#{project}</if>
+  GROUP BY u.id,u.unit_label,p.project_name ORDER BY changed DESC,samples DESC,u.id LIMIT 100
+ </select>
+ <select id="visitUnit" resultType="long">SELECT u.id FROM biz_re_visit_appointment a JOIN biz_re_project p ON p.tenant_id=a.tenant_id AND p.project_code=a.project_code AND p.deleted=0 JOIN biz_re_unit u ON u.tenant_id=p.tenant_id AND u.project_id=p.id AND u.deleted=0 AND u.unit_label=#{label}
+  WHERE a.id=#{visit} AND a.tenant_id=#{tenant} AND a.deleted=0</select>
+ <insert id="addUnitDecision">
+  INSERT INTO biz_re_visit_unit_decision(tenant_id,appointment_id,unit_id,decision,reason_code,actor_id)
+  SELECT a.tenant_id,a.id,u.id,#{decision},#{reason},#{actor} FROM biz_re_visit_appointment a JOIN biz_re_project p ON p.tenant_id=a.tenant_id AND p.project_code=a.project_code
+   JOIN biz_re_unit u ON u.tenant_id=a.tenant_id AND u.project_id=p.id AND u.id=#{unit} AND u.deleted=0
+  WHERE a.tenant_id=#{tenant} AND a.id=#{visit} AND a.deleted=0 AND a.status IN ('COMPLETED','LATE_COMPLETED')
+   AND (a.owner_user_id=#{actor} OR a.host_user_id=#{actor} OR (a.delegate_user_id=#{actor} AND a.recap_grace_until&gt;=NOW()))
+   AND JSON_CONTAINS(IF(JSON_VALID(a.unit_labels_json),a.unit_labels_json,'[]'),JSON_QUOTE(u.unit_label))
+  ON DUPLICATE KEY UPDATE decision=VALUES(decision),reason_code=VALUES(reason_code),actor_id=VALUES(actor_id),recorded_at=NOW()
+ </insert>
+ <insert id="assignReviewTask">
+  INSERT INTO biz_re_work_plan(tenant_id,owner_user_id,task_type,title,plan_date,status,created_by)
+  SELECT u.tenant_id,u.id,'UNIT_REVIEW',LEFT(CONCAT(p.project_name,' ',h.unit_label,' · ',#{title}),256),#{due},'TODO',#{scope.userId}
+  FROM iam_user u JOIN iam_employee e ON e.tenant_id=u.tenant_id AND e.id=u.employee_id AND e.deleted=0
+  JOIN biz_re_unit h ON h.tenant_id=u.tenant_id AND h.id=#{unit} AND h.deleted=0 JOIN biz_re_project p ON p.tenant_id=u.tenant_id AND p.id=h.project_id AND p.deleted=0
+  WHERE u.tenant_id=#{tenant} AND u.id=#{user} AND u.status='ENABLED' AND u.deleted=0
+   AND EXISTS(SELECT 1 FROM biz_re_visit_appointment a WHERE a.tenant_id=#{tenant} AND a.project_code=p.project_code AND a.deleted=0 AND a.status IN ('COMPLETED','LATE_COMPLETED') AND <include refid="visitScope"/>
+       AND JSON_CONTAINS(IF(JSON_VALID(a.unit_labels_json),a.unit_labels_json,'[]'),JSON_QUOTE(h.unit_label)))
+   AND (#{scope.all} OR e.dept_id IN <foreach collection="scope.departments" item="d" open="(" close=")" separator=",">#{d}</foreach>)
+ </insert>
+ <select id="sameProposal" resultType="long">SELECT MAX(id) FROM biz_re_price_proposal WHERE tenant_id=#{tenant} AND unit_id=#{u.id} AND status='PENDING' AND source_version=#{u.priceVersion}
+  AND total_price=#{p.totalPrice} AND unit_price &lt;=&gt; #{p.unitPrice} AND filed_price &lt;=&gt; #{p.filedPrice} AND max_discount_pct &lt;=&gt; #{p.maxDiscountPct}</select>
+ <insert id="addProposal">INSERT INTO biz_re_price_proposal(tenant_id,project_id,unit_id,source_version,old_total,total_price,unit_price,filed_price,max_discount_pct,reason,created_by)
+  VALUES(#{tenant},#{u.projectId},#{u.id},#{u.priceVersion},#{u.totalPrice},#{p.totalPrice},#{p.unitPrice},#{p.filedPrice},#{p.maxDiscountPct},'销控导入提出变价',#{user})</insert>
+ <select id="proposals" resultType="java.util.LinkedHashMap">SELECT d.id,u.unit_label unitLabel,d.old_total oldTotal,d.total_price totalPrice,d.status,d.review_note note,d.created_by createdBy FROM biz_re_price_proposal d JOIN biz_re_unit u ON u.tenant_id=d.tenant_id AND u.id=d.unit_id WHERE d.tenant_id=#{tenant} AND d.project_id=#{project} ORDER BY d.id DESC LIMIT 100</select>
+ <select id="lockProposal" resultType="long">SELECT unit_id FROM biz_re_price_proposal WHERE tenant_id=#{tenant} AND id=#{id} AND status='PENDING' FOR UPDATE</select>
+ <update id="applyProposal">UPDATE biz_re_unit u JOIN biz_re_price_proposal p ON p.tenant_id=u.tenant_id AND p.unit_id=u.id SET u.unit_price=p.unit_price,u.total_price=p.total_price,u.filed_price=p.filed_price,u.max_discount_pct=p.max_discount_pct,u.price_version=u.price_version+1,u.version=u.version+1 WHERE p.tenant_id=#{tenant} AND p.id=#{id} AND p.status='PENDING' AND p.source_version=u.price_version AND u.deleted=0</update>
+ <update id="decideProposal">UPDATE biz_re_price_proposal SET status=#{status},reviewed_by=#{user},reviewed_at=NOW(),review_note=#{note} WHERE tenant_id=#{tenant} AND id=#{id} AND status='PENDING'</update>
+ <select id="recipients" resultType="java.util.LinkedHashMap">
+  SELECT DISTINCT o.id opportunityId,o.owner_user_id userId FROM biz_re_opportunity o JOIN (
+    SELECT q.opportunity_id id FROM biz_re_quote q WHERE q.tenant_id=#{tenant} AND q.unit_id=#{unit} AND q.valid_until>NOW()
+    UNION SELECT s.opportunity_id FROM biz_re_share_grant s WHERE s.tenant_id=#{tenant} AND s.revoked=0 AND s.expires_at&gt;NOW()
+     AND JSON_CONTAINS(IF(JSON_VALID(s.unit_ids_json),s.unit_ids_json,'[]'),CAST(#{unit} AS CHAR))
+    UNION SELECT r.opportunity_id FROM biz_re_ai_recommendation r JOIN biz_re_recommendation_unit ru ON ru.tenant_id=r.tenant_id AND ru.recommendation_id=r.id WHERE r.tenant_id=#{tenant} AND r.status='ACTIVE' AND ru.unit_id=#{unit}
+  ) sources ON sources.id=o.id WHERE o.tenant_id=#{tenant} AND o.deleted=0
+ </select>
+</mapper>

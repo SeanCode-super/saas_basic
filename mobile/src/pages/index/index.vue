@@ -11,90 +11,41 @@
         <text class="greeting-text">{{ greetingPrefix }}，{{ userName }}</text>
         <text class="greeting-sub">{{ currentDateStr }}</text>
       </view>
-      <view class="header-right" @click="navTo('/pages/notify/index')">
+      <view class="header-right" role="button" :aria-label="'消息通知，未读 '+unreadCount+' 条'" @click="navTo('/pages/notify/index')">
         <view class="bell-btn">
           <AppIcon name="bell" :size="18" color="#38bdf8" />
-          <text v-if="unreadCount > 0" class="bell-badge">{{ unreadCount }}</text>
+          <text v-if="unreadCount > 0" class="bell-badge">{{ unreadCount > 99 ? "99+" : unreadCount }}</text>
         </view>
       </view>
     </view>
 
-    <!-- 系统通知跑马灯 -->
-    <view class="notice-bar" @click="navTo('/pages/notify/index')">
-      <text class="notice-tag">公告</text>
-      <text class="notice-text">各业务模块平稳运行，待办审批请及时查阅办理</text>
-      <AppIcon name="chevron-right" :size="14" color="#64748b" />
-    </view>
+    <ReHomeMetrics v-if="groups.length" :key="selectedRole" :paths="estatePaths" :revision="homeRevision" :crm="hasFeature('crm') && canReadCustomers" :integrated="integrated"/>
 
-    <!-- 骨架屏加载态 -->
-    <view v-if="loading" class="kpi-grid">
-      <AppSkeleton type="stats" />
-    </view>
+    <view v-else-if="!directoryReady && !directoryError && hasReAction('query')" class="metric-reserve" role="status" aria-label="正在读取房产指标"><view v-for="n in 4" :key="n"/></view>
 
-    <!-- 关键指标卡片 (4格微仪表盘) -->
-    <view v-else class="kpi-grid">
-      <view class="kpi-card bg-blue" @click="navTo('/pages/workflow/list')">
-        <text class="kpi-num">{{ pendingCount }}</text>
-        <text class="kpi-label">待我审批</text>
-        <text class="kpi-badge">待办</text>
-      </view>
-      <view class="kpi-card bg-indigo" @click="navTo('/pages/crm/customers')">
-        <text class="kpi-num">{{ poolCustomerCount }}</text>
-        <text class="kpi-label">客户公海</text>
-        <text class="kpi-badge">商机</text>
-      </view>
-      <view class="kpi-card bg-amber" @click="navTo('/pages/erp/inventory')">
-        <text class="kpi-num">{{ lowStockCount }}</text>
-        <text class="kpi-label">库存预警</text>
-        <text class="kpi-badge">物资</text>
-      </view>
-      <view class="kpi-card bg-emerald" @click="navTo('/pages/contact/index')">
-        <text class="kpi-num">{{ memberCount }}</text>
-        <text class="kpi-label">在册员工</text>
-        <text class="kpi-badge">通讯录</text>
-      </view>
-    </view>
-
-    <!-- 金刚区应用中心 (8宫格 + YouTube 同款 iOS 27 晶透分类标签) -->
     <view class="app-hub-section">
-      <view class="section-title-row">
-        <text class="section-title">企业移动应用中心</text>
-        <text class="section-sub">全栈协同与移动办公</text>
+      <view class="section-title-row"><text class="section-title">企业移动应用中心</text>
+        <picker v-if="roles.length" :range="roleOptions" range-key="name" :value="roleIndex" @change="chooseRole">
+          <view class="hub-role">{{roleOptions[roleIndex].name}} <AppIcon name="chevron-right" :size="12"/></view>
+        </picker>
       </view>
-
-      <!-- 顶部分类标签胶囊栏 (YouTube 同款) -->
-      <scroll-view scroll-x class="ios27-chip-scroll" :show-scrollbar="false">
-        <view class="ios27-chip-group">
-          <view
-            v-for="cat in installed.length || modelMenus.length || directoryError ? [...appCategories, {key: 'industry', label: '行业应用'}] : appCategories"
-            :key="cat.key"
-            class="ios27-chip"
-            :class="{ 'is-active': activeAppCategory === cat.key }"
-            @click="activeAppCategory = cat.key"
-          >
-            <text>{{ cat.label }}</text>
-          </view>
-        </view>
-      </scroll-view>
-
-      <button v-if="directoryError" @click="refreshDirectory">{{ directoryError }}</button>
-      <view class="grid-box">
-        <view
-          v-for="app in filteredHubApps"
-          :key="app.id"
-          class="grid-item"
-          @click="handleAppItemClick(app)"
-        >
-          <view class="icon-circle" :class="app.iconClass">
-            <AppIcon :name="app.icon" :size="22" :color="app.iconColor" />
-          </view>
+      <view class="hub-tabs">
+        <button v-for="tab in hubTabs" :key="tab.key" :aria-pressed="activeCategory===tab.key" :class="{selected:activeCategory===tab.key}" @click="activeCategory=tab.key">{{tab.label}}</button>
+      </view>
+      <button v-if="directoryError" class="directory-retry" @click="refreshDirectory">{{ directoryError }} · 重试</button>
+      <ReBusinessDirectory v-if="activeCategory==='estate'" :groups="groups" :integrated-pool="integrated && canReadCustomers"/>
+      <view v-else class="grid-box">
+        <button v-for="app in visibleApps" :key="app.id" class="grid-item" @click="openHubApp(app)">
+          <view class="icon-circle" :class="app.tone"><AppIcon :name="app.icon" :size="21"/></view>
           <text class="grid-label">{{ app.label }}</text>
-        </view>
+        </button>
       </view>
     </view>
+
+    <EstateHomeTasks v-if="integrated && groups.length" :key="selectedRole" :revision="homeRevision" :paths="estatePaths"/>
 
     <!-- 最新待办速览卡片 -->
-    <view class="recent-tasks-section">
+    <view v-if="workflow.tasks" class="recent-tasks-section">
       <view class="section-title-row">
         <text class="section-title">待处理审批任务</text>
         <text class="more-link" @click="navTo('/pages/workflow/list')">查看全部 &gt;</text>
@@ -104,6 +55,7 @@
         <AppSkeleton type="list" :count="2" />
       </view>
 
+      <view v-else-if="taskIssue" class="empty-box"><text>{{taskIssue}}</text><button @click="loadData(true)">重新读取</button></view>
       <view v-else-if="tasks.length === 0" class="empty-box">
         <AppIcon name="workflow" :size="32" color="#64748b" />
         <text class="empty-text">当前暂无积压待办事项</text>
@@ -118,7 +70,7 @@
           <text class="task-title">{{ t.instanceTitle }}</text>
           <view class="task-foot">
             <text class="task-initiator">发起人：{{ t.initiatorName }}</text>
-            <view class="task-inline-btns">
+            <view v-if="workflow.handle" class="task-inline-btns">
               <button class="inline-btn is-agree" @click.stop="openWorkbenchAgreeModal(t)">快速审批</button>
             </view>
           </view>
@@ -149,40 +101,35 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, ref } from "vue";
 import { request } from "../../utils/request";
 import { apiGetUserInfo } from "../../api/auth";
-import { listIndustryApps, type Entry } from "../../api/industry";
+import { estateAccessDenied, estateViewScope, hasReAction, setReRoleId, mobileWorkUrl, type reDomains, type WorkspaceRole } from "../../utils/re-navigation";
 import { onPullDownRefresh, onShow } from "@dcloudio/uni-app";
 import AppIcon from "../../components/ui/AppIcon.vue";
 import AppSkeleton from "../../components/ui/AppSkeleton.vue";
 import AppModal from "../../components/ui/AppModal.vue";
 import { apiGetPendingTasks, apiHandleTask } from "../../api/workflow";
-import { apiGetInventory } from "../../api/erp";
-import { apiGetCustomers } from "../../api/crm";
-import { apiGetContactUsers } from "../../api/contact";
+import { cachedHomeDirectory, loadHomeDirectory } from "../../utils/re-home-data";
+import ReHomeMetrics from "../../components/real-estate/ReHomeMetrics.vue";
+import { canReadPlatformCustomers, openCrm } from "../../utils/crm-navigation";
+import ReBusinessDirectory from "../../components/real-estate/ReBusinessDirectory.vue";
+import EstateHomeTasks from "../../components/real-estate/EstateHomeTasks.vue";
 import { apiGetUnreadNotificationCount } from "../../api/notify";
 import { getCachedData, sessionGeneration, setCachedData } from "../../utils/warm-cache";
 import { formatUserDisplayName } from "../../utils/dict";
 
+import { workflowAccess } from "../../utils/workflow-access";
+const workflow = ref(workflowAccess());
+
 const currentTenantName = ref("");
 const currentTenantCode = ref("");
 const userName = ref("");
-const loading = ref(false);
+const loading = ref(getCachedData<unknown[] | null>("INDEX_TASKS", null) === null);
+const taskIssue=ref(""),homeRevision=ref(0);
+let dataSequence=0;
 
-// 核心优化：高保真温热状态直出，进入工作台即刻呈现实时指标，杜绝闪烁跳变
-const cachedKpi = getCachedData("INDEX_KPIS", {
-  pendingCount: 0,
-  poolCustomerCount: 0,
-  lowStockCount: 0,
-  memberCount: 0,
-  unreadCount: 0
-});
-const pendingCount = ref(cachedKpi.pendingCount);
-const poolCustomerCount = ref(cachedKpi.poolCustomerCount);
-const lowStockCount = ref(cachedKpi.lowStockCount);
-const memberCount = ref(cachedKpi.memberCount);
-const unreadCount = ref(cachedKpi.unreadCount);
+const unreadCount = ref(0);
 const tasks = ref<any[]>(getCachedData("INDEX_TASKS", []));
 
 // 快捷审批弹窗
@@ -208,6 +155,7 @@ const currentDateStr = computed(() => {
 });
 
 const enabledFeatures = ref<string[]>();
+const canReadCustomers = ref(false);
 function hasFeature(feature: string) {
   const flags = enabledFeatures.value;
   return Boolean(flags?.some(flag => flag === "*" || flag === feature || flag === "saas." + feature || flag.startsWith("saas." + feature + ".")));
@@ -218,6 +166,8 @@ function syncUserProfile() {
   if (rawUser) {
     try {
       const u = typeof rawUser === "string" ? JSON.parse(rawUser) : rawUser;
+      workflow.value = workflowAccess(u);
+      canReadCustomers.value = canReadPlatformCustomers(u);
       enabledFeatures.value = Number(u.tenantId) === 1 ? ["*"] : u.featureFlags;
       userName.value = u.nickname || u.username || "用户";
       if (u.tenantCode) {
@@ -232,184 +182,151 @@ function syncUserProfile() {
   }
 }
 
-async function loadData(isRefresh = false) {
+async function loadData(_isRefresh = false) {
   if (!uni.getStorageSync("sb_access_token")) {
     uni.stopPullDownRefresh();
     return;
   }
-  if (!isRefresh && tasks.value.length === 0) {
-    loading.value = true;
-  }
+  loading.value = workflow.value.tasks && getCachedData<unknown[] | null>("INDEX_TASKS", null) === null;
   syncUserProfile();
   try {
     const generation = sessionGeneration();
-    const [taskList, customers, invList, members, unread] = await Promise.all([
-      hasFeature("workflow") ? apiGetPendingTasks() : Promise.resolve(null),
-      hasFeature("crm") ? apiGetCustomers() : Promise.resolve(null),
-      hasFeature("erp") ? apiGetInventory() : Promise.resolve(null),
-      apiGetContactUsers(), apiGetUnreadNotificationCount()
-    ].map(request => request.catch(() => null)));
-    if (generation !== sessionGeneration()) return;
+    const ticket=++dataSequence;
+    let issue="";
+    const [taskList, unread] = await Promise.all([
+      workflow.value.tasks ? apiGetPendingTasks().catch(error=>{
+        issue=error?.statusCode===403?"当前岗位没有审批待办权限":"审批待办读取失败";return null;
+      }) : Promise.resolve(null),
+      apiGetUnreadNotificationCount().catch(()=>null)
+    ]);
+    if (generation !== sessionGeneration() || ticket!==dataSequence) return;
+    taskIssue.value=issue || (!hasFeature("workflow")?"当前企业未开通审批":"");
+    if(taskIssue.value) { tasks.value=[];setCachedData("INDEX_TASKS",null); }
     if (Array.isArray(taskList)) {
       const formatted = taskList.map((t: any) => ({
         ...t,
         initiatorName: formatUserDisplayName(t.initiatorName, "平台管理员")
       }));
       tasks.value = formatted;
-      pendingCount.value = formatted.length;
       setCachedData("INDEX_TASKS", formatted);
     }
 
-    if (Array.isArray(customers)) {
-      poolCustomerCount.value = customers.filter((c: any) => c.inPool || c.isPool === 1).length;
+    if (unread) {
+      let estateUnread=0;
+      if(integrated.value)try{estateUnread=await request<number>({url:"/api/real-estate/notifications/unread-count",silent:true});}catch{ /* The inbox can be retried separately. */ }
+      if(generation!==sessionGeneration() || ticket!==dataSequence)return;
+      unreadCount.value = Number((unread as any)?.unreadCount ?? (unread as any)?.count ?? 0)+estateUnread;
     }
 
-    if (Array.isArray(invList)) {
-      lowStockCount.value = invList.filter((i: any) => i.isLowStock || (i.stockQuantity <= (i.minStock || 5))).length;
-    }
-
-    if (Array.isArray(members)) {
-      memberCount.value = members.length;
-    }
-
-    if (unread) unreadCount.value = Number((unread as any)?.unreadCount ?? (unread as any)?.count ?? 0);
-
-    setCachedData("INDEX_KPIS", {
-      pendingCount: pendingCount.value,
-      poolCustomerCount: poolCustomerCount.value,
-      lowStockCount: lowStockCount.value,
-      memberCount: memberCount.value,
-      unreadCount: unreadCount.value
-    });
   } finally {
     loading.value = false;
     uni.stopPullDownRefresh();
   }
 }
 
-onPullDownRefresh(() => {
-  void refreshDirectory();
-  void loadData(true);
-});
-
-const activeAppCategory = ref("all");
-const appCategories = [
-  { key: "all", label: "全部中心" },
-  { key: "ai", label: "AI与导出" },
-  { key: "flow", label: "流程审批" },
-  { key: "crm", label: "客户外勤" },
-  { key: "erp", label: "智能仓储" },
-  { key: "team", label: "组织协同" }
+const groups=ref<typeof reDomains>([]), roles=ref<WorkspaceRole[]>([]), selectedRole=ref(0);
+const integrated=ref(false), directoryError=ref(""), directoryReady=ref(false);
+const estatePaths=computed(()=>groups.value.flatMap(g=>g.pages.map(p=>g.key+"/"+p.key)));
+const roleOptions=computed(()=>[{id:0,name:"全部岗位"},...roles.value]);
+const roleIndex=computed(()=>Math.max(0,roleOptions.value.findIndex(r=>r.id===selectedRole.value)));
+const activeCategory=ref("common");
+const hubTabs=computed(()=>[
+  {key:"common",label:"常用应用"},
+  ...(groups.value.length?[{key:"estate",label:"房产业务"}]:[]),
+  {key:"platform",label:"平台服务"}
+]);
+type HubApp={id:string;label:string;icon:string;tone:string;url:string};
+const shortcuts=[
+  ["work/today","今日工作","clock","icon-blue"],
+  ["customers/opportunities","购房机会","users","icon-emerald"],
+  ["projects/list","在售项目","building","icon-amber"],
+  ["visits/followups","跟进记录","chat","icon-indigo"],
+  ["visits/schedule","带看排班","visit","icon-cyan"],
+  ["contracts/orders","认购与签约","clipboard","icon-purple"],
+  ["commissions/mine","我的佣金","wallet","icon-emerald"]
 ];
-
-const allHubApps = [
-  { id: "ai-copilot", category: "ai", label: "AI查数助手", icon: "flash", iconColor: "#2563eb", iconClass: "icon-blue", url: "/pages/ai/index" },
-  { id: "export-center", category: "ai", label: "下载中心", icon: "shield", iconColor: "#059669", iconClass: "icon-emerald", url: "/pages/ai/index?tab=exports" },
-  { id: "flow", category: "flow", label: "待办审批", icon: "workflow", iconColor: "#0284c7", iconClass: "icon-blue", url: "/pages/workflow/list" },
-  { id: "crm-pool", category: "crm", label: "客户公海", icon: "building", iconColor: "#d97706", iconClass: "icon-amber", url: "/pages/crm/customers" },
-  { id: "crm-visit", category: "crm", label: "外勤拜访", icon: "edit", iconColor: "#7c3aed", iconClass: "icon-purple", url: "/pages/crm/follow-up" },
-  { id: "erp-stock", category: "erp", label: "智能仓储", icon: "box", iconColor: "#059669", iconClass: "icon-emerald", url: "/pages/erp/inventory" },
-  { id: "erp-scan", category: "erp", label: "扫码盘点", icon: "shield", iconColor: "#0891b2", iconClass: "icon-cyan", isScan: true },
-  { id: "team-users", category: "team", label: "组织通讯", icon: "users", iconColor: "#e11d48", iconClass: "icon-rose", url: "/pages/contact/index" },
-  { id: "team-notify", category: "team", label: "消息公告", icon: "bell", iconColor: "#4f46e5", iconClass: "icon-indigo", url: "/pages/notify/index" },
-  { id: "team-tenant", category: "team", label: "企业空间", icon: "settings", iconColor: "#475569", iconClass: "icon-slate", url: "/pages/profile/profile" }
-];
-
-interface AppMenu {
-  menuName: string;
-  routePath?: string;
-  visible: boolean;
-  status: string;
-}
-const installed = ref<Entry[]>([]);
-const modelMenus = ref<AppMenu[]>([]);
-const directoryError = ref("");
-let directorySession = -1;
-let directoryRequest = 0;
-async function refreshDirectory() {
-  const session = sessionGeneration();
-  const current = ++directoryRequest;
-  if (directorySession !== session || !uni.getStorageSync("sb_access_token")) {
-    installed.value = [];
-    modelMenus.value = [];
-    directoryError.value = "";
-    directorySession = session;
-  }
-  if (!uni.getStorageSync("sb_access_token")) return;
-  const isCurrent = () => session === sessionGeneration() && current === directoryRequest;
-  const changes = await Promise.allSettled([
-    listIndustryApps().then(entries => { if (isCurrent()) installed.value = entries; }),
-    request<AppMenu[]>({ url: "/api/iam/menus/current", silent: true }).then(menus => {
-      if (isCurrent()) modelMenus.value = menus.filter(menu =>
-        menu.visible && menu.status === "ENABLED" && /^\/dynamic\/[a-z0-9_]+$/.test(menu.routePath || ""));
-    }),
-    apiGetUserInfo().then(user => {
-      if (!isCurrent()) return;
-      uni.setStorageSync("sb_current_user", JSON.stringify(user));
-      syncUserProfile();
-    })
-  ]);
-  if (isCurrent()) directoryError.value = changes.some(change => change.status === "rejected")
-    ? "应用目录未完全更新，点此重试" : "";
-}
-onShow(refreshDirectory);
-
-const filteredHubApps = computed(() => {
-  const moduleFor: Record<string, string> = {
-    "ai-copilot": "integration", "export-center": "file", flow: "workflow", "crm-pool": "crm", "crm-visit": "crm",
-    "erp-stock": "erp", "erp-scan": "erp", "team-users": "iam", "team-notify": "system"
-  };
-  const apps = [...allHubApps.filter(app => !moduleFor[app.id] || hasFeature(moduleFor[app.id])),
-    ...installed.value.map(app => ({
-      id: "industry-" + app.code, category: "industry", label: app.name, icon: "box",
-      iconColor: "#2563eb", iconClass: "icon-blue", url: "/pages/industry/app?code=" + encodeURIComponent(app.code)
-    })),
-    ...modelMenus.value.map(menu => ({
-      id: menu.routePath, category: "industry", label: menu.menuName, icon: "box",
-      iconColor: "#2563eb", iconClass: "icon-blue", url: "/pages/dynamic/records?code=" + encodeURIComponent(menu.routePath!.slice(9))
-    }))];
-  if (activeAppCategory.value === "all") return apps;
-  return apps.filter(app => app.category === activeAppCategory.value);
-});
-
-function handleAppItemClick(app: any) {
-  if (app.isScan) {
-    handleScanCode();
-  } else if (app.url) {
-    navTo(app.url);
-  }
-}
-
-const TAB_BAR_PAGES = [
-  "/pages/index/index",
-  "/pages/workflow/list",
-  "/pages/crm/customers",
-  "/pages/contact/index",
-  "/pages/profile/profile"
-];
-
-function navTo(url: string) {
-  const isTabBar = TAB_BAR_PAGES.some(tab => url.startsWith(tab));
-  if (isTabBar) {
-    uni.switchTab({ url });
-  } else {
-    uni.navigateTo({ url });
-  }
-}
-
-function handleScanCode() {
-  uni.scanCode({
-    success: (res) => {
-      uni.showModal({
-        title: "扫码核验成功",
-        content: `条码内容: ${res.result}\n编码类型: ${res.scanType}`,
-        showCancel: false
-      });
-    },
-    fail: () => {
-      uni.showToast({ title: "未能读取条码", icon: "none" });
-    }
+const platformApps=computed<HubApp[]>(()=>[
+  ...(hasFeature("crm") && canReadCustomers.value?[{id:"crm-pool",label:"客户公海",icon:"users",tone:"icon-blue",url:"/pages/crm/customers"}]:[]),
+  ...(workflow.value.mine || workflow.value.apply ?[{id:"workflow",label:"待办审批",icon:"workflow",tone:"icon-indigo",url:"/pages/workflow/list"}]:[]),
+  {id:"notify",label:"消息公告",icon:"bell",tone:"icon-amber",url:"/pages/notify/index"}
+]);
+const visibleApps=computed<HubApp[]>(()=>{
+  if(activeCategory.value==="platform")return platformApps.value;
+  const estate=shortcuts.filter(([path])=>estatePaths.value.includes(path)).map(([id,label,icon,tone])=>{
+    const [domain,leaf]=id.split("/");
+    return {id,label,icon,tone,url:mobileWorkUrl(domain,leaf)};
   });
+  return [...estate,...platformApps.value];
+});
+function openHubApp(app:HubApp) {
+  if(app.id==="crm-pool")openCrm();
+  else navTo(app.url);
+}
+let directoryScope = "", directoryRequest = 0;
+function displayDirectory(nav?: Awaited<ReturnType<typeof loadHomeDirectory>>) {
+  directoryReady.value = Boolean(nav);
+  groups.value = nav?.groups ?? [];
+  roles.value = nav?.roles ?? [];
+  selectedRole.value = nav?.active?.id ?? 0;
+  integrated.value = nav?.integrated ?? false;
+}
+function syncDirectoryScope() {
+  const scope = estateViewScope();
+  if (scope === directoryScope) return;
+  directoryScope = scope;
+  displayDirectory(cachedHomeDirectory());
+  activeCategory.value = "common";
+  unreadCount.value = 0;
+  const recentTasks = workflow.value.tasks ? getCachedData<any[] | null>("INDEX_TASKS", null) : null;
+  tasks.value = recentTasks ?? [];
+  loading.value = workflow.value.tasks && recentTasks === null;
+  directoryError.value = "";
+}
+syncUserProfile();
+syncDirectoryScope();
+async function refreshDirectory() {
+  const session = sessionGeneration(), current = ++directoryRequest;
+  if (!uni.getStorageSync("sb_access_token")) return;
+  const valid = () => current === directoryRequest && session === sessionGeneration();
+  try {
+    syncDirectoryScope();
+    const user = await apiGetUserInfo();
+    if (!valid()) return;
+    uni.setStorageSync("sb_current_user", JSON.stringify(user));
+    syncUserProfile();
+    syncDirectoryScope();
+    const nav = await loadHomeDirectory();
+    if (!valid()) return;
+    directoryScope = estateViewScope();
+    displayDirectory(nav);
+    if (!groups.value.length && activeCategory.value==="estate") activeCategory.value="common";
+    directoryError.value="";
+    homeRevision.value++;
+  } catch(error) {
+    if (!valid()) return;
+    if (estateAccessDenied(error)) {
+      setCachedData("ESTATE_DIRECTORY", null);
+      setCachedData("ESTATE_METRICS", null);
+      displayDirectory();
+      activeCategory.value="common";
+    }
+    directoryError.value="应用目录读取失败";
+  }
+}
+function chooseRole(event:{detail:{value:string|number}}) {
+  const role=roleOptions.value[Number(event.detail.value)];
+  if(role){setReRoleId(role.id);void refreshDirectory();}
+}
+async function refreshHome(){syncUserProfile();await refreshDirectory();await loadData(true);}
+onPullDownRefresh(refreshHome);
+onShow(()=>{
+  if(uni.getStorageSync("sb_access_token")){void refreshHome();return;}
+  const code=String(uni.getStorageSync("sb_tenant_code") || "").trim();
+  uni.reLaunch({url:"/pages/login/login"+(code?"?tenantCode="+encodeURIComponent(code):"")});
+});
+function navTo(url:string) {
+  if(["/pages/index/index","/pages/workflow/list","/pages/crm/customers","/pages/profile/profile"].includes(url))uni.switchTab({url});
+  else uni.navigateTo({url});
 }
 
 function openWorkbenchAgreeModal(t: any) {
@@ -436,9 +353,6 @@ async function submitQuickAgree() {
   }
 }
 
-onMounted(() => {
-  loadData();
-});
 </script>
 
 <style scoped>
@@ -555,118 +469,7 @@ onMounted(() => {
   box-shadow: 0 2px 6px rgba(239, 68, 68, 0.35);
 }
 
-/* 通知跑马灯 */
-.notice-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(24px) saturate(190%);
-  -webkit-backdrop-filter: blur(24px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.95);
-  border-radius: 14px;
-  padding: 9px 12px;
-  margin-bottom: 14px;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.95), 0 4px 14px rgba(12, 34, 56, 0.03);
-}
-
-.notice-tag {
-  background: linear-gradient(135deg, #0284c7, #0369a1);
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 650;
-  padding: 2px 7px;
-  border-radius: 6px;
-  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.25);
-}
-
-.notice-text {
-  flex: 1;
-  font-size: 12px;
-  color: #1e293b;
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* 4格关键指标卡片 (iOS 27 Liquid Glass 风格) */
-.kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.kpi-card {
-  border-radius: 18px;
-  padding: 16px 14px;
-  position: relative;
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(28px) saturate(200%);
-  -webkit-backdrop-filter: blur(28px) saturate(200%);
-  border: 1px solid rgba(255, 255, 255, 0.95);
-  box-shadow: inset 0 1.5px 2px 0 rgba(255, 255, 255, 1), 0 6px 20px -4px rgba(12, 34, 56, 0.04);
-  transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.kpi-card:active {
-  transform: scale(0.98);
-  background: rgba(255, 255, 255, 0.95);
-}
-
-.bg-blue {
-  background: linear-gradient(145deg, rgba(239, 246, 255, 0.88) 0%, rgba(219, 234, 254, 0.70) 100%);
-  border-color: rgba(191, 219, 254, 0.90);
-}
-
-.bg-indigo {
-  background: linear-gradient(145deg, rgba(245, 243, 255, 0.88) 0%, rgba(224, 231, 255, 0.70) 100%);
-  border-color: rgba(199, 210, 254, 0.90);
-}
-
-.bg-amber {
-  background: linear-gradient(145deg, rgba(255, 251, 235, 0.88) 0%, rgba(254, 243, 199, 0.70) 100%);
-  border-color: rgba(253, 230, 138, 0.90);
-}
-
-.bg-emerald {
-  background: linear-gradient(145deg, rgba(240, 253, 244, 0.88) 0%, rgba(209, 250, 229, 0.70) 100%);
-  border-color: rgba(167, 243, 208, 0.90);
-}
-
-.kpi-num {
-  font-size: 26px;
-  font-weight: 800;
-  color: #0f172a;
-  line-height: 1;
-  display: block;
-  letter-spacing: -0.5px;
-}
-
-.kpi-label {
-  font-size: 12px;
-  color: #475569;
-  font-weight: 550;
-  margin-top: 6px;
-  display: block;
-}
-
-.kpi-badge {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  font-size: 10px;
-  font-weight: 650;
-  padding: 2px 7px;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.95);
-  color: #334155;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
-}
-
-/* 金刚区应用中心 (8宫格) */
+.metric-reserve{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:16px}.metric-reserve view{min-height:87px;border-radius:var(--ios-radius-md);background:var(--ios-glass-bg)}
 .app-hub-section {
   background: rgba(255, 255, 255, 0.88);
   backdrop-filter: blur(28px) saturate(200%);
@@ -896,4 +699,12 @@ onMounted(() => {
   color: #0f172a;
   box-sizing: border-box;
 }
+
+.hub-tabs{display:flex;gap:5px;background:#eff3f8;border-radius:12px;padding:4px;margin:0 0 17px}
+.hub-tabs button{flex:1;min-width:0;margin:0;padding:7px 3px;min-height:36px;background:transparent;color:var(--ios-text-secondary);border-radius:9px;font-size:13px;line-height:1.45;font-weight:550}
+.hub-tabs button.selected{background:var(--ios-glass-bg-elevated);box-shadow:0 1px 4px #1428441c;color:var(--ios-primary-dark)}
+.hub-role{display:flex;align-items:center;gap:3px;min-height:36px;max-width:140px;font-size:12px;color:var(--ios-text-secondary)}
+.app-hub-section .section-title-row{margin-bottom:10px}.grid-box .grid-item{width:100%;min-width:0;margin:0;padding:3px 0;background:transparent;line-height:1.4;border-radius:10px}
+.grid-box .grid-label{white-space:normal;line-height:1.4;font-size:12px;overflow-wrap:anywhere}.icon-blue{color:#2563eb}.icon-indigo,.icon-purple{color:#5753aa}.icon-emerald{color:#21755e}.icon-amber{color:#966915}.icon-cyan{color:#147686}
+.directory-retry,.empty-box button{font-size:14px;line-height:1.4;min-height:40px;color:var(--ios-primary);background:transparent}
 </style>

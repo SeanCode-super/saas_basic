@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReBuyerDocumentMapper">
+    <sql id="olderBuyers">
+        ${field} REGEXP '"(idNo|phone)"[[:space:]]*:'
+    </sql>
+    <select id="legacyTenants" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReBuyerDocumentMapper$Legacy">
+        SELECT o.tenant_id,o.id FROM biz_re_order o WHERE o.id>#{after} AND (
+        <include refid="olderBuyers"><property name="field" value="CAST(o.buyer_info_json AS CHAR)"/></include>
+        OR (o.compliance_materials_json IS NOT NULL AND JSON_LENGTH(o.compliance_materials_json)>0 AND JSON_EXTRACT(o.compliance_materials_json,'$.sealedReview') IS NULL)
+        OR EXISTS(SELECT 1 FROM biz_re_contract_amendment a WHERE a.tenant_id=o.tenant_id AND a.order_id=o.id AND (
+            <include refid="olderBuyers"><property name="field" value="JSON_UNQUOTE(JSON_EXTRACT(a.proposal_json,'$.buyerInfoJson'))"/></include>
+            OR <include refid="olderBuyers"><property name="field" value="JSON_UNQUOTE(JSON_EXTRACT(a.previous_json,'$.buyerInfoJson'))"/></include>
+            OR (JSON_TYPE(JSON_EXTRACT(a.proposal_json,'$.complianceMaterialsJson'))='STRING' AND JSON_UNQUOTE(JSON_EXTRACT(a.proposal_json,'$.complianceMaterialsJson')) NOT LIKE '%"sealedReview"%')
+            OR (JSON_TYPE(JSON_EXTRACT(a.previous_json,'$.complianceMaterialsJson'))='STRING' AND JSON_UNQUOTE(JSON_EXTRACT(a.previous_json,'$.complianceMaterialsJson')) NOT LIKE '%"sealedReview"%')
+        ))) ORDER BY o.id LIMIT 50
+    </select>
+    <select id="oldAmendments" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReBuyerDocumentMapper$Amend">
+        SELECT id,proposal_json proposal,previous_json previous FROM biz_re_contract_amendment WHERE tenant_id=#{tenant} AND order_id=#{order} FOR UPDATE
+    </select>
+    <update id="replaceAmendment">UPDATE biz_re_contract_amendment SET proposal_json=#{proposal},previous_json=#{previous} WHERE tenant_id=#{tenant} AND id=#{id}</update>
+    <update id="updateLegacyDetails">UPDATE biz_re_order SET buyer_info_json=#{buyers},compliance_materials_json=#{review} WHERE tenant_id=#{tenant} AND id=#{id}</update>
+    <select id="reviews" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReBuyerDocumentMapper$Review">
+        SELECT buyer_ref,qualification,mortgage_review,missing_cipher FROM biz_re_buyer_review WHERE tenant_id=#{tenant} AND order_id=#{order}
+    </select>
+    <insert id="saveReview">
+        INSERT INTO biz_re_buyer_review(tenant_id,order_id,buyer_ref,qualification,mortgage_review,missing_cipher,updated_by)
+        VALUES(#{tenant},#{order},#{r.buyerRef},#{r.qualification},#{r.mortgageReview},#{r.missingCipher},#{actor})
+        ON DUPLICATE KEY UPDATE qualification=VALUES(qualification),mortgage_review=VALUES(mortgage_review),missing_cipher=VALUES(missing_cipher),updated_by=VALUES(updated_by)
+    </insert>
+    <select id="documents" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReBuyerDocumentMapper$Document">
+        SELECT id,tenant_id,order_id,buyer_ref,document_kind,media_type,file_bytes,object_key,sealed_key,file_digest,status,request_id,created_by,created_at
+        FROM biz_re_buyer_document WHERE tenant_id=#{tenant} AND order_id=#{order} ORDER BY id DESC
+    </select>
+    <insert id="insert" useGeneratedKeys="true" keyProperty="doc.id" keyColumn="id">
+        INSERT INTO biz_re_buyer_document(tenant_id,order_id,buyer_ref,document_kind,media_type,file_bytes,object_key,sealed_key,file_digest,request_id,consent_basis,created_by)
+        VALUES(#{doc.tenant},#{doc.order},#{doc.buyer},#{doc.kind},#{doc.mime},#{doc.bytes},#{doc.objectKey},#{doc.sealedKey},#{doc.digest},#{doc.request},#{doc.basis},#{doc.actor})
+    </insert>
+    <update id="updateLegacyBuyers">UPDATE biz_re_order SET buyer_info_json=#{buyers} WHERE tenant_id=#{tenant} AND id=#{id}</update>
+    <update id="revoke">UPDATE biz_re_buyer_document SET status='REVOKED',revoked_at=NOW(),revoked_by=#{actor} WHERE tenant_id=#{tenant} AND id=#{id} AND status='ACTIVE'</update>
+    <select id="grants" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReBuyerDocumentMapper$Grant">
+        SELECT g.id,g.grantee_user_id userId,COALESCE(u.nickname,u.username) staffName,g.purpose,g.allowed_until allowedUntil
+        FROM biz_re_buyer_document_grant g JOIN iam_user u ON u.tenant_id=g.tenant_id AND u.id=g.grantee_user_id
+        WHERE g.tenant_id=#{tenant} AND g.document_id=#{doc} AND g.revoked_at IS NULL AND g.allowed_until>NOW() AND u.deleted=0 AND u.status='ENABLED' ORDER BY g.id
+    </select>
+    <insert id="grant">
+        INSERT INTO biz_re_buyer_document_grant(tenant_id,document_id,grantee_user_id,purpose,granted_by,allowed_until)
+        VALUES(#{tenant},#{doc},#{user},#{purpose},#{actor},#{until})
+        ON DUPLICATE KEY UPDATE allowed_until=VALUES(allowed_until), granted_by=VALUES(granted_by), revoked_at=NULL
+    </insert>
+    <update id="withdraw">UPDATE biz_re_buyer_document_grant SET revoked_at=NOW() WHERE tenant_id=#{tenant} AND document_id=#{doc} AND id=#{id} AND revoked_at IS NULL</update>
+    <select id="inbox" resultType="com.saasbasics.platform.modules.real_estate.dto.BuyerDocumentAccess">
+        SELECT o.id orderId,o.order_no orderNo,g.purpose,MAX(g.allowed_until) expires
+        FROM biz_re_buyer_document_grant g JOIN biz_re_buyer_document d ON d.tenant_id=g.tenant_id AND d.id=g.document_id AND d.status='ACTIVE'
+        JOIN biz_re_order o ON o.tenant_id=g.tenant_id AND o.id=d.order_id AND o.deleted=0
+        WHERE g.tenant_id=#{tenant} AND g.grantee_user_id=#{actor} AND g.revoked_at IS NULL AND g.allowed_until>NOW()
+        AND o.order_status IN ('SUBSCRIBED','SIGN_PENDING','SIGNED','SWAP_PENDING')
+        AND JSON_SEARCH(o.buyer_info_json,'one',d.buyer_ref,NULL,'$[*].buyerRef') IS NOT NULL
+        AND g.purpose IN <foreach collection="purposes" item="p" open="(" close=")" separator=",">#{p}</foreach>
+        <if test="!scope.all">AND (o.owner_user_id=#{actor} OR o.owner_dept_id IN <foreach collection="scope.departments" item="dept" open="(" close=")" separator=",">#{dept}</foreach>)</if>
+        GROUP BY o.id,o.order_no,g.purpose ORDER BY expires ASC LIMIT 200
+    </select>
+    <select id="staffActive" resultType="boolean">SELECT COUNT(*)>0 FROM iam_user u WHERE u.tenant_id=#{tenant} AND u.id=#{actor} AND u.deleted=0 AND u.status='ENABLED'
+        AND (u.employee_id IS NULL OR u.employee_id=0 OR EXISTS (SELECT 1 FROM iam_employee e WHERE e.tenant_id=u.tenant_id AND e.id=u.employee_id AND e.deleted=0 AND e.employee_status='ACTIVE'))</select>
+</mapper>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReAuditLogMapper">
+
+    <select id="countActionsSince" resultType="long">
+        SELECT COUNT(1)
+        FROM biz_re_audit_log
+        WHERE tenant_id = #{tenantId}
+          AND actor_user_id = #{actorUserId}
+          AND action_type = #{actionType}
+          AND created_at &gt;= #{since}
+    </select>
+
+    <select id="lockPhoneViewer" resultType="long">
+        SELECT id FROM iam_user WHERE tenant_id=#{tenantId} AND id=#{userId} FOR UPDATE
+    </select>
+    <insert id="notifyPhoneRisk">
+        INSERT INTO biz_re_notification_route (tenant_id,event_type,target_user_id,opportunity_id,biz_version,title,sanitized_body,critical_flag)
+        SELECT u.tenant_id,CONCAT('PHONE_RATE_',u.id),leader.id,0,CAST(DATE_FORMAT(NOW(),'%Y%m%d') AS UNSIGNED),
+            '门店明文查号已达限额',CONCAT('员工 ',u.nickname,' 的继续查号已被拦截，请核对岗位需要与访问审计'),1
+        FROM iam_user u JOIN iam_employee e ON e.id=u.employee_id AND e.tenant_id=u.tenant_id AND e.deleted=0
+        JOIN iam_department d ON d.id=e.dept_id AND d.tenant_id=u.tenant_id AND d.deleted=0
+        JOIN iam_user leader ON leader.id=d.leader_user_id AND leader.tenant_id=u.tenant_id AND leader.deleted=0 AND leader.status='ENABLED'
+        WHERE u.tenant_id=#{tenantId} AND u.id=#{userId} AND u.deleted=0
+        ON DUPLICATE KEY UPDATE target_user_id=biz_re_notification_route.target_user_id
+    </insert>
+</mapper>

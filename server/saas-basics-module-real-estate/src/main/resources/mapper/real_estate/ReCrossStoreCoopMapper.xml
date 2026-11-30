@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReCrossStoreCoopMapper">
+ <select id="lockOpportunity" resultType="long">
+   SELECT id FROM biz_re_opportunity WHERE tenant_id=#{tenantId} AND id=#{id} AND deleted=0 FOR UPDATE
+ </select>
+ <select id="lockCoop" resultType="com.saasbasics.platform.modules.real_estate.entity.ReCrossStoreCoopEntity">
+   SELECT * FROM biz_re_cross_store_coop WHERE tenant_id=#{tenantId} AND id=#{id} FOR UPDATE
+ </select>
+ <select id="matchingAgreements" resultType="com.saasbasics.platform.modules.real_estate.entity.ReCrossStoreCoopEntity">
+   SELECT * FROM biz_re_cross_store_coop WHERE tenant_id=#{tenantId} AND opportunity_id=#{opportunityId}
+   AND (order_id=#{orderId} OR (#{orderId} IS NULL AND order_id IS NULL)) AND coop_status IN ('ACTIVE','ADJUDICATED','DISPUTED','PENDING','PROPOSED')
+   FOR UPDATE
+ </select>
+</mapper>

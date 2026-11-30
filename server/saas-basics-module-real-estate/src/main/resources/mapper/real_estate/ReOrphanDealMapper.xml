@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReOrphanDealMapper">
+    <select id="reviewGrants" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReOrphanDealMapper$ReviewGrant">
+        SELECT d.id, CASE WHEN o.visibility_scope='SUMMARY_ONLY' AND o.owner_user_id!=#{scope.userId}
+                         AND (o.created_by IS NULL OR o.created_by!=#{scope.userId}) THEN 0 ELSE 1 END AS disclose
+        FROM biz_re_orphan_deal d
+        JOIN biz_re_opportunity o ON o.tenant_id=d.tenant_id AND o.id=d.claim_opportunity_id AND o.deleted=0
+        JOIN iam_user claimant ON claimant.tenant_id=d.tenant_id AND claimant.id=d.claim_user_id
+        LEFT JOIN iam_employee employee ON employee.tenant_id=d.tenant_id AND employee.id=claimant.employee_id
+        WHERE d.tenant_id=#{tenant} AND d.id IN
+        <foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach>
+        <if test="!scope.all">
+            AND (d.claim_user_id=#{scope.userId} OR employee.dept_id IN
+            <foreach collection="scope.departments" item="dept" open="(" close=")" separator=",">#{dept}</foreach>)
+        </if>
+    </select>
+</mapper>

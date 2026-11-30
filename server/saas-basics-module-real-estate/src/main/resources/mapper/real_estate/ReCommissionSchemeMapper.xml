@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReCommissionSchemeMapper">
+ <select id="forUnit" resultType="com.saasbasics.platform.modules.real_estate.entity.ReCommissionSchemeEntity">
+  SELECT s.* FROM biz_re_commission_scheme s JOIN biz_re_unit u ON u.tenant_id=s.tenant_id AND u.project_id=s.project_id AND u.id=#{unit}
+  WHERE s.tenant_id=#{tenant} AND s.project_id=#{project} AND s.active=1
+    AND (s.product_type='ANY' OR s.product_type=u.product_type COLLATE utf8mb4_unicode_ci)
+  ORDER BY CASE WHEN s.product_type='ANY' THEN 1 ELSE 0 END, s.id DESC LIMIT 1
+ </select>
+</mapper>

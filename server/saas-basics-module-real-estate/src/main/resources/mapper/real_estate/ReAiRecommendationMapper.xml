@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReAiRecommendationMapper">
+    <insert id="linkUnits">
+        INSERT INTO biz_re_recommendation_unit (tenant_id, recommendation_id, unit_id) VALUES
+        <foreach collection="units" item="unit" separator=",">(#{tenantId}, #{id}, #{unit})</foreach>
+    </insert>
+    <update id="invalidateForUnit">
+        UPDATE biz_re_ai_recommendation
+        SET status = 'INVALIDATED', invalid_reason = #{reason}
+        WHERE tenant_id = #{tenantId} AND status = 'ACTIVE' AND id IN (
+            SELECT recommendation_id FROM biz_re_recommendation_unit WHERE tenant_id = #{tenantId} AND unit_id = #{unitId})
+    </update>
+</mapper>

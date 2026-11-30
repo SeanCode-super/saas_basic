@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReAccountingMapper">
+ <insert id="openPeriod">INSERT INTO biz_re_legal_period(tenant_id,legal_entity,period_month) VALUES(#{tenant},#{legal},#{month}) ON DUPLICATE KEY UPDATE period_month=VALUES(period_month)</insert>
+ <select id="lockPeriod" resultType="string">SELECT status FROM biz_re_legal_period WHERE tenant_id=#{tenant} AND legal_entity=#{legal} AND period_month=#{month} FOR UPDATE</select>
+ <update id="closePeriod">UPDATE biz_re_legal_period SET status='CLOSED',closed_by=#{actor},closed_at=NOW(),close_evidence=#{evidence}
+  WHERE tenant_id=#{tenant} AND legal_entity=#{legal} AND period_month=#{month} AND status='OPEN'</update>
+ <select id="authorizedEntities" resultType="string">
+  SELECT DISTINCT o.receiving_legal_entity FROM biz_re_order o WHERE o.tenant_id=#{tenant} AND o.deleted=0 AND o.receiving_legal_entity IS NOT NULL
+  AND o.receiving_legal_entity NOT IN ('','DEFAULT_CORP','DEVELOPER_ESCROW') AND (#{scope.all} OR NOT EXISTS(
+   SELECT 1 FROM biz_re_order other WHERE other.tenant_id=o.tenant_id AND other.receiving_legal_entity=o.receiving_legal_entity AND other.deleted=0
+     AND other.owner_user_id!=#{scope.userId} AND (other.owner_dept_id IS NULL OR other.owner_dept_id NOT IN
+      <foreach collection="scope.departments" item="dept" open="(" close=")" separator=",">#{dept}</foreach>)))
+  ORDER BY o.receiving_legal_entity
+ </select>
+ <select id="periods" resultType="map">SELECT legal_entity legalEntity,period_month month,status,closed_at closedAt,close_evidence evidence
+  FROM biz_re_legal_period WHERE tenant_id=#{tenant} AND legal_entity=#{legal} ORDER BY period_month DESC LIMIT 120</select>
+ <select id="recent" resultType="com.saasbasics.platform.modules.real_estate.entity.ReLegalEntityLedgerEntity">
+  SELECT b.*,a.attempt_key latest_attempt_key FROM biz_re_legal_entity_ledger b LEFT JOIN biz_re_voucher_delivery a
+  ON a.tenant_id=b.tenant_id AND a.batch_id=b.id AND a.attempt_no=b.retry_count
+  WHERE b.tenant_id=#{tenant} AND b.legal_entity_name=#{legal}
+  <if test="month != null">AND b.settlement_month=#{month}</if>
+  <if test="beforeId != null">AND b.id&lt;#{beforeId}</if>
+  ORDER BY b.id DESC LIMIT 100
+ </select>
+ <select id="lockBatch" resultType="com.saasbasics.platform.modules.real_estate.entity.ReLegalEntityLedgerEntity">
+  SELECT * FROM biz_re_legal_entity_ledger WHERE tenant_id=#{tenant} AND id=#{id} FOR UPDATE
+ </select>
+ <insert id="capture">
+  INSERT INTO biz_re_voucher_line(tenant_id,batch_id,legal_entity,accounting_month,source_kind,source_id,source_reference,entry_amount,currency)
+  SELECT #{tenant},#{batch},#{legal},#{month},q.kind,q.id,q.ref,q.amount,q.currency FROM (
+   SELECT CASE WHEN r.settlement_channel IN ('BARTER','OFFSET') THEN 'NONCASH' ELSE 'RECEIPT' END kind,r.id,r.voucher_no COLLATE utf8mb4_unicode_ci ref,r.amount,r.currency COLLATE utf8mb4_unicode_ci AS currency
+    FROM biz_re_receipt_record r JOIN biz_re_order o ON o.tenant_id=r.tenant_id AND o.id=r.order_id
+    WHERE r.tenant_id=#{tenant} AND o.receiving_legal_entity=#{legal} AND r.status='CONFIRMED' AND r.receipt_kind!='DEVELOPER_ESCROW'
+      AND COALESCE(r.accounting_month,DATE_FORMAT(r.received_at,'%Y-%m'))=#{month}
+   UNION ALL
+   SELECT 'REFUND',f.id,f.payment_voucher COLLATE utf8mb4_unicode_ci,-f.amount,f.currency COLLATE utf8mb4_unicode_ci FROM biz_re_finance_document f
+    WHERE f.tenant_id=#{tenant} AND f.legal_entity=#{legal} AND f.document_kind='REFUND' AND f.status='SETTLED'
+      AND COALESCE(f.accounting_month,DATE_FORMAT(f.paid_at,'%Y-%m'))=#{month}
+   UNION ALL
+   SELECT 'COMMISSION',c.id,CAST(c.source_receipt_id AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci,c.commission_amount,c.currency COLLATE utf8mb4_unicode_ci FROM biz_re_commission_ledger c
+     JOIN biz_re_order o ON o.tenant_id=c.tenant_id AND o.id=c.order_id
+    WHERE c.tenant_id=#{tenant} AND o.receiving_legal_entity=#{legal} AND c.settlement_month=#{month}
+  ) q WHERE NOT EXISTS(SELECT 1 FROM biz_re_voucher_line l WHERE l.tenant_id=#{tenant} AND l.legal_entity=#{legal} AND l.source_kind=q.kind AND l.source_id=q.id)
+ </insert>
+ <select id="totals" resultType="map">SELECT currency,COUNT(*) countRows,COALESCE(SUM(CASE WHEN source_kind IN ('RECEIPT','REFUND') THEN entry_amount ELSE 0 END),0) receipts,
+  COALESCE(SUM(CASE WHEN source_kind='COMMISSION' THEN entry_amount ELSE 0 END),0) commissions FROM biz_re_voucher_line WHERE tenant_id=#{tenant} AND batch_id=#{batch} GROUP BY currency ORDER BY currency</select>
+ <select id="lines" resultType="map">SELECT id,source_kind kind,source_id sourceId,source_reference voucher,entry_amount amount,currency,accounting_month period
+  FROM biz_re_voucher_line WHERE tenant_id=#{tenant} AND batch_id=#{batch} AND id&gt;#{after} ORDER BY id LIMIT #{size}</select>
+ <insert id="createAttempt">INSERT INTO biz_re_voucher_delivery(tenant_id,batch_id,attempt_key,attempt_no,status,requested_by,requested_at)
+  VALUES(#{tenant},#{batch},#{key},#{no},'AWAITING_ACK',#{actor},NOW())</insert>
+ <select id="attempt" resultType="map">SELECT attempt_key attemptKey,attempt_no attemptNo,status,response_ref reference,response_note note
+  FROM biz_re_voucher_delivery WHERE tenant_id=#{tenant} AND batch_id=#{batch} AND attempt_key=#{key}</select>
+ <update id="acknowledge">UPDATE biz_re_voucher_delivery SET status=#{status},response_ref=#{reference},response_note=#{note},responded_at=NOW()
+  WHERE tenant_id=#{tenant} AND batch_id=#{batch} AND attempt_key=#{key} AND status='AWAITING_ACK'</update>
+</mapper>

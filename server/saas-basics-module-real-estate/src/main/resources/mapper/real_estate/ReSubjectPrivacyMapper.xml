@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReSubjectPrivacyMapper">
+ <update id="familyText">UPDATE biz_re_family SET family_name=REPLACE(family_name,#{term},'已匿名成员'),notes=REPLACE(notes,#{term},'已匿名成员') WHERE tenant_id=#{t} AND id=#{family}</update>
+ <update id="opportunityText">UPDATE biz_re_opportunity SET title=REPLACE(title,#{term},'已匿名成员'),blockers_text=REPLACE(blockers_text,#{term},'已匿名成员'),old_home_notes=REPLACE(old_home_notes,#{term},'已匿名成员') WHERE tenant_id=#{t} AND family_id=#{family}</update>
+ <update id="businessText">UPDATE crm_business SET name=REPLACE(name,#{term},'已匿名成员'),customer_name=REPLACE(customer_name,#{term},'已匿名成员')
+  WHERE tenant_id=#{t} AND id IN (SELECT crm_business_id FROM biz_re_opportunity WHERE tenant_id=#{t} AND family_id=#{family})</update>
+ <update id="subjectEvidence">UPDATE biz_re_preference SET proposer_label='已匿名成员',content=REPLACE(content,#{term},'已匿名成员') WHERE tenant_id=#{t} AND proposer_member_id=#{member}</update>
+ <update id="scrubReplay">UPDATE biz_re_idempotency_record SET response_json=JSON_OBJECT('id',JSON_EXTRACT(response_json,'$.id'))
+  WHERE tenant_id=#{t} AND operation='CREATE_OPPORTUNITY' AND CAST(JSON_EXTRACT(response_json,'$.id') AS UNSIGNED) IN
+  (SELECT id FROM biz_re_opportunity WHERE tenant_id=#{t} AND family_id=#{family})</update>
+ <update id="revokeShares">UPDATE biz_re_share_grant SET revoked=1 WHERE tenant_id=#{t} AND revoked=0 AND recipient_phone_last4=#{last4} AND opportunity_id IN
+  (SELECT id FROM biz_re_opportunity WHERE tenant_id=#{t} AND family_id=#{family})</update>
+</mapper>

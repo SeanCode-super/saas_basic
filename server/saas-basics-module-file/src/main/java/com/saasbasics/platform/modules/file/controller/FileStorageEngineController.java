@@ -5,15 +5,19 @@ import com.saasbasics.platform.common.api.ApiResponse;
 import com.saasbasics.platform.common.auth.AuthContext;
 import com.saasbasics.platform.common.auth.AuthPrincipal;
 import com.saasbasics.platform.common.excel.ExcelUtils;
+import com.saasbasics.platform.common.exception.BizException;
 import com.saasbasics.platform.common.file.PlatformFileStorageGateway;
+import com.saasbasics.platform.modules.file.storage.LocalObjectUrl;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URLConnection;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -80,20 +84,23 @@ public class FileStorageEngineController {
     @GetMapping("/raw-download/**")
     public ResponseEntity<byte[]> downloadFile(HttpServletRequest request) {
         String uri = request.getRequestURI();
-        String prefix = "/api/file/raw-download/";
-        int idx = uri.indexOf(prefix);
-        String path = (idx >= 0) ? uri.substring(idx + prefix.length()) : uri;
+        String prefix = request.getContextPath() + LocalObjectUrl.DOWNLOAD_PREFIX;
+        if (!uri.startsWith(prefix)) {
+            throw new BizException("FILE_INVALID_PATH", "文件地址无效");
+        }
+        String path = LocalObjectUrl.decodeKey(uri.substring(prefix.length()));
 
         AuthPrincipal principal = AuthContext.get();
         Long tenantId = principal != null ? principal.tenantId() : 1L;
-        byte[] bytes = storageGateway.downloadObject(tenantId, path);
+        byte[] bytes = storageGateway.downloadUserObject(tenantId, path);
 
         String filename = path.substring(path.lastIndexOf('/') + 1);
         String guessed = URLConnection.guessContentTypeFromName(filename);
         MediaType mediaType = (guessed != null) ? MediaType.parseMediaType(guessed) : MediaType.APPLICATION_OCTET_STREAM;
 
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
+                        .filename(filename, StandardCharsets.UTF_8).build().toString())
                 .contentType(mediaType)
                 .body(bytes);
     }

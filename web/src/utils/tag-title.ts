@@ -1,4 +1,5 @@
 import { APP_TAXONOMY, resolveSectionMeta } from "@/config/app-taxonomy";
+import { matchMenuTrail } from "@/utils/menu-navigation";
 import type { MenuNavItem } from "@/stores/modules/menu";
 
 function normalizeQuery(query?: Record<string, unknown>): Record<string, string> {
@@ -14,30 +15,9 @@ function normalizeQuery(query?: Record<string, unknown>): Record<string, string>
   return result;
 }
 
-function queriesMatch(expected: Record<string, string>, actual: Record<string, string>): boolean {
-  const keys = Object.keys(expected);
-  if (keys.length === 0) return true;
-  return keys.every((key) => actual[key] === expected[key]);
-}
-
-function findMenuMatch(
-  navigation: MenuNavItem[],
-  cleanPath: string,
-  actualQuery: Record<string, string>
-): { app?: MenuNavItem; section?: MenuNavItem } | null {
-  for (const app of navigation) {
-    for (const child of app.children || []) {
-      const childPath = child.path?.replace(/\/+$/, "") || "";
-      if (childPath === cleanPath && queriesMatch(child.query || {}, actualQuery)) {
-        return { app, section: child };
-      }
-    }
-    const appPath = app.path?.replace(/\/+$/, "") || "";
-    if (appPath === cleanPath && queriesMatch(app.query || {}, actualQuery)) {
-      return { app };
-    }
-  }
-  return null;
+function findMenuMatch(navigation: MenuNavItem[], path: string, query: Record<string, string>) {
+  const trail = matchMenuTrail(navigation, path, query);
+  return trail.length ? { app: trail[0], section: trail.length > 1 ? trail[trail.length - 1] : undefined } : null;
 }
 
 const APP_PATH_PREFIX_ALIAS: Record<string, string> = {
@@ -93,6 +73,10 @@ export function resolveRouteTagTitle(params: {
   if (params.navigation?.length) {
     const match = findMenuMatch(params.navigation, cleanPath, normalizedQuery);
     if (match?.section?.title) {
+      if (cleanPath.startsWith("/apps/real_estate/")) {
+        const record = cleanPath.slice(match.section.path.length + 1);
+        return /^[1-9]\d*$/.test(record) ? match.section.title + " #" + record : match.section.title;
+      }
       const parentPrefix = taxonomy?.badge || match.app?.title;
       const childTitle = match.section.title;
       if (parentPrefix && childTitle !== parentPrefix && !childTitle.includes(parentPrefix)) {

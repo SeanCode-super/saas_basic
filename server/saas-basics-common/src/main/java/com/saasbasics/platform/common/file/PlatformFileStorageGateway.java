@@ -18,6 +18,17 @@ public interface PlatformFileStorageGateway {
 
     byte[] downloadObject(Long tenantId, String objectKey);
 
+    /** A business service has authorized the user and supplies the required object category. */
+    default byte[] downloadBusinessObject(Long tenantId,String objectKey,String expectedBizType) {return downloadObject(tenantId,objectKey);}
+
+    /** User-facing reads check whether the originating business must authorize the request. */
+    default byte[] downloadUserObject(Long tenantId,String objectKey) { return downloadObject(tenantId,objectKey); }
+
+    /** Removes a service-owned object only after checking the tenant and the expected business category. */
+    default void deleteBusinessObject(Long tenantId, String objectKey, String expectedBizType) {
+        throw new UnsupportedOperationException("Storage gateway does not implement scoped deletion");
+    }
+
     record StorageAvailability(
             boolean configured,
             String reasonCode,

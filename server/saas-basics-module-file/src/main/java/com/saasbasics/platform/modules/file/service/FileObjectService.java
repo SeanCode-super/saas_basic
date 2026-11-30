@@ -19,6 +19,16 @@ public class FileObjectService {
         this.fileObjectMapperProvider = fileObjectMapperProvider;
     }
 
+    public FileObjectEntity businessObject(Long tenant,String key,String kind) {
+        var mapper=fileObjectMapperProvider.getIfAvailable();
+        return mapper==null?null:mapper.businessObject(tenant,key,kind);
+    }
+
+    public void requireGenericRead(Long tenantId,String key) {
+        FileObjectMapper mapper=fileObjectMapperProvider.getIfAvailable();
+        if(mapper!=null && mapper.businessReadRequired(tenantId,key)) throw new com.saasbasics.platform.common.exception.BizException("FILE_BUSINESS_ACCESS_REQUIRED","请从原业务单据按用途申请查看材料");
+    }
+
     public List<FileObjectResponse> listObjects() {
         FileObjectMapper mapper = fileObjectMapperProvider.getIfAvailable();
         if (mapper == null) {

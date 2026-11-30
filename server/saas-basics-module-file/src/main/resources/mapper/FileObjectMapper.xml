@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.saasbasics.platform.modules.file.mapper.FileObjectMapper">
+    <select id="businessObject" resultType="com.saasbasics.platform.modules.file.entity.FileObjectEntity">
+        SELECT * FROM file_object WHERE tenant_id=#{tenant} AND object_key=#{key} AND biz_type=#{kind} AND deleted=0 ORDER BY id DESC LIMIT 1
+    </select>
+    <select id="businessReadRequired" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM file_object WHERE tenant_id=#{tenant} AND object_key=#{key}
+        AND biz_type IN ('RE_BUYER_DOCUMENT_PRIVATE','RE_VISIT_PROTECTED'))
+    </select>
     <select id="selectObjectList" resultType="com.saasbasics.platform.modules.file.dto.FileObjectResponse">
         SELECT
           id,
@@ -22,7 +29,7 @@
           CONCAT('/api/file/raw-download/', object_key) AS publicUrl,
           remark
         FROM file_object
-        WHERE deleted = 0
+        WHERE deleted = 0 AND COALESCE(biz_type,'') NOT IN ('RE_BUYER_DOCUMENT_PRIVATE','RE_VISIT_PROTECTED')
         ORDER BY created_at DESC, id DESC
     </select>
 </mapper>

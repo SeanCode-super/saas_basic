@@ -6,7 +6,9 @@
  * 3. 多租户上下文 Header (X-Tenant-Id) 自动注入
  * 4. 可控传输加密（X25519 + HKDF-SHA256 + AES-256-GCM 双向加密与动态策略自动同步）
  */
+import { resolveActiveReUserIdentity,wipeReOfflineSnapshotsOnRevoke } from "./re-offline-cache";
 import { clearMobileSession, sessionGeneration } from "./warm-cache";
+import { estateLoginUrl, estatePageUrl, estateReturnPath } from "./re-page-link";
 import {
   normalizeApiPathname,
   prepareEncryptedTransmission,
@@ -90,11 +92,17 @@ function syncPolicyVersion(headers: Record<string, any> | undefined): void {
 }
 
 function clearSessionAndRedirect() {
-  clearMobileSession();
+  const who=resolveActiveReUserIdentity();
+  if (who) wipeReOfflineSnapshotsOnRevoke(who.tenantId,who.userId);
+  const tenant = String(uni.getStorageSync("sb_tenant_code") || "");
   const pages = getCurrentPages();
-  const currentRoute = pages.length ? pages[pages.length - 1].route : "";
+  const page = pages[pages.length - 1] as {route?:string; options?: Record<string,string>; $page?: {fullPath?:string}} | undefined;
+  const currentRoute = page?.route || "";
+  const target = estateReturnPath(page?.$page?.fullPath) ||
+    (currentRoute.startsWith("pages/real-estate/") ? estatePageUrl(currentRoute.split("/").pop()!, page?.options) : "");
+  clearMobileSession();
   if (!currentRoute?.includes("pages/login/login")) {
-    uni.reLaunch({ url: "/pages/login/login" });
+    uni.reLaunch({ url: estateLoginUrl(target,tenant) });
   }
 }
 
@@ -143,6 +151,30 @@ function splitUrlAndQuery(rawUrl: string, params?: Record<string, any>): { clean
   return { cleanUrl, queryStr: parts.join("&") };
 }
 
+/** Prepare an authenticated binary GET using exactly the negotiated policy for its query.
+ * The platform returns original media bytes once it authenticates and decrypts the request.
+ */
+export async function prepareMobileBinaryDownload(path:string, params:Record<string,string>) {
+  if(!path.startsWith("/api/") || path.includes("..")) throw new Error("无效的业务材料路径");
+  const generation=sessionGeneration();
+  const policy=await getMobileTransportPolicy();
+  if(generation!==sessionGeneration()) throw new Error("SESSION_CHANGED");
+  const token=String(uni.getStorageSync("sb_access_token") || "");
+  if(!token) throw new Error("请先登录");
+  const header:Record<string,string>={Authorization:"Bearer "+token,"X-Tenant-Id":String(uni.getStorageSync("sb_tenant_id") || "")};
+  const tenantCode=uni.getStorageSync("sb_tenant_code");
+  if(tenantCode)header["X-Tenant-Code"]=String(tenantCode);
+  const {cleanUrl,queryStr}=splitUrlAndQuery(BASE_URL+path,params);
+  const fullPath=normalizeApiPathname(BASE_URL,cleanUrl);
+  if(policy && shouldEncryptRequest(fullPath,policy)){
+    const session=await prepareEncryptedTransmission({policy,method:"GET",path:fullPath,queryString:queryStr});
+    if(generation!==sessionGeneration()) throw new Error("SESSION_CHANGED");
+    Object.assign(header,session.headers);
+    if(policy.encryptQuery)return {url:cleanUrl,header};
+  }
+  return {url:cleanUrl+(queryStr?"?"+queryStr:""),header};
+}
+
 export async function request<T = any>(options: {
   url: string;
   method?: "GET" | "POST" | "PUT" | "DELETE" | "PATCH";
@@ -167,13 +199,14 @@ export async function request<T = any>(options: {
   const extraHeaders: Record<string, string> = {};
 
   if (shouldEncryptRequest(fullPath, policy, options.transportEncrypt) && policy) {
-    session = prepareEncryptedTransmission({
+    session = await prepareEncryptedTransmission({
       policy,
       method: options.method || "GET",
       path: fullPath,
       body: options.data,
       queryString: queryStr
     });
+    if (generation !== sessionGeneration()) throw new Error("SESSION_CHANGED");
     Object.assign(extraHeaders, session.headers);
     if (session.envelope) {
       finalData = session.envelope;
@@ -237,6 +270,14 @@ export async function request<T = any>(options: {
           return;
         }
 
+        if (options.url.startsWith("/api/real-estate/") &&
+            (code === "TENANT_FEATURE_NOT_SUBSCRIBED" || code === "TENANT_APP_VERSION_UNAVAILABLE")) {
+          if (code === "TENANT_FEATURE_NOT_SUBSCRIBED") {
+            const who = resolveActiveReUserIdentity();
+            if (who) wipeReOfflineSnapshotsOnRevoke(who.tenantId,who.userId);
+          }
+          uni.$emit?.("estate-access-lost", code === "TENANT_FEATURE_NOT_SUBSCRIBED" ? "subscription" : "version");
+        }
         if (options.url === "/api/auth/login" && (res.statusCode >= 400 || !body?.success)) {
           return reject(Object.assign(new Error(body?.message || "登录失败"), { code }));
         }
@@ -248,12 +289,12 @@ export async function request<T = any>(options: {
             if (!options.silent) {
               uni.showToast({ title: body.message || "请求失败", icon: "none" });
             }
-            reject(new Error(body.message));
+            reject(Object.assign(new Error(body.message),{code:body.code,statusCode:res.statusCode}));
           }
         } else if (res.statusCode === 401) {
           if (options._skipAuthRetry || options.url.includes("/login") || options.url.includes("/refresh-token")) {
             clearSessionAndRedirect();
-            reject(new Error("UNAUTHORIZED"));
+            reject(Object.assign(new Error("UNAUTHORIZED"),{statusCode:401}));
             return;
           }
 
@@ -263,7 +304,7 @@ export async function request<T = any>(options: {
             if (!options.silent) {
               uni.showToast({ title: "登录凭证已失效，请重新登录", icon: "none" });
             }
-            reject(new Error("UNAUTHORIZED"));
+            reject(Object.assign(new Error("UNAUTHORIZED"),{statusCode:401}));
             return;
           }
 
@@ -282,15 +323,19 @@ export async function request<T = any>(options: {
             if (refresh === pending) refresh = null;
           }
         } else if (res.statusCode === 403) {
+          if (options.url.startsWith("/api/real-estate/")) {
+            const who=resolveActiveReUserIdentity();
+            if (who) wipeReOfflineSnapshotsOnRevoke(who.tenantId,who.userId);
+          }
           if (!options.silent) {
             uni.showToast({ title: body?.message || "暂无此功能操作权限", icon: "none" });
           }
-          reject(new Error(body?.message || "FORBIDDEN"));
+          reject(Object.assign(new Error(body?.message || "FORBIDDEN"),{code:body?.code,statusCode:403}));
         } else {
           if (!options.silent) {
             uni.showToast({ title: body?.message || `服务异常 (${res.statusCode})`, icon: "none" });
           }
-          reject(new Error(body?.message || String(res.statusCode)));
+          reject(Object.assign(new Error(body?.message || String(res.statusCode)), { code: body?.code, statusCode: res.statusCode }));
         }
       },
       fail: (err) => {

@@ -2,6 +2,7 @@ import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 import { fetchCurrentUser, loginByPassword, loginBySso, logoutSession } from "@/api/modules/auth";
 import type { AuthCurrentUser, UserWorkspacePreferences } from "@/api/modules/auth";
+import { useEstateJobStore } from "./estate-job";
 import { useLocaleStore } from "./locale";
 import { useMenuStore } from "./menu";
 import { useTenantStore } from "./tenant";
@@ -15,6 +16,7 @@ export const useAuthStore = defineStore("auth", () => {
   const refreshToken = ref<string>(localStorage.getItem(REFRESH_TOKEN_KEY) ?? "");
   const currentUser = ref<AuthCurrentUser | null>(readCurrentUser());
   const bootstrapped = ref(false);
+  let pendingBootstrap: Promise<unknown> | undefined;
 
   const isAuthenticated = computed(() => Boolean(token.value));
 
@@ -64,25 +66,24 @@ export const useAuthStore = defineStore("auth", () => {
 
   async function refreshCurrentUser() {
     if (!token.value) return null;
+    const sessionToken = token.value;
     const nextUser = await fetchCurrentUser();
+    if (token.value !== sessionToken) return null;
     applyCurrentUser(nextUser);
     return nextUser;
   }
 
   async function bootstrap() {
-    if (bootstrapped.value) {
-      return;
-    }
-    bootstrapped.value = true;
+    if (pendingBootstrap) return pendingBootstrap;
+    if (bootstrapped.value) return;
     if (!token.value) {
+      bootstrapped.value = true;
       return;
     }
-    try {
-      const nextUser = await fetchCurrentUser();
-      applyCurrentUser(nextUser);
-    } catch {
-      // Retain cached currentUser if network fails
-    }
+    pendingBootstrap = refreshCurrentUser().then(() => { bootstrapped.value = true; }).finally(() => {
+      pendingBootstrap = undefined;
+    });
+    return pendingBootstrap;
   }
 
   async function login(payload: {
@@ -101,8 +102,11 @@ export const useAuthStore = defineStore("auth", () => {
     localStorage.setItem(TOKEN_KEY, response.accessToken);
     if (response.refreshToken) {
       localStorage.setItem(REFRESH_TOKEN_KEY, response.refreshToken);
+    } else {
+      localStorage.removeItem(REFRESH_TOKEN_KEY);
     }
     applyCurrentUser(response.currentUser);
+    useEstateJobStore().clear();
     useMenuStore().clear();
   }
 
@@ -113,8 +117,11 @@ export const useAuthStore = defineStore("auth", () => {
     localStorage.setItem(TOKEN_KEY, response.accessToken);
     if (response.refreshToken) {
       localStorage.setItem(REFRESH_TOKEN_KEY, response.refreshToken);
+    } else {
+      localStorage.removeItem(REFRESH_TOKEN_KEY);
     }
     applyCurrentUser(response.currentUser);
+    useEstateJobStore().clear();
     useMenuStore().clear();
   }
 
@@ -133,6 +140,7 @@ export const useAuthStore = defineStore("auth", () => {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);
     localStorage.removeItem(CURRENT_USER_KEY);
+    useEstateJobStore().clear();
     useMenuStore().clear();
     useTenantStore().bootstrap();
   }

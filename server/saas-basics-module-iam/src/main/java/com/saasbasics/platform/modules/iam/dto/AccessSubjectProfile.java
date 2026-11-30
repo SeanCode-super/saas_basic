@@ -28,6 +28,29 @@ public record AccessSubjectProfile(
                 null, null, null, null, employeeId != null);
     }
 
+    public record GrantKey(String type, String value, boolean uuid) {}
+
+    /** The indexed subject keys this authenticated identity can match, including legacy numeric bindings. */
+    public List<GrantKey> menuGrantKeys() {
+        var keys = new java.util.ArrayList<GrantKey>();
+        add(keys, "USER", userId);
+        add(keys, "PERSONAL", userId);
+        add(keys, "PERSON", personPublicId);
+        add(keys, "ORGANIZATION", organizationPublicId);
+        add(keys, "ORG_UNIT", orgUnitPublicId);
+        add(keys, "ASSIGNMENT", assignmentPublicId);
+        add(keys, "DEPARTMENT", departmentId);
+        add(keys, "POSITION", positionId);
+        add(keys, "COMPANY", companyDepartmentId);
+        add(keys, "TENANT", tenantId);
+        if (roleIds != null) roleIds.forEach(id -> add(keys, "ROLE", id));
+        return keys;
+    }
+
+    private static void add(List<GrantKey> keys, String type, Object id) {
+        if (id != null) keys.add(new GrantKey(type, id.toString(), id instanceof UUID));
+    }
+
     public boolean matches(String subjectType, String subjectValue) {
         if (subjectType == null || subjectValue == null || subjectValue.isBlank()) {
             return false;

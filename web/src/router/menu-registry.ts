@@ -52,6 +52,8 @@ export function buildMenuRoutes(menus: IamMenuRow[]): RouteRecordRaw[] {
     if (menu.status !== "ENABLED" || !menu.routePath || !menu.componentPath) {
       continue;
     }
+    // Real-estate uses a typed domain/page/object route. A generated literal route would strip its parameters.
+    if (menu.appCode === "real_estate" && menu.routePath.startsWith("/apps/real_estate")) continue;
     const component = resolveMenuComponent(menu.componentPath);
     if (!component) {
       continue;

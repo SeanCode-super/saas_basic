@@ -1,5 +1,7 @@
 import { createRequestId } from "@/utils/request-id";
 import { http } from "@/api/http";
+import { triggerBlobDownload } from "@/api/modules/export/service";
+import { isAxiosError } from "axios";
 import type { ApiResponse } from "@/types/http";
 import type {
   FileAccessLogCreatePayload,
@@ -21,13 +23,18 @@ import type {
 } from "./types";
 
 export function resolveAuthorizedFileUrl(url?: string | null, token?: string | null): string {
-  if (!url) return "";
-  if (!token || !url.includes("/api/file/raw-download/")) {
-    return url;
+  if (!url || !token || typeof window === "undefined") return url || "";
+  const origin = window.location.origin;
+  try {
+    const fileUrl = new URL(url, origin);
+    const apiOrigin = new URL(import.meta.env.VITE_API_BASE_URL || "/api", origin).origin;
+    if (![origin, apiOrigin].includes(fileUrl.origin) || !fileUrl.pathname.startsWith("/api/file/raw-download/")) return url;
+    if (fileUrl.searchParams.has("token")) return url;
+    fileUrl.searchParams.set("token", token);
+    return url.startsWith("/") && !url.startsWith("//") ? fileUrl.pathname + fileUrl.search + fileUrl.hash : fileUrl.href;
+  } catch {
+    return "";
   }
-  const sep = url.includes("?") ? "&" : "?";
-  if (url.includes("token=")) return url;
-  return `${url}${sep}token=${encodeURIComponent(token)}`;
 }
 
 export async function fetchFileStorageStatus(bizType = "COMMON"): Promise<StorageAvailability> {
@@ -101,6 +108,39 @@ export async function deleteFileUploadRoute(id: number): Promise<void> {
 export async function fetchFileObjects(): Promise<FileObjectRow[]> {
   const response = await http.get<ApiResponse<FileObjectRow[]>>("/files/objects");
   return response.data.data;
+}
+
+/** Use the tenant file gateway for every storage adapter, including private buckets. */
+export function fileObjectDownloadPath(objectKey: string): string {
+  const segments = objectKey.split("/");
+  if (segments.some(segment => !segment || segment === "." || segment === ".." || segment.includes("\\") || segment.includes(":"))) {
+    throw new Error("文件登记路径无效，请联系文件管理员");
+  }
+  return "/file/raw-download/" + segments.map(segment =>
+    encodeURIComponent(segment).replace(/[!'()*]/g, char => "%" + char.charCodeAt(0).toString(16).toUpperCase())
+  ).join("/");
+}
+
+export async function downloadFileObject(file: Pick<FileObjectRow, "objectKey" | "fileName">): Promise<void> {
+  const path = fileObjectDownloadPath(file.objectKey);
+  try {
+    const response = await http.get<Blob>(path, { responseType: "blob" });
+    triggerBlobDownload(response.data, file.fileName);
+  } catch (error) {
+    if (isAxiosError(error)) {
+      if (error.response?.status === 404) throw new Error("文件已登记，存储中找不到原件。请联系文件管理员恢复原件。");
+      if (error.response?.status === 403) throw new Error("当前账号没有权限下载该文件，请从对应业务办理页面查看。");
+      if (error.response?.status === 400) {
+        let data = error.response.data;
+        if (data instanceof Blob && data.type.includes("json") && data.size < 16384) {
+          try { data = JSON.parse(await data.text()); } catch { data = null; }
+        }
+        if (data?.code === "FILE_BUSINESS_ACCESS_REQUIRED") throw new Error("请从原业务单据按用途查看这份材料。");
+        if (data?.code === "FILE_STORAGE_SOURCE_NOT_CONFIGURED") throw new Error("这份文件的存储源未启用，请联系文件管理员。");
+      }
+    }
+    throw new Error("文件下载失败，请确认网络和存储服务可用后重试。");
+  }
 }
 
 export async function fetchFileUploadSessions(): Promise<FileUploadSessionRow[]> {

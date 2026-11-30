@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>玉带湾 · 三维楼盘沙盘</title>
+<style>
+:root{font-family:"PingFang SC",-apple-system,system-ui,sans-serif;color:#233b33;background:#f3f3eb;color-scheme:light}*{box-sizing:border-box}body{margin:0}main{max-width:1340px;margin:auto;padding:clamp(12px,2.5vw,34px)}header,.switches,.tools,.links{display:flex;align-items:center;gap:6px;flex-wrap:wrap}header{justify-content:space-between;gap:12px;margin:0 0 14px}h1,h2,p{margin:0}h1{font:600 clamp(28px,4vw,46px)/1.2 "Songti SC",STSong,serif}h1 small{font:500 15px/1.3 system-ui;color:#596e60;letter-spacing:0}.content{background:#fffdf6;display:grid;grid-template-columns:minmax(0,1fr) 215px;border:1px solid #ccd3c4;border-radius:14px;overflow:hidden}.surface{min-width:0}button,select{font:inherit;color:inherit;background:#fffdf5;border:1px solid #bdcaba;padding:8px 12px;border-radius:7px;cursor:pointer}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #ca8b20}button[aria-pressed=true]{background:#244f40;color:white;border-color:#244f40}.tools{padding:9px 11px;background:#f8f8ee;border-bottom:1px solid #d5dccd}.tools button{font-size:13px}.stage{height:clamp(390px,64vh,690px);position:relative;overflow:hidden;background:#e9eee3}.stage canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}.stage canvas:active{cursor:grabbing}[hidden]{display:none!important}.label{position:absolute;pointer-events:none;left:0;top:0;background:#254e40;color:#fffbed;border-radius:4px;padding:3px 7px;white-space:nowrap;font-size:12px;font-weight:600}.notice{position:absolute;inset:22% 7% auto;background:#fcfcf1;padding:16px;border:1px solid #cad5c6}.photoStage{display:grid;place-items:center;overflow:hidden;background:#e9eee3}.photo{position:relative;width:100%;line-height:0}.photo img{width:100%;height:auto}.pin{position:absolute;transform:translate(-50%,-50%);width:4.4%;aspect-ratio:1;padding:0;background:transparent;border:0;border-radius:50%}.pin[aria-pressed=true]{outline:3px solid white;box-shadow:0 0 0 6px #386650;background:transparent}.hint{color:#52675b;padding:9px 12px;font-size:13px;border-top:1px solid #d5dccd}.side{padding:18px 16px;border-left:1px solid #d5dccd}.side h2{font-size:22px;margin:14px 0 4px}.side label,.side p,footer{font-size:13px;color:#54695c}.side select{display:block;margin-top:6px;width:100%}.side button{width:100%;margin:10px 0 16px}.side dl{font-size:13px;margin:6px 0 16px}.side dl div{display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-bottom:1px solid #e0e5d7}.side dd{margin:0}.links{gap:14px;margin:15px 0 6px}a{color:#245845}footer{line-height:1.6}
+@media(max-width:770px){.content{grid-template-columns:1fr}.side{border-left:0;border-top:1px solid #d5dccd}.stage{height:clamp(350px,58vh,570px)}.side select,.side button{max-width:240px}header{align-items:start}}
+@media(max-width:450px){.tools{gap:4px;padding:7px}.tools button{font-size:13px;padding:6px 8px;min-height:40px}main{padding:9px}.switches button{padding:7px 10px}.stage{height:400px}}
+</style>
+</head>
+<body><main>
+<header><h1>玉带湾 <small>三维楼盘沙盘</small></h1><div class="switches"><button id="modelTab" aria-pressed="true">3D 沙盘</button><button id="photoTab" aria-pressed="false">原图对照</button></div></header>
+<div class="content"><section class="surface">
+<div class="tools" id="tools" aria-label="相机"><button id="all">全小区</button><button id="overhead">楼顶俯视</button><button id="back">楼后近看</button><button id="orbit" aria-pressed="false">自动环绕</button></div>
+<div class="stage" id="stage"><canvas id="display" aria-label="可绕行、俯仰、平移和缩放的玉带湾三维模型"></canvas><span class="label" id="marker" hidden></span><div id="notice" role="status" class="notice">正在加载三维模型…</div></div>
+<div class="photoStage" id="ref" hidden><div class="photo"><img src="reference.jpg" alt="玉带湾原图，保留楼号及手绘标记"><div id="pins"></div></div></div>
+<p class="hint" id="hint">拖动旋转和俯仰，滚轮或双指缩放，右键拖动平移。点楼栋即可选中。</p>
+</section><aside class="side"><label for="building">选择楼栋</label><select id="building"></select>
+<h2 id="buildingName">17 栋</h2><p id="identity"></p><button id="focus">近看所选楼栋</button>
+<dl><div><dt>已识别楼号</dt><dd>23 栋</dd></div><div><dt>楼号待核</dt><dd>1 处</dd></div><div><dt>房源状态</dt><dd>未接入台账</dd></div></dl><p>楼栋位置参照原图。楼高、层数及遮挡立面为示意。</p></aside></div>
+<footer><div class="links"><a href="yudaiwan.usdz">在 Mac 或 iPhone 查看 USDZ 模型</a><a href="yudaiwan-massing.glb" download>下载 GLB 模型</a></div></footer>
+</main><script src="model-data.js"></script><script src="webgl-viewer.min.js"></script></body></html>

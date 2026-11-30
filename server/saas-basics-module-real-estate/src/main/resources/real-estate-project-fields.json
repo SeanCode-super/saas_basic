@@ -1,0 +1,340 @@
+[
+  {
+    "label": "物业、水电与日常费用",
+    "fields": [
+      {
+        "key": "propertyFee",
+        "label": "住宅物业费",
+        "type": "number",
+        "unit": "元/㎡·月"
+      },
+      {
+        "key": "commercialPropertyFee",
+        "label": "商业物业费",
+        "type": "number",
+        "unit": "元/㎡·月"
+      },
+      {
+        "key": "propertyFeeBasis",
+        "label": "物业费计费依据与服务范围",
+        "type": "text"
+      },
+      {
+        "key": "waterSupply",
+        "label": "供水方式",
+        "type": "select",
+        "options": [
+          "市政直供",
+          "二次供水",
+          "自建设施",
+          "分区供水"
+        ]
+      },
+      {
+        "key": "waterTariff",
+        "label": "用水类别",
+        "type": "select",
+        "options": [
+          "居民",
+          "非居民",
+          "分户用途分别计费"
+        ]
+      },
+      {
+        "key": "waterRate",
+        "label": "现行水价及阶梯标准",
+        "type": "text"
+      },
+      {
+        "key": "electricityTariff",
+        "label": "用电类别",
+        "type": "select",
+        "options": [
+          "居民",
+          "非居民",
+          "分户用途分别计费"
+        ]
+      },
+      {
+        "key": "electricityRate",
+        "label": "现行电价及峰谷标准",
+        "type": "text"
+      },
+      {
+        "key": "metering",
+        "label": "水电抄表与缴费方式",
+        "type": "text"
+      },
+      {
+        "key": "gas",
+        "label": "燃气及开通条件",
+        "type": "text"
+      },
+      {
+        "key": "heating",
+        "label": "供暖方式与收费",
+        "type": "text"
+      },
+      {
+        "key": "drainage",
+        "label": "排水方式",
+        "type": "text"
+      },
+      {
+        "key": "internet",
+        "label": "通信与宽带接入",
+        "type": "text"
+      }
+    ]
+  },
+  {
+    "label": "规划、车位与配套",
+    "fields": [
+      {
+        "key": "landArea",
+        "label": "占地面积",
+        "type": "number",
+        "unit": "㎡"
+      },
+      {
+        "key": "grossFloorArea",
+        "label": "总建筑面积",
+        "type": "number",
+        "unit": "㎡"
+      },
+      {
+        "key": "floorAreaRatio",
+        "label": "容积率",
+        "type": "number"
+      },
+      {
+        "key": "greenRatio",
+        "label": "绿地率",
+        "type": "percent",
+        "unit": "%"
+      },
+      {
+        "key": "density",
+        "label": "建筑密度",
+        "type": "percent",
+        "unit": "%"
+      },
+      {
+        "key": "plannedHouseholds",
+        "label": "规划户数",
+        "type": "integer",
+        "unit": "户"
+      },
+      {
+        "key": "parkingSpaces",
+        "label": "规划车位数",
+        "type": "integer",
+        "unit": "个"
+      },
+      {
+        "key": "parkingRatio",
+        "label": "车位配比",
+        "type": "text"
+      },
+      {
+        "key": "parkingTerms",
+        "label": "车位权属、租售及收费",
+        "type": "text"
+      },
+      {
+        "key": "evCharging",
+        "label": "充电设施与安装条件",
+        "type": "text"
+      },
+      {
+        "key": "accessibility",
+        "label": "无障碍、出入口与人车分流",
+        "type": "text"
+      },
+      {
+        "key": "amenities",
+        "label": "公建配套、建设进度与移交",
+        "type": "text"
+      },
+      {
+        "key": "transport",
+        "label": "交通与通勤",
+        "type": "text"
+      },
+      {
+        "key": "environment",
+        "label": "不利因素及位置",
+        "type": "text"
+      }
+    ]
+  },
+  {
+    "label": "产权、证照与销售",
+    "fields": [
+      {
+        "key": "landUse",
+        "label": "土地规划用途",
+        "type": "text"
+      },
+      {
+        "key": "rightNature",
+        "label": "产权性质",
+        "type": "text"
+      },
+      {
+        "key": "termYears",
+        "label": "土地使用年限",
+        "type": "integer",
+        "unit": "年"
+      },
+      {
+        "key": "termStart",
+        "label": "土地使用起日",
+        "type": "date"
+      },
+      {
+        "key": "termEnd",
+        "label": "土地使用止日",
+        "type": "date"
+      },
+      {
+        "key": "landCertificate",
+        "label": "土地或不动产权证号",
+        "type": "text"
+      },
+      {
+        "key": "landPlanningPermit",
+        "label": "用地规划许可证",
+        "type": "text"
+      },
+      {
+        "key": "constructionPlanningPermit",
+        "label": "工程规划许可证",
+        "type": "text"
+      },
+      {
+        "key": "constructionPermit",
+        "label": "施工许可证",
+        "type": "text"
+      },
+      {
+        "key": "salesPermit",
+        "label": "预售许可或现售备案号",
+        "type": "text"
+      },
+      {
+        "key": "permitScope",
+        "label": "获准销售的分期、楼栋与批次",
+        "type": "text"
+      },
+      {
+        "key": "encumbrances",
+        "label": "抵押、查封及限制说明",
+        "type": "text"
+      },
+      {
+        "key": "supervisionBank",
+        "label": "预售资金监管银行",
+        "type": "text"
+      },
+      {
+        "key": "firstOpening",
+        "label": "首次开盘日期",
+        "type": "date"
+      }
+    ]
+  },
+  {
+    "label": "建造与交付",
+    "fields": [
+      {
+        "key": "constructor",
+        "label": "施工总包",
+        "type": "text"
+      },
+      {
+        "key": "designUnit",
+        "label": "设计单位",
+        "type": "text"
+      },
+      {
+        "key": "structure",
+        "label": "建筑结构",
+        "type": "text"
+      },
+      {
+        "key": "deliveryStatus",
+        "label": "交付情况",
+        "type": "select",
+        "options": [
+          "待建",
+          "在建",
+          "竣工待交付",
+          "部分交付",
+          "已交付"
+        ]
+      },
+      {
+        "key": "expectedDelivery",
+        "label": "预计交付日",
+        "type": "date"
+      },
+      {
+        "key": "contractDelivery",
+        "label": "合同约定交付日",
+        "type": "date"
+      },
+      {
+        "key": "actualDelivery",
+        "label": "实际交付日",
+        "type": "date"
+      },
+      {
+        "key": "decoration",
+        "label": "交付装修",
+        "type": "select",
+        "options": [
+          "毛坯",
+          "精装",
+          "部分精装",
+          "按户约定"
+        ]
+      },
+      {
+        "key": "decorationStandard",
+        "label": "装修品牌、材料及交付清单",
+        "type": "text"
+      },
+      {
+        "key": "insulation",
+        "label": "节能、隔声及保温",
+        "type": "text"
+      },
+      {
+        "key": "warranty",
+        "label": "保修范围及报修方式",
+        "type": "text"
+      }
+    ]
+  },
+  {
+    "label": "资料依据",
+    "fields": [
+      {
+        "key": "source",
+        "label": "资料出处或公示编号",
+        "type": "text"
+      },
+      {
+        "key": "verifiedOn",
+        "label": "资料核对日期",
+        "type": "date"
+      },
+      {
+        "key": "notes",
+        "label": "分期差异与其他约定",
+        "type": "text"
+      }
+    ]
+  }
+]

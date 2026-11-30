@@ -1,0 +1,301 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReOperationsMapper">
+ <select id="lockDocument" resultType="com.saasbasics.platform.modules.real_estate.entity.ReFinanceDocumentEntity">
+   SELECT * FROM biz_re_finance_document WHERE tenant_id=#{tenant} AND id=#{id} FOR UPDATE
+ </select>
+ <select id="phonePolicy" resultType="java.util.LinkedHashMap">
+   SELECT COALESCE(MAX(plain_phone_daily_limit),50) daily, COALESCE(MAX(plain_phone_hourly_limit),20) hourly FROM biz_re_tenant_config WHERE tenant_id=#{tenant} AND deleted=0
+ </select>
+ <insert id="setPhonePolicy">
+   INSERT INTO biz_re_tenant_config(tenant_id,plain_phone_daily_limit,plain_phone_hourly_limit,created_by,updated_by) VALUES(#{tenant},#{daily},#{hourly},#{actor},#{actor})
+   ON DUPLICATE KEY UPDATE plain_phone_daily_limit=#{daily},plain_phone_hourly_limit=#{hourly},updated_by=#{actor},config_version=config_version+1
+ </insert>
+ <insert id="saveBudget">
+   INSERT INTO biz_re_project_expense_budget(tenant_id,project_id,period_month,currency,legal_entity,authorized_amount,approved_by)
+   SELECT p.tenant_id,p.id,#{budget.month},'CNY',COALESCE(NULLIF(p.receiving_legal_entity,''),'未指定主体'),#{budget.amount},#{actor}
+   FROM biz_re_project p WHERE p.tenant_id=#{tenant} AND p.id=#{budget.projectId} AND p.deleted=0
+   ON DUPLICATE KEY UPDATE authorized_amount=#{budget.amount},approved_by=#{actor},updated_at=NOW()
+ </insert>
+ <sql id="invitationEditable">
+   (p.owner_user_id=#{actor} OR (#{mayManage} AND (p.visibility_scope&lt;&gt;'SUMMARY_ONLY' OR p.created_by=#{actor})
+    AND (#{all}<if test="depts != null and !depts.isEmpty()"> OR p.dept_id IN <foreach collection="depts" item="d" open="(" close=")" separator=",">#{d}</foreach></if>)))
+ </sql>
+ <select id="rows" resultType="java.util.LinkedHashMap">
+  SELECT q.* FROM (
+   <choose>
+    <when test="queue == 'aftersales/mortgages'">
+      SELECT o.id,o.order_no orderNo,p.project_name project,o.payment_method kind,o.mortgage_stage stage,o.agreed_total_price amount,o.signed_at signedAt
+      FROM biz_re_order o JOIN biz_re_project p ON p.id=o.project_id AND p.tenant_id=o.tenant_id
+      WHERE o.tenant_id=#{tenant} AND o.deleted=0 AND o.order_status='SIGNED' AND o.payment_method IN ('MORTGAGE','LOAN','COMBINATION','COMMERCIAL_LOAN','PROVIDENT_FUND')
+        AND (#{all} OR o.owner_user_id=#{actor} OR o.owner_dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>)
+    </when>
+    <when test="queue == 'funds/expenses'">
+      SELECT b.id,p.project_name project,b.period_month period,b.legal_entity legalEntity,b.authorized_amount budget,b.currency currency,
+          COALESCE(SUM(CASE WHEN e.approval_status='APPROVED' THEN e.amount ELSE 0 END),0) spent,
+          b.authorized_amount-COALESCE(SUM(CASE WHEN e.approval_status='APPROVED' THEN e.amount ELSE 0 END),0) remaining
+      FROM biz_re_project_expense_budget b JOIN biz_re_project p ON p.tenant_id=b.tenant_id AND p.id=b.project_id
+      LEFT JOIN biz_re_direct_expense e ON e.tenant_id=b.tenant_id AND e.project_id=b.project_id AND e.currency=b.currency COLLATE utf8mb4_unicode_ci AND DATE_FORMAT(e.expense_date,'%Y-%m')=b.period_month COLLATE utf8mb4_unicode_ci
+      WHERE b.tenant_id=#{tenant} <if test="projectId != null">AND b.project_id=#{projectId}</if> GROUP BY b.id,p.project_name,b.period_month,b.legal_entity,b.authorized_amount,b.currency
+    </when>
+    <when test="queue == 'commissions/schemes'">
+      SELECT c.id,c.scheme_name title,c.product_type productType,p.project_name project,c.commission_rate_pct rate,c.developer_split_pct developerPct,c.visit_split_pct visitPct,c.closer_split_pct closerPct,IF(c.active=1,'ACTIVE','INACTIVE') status
+      FROM biz_re_commission_scheme c JOIN biz_re_project p ON p.tenant_id=c.tenant_id AND p.id=c.project_id WHERE c.tenant_id=#{tenant} <if test="projectId != null">AND c.project_id=#{projectId}</if>
+    </when>
+    <when test="queue == 'settings/policies'">
+      SELECT p.id,p.scope_level kind,d.dept_name organization,p.policy_key policyKey,p.policy_json policyValue,p.effective_from updated FROM biz_re_group_policy p LEFT JOIN iam_department d ON d.tenant_id=p.tenant_id AND d.id=p.org_node_id WHERE p.tenant_id=#{tenant}
+    </when>
+    <when test="queue == 'funds/reconciliation'">
+      SELECT f.id,f.batch_no voucher,f.settlement_month period,f.legal_entity_name legalEntity,f.total_receipt_amount received,f.total_commission_amount commission,f.reconcile_status status FROM biz_re_legal_entity_ledger f WHERE f.tenant_id=#{tenant}
+       AND (#{all} OR (EXISTS(SELECT 1 FROM biz_re_order a WHERE a.tenant_id=f.tenant_id AND a.deleted=0 AND a.receiving_legal_entity=f.legal_entity_name)
+       AND NOT EXISTS(SELECT 1 FROM biz_re_order hidden WHERE hidden.tenant_id=f.tenant_id AND hidden.deleted=0 AND hidden.receiving_legal_entity=f.legal_entity_name
+          AND hidden.owner_user_id!=#{actor} AND (hidden.owner_dept_id IS NULL OR hidden.owner_dept_id NOT IN <foreach collection="depts" item="d" open="(" close=")" separator=",">#{d}</foreach>))))
+    </when>
+    <when test="queue == 'team/roster'">
+     SELECT u.id,COALESCE(u.nickname,u.username) employee, d.dept_name department,
+ u.status status, (SELECT COUNT(*) FROM biz_re_opportunity p WHERE p.tenant_id=u.tenant_id AND p.owner_user_id=u.id AND p.deleted=0) opportunities,
+ (SELECT COUNT(*) FROM biz_re_visit_appointment a WHERE a.tenant_id=u.tenant_id AND (a.host_user_id=u.id OR a.delegate_user_id=u.id) AND a.deleted=0 AND DATE(a.scheduled_start_at)=DATE_ADD(CURRENT_DATE,INTERVAL 1 DAY) AND a.status IN ('SCHEDULED','CONFIRMED')) tomorrowVisits,
+ u.id ownerId FROM iam_user u LEFT JOIN iam_employee e ON e.id=u.employee_id AND e.tenant_id=u.tenant_id AND e.deleted=0 LEFT JOIN iam_department d ON d.id=e.dept_id AND d.tenant_id=u.tenant_id AND d.deleted=0 WHERE u.tenant_id=#{tenant} AND u.deleted=0 AND (#{all} OR u.id=#{actor} OR e.dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>)
+    </when>
+    <when test="queue == 'team/pipeline'">
+     SELECT p.id,IF(p.visibility_scope='SUMMARY_ONLY' AND p.owner_user_id&lt;>#{actor},p.opportunity_code,p.title) opportunity,p.owner_user_name employee,p.owner_user_id ownerId,p.stage stage,p.next_action_due_at due,
+ IF(p.visibility_scope='SUMMARY_ONLY' AND p.owner_user_id&lt;>#{actor},NULL,p.blockers_text) blocker FROM biz_re_opportunity p WHERE p.tenant_id=#{tenant} AND p.deleted=0 AND (#{all} OR p.owner_user_id=#{actor} OR p.dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>)
+    </when>
+    <when test="queue == 'team/coaching'">
+     SELECT a.id,a.title title,COALESCE(u.nickname,u.username) employee,a.owner_user_id ownerId,a.plan_date due,a.status status,a.result_note result
+ FROM biz_re_work_plan a JOIN iam_user u ON u.tenant_id=a.tenant_id AND u.id=a.owner_user_id LEFT JOIN iam_employee e ON e.tenant_id=u.tenant_id AND e.id=u.employee_id
+ WHERE a.tenant_id=#{tenant} AND a.deleted=0 AND a.task_type='COACHING' AND (#{all} OR u.id=#{actor} OR e.dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>)
+    </when>
+    <when test="queue == 'team/transfers'">
+     SELECT a.id,p.opportunity_code opportunity,fr.nickname previousOwner,tu.nickname nextOwner,a.to_user_id toUserId,a.action_type kind,a.status status,a.created_at created
+ FROM biz_re_opportunity_assignment a JOIN biz_re_opportunity p ON p.tenant_id=a.tenant_id AND p.id=a.opportunity_id
+ LEFT JOIN iam_user fr ON fr.id=a.from_user_id AND fr.tenant_id=a.tenant_id LEFT JOIN iam_user tu ON tu.id=a.to_user_id AND tu.tenant_id=a.tenant_id
+ WHERE a.tenant_id=#{tenant} AND (#{all} OR p.owner_user_id=#{actor} OR p.dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>)
+    </when>
+    <when test="queue == 'customers/assignments'">
+     SELECT a.id,p.opportunity_code opportunity,fr.nickname previousOwner,tu.nickname nextOwner,a.to_user_id toUserId,a.action_type kind,a.status status,a.created_at created
+ FROM biz_re_opportunity_assignment a JOIN biz_re_opportunity p ON p.tenant_id=a.tenant_id AND p.id=a.opportunity_id
+ LEFT JOIN iam_user fr ON fr.id=a.from_user_id AND fr.tenant_id=a.tenant_id LEFT JOIN iam_user tu ON tu.id=a.to_user_id AND tu.tenant_id=a.tenant_id
+ WHERE a.tenant_id=#{tenant} AND (a.from_user_id=#{actor} OR a.to_user_id=#{actor} OR p.owner_user_id=#{actor})
+    </when>
+    <when test="queue == 'visits/invitations'">
+     SELECT i.id,IF(<include refid="invitationEditable"/>,p.title,p.opportunity_code) opportunity,
+       i.visit_kind kind,i.candidate_time due,i.status status,
+       IF(<include refid="invitationEditable"/>,i.decision_reason,NULL) reason,
+       IF(<include refid="invitationEditable"/>,i.next_contact_at,NULL) nextContact,
+       <include refid="invitationEditable"/> canRespond,p.id opportunityId
+     FROM biz_re_invitation i JOIN biz_re_opportunity p ON p.id=i.opportunity_id AND p.tenant_id=i.tenant_id
+     WHERE i.tenant_id=#{tenant} AND i.deleted=0 AND p.deleted=0 AND (<include refid="invitationEditable"/> OR i.host_user_id=#{actor})
+    </when>
+    <when test="queue == 'visits/records'">
+     SELECT a.id, p.opportunity_code opportunity,a.project_code project,a.scheduled_start_at due,a.actual_start_at arrived,a.actual_attendee_count people,a.status status,p.id opportunityId FROM biz_re_visit_appointment a JOIN biz_re_opportunity p ON p.tenant_id=a.tenant_id AND p.id=a.opportunity_id WHERE a.tenant_id=#{tenant} AND a.deleted=0 AND (p.owner_user_id=#{actor} OR a.host_user_id=#{actor} OR a.delegate_user_id=#{actor})
+    </when>
+    <when test="queue == 'matching/waitlist'">
+     SELECT h.id,IF(p.visibility_scope='SUMMARY_ONLY' AND p.owner_user_id&lt;>#{actor},p.opportunity_code,p.title) opportunity,h.plan_kind kind,h.title title,h.due_date due,h.status status,h.old_home_funds_date fundsDate,h.deadline_snapshot deadline,DATEDIFF(h.old_home_funds_date,h.deadline_snapshot) gapDays,h.timeline_evidence evidence,h.opportunity_id opportunityId FROM biz_re_home_plan h JOIN biz_re_opportunity p ON p.id=h.opportunity_id AND p.tenant_id=h.tenant_id WHERE h.tenant_id=#{tenant} AND p.owner_user_id=#{actor}
+    </when>
+    <when test="queue == 'funds/accounts'">
+     SELECT s.id,o.order_no orderNo,p.project_name project,o.sale_mode saleMode,s.phase_no phaseNo,s.phase_kind kind,s.due_date due,s.due_amount amount,s.paid_amount received,s.external_reported_amount developerReceived,s.currency currency,s.status status,o.id orderId
+ FROM biz_re_payment_schedule s JOIN biz_re_order o ON o.id=s.order_id AND o.tenant_id=s.tenant_id JOIN biz_re_project p ON p.id=s.project_id AND p.tenant_id=s.tenant_id WHERE s.tenant_id=#{tenant} AND (#{all} OR o.owner_user_id=#{actor} OR o.owner_dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>)
+    </when>
+    <when test="queue == 'funds/receipts'">
+     SELECT s.id,o.order_no orderNo,s.receipt_kind kind,s.payer_name payer,s.receiving_legal_entity legalEntity,s.voucher_no voucher,s.settlement_channel channel,s.amount amount,s.currency currency,s.received_at receivedAt,s.status status,s.order_id orderId,
+      CASE WHEN s.status='CONFIRMED' AND s.receipt_kind&lt;>'DEVELOPER_ESCROW' AND COALESCE(s.settlement_channel,'') NOT IN ('OFFSET','BARTER')
+           THEN GREATEST(0,s.amount-(SELECT COALESCE(SUM(f.amount),0) FROM biz_re_finance_document f
+             WHERE f.tenant_id=s.tenant_id AND f.source_receipt_id=s.id AND f.document_kind='REFUND' AND f.status IN ('PENDING','CONFIRMED','SETTLED'))) ELSE 0 END refundable
+ FROM biz_re_receipt_record s JOIN biz_re_order o ON o.tenant_id=s.tenant_id AND o.id=s.order_id WHERE s.tenant_id=#{tenant} <if test="projectId != null">AND o.project_id=#{projectId}</if> AND (#{all} OR o.owner_user_id=#{actor} OR o.owner_dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>)
+    </when>
+    <when test="queue == 'funds/invoices'">
+     SELECT f.id,o.order_no orderNo,f.document_kind kind,f.document_no voucher,f.refund_route refundRoute,f.refund_authorization_ref authorization,f.counterparty counterparty,f.amount amount,f.currency currency,f.due_date due,f.status status,f.created_by createdBy,f.source_receipt_id sourceReceiptId,f.evidence evidence,f.order_id orderId,f.payment_voucher paymentVoucher,f.paid_at paidAt
+ FROM biz_re_finance_document f JOIN biz_re_order o ON o.tenant_id=f.tenant_id AND o.id=f.order_id WHERE f.tenant_id=#{tenant} AND (#{all} OR o.owner_user_id=#{actor} OR o.owner_dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>) AND f.document_kind IN ('INVOICE','REFUND')
+    </when>
+    <when test="queue == 'funds/partners'">
+     SELECT f.id,o.order_no orderNo,f.document_kind kind,f.document_no voucher,f.refund_route refundRoute,f.refund_authorization_ref authorization,f.counterparty counterparty,f.amount amount,f.currency currency,f.due_date due,f.status status,f.created_by createdBy,f.source_receipt_id sourceReceiptId,f.evidence evidence,f.order_id orderId,f.payment_voucher paymentVoucher,f.paid_at paidAt
+ FROM biz_re_finance_document f JOIN biz_re_order o ON o.tenant_id=f.tenant_id AND o.id=f.order_id WHERE f.tenant_id=#{tenant} AND (#{all} OR o.owner_user_id=#{actor} OR o.owner_dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>) AND f.document_kind IN ('PARTNER_PAYABLE','AGENCY_RECEIVABLE','OFFSET')
+    </when>
+    <when test="queue == 'commissions/contributions'">
+     SELECT e.id,p.id opportunityId,p.opportunity_code opportunity,e.contributor_user_name employee,e.role_type role,e.event_source kind,e.occurred_at created,e.evidence_ref evidence
+ FROM biz_re_contribution_event e JOIN biz_re_opportunity p ON p.id=e.opportunity_id AND p.tenant_id=e.tenant_id WHERE e.tenant_id=#{tenant} AND (#{all} OR p.owner_user_id=#{actor} OR p.dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>)
+    </when>
+    <when test="queue == 'commissions/payments'">
+     SELECT c.id,c.order_id orderId,c.source_receipt_id sourceReceiptId,c.ledger_type ledgerType,c.source_ledger_id sourceLedgerId,
+      GREATEST(0,c.commission_amount + COALESCE((SELECT SUM(r.commission_amount) FROM biz_re_commission_ledger r
+         WHERE r.tenant_id=c.tenant_id AND r.source_ledger_id=c.id AND r.ledger_type IN ('CLAWBACK','TIER_REVERSAL')),0)) payableAmount,
+      IF(c.settlement_status IN ('ACCRUED','ADJUSTED') AND <include refid="undisputedPayment"/>,1,0) eligible,
+      c.base_amount baseAmount,c.split_pct splitPct,c.note evidence,o.order_no orderNo,u.nickname employee,c.contribution_role role,c.settlement_month period,c.commission_amount amount,c.currency currency,c.settlement_status status,c.payment_voucher voucher,c.paid_commission_amount paidAmount,c.paid_at paidAt FROM biz_re_commission_ledger c JOIN biz_re_order o ON o.id=c.order_id AND o.tenant_id=c.tenant_id LEFT JOIN iam_user u ON u.tenant_id=c.tenant_id AND u.id=c.beneficiary_user_id WHERE c.tenant_id=#{tenant} AND (#{all} OR o.owner_user_id=#{actor} OR o.owner_dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>)
+    </when>
+    <when test="queue == 'analytics/inventory'">
+     SELECT p.id,p.project_name project,COUNT(u.id) total,SUM(IF(p.sale_status='ON_SALE' AND u.unit_status='AVAILABLE' AND u.external_conflict_flag=0 AND u.last_verified_at >= TIMESTAMPADD(HOUR,-p.inventory_freshness_hours,CURRENT_TIMESTAMP),1,0)) available,SUM(IF(u.unit_status='SIGNED',1,0)) signed,SUM(IF(p.sale_status='ON_SALE' AND u.unit_status='AVAILABLE' AND u.external_conflict_flag=0 AND u.last_verified_at >= TIMESTAMPADD(HOUR,-p.inventory_freshness_hours,CURRENT_TIMESTAMP),u.total_price,0)) saleableValue,
+ ROUND(100*SUM(IF(u.unit_status='SIGNED',1,0))/NULLIF(COUNT(u.id),0),2) absorption FROM biz_re_project p LEFT JOIN biz_re_unit u ON u.tenant_id=p.tenant_id AND u.project_id=p.id AND u.deleted=0 WHERE p.tenant_id=#{tenant} AND p.deleted=0 GROUP BY p.id,p.project_name
+    </when>
+    <when test="queue == 'analytics/conversion'">
+     SELECT p.owner_user_id id,MAX(p.owner_user_name) employee,COUNT(DISTINCT p.id) opportunities,
+ COUNT(DISTINCT i.id) invited,COUNT(DISTINCT CASE WHEN i.status='ACCEPTED' THEN i.id END) accepted,
+ COUNT(DISTINCT CASE WHEN c.active_appointment_id=a.id AND a.status IN ('COMPLETED','LATE_COMPLETED') AND a.visit_mode&lt;&gt;'WALK_IN' AND i.status='ACCEPTED' AND a.scheduled_start_at&lt;=NOW() THEN a.id END) attended,
+ COUNT(DISTINCT CASE WHEN c.active_appointment_id=a.id AND a.visit_mode&lt;&gt;'WALK_IN' AND i.status='ACCEPTED' AND a.scheduled_start_at&lt;=NOW() AND NOT(a.status='CANCELLED' AND a.cancelled_at&lt;a.scheduled_start_at) THEN a.id END) due,
+ COUNT(DISTINCT CASE WHEN o.signed_at IS NOT NULL AND o.cancelled_at IS NULL THEN o.id END) signed
+ FROM biz_re_opportunity p LEFT JOIN biz_re_invitation i ON i.tenant_id=p.tenant_id AND i.opportunity_id=p.id AND i.deleted=0
+ LEFT JOIN biz_re_visit_appointment a ON a.tenant_id=p.tenant_id AND a.invitation_id=i.id AND a.deleted=0 LEFT JOIN biz_re_appointment_chain c ON c.tenant_id=a.tenant_id AND c.id=a.chain_id LEFT JOIN biz_re_order o ON o.tenant_id=p.tenant_id AND o.opportunity_id=p.id AND o.deleted=0
+ WHERE p.tenant_id=#{tenant} AND p.deleted=0 AND (#{all} OR p.owner_user_id=#{actor} OR p.dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>) GROUP BY p.owner_user_id
+    </when>
+    <when test="queue == 'analytics/targets'">
+     SELECT g.id,g.period_month period,u.nickname employee,g.signed_units targetUnits,g.signed_amount targetAmount,
+ (SELECT COUNT(*) FROM biz_re_order o WHERE o.tenant_id=g.tenant_id AND o.owner_user_id=g.owner_user_id AND o.order_status='SIGNED' AND o.deleted=0 AND DATE_FORMAT(o.signed_at,'%Y-%m')=g.period_month) signed,
+ (SELECT COALESCE(SUM(o.agreed_total_price),0) FROM biz_re_order o WHERE o.tenant_id=g.tenant_id AND o.owner_user_id=g.owner_user_id AND o.order_status='SIGNED' AND o.deleted=0 AND DATE_FORMAT(o.signed_at,'%Y-%m')=g.period_month) actualAmount
+ FROM biz_re_team_target g JOIN iam_user u ON u.id=g.owner_user_id AND u.tenant_id=g.tenant_id WHERE g.tenant_id=#{tenant} AND (#{all} OR g.dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach> OR g.owner_user_id=#{actor})
+    </when>
+    <when test="queue == 'analytics/revenue'">
+     SELECT p.id,p.project_name project,p.sale_mode saleMode,
+ (SELECT COALESCE(SUM(o.agreed_total_price),0) FROM biz_re_order o WHERE o.tenant_id=p.tenant_id AND o.project_id=p.id AND o.order_status='SIGNED' AND o.deleted=0 AND (#{all} OR o.owner_user_id=#{actor} OR o.owner_dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>)) signedAmount,
+ (SELECT COALESCE(SUM(s.amount),0) FROM biz_re_receipt_record s JOIN biz_re_order o ON o.tenant_id=s.tenant_id AND o.id=s.order_id WHERE s.tenant_id=p.tenant_id AND s.project_id=p.id AND s.receipt_kind IN ('HOUSING_CASH','COMPANY_HOUSING_CASH') AND s.status='CONFIRMED' AND s.settlement_channel NOT IN ('BARTER','OFFSET') AND (#{all} OR o.owner_user_id=#{actor} OR o.owner_dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>)) housingCash,
+ (SELECT COALESCE(SUM(s.amount),0) FROM biz_re_receipt_record s JOIN biz_re_order o ON o.tenant_id=s.tenant_id AND o.id=s.order_id WHERE s.tenant_id=p.tenant_id AND s.project_id=p.id AND s.receipt_kind='AGENCY_SERVICE_FEE' AND s.status='CONFIRMED' AND s.settlement_channel NOT IN ('BARTER','OFFSET') AND (#{all} OR o.owner_user_id=#{actor} OR o.owner_dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>)) agencyFee,
+ (SELECT COALESCE(SUM(f.amount),0) FROM biz_re_finance_document f JOIN biz_re_order o ON o.tenant_id=f.tenant_id AND o.id=f.order_id WHERE f.tenant_id=p.tenant_id AND f.project_id=p.id AND f.document_kind='REFUND' AND f.status='SETTLED'
+   AND (#{all} OR o.owner_user_id=#{actor} OR o.owner_dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>)) refunded,
+ (SELECT COALESCE(SUM(e.amount),0) FROM biz_re_direct_expense e WHERE e.tenant_id=p.tenant_id AND e.project_id=p.id AND e.approval_status='APPROVED'
+   AND (#{all} OR e.applicant_user_id=#{actor} OR e.dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>)) spent,
+ (SELECT COALESCE(SUM(c.commission_amount),0) FROM biz_re_commission_ledger c JOIN biz_re_order o ON o.tenant_id=c.tenant_id AND o.id=c.order_id WHERE c.tenant_id=p.tenant_id AND c.project_id=p.id
+   AND (#{all} OR o.owner_user_id=#{actor} OR o.owner_dept_id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>)) commission FROM biz_re_project p WHERE p.tenant_id=#{tenant} AND p.deleted=0
+    </when>
+    <when test="queue == 'settings/privacy'">
+     SELECT a.id,a.actor_user_name employee,a.action_type kind,a.target_type target,a.target_id targetId,a.created_at created FROM biz_re_audit_log a WHERE a.tenant_id=#{tenant}
+    </when>
+    <when test="queue == 'settings/integrations'">
+     SELECT id,batch_no voucher,legal_entity_name legalEntity,settlement_month period,reconcile_status status,retry_count retries,updated_at updated FROM biz_re_legal_entity_ledger WHERE tenant_id=#{tenant}
+    </when>
+    <when test="queue == 'settings/imports'">
+     SELECT id,import_kind kind,total_count total,success_count completed,error_summary reason,status,created_at created FROM biz_re_legacy_import_batch WHERE tenant_id=#{tenant}
+    </when>
+    <when test="queue == 'settings/offline'">
+     SELECT id,draft_type kind,target_id targetId,client_version clientVersion,server_version serverVersion,conflict_reason reason,resolution_status status,created_at created FROM biz_re_offline_draft_conflict WHERE tenant_id=#{tenant}
+    </when>
+    <when test="queue == 'settings/access'">
+     SELECT m.id,r.role_name role,m.menu_name title,m.permission_code permission,m.status status FROM iam_menu m JOIN iam_role_menu rm ON rm.menu_id=m.id AND rm.tenant_id=m.tenant_id AND rm.deleted=0 JOIN iam_role r ON r.id=rm.role_id AND r.tenant_id=m.tenant_id AND r.deleted=0 WHERE m.tenant_id=#{tenant} AND m.app_code='real_estate' AND m.deleted=0
+    </when>
+    <when test="queue == 'analytics/ownership'">
+     SELECT o.id,o.order_no orderNo,o.receiving_legal_entity legalEntity,o.agreed_total_price amount,o.currency currency,o.signed_at signedAt FROM biz_re_order o WHERE o.tenant_id=#{tenant} AND o.deleted=0 AND o.order_status='SIGNED' AND o.owner_dept_id IS NULL
+    </when>
+    <when test="queue == 'oa/notices'">
+     SELECT n.id,n.title title,n.body body,d.dept_name department,n.due_date due,(SELECT COUNT(*) FROM biz_re_staff_notice_receipt r WHERE r.tenant_id=n.tenant_id AND r.notice_id=n.id) recipients,
+ (SELECT COUNT(*) FROM biz_re_staff_notice_receipt r WHERE r.tenant_id=n.tenant_id AND r.notice_id=n.id AND r.read_at IS NOT NULL) acknowledged,
+ CASE WHEN mine.id IS NULL THEN 'PUBLISHED' WHEN mine.read_at IS NULL THEN 'UNREAD' ELSE 'ACKNOWLEDGED' END status
+ FROM biz_re_staff_notice n LEFT JOIN iam_department d ON d.id=n.dept_id AND d.tenant_id=n.tenant_id LEFT JOIN biz_re_staff_notice_receipt mine ON mine.notice_id=n.id AND mine.tenant_id=n.tenant_id AND mine.user_id=#{actor}
+ WHERE n.tenant_id=#{tenant} AND n.kind='NOTICE' AND (mine.id IS NOT NULL OR n.publisher_user_id=#{actor} OR #{all})
+    </when>
+    <when test="queue == 'oa/training'">
+     SELECT n.id,n.title title,n.body body,d.dept_name department,n.due_date due,(SELECT COUNT(*) FROM biz_re_staff_notice_receipt r WHERE r.tenant_id=n.tenant_id AND r.notice_id=n.id) recipients,
+ (SELECT COUNT(*) FROM biz_re_staff_notice_receipt r WHERE r.tenant_id=n.tenant_id AND r.notice_id=n.id AND r.read_at IS NOT NULL) acknowledged,
+ CASE WHEN mine.id IS NULL THEN 'PUBLISHED' WHEN mine.read_at IS NULL THEN 'UNREAD' ELSE 'ACKNOWLEDGED' END status
+ FROM biz_re_staff_notice n LEFT JOIN iam_department d ON d.id=n.dept_id AND d.tenant_id=n.tenant_id LEFT JOIN biz_re_staff_notice_receipt mine ON mine.notice_id=n.id AND mine.tenant_id=n.tenant_id AND mine.user_id=#{actor}
+ WHERE n.tenant_id=#{tenant} AND n.kind='TRAINING' AND (mine.id IS NOT NULL OR n.publisher_user_id=#{actor} OR #{all})
+    </when>
+    <otherwise>SELECT NULL id WHERE 1=0</otherwise>
+   </choose>
+  ) q <where>
+   <if test="recordId != null">q.id=#{recordId}</if>
+   <if test="owner != null and queue=='funds/receipts'">AND q.orderId=#{owner}</if>
+   <if test="owner != null and (queue=='team/roster' or queue=='team/pipeline' or queue=='team/coaching')">AND q.ownerId=#{owner}</if>
+  </where> ORDER BY q.id DESC LIMIT #{limit} OFFSET #{offset}
+ </select>
+ <select id="members" resultType="com.saasbasics.platform.modules.real_estate.dto.ReOperationsDtos$Member">
+  SELECT u.id,COALESCE(u.nickname,u.username) label,e.dept_id deptId,d.dept_name deptName
+  FROM iam_user u JOIN iam_employee e ON e.tenant_id=u.tenant_id AND e.id=u.employee_id AND e.deleted=0
+  JOIN iam_department d ON d.tenant_id=e.tenant_id AND d.id=e.dept_id AND d.deleted=0
+  WHERE u.tenant_id=#{tenant} AND u.deleted=0 AND u.status='ENABLED' AND (#{all} OR e.dept_id=#{dept} OR u.id=#{actor})
+  <if test="id != null">AND u.id=#{id}</if>
+  <if test="keyword != null and keyword != ''">AND (u.nickname LIKE CONCAT(#{keyword},'%') OR u.username LIKE CONCAT(#{keyword},'%') OR d.dept_name LIKE CONCAT(#{keyword},'%'))</if>
+  ORDER BY d.dept_name,u.id LIMIT 100
+ </select>
+ <insert id="saveTarget">
+  INSERT INTO biz_re_team_target(tenant_id,owner_user_id,dept_id,period_month,signed_amount,signed_units,created_by)
+  VALUES(#{tenant},#{target.ownerUserId},#{dept},#{target.month},#{target.signedAmount},#{target.signedUnits},#{actor})
+  ON DUPLICATE KEY UPDATE signed_amount=VALUES(signed_amount),signed_units=VALUES(signed_units)
+ </insert>
+ <update id="assignStore">UPDATE biz_re_order o SET o.owner_dept_id=#{dept},o.version=o.version+1 WHERE o.tenant_id=#{tenant} AND o.id=#{id} AND o.deleted=0 AND o.owner_dept_id IS NULL AND EXISTS(SELECT 1 FROM iam_department d WHERE d.tenant_id=o.tenant_id AND d.id=#{dept} AND d.deleted=0)</update>
+ <sql id="undisputedPayment">
+   NOT EXISTS(SELECT 1 FROM biz_re_project_filing f JOIN biz_re_order o ON o.tenant_id=f.tenant_id AND o.opportunity_id=f.opportunity_id AND o.project_id=f.project_id
+    WHERE f.tenant_id=c.tenant_id AND o.id=c.order_id AND f.submitter_user_id=c.beneficiary_user_id AND f.filing_status IN ('COLLISION_PENDING','REJECTED'))
+   AND NOT EXISTS(SELECT 1 FROM biz_re_commission_dispute d WHERE d.tenant_id=c.tenant_id AND d.ledger_id=c.id AND d.dispute_status='OPEN')
+ </sql>
+ <update id="payLedger">
+  UPDATE biz_re_commission_ledger c SET c.settlement_status='PAID',c.paid_commission_amount=#{amount},c.paid_at=NOW(),c.payment_voucher=#{voucher},c.paid_by=#{actor}
+  WHERE c.tenant_id=#{tenant} AND c.id=#{id} AND c.settlement_status IN ('ACCRUED','ADJUSTED') AND c.commission_amount>0
+   AND <include refid="undisputedPayment"/> 
+ </update>
+ <update id="resolveOffline">UPDATE biz_re_offline_draft_conflict SET resolution_status=#{status},resolved_by=#{actor},resolved_at=NOW() WHERE tenant_id=#{tenant} AND id=#{id} AND resolution_status='CONFLICT_PENDING' AND (opportunity_id IS NULL AND user_id=#{actor} OR EXISTS (
+    SELECT 1 FROM biz_re_opportunity p WHERE p.tenant_id=#{tenant} AND p.id=biz_re_offline_draft_conflict.opportunity_id AND p.owner_user_id=#{actor} AND p.deleted=0))
+ </update>
+ <select id="visibleDepartments" resultType="long">
+   WITH RECURSIVE branch AS (
+     SELECT d.id FROM iam_department d WHERE d.id=#{dept} AND d.tenant_id=#{tenant} AND d.deleted=0 AND EXISTS(
+       SELECT 1 FROM iam_user_role ur JOIN iam_role r ON r.tenant_id=ur.tenant_id AND r.id=ur.role_id
+       WHERE ur.tenant_id=#{tenant} AND ur.user_id=#{actor} AND ur.deleted=0 AND r.deleted=0 AND r.status='ENABLED' AND r.data_scope_type IN ('DEPT_ONLY','DEPT_AND_CHILDREN'))
+     UNION DISTINCT
+     SELECT child.id FROM iam_department child JOIN branch parent ON child.parent_id=parent.id
+     WHERE child.tenant_id=#{tenant} AND child.deleted=0 AND EXISTS (
+       SELECT 1 FROM iam_user_role ur JOIN iam_role r ON r.id=ur.role_id AND r.tenant_id=ur.tenant_id
+       WHERE ur.tenant_id=#{tenant} AND ur.user_id=#{actor} AND ur.deleted=0 AND r.deleted=0 AND r.status='ENABLED' AND r.data_scope_type='DEPT_AND_CHILDREN')
+   ) SELECT id FROM branch
+ </select>
+ <select id="companyScope" resultType="boolean">
+  SELECT EXISTS(SELECT 1 FROM iam_user_role ur JOIN iam_role r ON r.id=ur.role_id AND r.tenant_id=ur.tenant_id
+   WHERE ur.tenant_id=#{tenant} AND ur.user_id=#{actor} AND ur.deleted=0 AND r.deleted=0 AND r.status='ENABLED' AND r.data_scope_type IN ('ALL','TENANT'))
+ </select>
+ <select id="reservedRefund" resultType="java.math.BigDecimal">
+  SELECT COALESCE(SUM(amount),0) FROM biz_re_finance_document WHERE tenant_id=#{tenant} AND source_receipt_id=#{receipt} AND document_kind='REFUND' AND status IN ('PENDING','CONFIRMED','SETTLED')
+ </select>
+ <insert id="publishNotice" useGeneratedKeys="true" keyProperty="notice.id">
+  INSERT INTO biz_re_staff_notice(tenant_id,dept_id,kind,title,body,due_date,publisher_user_id) VALUES(#{notice.tenant},#{notice.dept},#{notice.kind},#{notice.title},#{notice.body},#{notice.due},#{notice.actor})
+ </insert>
+ <insert id="sendNotice">INSERT INTO biz_re_staff_notice_receipt(tenant_id,notice_id,user_id) VALUES(#{tenant},#{noticeId},#{user})</insert>
+ <update id="acknowledge">UPDATE biz_re_staff_notice_receipt SET read_at=COALESCE(read_at,CURRENT_TIMESTAMP) WHERE tenant_id=#{tenant} AND notice_id=#{noticeId} AND user_id=#{user}</update>
+    <select id="knownHolds" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReOperationsMapper$HoldDeadline">
+        SELECT h.id,u.unit_label room,DATE(COALESCE(h.confirmed_until,h.requested_until)) deadline
+        FROM biz_re_unit_hold_request h JOIN biz_re_unit u ON u.tenant_id=h.tenant_id AND u.id=h.unit_id
+        JOIN biz_re_opportunity o ON o.id=h.opportunity_id AND o.tenant_id=h.tenant_id
+        WHERE h.tenant_id=#{tenant} AND o.owner_user_id=#{actor} AND o.id=#{opportunity} AND o.deleted=0
+        AND h.request_status='CONFIRMED' AND COALESCE(h.confirmed_until,h.requested_until)>NOW() ORDER BY h.id DESC
+    </select>
+ <sql id="homeOrderScope">
+   AND (#{all} OR o.owner_user_id=#{actor} OR o.owner_dept_id IN
+      <foreach collection="depts" item="d" open="(" close=")" separator=",">#{d}</foreach>)
+ </sql>
+ <select id="homeTasks" resultType="com.saasbasics.platform.modules.real_estate.dto.EstateHomeTask">
+   <choose>
+   <when test="kind=='FOLLOW' or kind=='OVERDUE'">
+     SELECT #{kind} kind,o.id recordId,IF(o.visibility_scope='SUMMARY_ONLY' AND o.owner_user_id&lt;>#{actor},o.opportunity_code,o.title) reference,o.next_action_due_at dueAt
+     FROM biz_re_opportunity o WHERE o.tenant_id=#{tenant} AND o.deleted=0 AND o.in_pool=0 AND o.stage NOT IN ('SIGNED','LOST')
+     AND o.next_action_due_at &lt; CURRENT_DATE + INTERVAL 1 DAY
+     <choose><when test="kind=='OVERDUE'">AND o.next_action_due_at &lt; NOW() AND o.owner_user_id&lt;>#{actor}
+       AND (#{all} OR o.dept_id IN <foreach collection="depts" item="d" open="(" close=")" separator=",">#{d}</foreach>)</when>
+       <otherwise>AND o.owner_user_id=#{actor}</otherwise></choose>
+   </when>
+   <when test="kind=='VISIT'">
+     SELECT #{kind} kind,v.id recordId,o.opportunity_code reference,v.scheduled_start_at dueAt
+     FROM biz_re_visit_appointment v JOIN biz_re_opportunity o ON o.id=v.opportunity_id AND o.tenant_id=v.tenant_id AND o.deleted=0
+     WHERE v.tenant_id=#{tenant} AND v.deleted=0 AND v.status='SCHEDULED' AND v.scheduled_end_at>NOW() AND v.scheduled_start_at &lt; CURRENT_DATE+INTERVAL 1 DAY
+     AND (v.owner_user_id=#{actor} OR v.host_user_id=#{actor} OR v.delegate_user_id=#{actor})
+   </when>
+   <when test="kind=='ASSIGN'">
+     SELECT #{kind} kind,a.id recordId,o.opportunity_code reference,a.accept_deadline dueAt
+     FROM biz_re_opportunity_assignment a JOIN biz_re_opportunity o ON o.id=a.opportunity_id AND o.tenant_id=a.tenant_id AND o.deleted=0
+     WHERE a.tenant_id=#{tenant} AND a.to_user_id=#{actor} AND a.status='PENDING_ACCEPT' AND a.accept_deadline>=NOW()
+   </when>
+   <when test="kind=='COACH'">
+     SELECT #{kind} kind,p.id recordId,p.title reference,CAST(p.plan_date AS DATETIME) dueAt FROM biz_re_work_plan p
+     JOIN iam_user u ON u.tenant_id=p.tenant_id AND u.id=p.owner_user_id
+     LEFT JOIN iam_employee e ON e.tenant_id=u.tenant_id AND e.id=u.employee_id
+     WHERE p.tenant_id=#{tenant} AND p.deleted=0 AND p.task_type='COACHING' AND p.status='TODO' AND p.plan_date=CURRENT_DATE
+     AND (#{all} OR p.owner_user_id=#{actor} OR e.dept_id IN <foreach collection="depts" item="d" open="(" close=")" separator=",">#{d}</foreach>)
+   </when>
+   <when test="kind=='PAYMENT'">
+     SELECT #{kind} kind,s.id recordId,o.order_no reference,CAST(s.due_date AS DATETIME) dueAt
+     FROM biz_re_payment_schedule s JOIN biz_re_order o ON o.id=s.order_id AND o.tenant_id=s.tenant_id AND o.deleted=0
+     WHERE s.tenant_id=#{tenant} AND s.status IN ('PENDING','PARTIAL') AND o.order_status!='CANCELLED' <include refid="homeOrderScope"/>
+   </when>
+   <otherwise>
+     SELECT #{kind} kind,c.id recordId,o.order_no reference,c.created_at dueAt
+     FROM biz_re_commission_ledger c JOIN biz_re_order o ON o.id=c.order_id AND o.tenant_id=c.tenant_id AND o.deleted=0
+     WHERE c.tenant_id=#{tenant} AND c.settlement_status IN ('ACCRUED','ADJUSTED') <include refid="homeOrderScope"/>
+   </otherwise>
+   </choose> ORDER BY dueAt,recordId LIMIT 5
+ </select>
+</mapper>

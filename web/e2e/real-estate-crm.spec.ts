@@ -1,0 +1,83 @@
+import {expect,test} from "@playwright/test";
+import {resolve} from "node:path";
+import {loginRequest,submitMobileLogin} from "./estate-test-login";
+
+test.use({channel:"chrome",trace:"off"});
+test.skip(!process.env.E2E_NAV_PASSWORD,"使用隔离门店的临时账号");
+test("CRM 跨端交接同一位无电话客户的一条购房需求",async({browser,page})=>{
+  test.setTimeout(180000);
+  const base=process.env.E2E_BASE_URL!;
+  const auth=await (await loginRequest(page,"nav_manager")).json();
+  expect(auth.data?.accessToken).toBeTruthy();
+  await page.goto("/");
+  await page.evaluate(token=>localStorage.setItem("sb-access-token",token),auth.data.accessToken);
+  await page.goto("/apps/real_estate/customers/pool");
+  await page.getByPlaceholder("新公海名称").fill("本店需求交接");
+  await page.getByRole("button",{name:"建立门店公海"}).click();
+  await expect(page.getByText("已建立门店公海")).toBeVisible();
+  await page.goto("/crm/customer");
+  await page.getByRole("button",{name:"新建客户",exact:true}).click();
+  const name="周女士";
+  await page.getByPlaceholder("如：张女士").fill(name);
+  const headers={Authorization:"Bearer "+auth.data.accessToken};
+  await page.getByRole("button",{name:"确认建档",exact:true}).last().click();
+  await expect(page.getByText("客户建档成功")).toBeVisible();
+  const customers=await (await page.request.get("/api/crm/customers",{headers})).json();
+  const customer=customers.data.find((c:{name:string})=>c.name===name);
+  expect(customer.name).toBe(name);expect(customer.mobile || "").toBe("");
+  const demands=[];
+  for(const title of ["学区房","父母低楼层"]) {
+    await page.goto("/crm/customer?customerId="+customer.id);
+    await page.getByRole("button",{name:"新增购房需求"}).click();
+    await page.getByPlaceholder("选填，默认按客户称呼命名").fill(title);
+    const saved=page.waitForResponse(r=>r.url().endsWith("/api/real-estate/opportunities") && r.request().method()==="POST");
+    await page.getByRole("button",{name:"确认建档"}).click();
+    await saved;
+    const result=await (await page.request.get("/api/real-estate/opportunities?customerId="+customer.id,{headers})).json();
+    const row=result.data.find((r:{title:string})=>r.title===title);expect(row.primaryCustomerId).toBe(customer.id);
+    demands.push(row);
+  }
+  expect(demands[0].familyId).toBeTruthy();
+  expect(demands[1].familyId).toBe(demands[0].familyId);
+  await page.goto("/apps/real_estate/customers/opportunities/"+demands[1].id);
+  await page.getByRole("button",{name:"交出这条购房需求"}).click();
+  const dialog=page.getByRole("dialog",{name:"交出这条购房需求"});
+  await expect(dialog).toContainText("本店需求交接");
+  await dialog.getByLabel("交接原因").fill("小王熟悉电梯房");
+  await dialog.getByRole("button",{name:"确认交接"}).click();
+  await expect(page.getByText("这条购房需求已转入公海")).toBeVisible();
+  const {preview}=await import("vite");
+  const server=await preview({root:resolve("../mobile"),configFile:false,build:{outDir:process.env.E2E_H5_BUILD_DIR},
+    preview:{host:"127.0.0.1",port:0,proxy:{"/api":{target:base}}}});
+  const address=server.httpServer.address();
+  if(!address || typeof address==="string")throw Error("H5 未启动");
+  const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true});
+  try{
+    const phone=await ctx.newPage(), mobileBase="http://127.0.0.1:"+address.port+"/";
+    await phone.goto(mobileBase+"?tenantCode=nav_demo#/pages/login/login?tenantCode=nav_demo");
+    const inputs=phone.locator(".input-cell uni-input input");
+    await inputs.nth(0).fill("nav_dual");await inputs.nth(1).fill(process.env.E2E_NAV_PASSWORD!);
+    await submitMobileLogin(phone);
+    await phone.getByText("客户公海",{exact:true}).first().click();
+    await expect(phone.locator(".ios27-chip.is-active")).toContainText("待领客户");
+    await phone.getByText(/待接购房需求/).first().click();
+    await phone.getByText("认领这条需求",{exact:true}).first().click();
+    await expect(phone.getByText("父母低楼层",{exact:true}).first()).toBeVisible();
+    await phone.getByText("交出这条购房需求",{exact:true}).click();
+    await phone.locator(".modal-body uni-input input").first().fill("转回专管门店");
+    const dropped=phone.waitForResponse(r=>r.url().includes("/drop-to-pool") && r.request().method()==="POST");
+    await phone.getByText("确认交接",{exact:true}).click();
+    expect((await dropped).ok()).toBe(true);
+    await page.goto("/apps/real_estate/customers/pool");
+    await page.getByRole("button",{name:"认领跟进"}).click();
+    await expect(page.getByText("认领成功，已加入我的客户")).toBeVisible();
+    const siblings=(await (await page.request.get("/api/real-estate/opportunities?customerId="+customer.id,{headers})).json()).data;
+    const history=(await (await page.request.get("/api/crm/follow-up-records?customerId="+customer.id,{headers})).json()).data;
+    expect(history.filter((e:{eventSource:string;businessName:string})=>e.eventSource==="HANDOVER" && e.businessName==="父母低楼层")).toHaveLength(4);
+    await phone.goto(mobileBase+"?tenantCode=nav_demo#/pages/index/index");
+    await phone.getByText("客户公海",{exact:true}).first().click();
+    await expect(phone.locator(".ios27-chip.is-active")).toContainText("待接购房需求");
+    expect(siblings).toHaveLength(2);
+    expect(siblings.every((r:{ownerUserId:number})=>r.ownerUserId===customer.ownerUserId)).toBe(true);
+  }finally{await ctx.close();await new Promise<void>(done=>server.httpServer.close(()=>done()));}
+});

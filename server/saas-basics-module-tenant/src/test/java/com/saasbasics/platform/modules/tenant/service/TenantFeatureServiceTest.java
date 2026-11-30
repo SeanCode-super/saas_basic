@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.saasbasics.platform.common.tenant.TenantApplication;
 import com.saasbasics.platform.modules.tenant.entity.TenantAppEntity;
 import com.saasbasics.platform.modules.tenant.entity.TenantEntity;
 import com.saasbasics.platform.modules.tenant.entity.TenantPackageEntity;
@@ -37,13 +38,34 @@ class TenantFeatureServiceTest {
         beanFactory.addBean("packageMapper", packageMapper);
         beanFactory.addBean("appMapper", appMapper);
 
+        var nativeEstate = mock(TenantApplication.class);
+        when(nativeEstate.code()).thenReturn("real_estate");
+        beanFactory.addBean("estate", nativeEstate);
         featureService = new TenantFeatureService(
                 beanFactory.getBeanProvider(TenantMapper.class),
                 beanFactory.getBeanProvider(TenantPackageMapper.class),
                 beanFactory.getBeanProvider(TenantAppMapper.class),
                 beanFactory.getBeanProvider(org.springframework.data.redis.core.StringRedisTemplate.class),
-                new ObjectMapper()
+                new ObjectMapper(), beanFactory.getBeanProvider(TenantApplication.class)
         );
+    }
+
+    @Test
+    void clonedTenantAppAndPackageFlagsDoNotGrantAnUninstalledNativeApp() {
+        TenantEntity tenant = new TenantEntity();
+        tenant.setId(8901L);
+        tenant.setStatus("ENABLED");
+        tenant.setExtraFeaturesJson("[\" Real_Estate \",\"SaaS.real_estate\",\"saas.real_estate.all\"]");
+        TenantAppEntity copied = new TenantAppEntity();
+        copied.setTenantId(tenant.getId());
+        copied.setAppCode("real_estate");
+        copied.setStatus("ENABLED");
+        when(tenantMapper.selectById(tenant.getId())).thenReturn(tenant);
+        when(appMapper.selectList(any())).thenReturn(List.of(copied));
+        assertThat(featureService.hasFeature(tenant.getId(), "real_estate")).isFalse();
+        copied.setInstalledRevision(2);
+        featureService.invalidateCache(tenant.getId());
+        assertThat(featureService.hasFeature(tenant.getId(), "real_estate")).isTrue();
     }
 
     @Test

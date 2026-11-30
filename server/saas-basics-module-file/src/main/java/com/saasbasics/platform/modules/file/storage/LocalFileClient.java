@@ -123,6 +123,6 @@ public class LocalFileClient implements FileClient {
     @Override
     public String getPublicUrl(String path) {
         String cleanPath = path.startsWith("/") ? path.substring(1) : path;
-        return publicBaseUrl + "/" + cleanPath;
+        return publicBaseUrl + "/" + LocalObjectUrl.encodeKey(cleanPath);
     }
 }

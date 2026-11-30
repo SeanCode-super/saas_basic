@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReFamilyMemberMapper">
+
+    <!-- o is the authorized demand; m is a member from its family. Imported members without
+         a recorded demand can only be attributed when the family has exactly one demand. -->
+    <sql id="memberOfDemand">
+      (m.opportunity_id=o.id OR (m.opportunity_id IS NULL AND NOT EXISTS (
+        SELECT 1 FROM biz_re_opportunity sibling WHERE sibling.tenant_id=o.tenant_id AND sibling.family_id=o.family_id
+        AND sibling.deleted=0 AND sibling.id!=o.id)))
+    </sql>
+    <select id="forDemand" resultType="com.saasbasics.platform.modules.real_estate.entity.ReFamilyMemberEntity">
+      SELECT m.* FROM biz_re_opportunity o JOIN biz_re_family_member m ON m.tenant_id=o.tenant_id AND m.family_id=o.family_id
+      WHERE o.tenant_id=#{tenant} AND o.id=#{id} AND o.deleted=0 AND m.deleted=0 AND <include refid="memberOfDemand"/>
+      ORDER BY m.is_primary_contact DESC,m.id
+    </select>
+    <select id="findByMobileHash"
+            resultType="com.saasbasics.platform.modules.real_estate.entity.ReFamilyMemberEntity">
+        SELECT *
+        FROM biz_re_family_member
+        WHERE tenant_id = #{tenantId}
+          AND mobile_hash IN <foreach collection="mobileHashes" item="hash" open="(" close=")" separator=",">#{hash}</foreach>
+          AND deleted = 0
+        ORDER BY id DESC
+        LIMIT 50
+    </select>
+
+    <select id="findMembersByFamilyId"
+            resultType="com.saasbasics.platform.modules.real_estate.entity.ReFamilyMemberEntity">
+        SELECT *
+        FROM biz_re_family_member
+        WHERE tenant_id = #{tenantId}
+          AND family_id = #{familyId}
+          AND deleted = 0
+        ORDER BY is_primary_contact DESC, id ASC
+    </select>
+
+</mapper>

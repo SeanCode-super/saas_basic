@@ -16,7 +16,7 @@
         <text class="page-title">消息与协同通知</text>
         <text class="page-subtitle">及时掌握流程审批、安全告警与系统公告</text>
       </view>
-      <view v-if="unreadCount > 0" class="mark-all-pill" @click="handleMarkAllRead">
+      <view v-if="unreadCount + estateUnread > 0" class="mark-all-pill" @click="handleMarkAllRead">
         <AppIcon name="clean" :size="12" color="#0284c7" />
         <text class="mark-all-text">全部已读</text>
       </view>
@@ -40,17 +40,18 @@
       </view>
     </scroll-view>
 
+    <ReMobileInbox v-if="estateInbox && activeCategory==='ALL'" :revision="revision" @read="refreshEstate"/>
     <!-- 骨架屏 -->
     <view v-if="loading" class="content-body">
       <AppSkeleton type="list" :count="4" />
     </view>
 
     <!-- 空状态 -->
-    <view v-else-if="filteredList.length === 0" class="content-body">
+    <view v-else-if="filteredList.length === 0 && (activeCategory!=='ALL' || !estateInbox)" class="content-body">
       <AppEmpty
         type="task"
         title="当前暂无此类通知消息"
-        description="所有协同任务与系统告警均已妥善处置"
+        description="这里显示发给当前账号的通知"
         action-text="刷新消息信箱"
         @action="handleManualRefresh"
       />
@@ -126,7 +127,10 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { onPullDownRefresh } from "@dcloudio/uni-app";
+import { onPullDownRefresh, onShow } from "@dcloudio/uni-app";
+import ReMobileInbox from "../../components/real-estate/ReMobileInbox.vue";
+import {workspaceNavigation} from "../../utils/re-navigation";
+import {request} from "../../utils/request";
 import AppIcon from "../../components/ui/AppIcon.vue";
 import AppSkeleton from "../../components/ui/AppSkeleton.vue";
 import AppEmpty from "../../components/ui/AppEmpty.vue";
@@ -136,6 +140,15 @@ import { getCachedData, setCachedData } from "../../utils/warm-cache";
 
 const activeCategory = ref("ALL");
 const loading = ref(false);
+const revision=ref(0),estateInbox=ref(false),estateUnread=ref(0);
+async function refreshEstate() {
+  try {
+    const [nav,enabled]=await Promise.all([workspaceNavigation(),request<boolean>({url:"/api/crm/estate-integration",silent:true})]);
+    estateInbox.value=enabled && nav.groups.some(g=>g.key==="work" && g.pages.some(p=>p.key==="notifications"));
+    estateUnread.value=estateInbox.value?await request<number>({url:"/api/real-estate/notifications/unread-count",silent:true}):0;
+  } catch {estateInbox.value=false;estateUnread.value=0;}
+}
+onShow(()=>{revision.value++;void refreshEstate();});
 // 核心优化：温热数据首帧挂载，进入通知中心瞬间呈现，杜绝骨架屏闪烁
 const messages = ref<any[]>(getCachedData("NOTIFY", []));
 
@@ -154,7 +167,7 @@ const unreadCount = computed(() => {
 });
 
 function getCategoryUnread(key: string) {
-  if (key === "ALL") return unreadCount.value;
+  if (key === "ALL") return unreadCount.value + estateUnread.value;
   return messages.value.filter((m) => m.category === key && !m.read).length;
 }
 
@@ -232,6 +245,10 @@ async function handleOpenMessage(msg: any) {
 async function handleMarkAllRead() {
   try {
     await apiMarkAllNotificationsRead();
+    if(estateInbox.value) {
+      await request({url:"/api/real-estate/notifications/read-all",method:"POST"});
+      estateUnread.value=0; revision.value++;
+    }
     messages.value.forEach((m) => (m.read = true));
     setCachedData("NOTIFY", messages.value);
     uni.showToast({ title: "已全部标为已读", icon: "success" });

@@ -148,7 +148,7 @@ const summary = computed(() => [
     note: storageStatus.value?.configured ? `默认目录: /${storageStatus.value.defaultFolder || "uploads"}` : "请先启用存储源"
   },
   { label: "目录路由规则", value: uploadRoutes.value.length, note: "按业务模块映射目录" },
-  { label: "文件对象", value: objectRows.value.length, note: "真实落盘对象数量" },
+  { label: "登记文件", value: objectRows.value.length, note: "当前可见的台账记录" },
   { label: "上传会话", value: uploadSessions.value.length, note: "当前可见上传会话" }
 ]);
 

@@ -2,6 +2,7 @@ package com.saasbasics.platform.modules.crm.controller;
 
 import com.saasbasics.platform.common.api.ApiResponse;
 import com.saasbasics.platform.common.auth.RequireTenantFeature;
+import com.saasbasics.platform.common.auth.RequirePermission;
 import com.saasbasics.platform.modules.crm.dto.*;
 import com.saasbasics.platform.modules.crm.service.CrmService;
 import jakarta.validation.Valid;
@@ -31,9 +32,11 @@ public class CrmController {
     @GetMapping("/clues")
     public ApiResponse<List<CrmClueResponse>> listClues(
             @RequestParam(required = false) String status,
-            @RequestParam(required = false) String keyword
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size
     ) {
-        return ApiResponse.success(crmService.listClues(status, keyword));
+        return ApiResponse.success(crmService.listClues(status, keyword, page, size));
     }
 
     @PostMapping("/clues")
@@ -54,28 +57,47 @@ public class CrmController {
 
     // 3. 客户档案与公海池
     @GetMapping("/customers")
+    @RequirePermission("crm:customer:query")
     public ApiResponse<List<CrmCustomerResponse>> listCustomers(
             @RequestParam(required = false) Integer isPool,
+            @RequestParam(defaultValue = "false") boolean mine,
+            @RequestParam(required = false) Long id,
             @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String level
+            @RequestParam(required = false) String level,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size
     ) {
-        return ApiResponse.success(crmService.listCustomers(isPool, keyword, level));
+        return ApiResponse.success(crmService.listCustomers(isPool, keyword, level, page, size, mine, id));
+    }
+
+    @GetMapping("/estate-integration")
+    public ApiResponse<Boolean> estateIntegration() {
+        return ApiResponse.success(crmService.estateWorkspaceEnabled());
+    }
+
+    @GetMapping("/customers/pool-count")
+    @RequirePermission("crm:customer:query")
+    public ApiResponse<Long> poolCustomerCount() {
+        return ApiResponse.success(crmService.poolCustomerCount());
     }
 
     @PostMapping("/customers")
+    @RequirePermission("crm:customer:create")
     public ApiResponse<CrmCustomerResponse> createCustomer(@Valid @RequestBody CrmCustomerSaveRequest req) {
         return ApiResponse.success(crmService.createCustomer(req));
     }
 
     @PostMapping("/customers/{id}/claim")
+    @RequirePermission("crm:customer:claim")
     public ApiResponse<Boolean> claimCustomer(@PathVariable Long id) {
         crmService.claimCustomer(id);
         return ApiResponse.success(true);
     }
 
     @PostMapping("/customers/{id}/return-to-pool")
-    public ApiResponse<Boolean> returnCustomerToPool(@PathVariable Long id) {
-        crmService.returnCustomerToPool(id);
+    @RequirePermission("crm:customer:return")
+    public ApiResponse<Boolean> returnCustomerToPool(@PathVariable Long id, @RequestBody(required=false) Map<String,String> input) {
+        crmService.returnCustomerToPool(id, input == null ? null : input.get("reason"));
         return ApiResponse.success(true);
     }
 
@@ -95,9 +117,11 @@ public class CrmController {
     @GetMapping("/businesses")
     public ApiResponse<List<CrmBusinessResponse>> listBusinesses(
             @RequestParam(required = false) String stage,
-            @RequestParam(required = false) String keyword
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size
     ) {
-        return ApiResponse.success(crmService.listBusinesses(stage, keyword));
+        return ApiResponse.success(crmService.listBusinesses(stage, keyword, page, size));
     }
 
     @PostMapping("/businesses")
@@ -129,9 +153,11 @@ public class CrmController {
     @GetMapping("/contracts")
     public ApiResponse<List<CrmContractResponse>> listContracts(
             @RequestParam(required = false) String status,
-            @RequestParam(required = false) String keyword
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size
     ) {
-        return ApiResponse.success(crmService.listContracts(status, keyword));
+        return ApiResponse.success(crmService.listContracts(status, keyword, page, size));
     }
 
     @PostMapping("/contracts")
@@ -158,9 +184,11 @@ public class CrmController {
     // 6. 财务回款
     @GetMapping("/receivables")
     public ApiResponse<List<CrmReceivableResponse>> listReceivables(
-            @RequestParam(required = false) String status
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size
     ) {
-        return ApiResponse.success(crmService.listReceivables(status));
+        return ApiResponse.success(crmService.listReceivables(status, page, size));
     }
 
     @PostMapping("/receivables")
@@ -186,7 +214,9 @@ public class CrmController {
             @RequestParam(required = false) String bizType,
             @RequestParam(required = false) Long bizId,
             @RequestParam(required = false) Long customerId,
-            @RequestParam(required = false) Long clueId
+            @RequestParam(required = false) Long clueId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size
     ) {
         String finalBizType = bizType;
         Long finalBizId = bizId;
@@ -197,7 +227,7 @@ public class CrmController {
             finalBizType = "CLUE";
             finalBizId = clueId;
         }
-        return ApiResponse.success(crmService.listFollowUpRecords(finalBizType, finalBizId));
+        return ApiResponse.success(crmService.listFollowUpRecords(finalBizType, finalBizId, page, size));
     }
 
     @PostMapping("/follow-up-records")

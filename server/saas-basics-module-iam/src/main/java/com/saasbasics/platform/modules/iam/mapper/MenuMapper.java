@@ -11,6 +11,7 @@ import org.apache.ibatis.annotations.Param;
 public interface MenuMapper extends BaseMapper<MenuEntity> {
 
     List<MenuResponse> selectMenuList();
+    List<MenuResponse> selectNavigationMenus(@Param("tenantId") Long tenantId);
 
     MenuResponse selectMenuById(@Param("id") Long id);
 }

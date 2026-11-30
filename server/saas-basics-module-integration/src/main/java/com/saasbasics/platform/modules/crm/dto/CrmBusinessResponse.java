@@ -8,6 +8,9 @@ public class CrmBusinessResponse {
     private Long id;
     private String businessCode;
     private String name;
+    private Long opportunityId;
+    public Long getOpportunityId() { return opportunityId; }
+    public void setOpportunityId(Long id) { opportunityId = id; }
     private Long customerId;
     private String customerName;
     private BigDecimal totalPrice;

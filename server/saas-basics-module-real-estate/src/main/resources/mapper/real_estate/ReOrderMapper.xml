@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReOrderMapper">
+
+    <update id="updateLinkedBusinessStage">
+        UPDATE crm_business b JOIN biz_re_opportunity o ON o.crm_business_id=b.id AND o.tenant_id=b.tenant_id
+            AND o.primary_customer_id=b.customer_id
+        SET b.stage=CASE WHEN EXISTS(SELECT 1 FROM biz_re_order s WHERE s.tenant_id=o.tenant_id AND s.opportunity_id=o.id
+                 AND s.deleted=0 AND s.order_status!='CANCELLED' AND s.signed_at IS NOT NULL) THEN 'WON'
+            WHEN EXISTS(SELECT 1 FROM biz_re_order s WHERE s.tenant_id=o.tenant_id AND s.opportunity_id=o.id
+                 AND s.deleted=0 AND s.order_status!='CANCELLED') THEN 'SUBSCRIBED'
+            WHEN o.stage='LOST' THEN 'LOST' ELSE 'INITIAL' END,
+            b.total_price=COALESCE((SELECT SUM(s.agreed_total_price) FROM biz_re_order s WHERE s.tenant_id=o.tenant_id
+                 AND s.opportunity_id=o.id AND s.deleted=0 AND s.order_status!='CANCELLED' AND s.currency=o.budget_currency),o.budget_max,0),
+            b.updated_at=#{now}, b.deal_date=COALESCE((SELECT DATE(MAX(s.signed_at)) FROM biz_re_order s WHERE s.tenant_id=o.tenant_id
+                 AND s.opportunity_id=o.id AND s.deleted=0 AND s.order_status!='CANCELLED'),o.planned_decision_date)
+        WHERE o.tenant_id=#{tenant} AND o.id=#{opp} AND o.deleted=0 AND b.deleted=0
+    </update>
+    <select id="lockForSettlement" resultType="long">
+        SELECT id FROM biz_re_order WHERE tenant_id=#{tenantId} AND id=#{id} AND deleted=0 FOR UPDATE
+    </select>
+    <select id="findByProjectAndStatus"
+            resultType="com.saasbasics.platform.modules.real_estate.entity.ReOrderEntity">
+        SELECT *
+        FROM biz_re_order
+        WHERE tenant_id = #{tenantId}
+          AND deleted = 0
+        <if test="projectId != null">
+          AND project_id = #{projectId}
+        </if>
+        <if test="orderStatus != null and orderStatus != ''">
+          AND order_status = #{orderStatus}
+        </if>
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
+    <sql id="reportOrderScope">
+        <if test="!scope.all">AND (o.owner_user_id=#{scope.userId} OR o.owner_dept_id IN
+            <foreach collection="scope.departments" item="dept" open="(" close=")" separator=",">#{dept}</foreach>)
+        </if>
+    </sql>
+    <select id="signedTotals" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReOrderMapper$SignedTotal">
+        SELECT COALESCE(NULLIF(receiving_legal_entity,''),'收款主体待核') legalEntity,
+               COUNT(*) orderCount, SUM(agreed_total_price) amount
+        FROM biz_re_order o WHERE o.tenant_id=#{tenantId} AND o.order_status='SIGNED' AND o.deleted=0 <include refid="reportOrderScope"/>
+        GROUP BY COALESCE(NULLIF(receiving_legal_entity,''),'收款主体待核')
+    </select>
+    <select id="storeAllocations" resultType="com.saasbasics.platform.modules.real_estate.dto.ReEnterpriseAndGroupDtos$StoreShareRow">
+        WITH signed_order AS (
+            SELECT o.id, o.owner_dept_id, o.agreed_total_price FROM biz_re_order o
+            WHERE o.tenant_id=#{tenantId} AND o.order_status='SIGNED' AND o.deleted=0 <include refid="reportOrderScope"/>
+        ), agreements AS (
+            SELECT o.id, c.initiator_dept_id, c.partner_dept_id, c.partner_split_pct,
+                   ROUND(o.agreed_total_price * c.partner_split_pct / 100, 2) share
+            FROM signed_order o JOIN biz_re_cross_store_coop c ON c.tenant_id=#{tenantId} AND c.order_id=o.id
+            WHERE c.coop_status IN ('ACTIVE','ADJUDICATED')
+        ), totals AS (
+            SELECT id, MIN(initiator_dept_id) origin, MAX(initiator_dept_id) lastOrigin,
+                   SUM(partner_split_pct) pct, SUM(share) paid, COUNT(*) n, COUNT(DISTINCT partner_dept_id) partners
+            FROM agreements GROUP BY id
+        ), allocated AS (
+            SELECT o.id, COALESCE(o.owner_dept_id,t.origin) origin, o.agreed_total_price price, IFNULL(t.paid,0) paid,
+                   CASE WHEN COALESCE(o.owner_dept_id,t.origin)>0 AND
+                     (t.id IS NULL OR (t.origin=t.lastOrigin AND t.origin=COALESCE(o.owner_dept_id,t.origin)
+                      AND t.pct BETWEEN 0.01 AND 100 AND t.paid BETWEEN 0 AND o.agreed_total_price AND t.n=t.partners))
+                     THEN 1 ELSE 0 END valid
+            FROM signed_order o LEFT JOIN totals t ON t.id=o.id
+        ), shares AS (
+            SELECT id, IF(valid=1,origin,NULL) dept, IF(valid=1,price-paid,price) amount FROM allocated
+            UNION ALL
+            SELECT a.id,a.partner_dept_id,a.share FROM agreements a JOIN allocated s ON a.id=s.id AND s.valid=1
+        )
+        SELECT dept deptId, SUM(amount) allocatedGmv, COUNT(DISTINCT id) coopOrderCount
+        FROM shares GROUP BY dept ORDER BY dept
+    </select>
+    <select id="confirmedReceipts" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(r.amount),0) FROM biz_re_receipt_record r JOIN biz_re_order o ON o.id=r.order_id AND o.tenant_id=r.tenant_id
+        WHERE r.tenant_id=#{tenantId} AND r.status='CONFIRMED' AND o.deleted=0
+          AND r.receipt_kind IN ('HOUSING_CASH','COMPANY_HOUSING_CASH','AGENCY_SERVICE_FEE') AND r.settlement_channel NOT IN ('BARTER','OFFSET')
+          <include refid="reportOrderScope"/>
+    </select>
+    <select id="netCommissions" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(c.commission_amount),0) FROM biz_re_commission_ledger c JOIN biz_re_order o ON o.id=c.order_id AND o.tenant_id=c.tenant_id
+        WHERE c.tenant_id=#{tenantId} AND o.deleted=0 <include refid="reportOrderScope"/>
+    </select>
+    <update id="bindOpportunityAgreements">
+        UPDATE biz_re_cross_store_coop SET order_id=#{orderId},version=version+1
+        WHERE tenant_id=#{tenantId} AND opportunity_id=#{opportunityId} AND order_id IS NULL
+          AND coop_status IN ('PENDING','ACTIVE','ADJUDICATED','DISPUTED') AND (expire_at IS NULL OR expire_at>CURRENT_TIMESTAMP)
+    </update>
+ <select id="projectDeveloper" resultType="string">SELECT developer_name FROM biz_re_project WHERE tenant_id=#{tenant} AND id=#{id}</select>
+ <insert id="createHandover">
+  INSERT INTO biz_re_after_sales_ticket(tenant_id,order_id,opportunity_id,project_id,ticket_type,title,commitment_text,handler_user_id,deed_stage,priority,sla_due_at,ticket_status)
+  SELECT o.tenant_id,o.id,o.opportunity_id,o.project_id,'CONTRACT_HANDOVER',CONCAT('签后交接 ',o.order_no),
+    CASE WHEN q.benefits_json IS NOT NULL THEN CONCAT('已签报价权益：',q.benefits_json) ELSE '核对网签备案、按揭及办证资料，确认合同约定的交付事项' END,
+    COALESCE(o.owner_user_id,#{actor}),'PENDING','MEDIUM',DATE_ADD(NOW(),INTERVAL 2 DAY),'OPEN'
+  FROM biz_re_order o LEFT JOIN biz_re_quote q ON q.tenant_id=o.tenant_id AND q.id=o.quote_id
+  WHERE o.tenant_id=#{tenant} AND o.id=#{id} AND o.order_status='SIGNED' AND NOT EXISTS
+  (SELECT 1 FROM biz_re_after_sales_ticket t WHERE t.tenant_id=o.tenant_id AND t.order_id=o.id AND t.ticket_type='CONTRACT_HANDOVER')
+ </insert>
+ <update id="clearMortgageStage">UPDATE biz_re_order SET mortgage_stage=NULL WHERE tenant_id=#{tenant} AND id=#{id}</update>
+ <insert id="insertAmendment" useGeneratedKeys="true" keyProperty="row.id">
+   INSERT INTO biz_re_contract_amendment(tenant_id,order_id,order_version,status,requested_by,requested_at,reason,proposal_json,previous_json)
+   VALUES(#{row.tenant},#{row.orderId},#{row.version},'PENDING',#{row.actor},NOW(),#{row.reason},#{row.proposal},#{row.previous})
+ </insert>
+ <select id="amendment" resultType="com.saasbasics.platform.modules.real_estate.dto.ReProjectAndTradeDtos$AmendmentDetails">
+   SELECT id,requested_by,reason,proposal_json,status,order_version FROM biz_re_contract_amendment WHERE tenant_id=#{tenant} AND id=#{id} AND order_id=#{order}
+ </select>
+ <update id="reviewAmendment">
+   UPDATE biz_re_contract_amendment SET status=#{status},reviewed_at=NOW(),reviewed_by=#{actor},review_evidence=#{evidence}
+   WHERE tenant_id=#{tenant} AND id=#{id} AND status='PENDING'
+ </update>
+ <update id="bindCommissionScheme">UPDATE biz_re_order SET commission_scheme_id=#{scheme} WHERE id=#{id} AND tenant_id=#{tenant} AND commission_scheme_id IS NULL</update>
+ <select id="financialSummary" resultType="com.saasbasics.platform.modules.real_estate.dto.ReFinanceAndServiceDtos$FinanceOverviewResponse">
+  WITH scoped_orders AS (
+   SELECT o.id,o.order_status,o.agreed_total_price FROM biz_re_order o WHERE o.tenant_id=#{tenant} AND o.deleted=0 AND o.currency=#{currency}
+   <if test="project!=null">AND o.project_id=#{project}</if>
+   <if test="!scope.all">AND (o.owner_user_id=#{scope.userId} OR o.owner_dept_id IN <foreach collection="scope.departments" item="d" open="(" close=")" separator=",">#{d}</foreach>)</if>
+  ), booked AS (
+   SELECT r.amount amount,r.receipt_kind kind FROM biz_re_receipt_record r JOIN scoped_orders o ON o.id=r.order_id
+    WHERE r.tenant_id=#{tenant} AND r.currency=#{currency} AND r.status='CONFIRMED' AND r.settlement_channel NOT IN ('BARTER','OFFSET')
+   UNION ALL
+   SELECT -f.amount,r.receipt_kind FROM biz_re_finance_document f JOIN scoped_orders o ON o.id=f.order_id
+    JOIN biz_re_receipt_record r ON r.tenant_id=f.tenant_id AND r.id=f.source_receipt_id AND r.order_id=f.order_id
+    WHERE f.tenant_id=#{tenant} AND f.currency=#{currency} AND f.document_kind='REFUND' AND f.status='SETTLED' AND r.settlement_channel NOT IN ('BARTER','OFFSET')
+  ), totals AS (
+    SELECT COALESCE(SUM(IF(order_status='SUBSCRIBED',agreed_total_price,0)),0) subscribed,COALESCE(SUM(IF(order_status='SIGNED',agreed_total_price,0)),0) signed FROM scoped_orders
+  ), cash AS (
+    SELECT COALESCE(SUM(IF(kind IN ('HOUSING_CASH','COMPANY_HOUSING_CASH'),amount,0)),0) company,COALESCE(SUM(IF(kind='AGENCY_SERVICE_FEE',amount,0)),0) agency FROM booked
+  ), fees AS (
+    SELECT COALESCE(SUM(GREATEST(c.commission_amount,0)),0) accrued,COALESCE(-SUM(LEAST(c.commission_amount,0)),0) reversed
+    FROM biz_re_commission_ledger c JOIN scoped_orders o ON o.id=c.order_id WHERE c.tenant_id=#{tenant} AND c.currency=#{currency}
+  ), expenses AS (
+    SELECT COALESCE(SUM(e.amount),0) spent FROM biz_re_direct_expense e WHERE e.tenant_id=#{tenant} AND e.currency=#{currency} AND e.approval_status='APPROVED'
+     <if test="project!=null">AND e.project_id=#{project}</if>
+     <if test="!scope.all">AND (e.applicant_user_id=#{scope.userId} OR e.order_id IN (SELECT id FROM scoped_orders) OR EXISTS(
+       SELECT 1 FROM iam_user u JOIN iam_employee em ON em.tenant_id=u.tenant_id AND em.id=u.employee_id
+       WHERE u.id=e.applicant_user_id AND u.tenant_id=e.tenant_id AND em.dept_id IN <foreach collection="scope.departments" item="d" open="(" close=")" separator=",">#{d}</foreach>))</if>
+  )
+  SELECT subscribed,signed,company,agency,accrued,reversed,spent,company+agency-accrued+reversed-spent net FROM totals CROSS JOIN cash CROSS JOIN fees CROSS JOIN expenses
+ </select>
+ <sql id="bundleCols">id,request_hash,main_order_id,parking_order_id,main_quote_id,parking_quote_id</sql>
+ <select id="byBundleKey" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReOrderMapper$SaleBundle">
+  SELECT <include refid="bundleCols"/> FROM biz_re_sale_bundle WHERE tenant_id=#{t} AND request_key=#{key}
+ </select>
+ <select id="byBundleOrder" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReOrderMapper$SaleBundle">
+  SELECT <include refid="bundleCols"/> FROM biz_re_sale_bundle WHERE tenant_id=#{t} AND (main_order_id=#{id} OR parking_order_id=#{id})
+ </select>
+ <insert id="addBundle">INSERT INTO biz_re_sale_bundle(tenant_id,request_key,request_hash,opportunity_id,main_order_id,parking_order_id,main_quote_id,parking_quote_id,created_by)
+  VALUES(#{t},#{key},#{hash},#{opp},#{main},#{parking},#{mainQuote},#{parkingQuote},#{actor})</insert>
+</mapper>

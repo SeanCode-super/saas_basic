@@ -1,7 +1,7 @@
 import { ref } from "vue";
 import { defineStore } from "pinia";
 import type { AuthCurrentUser } from "@/api/modules/auth/types";
-import { extractSubdomainTenant } from "@/utils/portal-context";
+import { extractSubdomainTenant, rememberPortalContext } from "@/utils/portal-context";
 import { fetchTenantPage } from "@/api/modules/tenant/service";
 
 export interface TenantSnapshot {
@@ -23,11 +23,22 @@ const PLATFORM_DEFAULT: TenantSnapshot = {
 export const useTenantStore = defineStore("tenant", () => {
   const currentTenant = ref<TenantSnapshot | null>(null);
   const tenantOptions = ref<TenantSnapshot[]>([]);
+  let loadedAt = 0;
+  let pending: Promise<void> | undefined;
+  let scope = "";
+
 
   function syncWithUser(user: AuthCurrentUser | null) {
     if (!user) {
       bootstrap();
       return;
+    }
+    const nextScope = user.tenantId + ":" + user.userId;
+    if (scope !== nextScope) {
+      scope = nextScope;
+      loadedAt = 0;
+      pending = undefined;
+      tenantOptions.value = [];
     }
     const isPlatform = !user.tenantCode || user.tenantCode.toLowerCase() === "platform";
     const name = user.tenantName || (isPlatform ? "平台空间" : user.tenantCode);
@@ -47,13 +58,27 @@ export const useTenantStore = defineStore("tenant", () => {
       if (!tenantOptions.value.some((t) => t.code === snapshot.code)) {
         tenantOptions.value = [snapshot, ...tenantOptions.value];
       }
-      void loadPlatformTenants();
+      if (user.permissions?.some(permission => ["*", "*:*:*", "tenant:query"].includes(permission))) {
+        void loadPlatformTenants();
+      }
     }
   }
 
   async function loadPlatformTenants() {
+    if (pending) return pending;
+    if (Date.now() - loadedAt < 30000) return;
+    const requestedScope = scope;
+    pending = requestTenants(requestedScope).finally(() => {
+      if (requestedScope === scope) pending = undefined;
+    });
+    return pending;
+  }
+
+  async function requestTenants(requestedScope: string) {
     try {
       const rows = await fetchTenantPage();
+      if (requestedScope !== scope) return;
+      loadedAt = Date.now();
       if (Array.isArray(rows) && rows.length > 0) {
         const mapped: TenantSnapshot[] = [
           PLATFORM_DEFAULT,
@@ -80,6 +105,9 @@ export const useTenantStore = defineStore("tenant", () => {
       return;
     }
 
+    scope = "";
+    pending = undefined;
+    loadedAt = 0;
     const subdomain = extractSubdomainTenant();
     if (subdomain && subdomain !== "platform") {
       const tenantSnap: TenantSnapshot = {
@@ -98,18 +126,16 @@ export const useTenantStore = defineStore("tenant", () => {
     tenantOptions.value = [{ ...PLATFORM_DEFAULT }];
   }
 
-  function switchTenant(code: string) {
-    const next = tenantOptions.value.find((tenant) => tenant.code === code);
-    if (next) {
-      currentTenant.value = next;
-    }
-  }
-
-  function setCurrentTenant(snapshot: TenantSnapshot) {
-    currentTenant.value = snapshot;
-    if (!tenantOptions.value.some((t) => t.id === snapshot.id)) {
-      tenantOptions.value.push(snapshot);
-    }
+  function switchTenant(code: string, redirect = "/") {
+    if (code === currentTenant.value?.code) return;
+    if (!/^[a-z0-9][a-z0-9_-]*$/i.test(code)) return;
+    const target = new URL("/login", window.location.origin);
+    const subdomain = extractSubdomainTenant();
+    if (subdomain) target.hostname = code + target.hostname.slice(subdomain.length);
+    rememberPortalContext({ tenantCode: code });
+    const destination = /^\/(?!\/)/.test(redirect) ? redirect : "/";
+    target.search = new URLSearchParams({ tenantCode: code, switchSpace: "1", redirect: destination }).toString();
+    window.location.assign(target.href);
   }
 
   return {
@@ -118,7 +144,6 @@ export const useTenantStore = defineStore("tenant", () => {
     bootstrap,
     syncWithUser,
     switchTenant,
-    setCurrentTenant,
     loadPlatformTenants
   };
 });

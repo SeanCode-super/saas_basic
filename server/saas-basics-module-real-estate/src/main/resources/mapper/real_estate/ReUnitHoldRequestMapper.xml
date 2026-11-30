@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReUnitHoldRequestMapper">
+    <select id="scopedHolds" resultType="com.saasbasics.platform.modules.real_estate.entity.ReUnitHoldRequestEntity">
+        SELECT d.* FROM biz_re_unit_hold_request d
+        LEFT JOIN biz_re_opportunity o ON o.tenant_id=d.tenant_id AND o.id=d.opportunity_id AND o.deleted=0
+        WHERE d.tenant_id=#{tenant} AND (d.applicant_user_id=#{scope.userId} OR o.owner_user_id=#{scope.userId} OR
+            (o.visibility_scope!='SUMMARY_ONLY' AND (#{scope.all} OR o.dept_id IN
+                <foreach collection="scope.departments" item="dept" open="(" close=")" separator=",">#{dept}</foreach>)))
+        <if test="id != null">AND d.id=#{id}</if>
+        <if test="project != null">AND d.project_id=#{project}</if>
+        <if test="opportunity != null">AND d.opportunity_id=#{opportunity}</if>
+        ORDER BY d.id DESC LIMIT 100
+    </select>
+</mapper>

@@ -10,6 +10,9 @@
       <view class="ios-nav-placeholder" />
     </view>
 
+    <view v-if="!canApply" class="page-intro">当前岗位没有发起平台审批的权限。</view>
+    <template v-else>
+    <view v-if="definitionIssue" role="alert" class="page-intro">{{definitionIssue}}<button @click="loadDefinitions">重试</button></view>
     <view class="page-intro">
       <view class="intro-badge">
         <text>企业智能流程中心</text>
@@ -135,11 +138,16 @@
         </view>
       </view>
     </AppModal>
+    </template>
   </view>
 </template>
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from "vue";
+import { workflowAccess } from "../../utils/workflow-access";
+import { currentReUser } from "../../utils/re-navigation";
+const canApply=ref(workflowAccess(currentReUser()).apply);
+const definitionIssue=ref("");
 import AppModal from "../../components/ui/AppModal.vue";
 import AppIcon from "../../components/ui/AppIcon.vue";
 import { apiGetWorkflowDefinitions, apiStartWorkflow } from "../../api/workflow";
@@ -164,16 +172,17 @@ const templates = [
   { type: "GENERAL" as const, code: "GENERAL_APPROVAL", name: "通用事务审批", sub: "合同用印/行政流转", icon: "📑", defaultTitle: "综合行政通用审批单" }
 ];
 
-onMounted(async () => {
+async function loadDefinitions() {
+  if(!canApply.value)return;
+  definitionIssue.value="";
   try {
     const list = await apiGetWorkflowDefinitions();
-    if (Array.isArray(list) && list.length > 0) {
-      remoteDefinitions.value = list;
-    }
-  } catch (err) {
-    console.warn("Failed to load workflow definitions, will use standard codes", err);
+    remoteDefinitions.value = list.filter(d=>d.status==="PUBLISHED");
+  } catch {
+    remoteDefinitions.value=[]; definitionIssue.value="审批模板读取失败";
   }
-});
+}
+onMounted(loadDefinitions);
 
 const priorities = [
   { key: "NORMAL", label: "普通" },
@@ -219,29 +228,21 @@ function handlePreSubmit() {
     uni.showToast({ title: "请输入申请事由", icon: "none" });
     return;
   }
+  if(!canApply.value || !resolveDefinitionId()){uni.showToast({title:"当前审批模板未开放",icon:"none"});return;}
   confirmModalVisible.value = true;
 }
 
 function resolveDefinitionId(): number {
   const tpl = templates.find((t) => t.type === selectedTpl.value);
   const code = tpl ? tpl.code : "LEAVE_REQUEST";
-  if (remoteDefinitions.value.length > 0) {
-    const matched = remoteDefinitions.value.find((d) => d.processCode === code);
-    if (matched && matched.id) {
-      return Number(matched.id);
-    }
-    // Fallback to first available published definition
-    return Number(remoteDefinitions.value[0].id);
-  }
-  if (code === "EXPENSE_REIMBURSE") return 2;
-  if (code === "GENERAL_APPROVAL") return 3;
-  return 1;
+  return Number(remoteDefinitions.value.find(d=>d.processCode===code)?.id || 0);
 }
 
 async function submitWorkflow() {
   submitting.value = true;
   try {
     const targetDefId = resolveDefinitionId();
+    if(!targetDefId || !canApply.value)throw new Error("当前审批模板未开放");
     await apiStartWorkflow({
       definitionId: targetDefId,
       title: form.title,

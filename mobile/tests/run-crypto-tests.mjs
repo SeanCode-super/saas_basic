@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+import { randomFillSync, randomInt, randomUUID } from "node:crypto";
 import esbuild from "esbuild";
 import { x25519 } from "@noble/curves/ed25519.js";
 import { gcm } from "@noble/ciphers/aes.js";
@@ -24,6 +25,20 @@ await esbuild.build({
 });
 
 const mod = await import(pathToFileURL(path.join(outDir, "transport-crypto.mjs")).href);
+
+test("native crypto starts on a JavaScript engine without Object.hasOwn", () => {
+  const url = pathToFileURL(path.join(outDir, "transport-crypto.mjs")).href;
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from 'node:assert/strict';
+    delete Object.hasOwn;
+    await import(${JSON.stringify(url)});
+    const entry = Object.assign(Object.create({ inherited: 1 }), { value: null, hasOwnProperty: false });
+    assert.equal(Object.hasOwn(entry, 'value'), true);
+    assert.equal(Object.hasOwn(entry, 'inherited'), false);
+    assert.throws(() => Object.hasOwn(null, 'value'), TypeError);
+    assert.equal(Object.getOwnPropertyDescriptor(Object, 'hasOwn').enumerable, false);
+  `]);
+});
 
 test("shouldEncryptRequest respects scope modes and always-bypass paths", () => {
   const serverPriv = new Uint8Array(32).fill(7);
@@ -54,9 +69,43 @@ test("shouldEncryptRequest respects scope modes and always-bypass paths", () => 
   assert.equal(mod.shouldEncryptRequest("/api/security/transport/policy", policy), false);
 });
 
-test("prepareEncryptedTransmission completes X25519 + HKDF-SHA256 + AES-256-GCM roundtrip", () => {
+function platform(t, globals) {
+  for (const [key, value] of Object.entries(globals)) {
+    const saved = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+    t.after(() => saved ? Object.defineProperty(globalThis, key, saved) : delete globalThis[key]);
+  }
+}
+
+const platforms = {
+  H5() {},
+  Android(t) {
+    platform(t, {crypto: undefined, plus: {os: {name: "Android"}, android: {
+      newObject(name) { assert.equal(name, "java.security.SecureRandom"); return {}; },
+      invoke(_, method) { assert.equal(method, "nextInt"); return randomInt(-2147483648, 2147483648); }
+    }}});
+  },
+  iOS(t) {
+    platform(t, {crypto: undefined, plus: {os: {name: "iOS"}, ios: {
+      invoke(target, method) {
+        if (target === "NSUUID") { assert.equal(method, "UUID"); return {value: randomUUID()}; }
+        assert.equal(method, "UUIDString"); return target.value;
+      },
+      deleteObject() {}
+    }}});
+  },
+  WeChat(t) {
+    platform(t, {crypto: undefined, wx: {getRandomValues({length, success}) {
+      setImmediate(() => success({randomValues: randomFillSync(new Uint8Array(length)).buffer}));
+    }}});
+  }
+};
+
+for (const [name, setup] of Object.entries(platforms)) {
+test(name + " prepares and decrypts X25519 + HKDF-SHA256 + AES-256-GCM body, query and response", async t => {
   const serverPriv = new Uint8Array(32).fill(11);
   const serverPub = x25519.getPublicKey(serverPriv);
+  setup(t);
   const policy = {
     mode: "REQUIRED",
     scopeMode: "ALL_API",
@@ -78,7 +127,7 @@ test("prepareEncryptedTransmission completes X25519 + HKDF-SHA256 + AES-256-GCM 
   };
 
   const payload = { username: "admin", mobile: "13900001111" };
-  const tx = mod.prepareEncryptedTransmission({
+  const tx = await mod.prepareEncryptedTransmission({
     policy,
     method: "POST",
     path: "/api/iam/users",
@@ -106,6 +155,10 @@ test("prepareEncryptedTransmission completes X25519 + HKDF-SHA256 + AES-256-GCM 
     mod.utf8Decode(gcm(reqKey, mod.base64ToBytes(tx.envelope.iv), reqAad).decrypt(mod.base64ToBytes(tx.envelope.cipherText)))
   );
   assert.deepEqual(decryptedReq, payload);
+  const [queryIv, queryText] = tx.headers["X-Enc-Query"].split(".");
+  assert.notEqual(queryIv, tx.envelope.iv);
+  const queryAad = mod.utf8Encode(`QRY|POST|/api/iam/users|${tx.envelope.kid}|${tx.envelope.ts}|${tx.envelope.nonce}`);
+  assert.equal(mod.utf8Decode(gcm(reqKey, mod.base64ToBytes(queryIv), queryAad).decrypt(mod.base64ToBytes(queryText))), "page=1&size=20");
 
   const respTs = Date.now();
   const respIv = new Uint8Array(12).fill(5);
@@ -121,3 +174,4 @@ test("prepareEncryptedTransmission completes X25519 + HKDF-SHA256 + AES-256-GCM 
   });
   assert.deepEqual(decodedResp, { ok: true, code: 200 });
 });
+}

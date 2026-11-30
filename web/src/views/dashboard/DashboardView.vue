@@ -21,6 +21,7 @@ import {
 } from "element-plus";
 import { http } from "@/api/http";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
+import EstateHomeTasks from "@/views/real_estate/EstateHomeTasks.vue";
 import { useTenantStore } from "@/stores/modules/tenant";
 import {
   fetchTenantBills,
@@ -521,6 +522,7 @@ onMounted(() => {
 
 <template>
   <div class="ios-dashboard">
+    <EstateHomeTasks/>
     <!-- =========================================================================
          1. 顶部控制栏：概览面板标题 + 胶囊式时间区间切换 (日/周/月/季)
          ========================================================================= -->

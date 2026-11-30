@@ -1,11 +1,18 @@
+import { estateViewScope } from "../utils/re-navigation";
 import { request } from "../utils/request";
 
+const pendingRequests = new Map<string, Promise<any[]>>();
 export function apiGetPendingTasks() {
-  return request<any[]>({
+  const scope = estateViewScope();
+  const pending = pendingRequests.get(scope);
+  if (pending) return pending;
+  const next = request<any[]>({
     url: "/api/workflow/tasks/pending",
     method: "GET",
     silent: true
-  });
+  }).finally(() => pendingRequests.delete(scope));
+  pendingRequests.set(scope,next);
+  return next;
 }
 
 export function apiGetCompletedTasks() {
@@ -24,11 +31,12 @@ export function apiHandleTask(taskId: number, payload: { action: "AGREE" | "REJE
   });
 }
 
-export function apiGetMyInstances() {
+export function apiGetMyInstances(personalInbox = false) {
   return request<any[]>({
-    url: "/api/workflow/instances",
+    url: personalInbox ? "/api/workflow/instances/mine" : "/api/workflow/instances",
     method: "GET",
-    params: { onlyMine: true }
+    silent: true,
+    params: personalInbox ? undefined : { onlyMine: true }
   });
 }
 

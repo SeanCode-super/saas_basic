@@ -42,6 +42,7 @@
         <module>saas-basics-module-codegen</module>
         <module>saas-basics-module-audit</module>
         <module>saas-basics-module-workflow</module>
+        <module>saas-basics-module-real-estate</module>
         <module>saas-basics-workflow-app</module>
     </modules>
 

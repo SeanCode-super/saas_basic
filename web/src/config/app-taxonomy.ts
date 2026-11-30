@@ -5,7 +5,8 @@ export interface AppSectionMeta {
 
 export interface AppMeta {
   title: string;
-  cluster: "foundation" | "runtime" | "engineering" | "assurance" | "overview";
+  cluster: string;
+  standalone?: boolean;
   badge: string;
   summary: string;
   description: string;
@@ -232,6 +233,42 @@ export const APP_TAXONOMY: Record<string, AppMeta> = {
     sections: {
       print: { label: "单据套打预览", description: "发票与单据高精度套打、发票防伪章与真实打印。" }
     }
+  },
+  real_estate: {
+    title: "房地产销售平台",
+    cluster: "runtime",
+    badge: "房产",
+    summary: "新房自销、代理案场与门店联卖全链路平台。",
+    description: "涵盖我的工作、客户档案、在售项目、选房分享、交易进度、财务与佣金及售后经营。",
+    sections: {
+      workbench: { label: "我的工作", description: "按人按日安排带看日程、记跟进、个人计划、请假代班与本人提醒。" },
+      opportunities: { label: "客户与公海", description: "我的客户、家庭成员与意向、联系记录、公海待接与口述复盘。" },
+      projects: { label: "在售项目与销控", description: "在售项目清单、楼栋销控矩阵、项目定位、实时地图与 3D 沙盘。" },
+      match: { label: "帮客户选房", description: "按客户预算与硬条件筛选推荐房源、横向对比、外客分享与家庭反馈。" },
+      trade: { label: "交易进度", description: "报备核销、锁房回执、报价审批比价、认购签约与按揭换退闭环。" },
+      opening: { label: "开盘认筹与认领", description: "开盘认筹登记、公证发榜、限时摇号选房与无主成交归属认领。" },
+      finance: { label: "财务与佣金", description: "我的佣金明细、实收结算、财务复核异议与退佣个人欠款台账。" },
+      after_sales: { label: "售后服务", description: "权证办证推进、SLA 预警、投诉处理、转介绍回流与离职工单交接。" },
+      group: { label: "门店与集团经营", description: "跨店联卖、门店 OA、集团政策树、多法人对账与经营看板。" }
+    }
+  },
+  ext_real_estate: {
+    title: "房地产销售平台",
+    cluster: "runtime",
+    badge: "房产",
+    summary: "新房自销、代理案场与门店联卖全链路平台。",
+    description: "涵盖我的工作、客户档案、在售项目、选房分享、交易进度、财务与佣金及售后经营。",
+    sections: {
+      workbench: { label: "我的工作", description: "按人按日安排带看日程、记跟进、个人计划、请假代班与本人提醒。" },
+      opportunities: { label: "客户与公海", description: "我的客户、家庭成员与意向、联系记录、公海待接与口述复盘。" },
+      projects: { label: "在售项目与销控", description: "在售项目清单、楼栋销控矩阵、项目定位、实时地图与 3D 沙盘。" },
+      match: { label: "帮客户选房", description: "按客户预算与硬条件筛选推荐房源、横向对比、外客分享与家庭反馈。" },
+      trade: { label: "交易进度", description: "报备核销、锁房回执、报价审批比价、认购签约与按揭换退闭环。" },
+      opening: { label: "开盘认筹与认领", description: "开盘认筹登记、公证发榜、限时摇号选房与无主成交归属认领。" },
+      finance: { label: "财务与佣金", description: "我的佣金明细、实收结算、财务复核异议与退佣个人欠款台账。" },
+      after_sales: { label: "售后服务", description: "权证办证推进、SLA 预警、投诉处理、转介绍回流与离职工单交接。" },
+      group: { label: "门店与集团经营", description: "跨店联卖、门店 OA、集团政策树、多法人对账与经营看板。" }
+    }
   }
 };
 
@@ -250,7 +287,8 @@ export function resolveAppMeta(code?: string, fallbackTitle?: string, metaJson?:
       if (parsed?.cluster) {
         return {
           ...base,
-          cluster: parsed.cluster
+          cluster: parsed.cluster,
+          standalone: parsed.standalone === true
         };
       }
     } catch {}

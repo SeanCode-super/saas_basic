@@ -18,6 +18,7 @@ import com.saasbasics.platform.config.SecurityProperties;
 import com.saasbasics.platform.modules.audit.entity.LoginLogEntity;
 import com.saasbasics.platform.modules.audit.mapper.LoginLogMapper;
 import com.saasbasics.platform.modules.iam.dto.AuthCurrentUserResponse;
+import com.saasbasics.platform.modules.iam.dto.WorkspaceRoleView;
 import com.saasbasics.platform.modules.iam.dto.AuthContextSelectionRequest;
 import com.saasbasics.platform.modules.iam.dto.AuthLoginRequest;
 import com.saasbasics.platform.modules.iam.dto.AuthLoginResponse;
@@ -993,6 +994,19 @@ public class AuthService {
     public AuthCurrentUserResponse currentUser() {
         AuthPrincipal principal = requiredPrincipal();
         return toCurrentUserResponse(principal);
+    }
+
+    public List<WorkspaceRoleView> workspaceRoles(String appCode) {
+        var principal = requiredPrincipal();
+        var mapper = userRoleMapperProvider.getObject();
+        var pages = mapper.selectWorkspaceRolePages(principal.tenantId(), principal.userId(), appCode, LocalDateTime.now());
+        var roles = new java.util.LinkedHashMap<Long, WorkspaceRoleView>();
+        for (var page : pages) {
+            var role = roles.computeIfAbsent(page.roleId(), id -> new WorkspaceRoleView(
+                    id, page.roleCode(), page.roleName(), page.department(), new ArrayList<>()));
+            role.menus().add(page.menuCode());
+        }
+        return List.copyOf(roles.values());
     }
 
     public List<OrganizationDirectory.AssignmentSummary> contextOptions() {

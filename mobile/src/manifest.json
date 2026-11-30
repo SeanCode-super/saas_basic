@@ -15,7 +15,29 @@
       "autoclose": true,
       "delay": 0
     },
+    "modules": {
+      "Record": {}
+    },
     "distribute": {
+      "android": {
+        "permissionPhoneState": { "request": "none" },
+        "permissions": [
+          "<uses-permission android:name=\"android.permission.RECORD_AUDIO\"/>",
+          "<uses-permission android:name=\"android.permission.CAMERA\"/>",
+          "<uses-permission android:name=\"android.permission.READ_MEDIA_IMAGES\"/>",
+          "<uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\"/>",
+          "<uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\"/>",
+          "<uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\"/>"
+        ]
+      },
+      "ios": {
+        "privacyDescription": {
+          "NSMicrophoneUsageDescription": "经在场所有人同意后，录制本次带看以供顾问回听核对。",
+          "NSCameraUsageDescription": "用于拍摄楼盘总平图、沙盘参考图及买受人合规材料。",
+          "NSPhotoLibraryUsageDescription": "用于从相册选择楼盘总平图、沙盘图片及业务附件。",
+          "NSLocationWhenInUseUsageDescription": "用于定位楼盘地址、周边配套距离及外勤带看签到。"
+        }
+      },
       "icons": {
         "android": {
           "hdpi": "static/tianshu-logo.png",

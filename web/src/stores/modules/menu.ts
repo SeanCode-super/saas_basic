@@ -4,8 +4,9 @@ import { fetchCurrentIamMenus } from "@/api/modules/iam";
 import type { IamMenuRow } from "@/api/modules/iam";
 import { parseMenuTarget } from "@/router/menu-registry";
 import { useAuthStore } from "./auth";
+import { useEstateJobStore } from "./estate-job";
 
-const MENU_FETCH_TIMEOUT = 4000;
+const MENU_FETCH_TIMEOUT = 15000;
 
 type MenuBootstrapSource = "remote" | "empty";
 
@@ -47,12 +48,14 @@ export const useMenuStore = defineStore("menu", () => {
   const bootstrapSource = ref<MenuBootstrapSource>("empty");
   const lastError = ref("");
   const authStore = useAuthStore();
+  const jobs = useEstateJobStore();
   let pendingBootstrap: Promise<void> | null = null;
+  let generation = 0;
 
   const enabledMenus = computed(() =>
     rawMenus.value
       .filter((item) => item.status === "ENABLED")
-      .filter((item) => authStore.hasPermission(item.permissionCode ?? undefined))
+      .filter((item) => authStore.hasPermission(item.permissionCode ?? undefined) && jobs.allows(item))
   );
 
   const navigation = computed(() => buildNavigationTree(enabledMenus.value));
@@ -60,7 +63,7 @@ export const useMenuStore = defineStore("menu", () => {
   const firstEntry = computed(() => findFirstEntry(navigation.value));
 
   async function bootstrap(force = false) {
-    if (pendingBootstrap && !force) {
+    if (pendingBootstrap) {
       return pendingBootstrap;
     }
 
@@ -68,7 +71,7 @@ export const useMenuStore = defineStore("menu", () => {
       return;
     }
 
-    pendingBootstrap = refreshFromRemote();
+    pendingBootstrap = refreshFromRemote(++generation);
     await pendingBootstrap;
   }
 
@@ -77,6 +80,8 @@ export const useMenuStore = defineStore("menu", () => {
   }
 
   function clear() {
+    generation++;
+    pendingBootstrap = null;
     rawMenus.value = [];
     bootstrapped.value = false;
     routesReady.value = false;
@@ -111,22 +116,27 @@ export const useMenuStore = defineStore("menu", () => {
     bootstrapSource.value = "empty";
   }
 
-  async function refreshFromRemote() {
+  async function refreshFromRemote(request: number) {
     loading.value = true;
     lastError.value = "";
 
     try {
       const menus = await fetchCurrentIamMenus({ timeout: MENU_FETCH_TIMEOUT });
+      if (request !== generation) return;
+      const changed = !bootstrapped.value || JSON.stringify(rawMenus.value) !== JSON.stringify(menus);
       rawMenus.value = menus;
-      bootstrapped.value = menus.length > 0;
+      bootstrapped.value = true;
       bootstrapSource.value = "remote";
-      routesReady.value = false;
+      if (changed) routesReady.value = false;
     } catch (error: any) {
+      if (request !== generation) return;
       lastError.value = error?.response?.data?.message ?? error?.message ?? "菜单加载失败";
       resetToEmpty();
     } finally {
-      loading.value = false;
-      pendingBootstrap = null;
+      if (request === generation) {
+        loading.value = false;
+        pendingBootstrap = null;
+      }
     }
   }
 });
@@ -171,10 +181,10 @@ function buildNavigationTree(menus: IamMenuRow[]): MenuNavItem[] {
     }
   }
 
-  return sortTree(roots);
+  return sortTree(roots, new Set(visibleMenus.filter(row => row.appCode === "real_estate").map(row => row.id)));
 }
 
-function sortTree(nodes: MenuNavItem[]): MenuNavItem[] {
+function sortTree(nodes: MenuNavItem[], estateIds: Set<number>): MenuNavItem[] {
   return nodes
     .sort((left, right) => {
       const sortDiff = left.sortNo - right.sortNo;
@@ -182,8 +192,9 @@ function sortTree(nodes: MenuNavItem[]): MenuNavItem[] {
     })
     .map((node) => ({
       ...node,
-      children: sortTree(node.children)
-    }));
+      children: sortTree(node.children, estateIds)
+    }))
+    .filter(node => !estateIds.has(node.id) || node.menuType !== "DIRECTORY" || node.children.length > 0);
 }
 
 function findFirstEntry(nodes: MenuNavItem[]): MenuNavItem | null {
@@ -193,7 +204,7 @@ function findFirstEntry(nodes: MenuNavItem[]): MenuNavItem | null {
       if (child) {
         return child;
       }
-    } else if (node.path && node.menuType !== "DIR") {
+    } else if (node.path && node.menuType !== "DIR" && node.menuType !== "DIRECTORY") {
       return node;
     }
   }

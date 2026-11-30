@@ -11,6 +11,18 @@
           AND deleted = 0
     </update>
 
+    <select id="selectActiveSubjectGrants" resultType="com.saasbasics.platform.modules.iam.entity.MenuPermissionEntity">
+        SELECT menu_id AS menuId, menu_code AS menuCode, subject_type AS subjectType, subject_value AS subjectValue,
+               CAST(button_codes_json AS CHAR) AS buttonCodesJson
+        FROM iam_menu_permission WHERE tenant_id=#{tenantId} AND status='ENABLED' AND deleted=0
+        AND <foreach collection="keys" item="key" open="(" close=")" separator=" OR ">
+            (subject_type=#{key.type} AND
+                <choose>
+                    <when test="key.uuid">LOWER(subject_value)=#{key.value}</when>
+                    <otherwise>subject_value=#{key.value}</otherwise>
+                </choose>)
+        </foreach>
+    </select>
     <select id="selectPermissionList" resultType="com.saasbasics.platform.modules.iam.dto.MenuPermissionResponse">
         SELECT
           id,

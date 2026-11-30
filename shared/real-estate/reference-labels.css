@@ -1,0 +1,28 @@
+.reference-label {
+  overflow: hidden;
+  pointer-events: none;
+  text-align: center;
+  color: #605d53;
+  font: 11px/18px system-ui, sans-serif;
+  text-shadow: 0 0 2px white, 1px 1px 1px white, -1px -1px 1px white;
+}
+.reference-label.reference-district_label { color: #545c57; font-size: 13px; font-weight: 600; }
+.reference-place { overflow: visible; color: var(--reference-ink); }
+.reference-place span {
+  position: absolute;
+  top: -6px;
+  left: 9px;
+  max-width: 126px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.reference-place::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 1px solid white;
+  border-radius: 50%;
+  background: currentcolor;
+}

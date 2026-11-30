@@ -96,14 +96,23 @@ public class ExtensionInstallations implements TenantAppAccess {
 
     @Override
     public boolean isInstalled(long tenantId, String code, int minimumRevision) {
+        return availability(tenantId, code, minimumRevision) == Availability.AVAILABLE;
+    }
+
+    @Override
+    public Availability availability(long tenantId, String code, int minimumRevision) {
         TenantApplication module = find(code);
-        if (module == null || minimumRevision < 1) return false;
-        return tenantAppMapper.exists(new LambdaQueryWrapper<TenantAppEntity>()
+        if (module == null || minimumRevision < 1) return Availability.NOT_ENTITLED;
+        var installation = tenantAppMapper.selectOne(new LambdaQueryWrapper<TenantAppEntity>()
+                .select(TenantAppEntity::getInstalledRevision)
                 .eq(TenantAppEntity::getTenantId, tenantId)
                 .eq(TenantAppEntity::getAppCode, code)
                 .eq(TenantAppEntity::getStatus, "ENABLED")
-                .between(TenantAppEntity::getInstalledRevision, minimumRevision, module.latestRevision())
+                .ge(TenantAppEntity::getInstalledRevision, minimumRevision)
                 .and(w -> w.isNull(TenantAppEntity::getExpiredAt).or().gt(TenantAppEntity::getExpiredAt, LocalDateTime.now())));
+        if (installation == null) return Availability.NOT_ENTITLED;
+        return installation.getInstalledRevision() > module.latestRevision()
+                ? Availability.SERVER_REVISION_BEHIND : Availability.AVAILABLE;
     }
 
     // The tenant row also serializes first installations before a subscription row exists.
@@ -165,7 +174,8 @@ public class ExtensionInstallations implements TenantAppAccess {
         }
         var principal = installationActor(tenantId);
         // IAM menus and resources use the target tenant's routed data source and tenant interceptor.
-        try (var ignored = TenantAccessContextHolder.openTenant(tenantId, lockTenant(tenantId), principal.userId())) {
+        String tenantCode = lockTenant(tenantId);
+        try (var ignored = TenantAccessContextHolder.openTenant(tenantId, tenantCode, principal.userId())) {
             if (app instanceof IndustryManifest) {
                 tenantAppMapper.disableExtensionResources(tenantId, "biz_" + app.code() + ":");
                 if (enabled) {
@@ -182,8 +192,15 @@ public class ExtensionInstallations implements TenantAppAccess {
                 else tenantAppMapper.disableEndpoint(tenantId, permission);
             }
             String menuCode = "ext_" + app.code();
+            var subMenus = app.subMenus();
             if (!enabled || (app instanceof IndustryManifest manifest && !manifest.pc())) {
-                tenantAppMapper.disableMenu(tenantId, menuCode);
+                if (subMenus != null && !subMenus.isEmpty()) {
+                    tenantAppMapper.disableAppMenus(tenantId, app.code());
+                } else {
+                    tenantAppMapper.disableMenu(tenantId, menuCode);
+                }
+            } else if (subMenus != null && !subMenus.isEmpty()) {
+                ApplicationMenuProvisioner.enable(tenantAppMapper, tenantId, tenantCode, principal.userId(), app.menuRoot());
             } else {
                 tenantAppMapper.enableMenu(tenantId, app.code(), menuCode, app.name(), app.componentPath());
             }

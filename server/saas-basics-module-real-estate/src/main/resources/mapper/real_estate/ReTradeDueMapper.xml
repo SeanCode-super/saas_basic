@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReTradeDueMapper">
+ <sql id="paymentCases">
+   SELECT s.tenant_id,s.id,'PAYMENT_DUE' kind,o.owner_user_id owner,o.opportunity_id opportunity,
+      CONCAT('核对付款计划 ',o.order_no,' 第 ',s.phase_no,' 期，',DATE_FORMAT(s.due_date,'%m月%d日'),'应收') title
+   FROM biz_re_payment_schedule s JOIN biz_re_order o ON o.tenant_id=s.tenant_id AND o.id=s.order_id
+   WHERE o.deleted=0 AND o.order_status IN ('SIGNED','SUBSCRIBED') AND s.status='PENDING' AND s.due_date &lt;= CURDATE()+INTERVAL 2 DAY
+   <if test="_parameter!=null">AND s.tenant_id=#{tenant} AND s.id=#{id}</if>
+ </sql>
+ <sql id="deadlineCases">
+   SELECT o.tenant_id,o.id,'SUBSCRIPTION_OVERDUE' kind,o.owner_user_id owner,o.opportunity_id opportunity,
+      CONCAT('认购逾期：',o.order_no,'，请核实签署延期或提交定金处置') title
+   FROM biz_re_order o WHERE o.deleted=0 AND o.order_status='SUBSCRIBED' AND o.sign_deadline &lt; CURDATE()
+   <if test="_parameter!=null">AND o.tenant_id=#{tenant} AND o.id=#{id}</if>
+ </sql>
+ <sql id="ticketCases">
+   SELECT t.tenant_id,t.id,'AFTERSALES_ESCALATION' kind,COALESCE(NULLIF(d.leader_user_id,0),t.handler_user_id) owner,t.opportunity_id opportunity,
+      CONCAT('售后超时：',t.title,'，请联系内部经办人核查') title
+   FROM biz_re_after_sales_ticket t LEFT JOIN iam_user u ON u.tenant_id=t.tenant_id AND u.id=t.handler_user_id AND u.deleted=0
+   LEFT JOIN iam_employee e ON e.tenant_id=t.tenant_id AND e.id=u.employee_id AND e.deleted=0
+   LEFT JOIN iam_department d ON d.tenant_id=t.tenant_id AND d.id=e.dept_id AND d.deleted=0
+   WHERE t.ticket_status NOT IN ('CLOSED','RESOLVED') AND t.sla_due_at &lt; NOW()
+   <if test="_parameter!=null">AND t.tenant_id=#{tenant} AND t.id=#{id}</if>
+ </sql>
+ <select id="expiredSwaps" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReTradeDueMapper$Due">
+   SELECT o.tenant_id,o.id,'SWAP' kind,t.tenant_code FROM biz_re_order o JOIN plat_tenant t ON t.id=o.tenant_id
+   JOIN biz_re_unit_hold_request h ON h.tenant_id=o.tenant_id AND h.id=o.swap_target_hold_id AND h.request_status='CONFIRMED'
+   WHERE o.order_status='SWAP_PENDING' AND h.confirmed_until &lt; NOW() ORDER BY h.confirmed_until LIMIT 100
+ </select>
+ <select id="dueCases" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReTradeDueMapper$Due">
+    SELECT q.tenant_id,q.id,q.kind,t.tenant_code FROM (
+       <include refid="paymentCases"/> UNION ALL <include refid="deadlineCases"/> UNION ALL <include refid="ticketCases"/>
+    ) q JOIN plat_tenant t ON t.id=q.tenant_id LEFT JOIN biz_re_work_plan w ON w.tenant_id=q.tenant_id AND w.task_type=q.kind COLLATE utf8mb4_unicode_ci
+          AND w.source_record_id=q.id AND w.owner_user_id=q.owner WHERE w.id IS NULL AND q.owner IS NOT NULL
+    ORDER BY q.tenant_id,q.id LIMIT 300
+ </select>
+ <insert id="enqueueCase">
+    INSERT INTO biz_re_work_plan(tenant_id,owner_user_id,opportunity_id,task_type,title,plan_date,priority,remind_at,source_record_id)
+    SELECT q.tenant_id,q.owner,q.opportunity,q.kind,q.title,CURDATE(),'HIGH',NOW(),q.id FROM (
+      <choose><when test="kind=='PAYMENT_DUE'"><include refid="paymentCases"/></when>
+        <when test="kind=='SUBSCRIPTION_OVERDUE'"><include refid="deadlineCases"/></when>
+        <otherwise><include refid="ticketCases"/></otherwise></choose>
+    ) q WHERE q.owner IS NOT NULL AND q.tenant_id=#{tenant}
+    ON DUPLICATE KEY UPDATE source_record_id=VALUES(source_record_id)
+ </insert>
+</mapper>

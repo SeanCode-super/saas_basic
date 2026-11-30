@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReUnitMapper">
+
+    <!-- databaseClock is supplied by the mapper at parse time, either the database clock or a bound snapshot timestamp. -->
+    <sql id="currentlySaleable">
+        p.sale_status = 'ON_SALE' AND u.unit_status = 'AVAILABLE' AND u.external_conflict_flag = 0
+        AND u.last_verified_at &gt;= TIMESTAMPADD(HOUR, -p.inventory_freshness_hours, ${databaseClock})
+    </sql>
+    <sql id="inventoryScope">
+        FROM biz_re_unit u JOIN biz_re_project p ON p.id = u.project_id AND p.tenant_id = u.tenant_id AND p.deleted = 0
+        WHERE u.tenant_id = #{tenantId} AND u.project_id = #{projectId} AND u.deleted = 0
+    </sql>
+    <select id="inventoryContext" resultType="com.saasbasics.platform.modules.real_estate.dto.ReProjectAndTradeDtos$InventoryContext">
+        SELECT p.inventory_freshness_hours AS freshnessHours, CURRENT_TIMESTAMP AS observedAt
+        FROM biz_re_project p WHERE p.tenant_id = #{tenantId} AND p.id = #{projectId} AND p.deleted = 0
+    </select>
+    <select id="inventoryBuildings" resultType="com.saasbasics.platform.modules.real_estate.dto.ReProjectAndTradeDtos$InventoryBuilding">
+        SELECT u.building_code AS buildingCode, COUNT(*) AS totalUnits,
+               SUM(CASE WHEN <include refid="currentlySaleable"><property name="databaseClock" value="#{observedAt}"/></include>
+                   THEN 1 ELSE 0 END) AS availableUnits
+        <include refid="inventoryScope"/>
+        GROUP BY u.building_code ORDER BY u.building_code
+    </select>
+    <select id="browseInventory" resultType="com.saasbasics.platform.modules.real_estate.dto.ReProjectAndTradeDtos$InventoryRoom">
+        SELECT u.id, u.phase_code, u.building_code, u.unit_no, u.floor_no, u.room_no,
+               u.unit_label, u.product_type, u.layout_text, u.orientation, u.area_sqm, u.area_basis,
+               u.currency, u.unit_price, u.total_price, u.unit_status,
+               CASE WHEN u.external_conflict_flag = 1 THEN 'CONFLICT'
+                    WHEN u.unit_status != 'AVAILABLE' THEN 'UNAVAILABLE'
+                    WHEN p.sale_status != 'ON_SALE' THEN 'PROJECT_NOT_ON_SALE'
+                    WHEN <include refid="currentlySaleable"><property name="databaseClock" value="#{observedAt}"/></include> THEN 'SALEABLE'
+                    ELSE 'STALE' END AS availability,
+               u.last_verified_at, u.batch_code
+        <include refid="inventoryScope"/>
+        <if test="building != ''">AND u.building_code = #{building}</if>
+        <if test="keyword != ''">
+            AND (LOCATE(#{keyword}, u.unit_label) &gt; 0 OR LOCATE(#{keyword}, u.room_no) &gt; 0
+                OR LOCATE(#{keyword}, u.building_code) &gt; 0)
+        </if>
+        <if test="saleableOnly">
+            AND <include refid="currentlySaleable"><property name="databaseClock" value="#{observedAt}"/></include>
+        </if>
+        <if test="beforeId != null">AND u.id &lt; #{beforeId}</if>
+        ORDER BY u.id DESC LIMIT #{limit}
+    </select>
+    <select id="tradeChoices" resultType="com.saasbasics.platform.modules.real_estate.dto.TradeUnitChoice">
+      SELECT u.id,u.unit_label,u.product_type,u.layout_text,u.total_price,u.currency,u.unit_status,u.external_conflict_flag,u.last_verified_at,u.price_version
+      FROM biz_re_unit u JOIN biz_re_project p ON p.id=u.project_id AND p.tenant_id=u.tenant_id AND p.deleted=0
+      WHERE u.tenant_id=#{tenant} AND u.project_id=#{project} AND u.deleted=0
+      <choose><when test="ids !=null and !ids.isEmpty()">
+        AND u.id IN <foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach>
+      </when><otherwise>
+        AND p.sale_status='ON_SALE' AND u.unit_status='AVAILABLE' AND u.external_conflict_flag=0
+        AND u.last_verified_at>=TIMESTAMPADD(HOUR,-p.inventory_freshness_hours,CURRENT_TIMESTAMP)
+        <if test="search!=null and !search.isEmpty()">AND (u.unit_label LIKE CONCAT(#{search},'%') OR u.room_no LIKE CONCAT(#{search},'%') OR u.building_code LIKE CONCAT(#{search},'%'))</if>
+        <if test="before!=null">AND u.id&lt;#{before}</if>
+      </otherwise></choose>
+      ORDER BY u.id DESC LIMIT #{limit}
+    </select>
+    <update id="lockUnitAtomic">
+        UPDATE biz_re_unit u JOIN biz_re_project p ON p.tenant_id=u.tenant_id AND p.id=u.project_id
+        SET u.unit_status=#{targetStatus},u.version=u.version+1,u.updated_at=#{now}
+        WHERE u.tenant_id=#{tenantId} AND u.id=#{unitId} AND u.deleted=0 AND u.version=#{expectedVersion}
+          AND p.tenant_id=#{tenantId} AND p.deleted=0 AND p.sale_status='ON_SALE'
+          AND u.unit_status='AVAILABLE' AND u.external_conflict_flag=0
+          AND u.last_verified_at >= TIMESTAMPADD(HOUR,-p.inventory_freshness_hours,CURRENT_TIMESTAMP)
+    </update>
+
+    <select id="affectedVisits" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReUnitMapper$AffectedVisit">
+      SELECT a.id,a.owner_user_id owner,a.opportunity_id opportunity FROM biz_re_visit_appointment a
+      JOIN biz_re_project p ON p.tenant_id=a.tenant_id AND p.project_code=a.project_code
+      WHERE a.tenant_id=#{tenantId} AND p.id=#{projectId} AND a.deleted=0 AND a.status IN ('SCHEDULED','CONFIRMED')
+        AND a.scheduled_end_at&gt;NOW() AND JSON_CONTAINS(IF(JSON_VALID(a.unit_labels_json),a.unit_labels_json,'[]'),JSON_QUOTE(#{label}))
+    </select>
+    <select id="lockRecord" resultType="long" flushCache="true">SELECT id FROM biz_re_unit WHERE tenant_id=#{tenantId} AND id=#{unitId} AND deleted=0 FOR UPDATE</select>
+    <update id="resolveConflict">
+        UPDATE biz_re_unit SET external_conflict_flag=0,unit_status=#{status},conflict_note=#{note},
+          version=version+1,last_verified_at=NOW(),updated_at=NOW()
+        WHERE tenant_id=#{tenantId} AND id=#{unitId} AND version=#{version} AND (external_conflict_flag=1 OR unit_status='AVAILABLE')
+    </update>
+    <update id="updateUnitStatusWithVersion">
+        UPDATE biz_re_unit
+        SET unit_status = #{targetStatus},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{unitId}
+          AND deleted = 0
+          AND version = #{expectedVersion}
+    </update>
+
+    <select id="findVisitRoomIds" resultType="long">
+        SELECT u.id FROM biz_re_unit u JOIN biz_re_project p ON p.tenant_id=u.tenant_id AND p.id=u.project_id
+        WHERE u.tenant_id=#{tenantId} AND p.project_code=#{projectCode} AND p.deleted=0 AND u.deleted=0 AND u.unit_label IN
+        <foreach collection="labels" item="label" open="(" close=")" separator=",">#{label}</foreach>
+    </select>
+    <select id="searchCandidateUnits"
+            resultType="com.saasbasics.platform.modules.real_estate.entity.ReUnitEntity">
+        SELECT u.*
+        FROM biz_re_unit u
+        INNER JOIN biz_re_project p ON p.id = u.project_id AND p.tenant_id = u.tenant_id AND p.deleted = 0
+        WHERE u.tenant_id = #{tenantId}
+          AND u.deleted = 0
+          AND u.unit_status = 'AVAILABLE'
+          AND u.external_conflict_flag = 0
+          AND p.sale_status = 'ON_SALE'
+        <if test="projectId != null">
+          AND u.project_id = #{projectId}
+        </if>
+        AND u.last_verified_at >= TIMESTAMPADD(HOUR, -p.inventory_freshness_hours, CURRENT_TIMESTAMP)
+        AND u.total_price > 0 AND u.currency = #{criteria.currency}
+        <if test="criteria.contradictory">AND 1 = 0</if>
+        <if test="criteria.maxPrice != null">AND u.total_price &lt;= #{criteria.maxPrice}</if>
+        <if test="criteria.minArea != null">AND u.area_sqm >= #{criteria.minArea}</if>
+        <if test="criteria.maxArea != null">AND u.area_sqm &lt;= #{criteria.maxArea}</if>
+        <foreach collection="criteria.productTypes" item="kind">AND u.product_type = #{kind}</foreach>
+        <foreach collection="criteria.layoutPatterns" item="pattern">AND u.layout_text REGEXP #{pattern}</foreach>
+        <if test="criteria.excludedUnits.size() > 0">
+          AND u.id NOT IN <foreach collection="criteria.excludedUnits" item="id" open="(" close=")" separator=",">#{id}</foreach>
+        </if>
+        <if test="unitIds != null and unitIds.size() > 0">
+          AND u.id IN <foreach collection="unitIds" item="id" open="(" close=")" separator=",">#{id}</foreach>
+        </if>
+        ORDER BY
+        <if test="criteria.preferences.size() > 0">
+          (<foreach collection="criteria.preferences" item="feature" separator=" + ">
+            CASE WHEN <choose>
+                <when test="feature.category == 'PRODUCT_TYPE' or feature.category == 'PRODUCT'">u.product_type = #{feature.value}</when>
+                <when test="feature.category == 'LAYOUT' or feature.category == 'BEDROOMS'">u.layout_text REGEXP #{feature.value}</when>
+                <when test="feature.category == 'ORIENTATION'">LOCATE(#{feature.value},u.orientation)>0</when>
+                <when test="feature.category == 'PROJECT'">LOCATE(#{feature.value},p.project_name)>0</when>
+                <otherwise>LOCATE(#{feature.value},p.district)>0</otherwise>
+            </choose> THEN 1 ELSE 0 END
+          </foreach>) DESC,
+        </if>
+        u.total_price ASC, u.id ASC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

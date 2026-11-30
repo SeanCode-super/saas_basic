@@ -1,3 +1,4 @@
+import { notifyNavigationChange } from "@/utils/navigation-freshness";
 import { http } from "@/api/http";
 import type { ApiResponse } from "@/types/http";
 import type {
@@ -67,16 +68,19 @@ export async function fetchCurrentIamMenus(options?: { timeout?: number }): Prom
 
 export async function createIamMenu(payload: IamMenuSavePayload): Promise<IamMenuRow> {
   const response = await http.post<ApiResponse<IamMenuRow>>("/iam/menus", payload);
+  notifyNavigationChange();
   return response.data.data;
 }
 
 export async function updateIamMenu(id: number, payload: IamMenuSavePayload): Promise<IamMenuRow> {
   const response = await http.put<ApiResponse<IamMenuRow>>(`/iam/menus/${id}`, payload);
+  notifyNavigationChange();
   return response.data.data;
 }
 
 export async function updateIamMenuStatus(id: number, payload: StatusPayload): Promise<IamMenuRow> {
   const response = await http.patch<ApiResponse<IamMenuRow>>(`/iam/menus/${id}/status`, payload);
+  notifyNavigationChange();
   return response.data.data;
 }
 
@@ -87,6 +91,7 @@ export async function replaceIamMenuSubjectGrants(
     "/iam/menu-permissions/subject-grants",
     payload
   );
+  notifyNavigationChange();
   return response.data.data;
 }
 
@@ -97,6 +102,7 @@ export async function fetchRoleMenuIds(roleId: number): Promise<number[]> {
 
 export async function replaceRoleMenus(roleId: number, menuIds: number[]): Promise<number[]> {
   const response = await http.put<ApiResponse<number[]>>(`/iam/menus/role/${roleId}/menus`, menuIds);
+  notifyNavigationChange();
   return response.data.data;
 }
 
@@ -177,11 +183,13 @@ export async function createIamUser(payload: IamUserSavePayload & { password: st
 
 export async function updateIamUser(id: number, payload: IamUserSavePayload): Promise<IamUserRow> {
   const response = await http.put<ApiResponse<IamUserRow>>(`/iam/users/${id}`, payload);
+  notifyNavigationChange();
   return response.data.data;
 }
 
 export async function updateIamUserStatus(id: number, payload: StatusPayload): Promise<IamUserRow> {
   const response = await http.patch<ApiResponse<IamUserRow>>(`/iam/users/${id}/status`, payload);
+  notifyNavigationChange();
   return response.data.data;
 }
 
@@ -192,11 +200,13 @@ export async function createIamRole(payload: IamRoleSavePayload): Promise<IamRol
 
 export async function updateIamRole(id: number, payload: IamRoleSavePayload): Promise<IamRoleRow> {
   const response = await http.put<ApiResponse<IamRoleRow>>(`/iam/roles/${id}`, payload);
+  notifyNavigationChange();
   return response.data.data;
 }
 
 export async function updateIamRoleStatus(id: number, payload: StatusPayload): Promise<IamRoleRow> {
   const response = await http.patch<ApiResponse<IamRoleRow>>(`/iam/roles/${id}/status`, payload);
+  notifyNavigationChange();
   return response.data.data;
 }
 
@@ -212,11 +222,13 @@ export async function createIamApiResource(payload: IamApiResourceSavePayload): 
 
 export async function updateIamApiResource(id: number, payload: IamApiResourceSavePayload): Promise<IamApiResourceRow> {
   const response = await http.put<ApiResponse<IamApiResourceRow>>(`/iam/api-resources/${id}`, payload);
+  notifyNavigationChange();
   return response.data.data;
 }
 
 export async function updateIamApiResourceStatus(id: number, payload: StatusPayload): Promise<IamApiResourceRow> {
   const response = await http.patch<ApiResponse<IamApiResourceRow>>(`/iam/api-resources/${id}/status`, payload);
+  notifyNavigationChange();
   return response.data.data;
 }
 
@@ -353,6 +365,7 @@ export async function saveRoleApiAssignment(payload: RoleApiAssignment): Promise
     `/iam/roles/${payload.roleId}/api-resources`,
     { tenantId: payload.tenantId, apiResourceIds: payload.apiResourceIds }
   );
+  notifyNavigationChange();
   return response.data.data;
 }
 
@@ -368,6 +381,7 @@ export async function saveRoleUserAssignment(payload: RoleUserAssignment): Promi
     `/iam/roles/${payload.roleId}/users`,
     { tenantId: payload.tenantId, userIds: payload.userIds }
   );
+  notifyNavigationChange();
   return response.data.data;
 }
 

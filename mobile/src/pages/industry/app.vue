@@ -76,7 +76,7 @@ async function submit() {
   } catch(e:any) { error.value=e?.message || "提交失败"; }
   finally { busy.value=false; }
 }
-onLoad(params=>{code.value=packagedApplication || String(params?.code ?? ""); void refresh();});
+onLoad(params=>{code.value=packagedApplication || String(params?.code ?? ""); if(code.value==="real_estate"){uni.redirectTo({url:"/pages/real-estate/workbench"});return;} void refresh();});
 </script>
 <template>
   <view class="application">

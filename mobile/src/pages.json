@@ -73,6 +73,44 @@
       }
     },
     {
+      "path": "pages/real-estate/directory",
+      "style": {"navigationBarTitleText":"房产全部业务"}
+    },
+    {
+      "path": "pages/real-estate/queue",
+      "style": {"navigationBarTitleText":"业务办理"}
+    },
+    {
+      "path": "pages/real-estate/opportunities",
+      "style": {
+        "navigationBarTitleText": "购房家庭机会"
+      }
+    },
+    {
+      "path": "pages/real-estate/workbench",
+      "style": {
+        "navigationBarTitleText": "销售工作台与日带看"
+      }
+    },
+    {
+      "path": "pages/real-estate/projects",
+      "style": {
+        "navigationBarTitleText": "在售项目与 AI 选房"
+      }
+    },
+    {
+      "path": "pages/real-estate/trade",
+      "style": {
+        "navigationBarTitleText": "交易进度"
+      }
+    },
+    {
+      "path": "pages/real-estate/finance",
+      "style": {
+        "navigationBarTitleText": "我的佣金与财务"
+      }
+    },
+    {
       "path": "pages/erp/inventory",
       "style": {
         "navigationStyle": "custom",
@@ -127,12 +165,6 @@
         "text": "客户外勤",
         "iconPath": "static/tabs/crm.png",
         "selectedIconPath": "static/tabs/crm-active.png"
-      },
-      {
-        "pagePath": "pages/contact/index",
-        "text": "通讯录",
-        "iconPath": "static/tabs/contact.png",
-        "selectedIconPath": "static/tabs/contact-active.png"
       },
       {
         "pagePath": "pages/profile/profile",

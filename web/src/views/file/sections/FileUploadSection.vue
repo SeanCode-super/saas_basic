@@ -14,6 +14,7 @@ import {
 import { resolveAuthorizedFileUrl } from "@/api/modules/file";
 import type { FileObjectRow, FileUploadRouteRow, FileUploadSessionRow, StorageAvailability } from "@/api/modules/file";
 import { useAuthStore } from "@/stores/modules/auth";
+import { copyFileObjectLink, fileObjectLink, handleFileObjectDownload } from "../file-object-actions";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
 
 const props = defineProps<{
@@ -129,8 +130,7 @@ async function handleConfirmCreateSession() {
 }
 
 function resolveObjectUrl(row: FileObjectRow): string {
-  const base = row.publicUrl || `/api/file/raw-download/${row.objectKey}`;
-  return resolveAuthorizedFileUrl(base, authStore.token);
+  return resolveAuthorizedFileUrl(fileObjectLink(row), authStore.token);
 }
 
 function isImageObject(row: FileObjectRow | null): boolean {
@@ -145,16 +145,6 @@ function handlePreview(row: FileObjectRow) {
   previewVisible.value = true;
 }
 
-function handleCopyDirectUrl(row: FileObjectRow) {
-  const url = `${window.location.origin}${row.publicUrl || `/api/file/raw-download/${row.objectKey}`}`;
-  navigator.clipboard.writeText(url);
-  ElMessage.success("已复制对象路径至剪贴板");
-}
-
-function handleDownload(row: FileObjectRow) {
-  const url = resolveObjectUrl(row);
-  window.open(url, "_blank");
-}
 </script>
 
 <template>
@@ -247,7 +237,7 @@ function handleDownload(row: FileObjectRow) {
           <div class="tabs-header-left">
             <el-radio-group v-model="activeFileTab" size="small">
               <el-radio-button value="objects">
-                已落盘对象归档 ({{ objectRows.length }})
+                已登记文件 ({{ objectRows.length }})
               </el-radio-button>
               <el-radio-button value="sessions">
                 上传会话进度 ({{ uploadSessions.length }})
@@ -292,8 +282,8 @@ function handleDownload(row: FileObjectRow) {
           <el-table-column label="操作" min-width="180">
             <template #default="{ row }">
               <el-button link type="primary" :icon="View" @click="handlePreview(row)">预览</el-button>
-              <el-button link type="primary" :icon="CopyDocument" @click="handleCopyDirectUrl(row)">直链</el-button>
-              <el-button link type="success" :icon="Download" @click="handleDownload(row)">下载</el-button>
+              <el-button link type="primary" :icon="CopyDocument" @click="copyFileObjectLink(row)">直链</el-button>
+              <el-button link type="success" :icon="Download" @click="handleFileObjectDownload(row)">下载</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -400,7 +390,7 @@ function handleDownload(row: FileObjectRow) {
         <div v-else-if="previewItem" style="color: #334155; padding: 20px">
           <p><strong>对象路径：</strong>{{ previewItem.objectKey }}</p>
           <p><strong>物理存储路径：</strong>{{ previewItem.storagePath }}</p>
-          <el-button type="primary" :icon="Download" @click="handleDownload(previewItem)">在新窗口下载/查看</el-button>
+          <el-button type="primary" :icon="Download" @click="handleFileObjectDownload(previewItem)">下载文件</el-button>
         </div>
       </div>
       <template #footer>

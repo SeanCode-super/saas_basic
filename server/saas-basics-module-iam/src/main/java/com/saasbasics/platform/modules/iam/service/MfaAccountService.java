@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 个人 TOTP 多因子认证 (MFA) 生命周期管理服务：支持密钥签发、激活绑定、防重放核验与安全解绑。
  */
 @Service
-public class MfaAccountService {
+public class MfaAccountService implements com.saasbasics.platform.common.auth.SensitiveActionVerifier {
 
     private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {
     };
@@ -122,6 +122,17 @@ public class MfaAccountService {
         user.setMfaRecoveryCodesEnc(null);
         requireUserMapper().updateById(user);
         return getStatus();
+    }
+
+    @Override
+    public void verifyTotp(String code) {
+        UserEntity user=requireCurrentUser();
+        if (!java.util.Objects.equals(user.getTenantId(), AuthContext.requirePrincipal().tenantId()) || !"ENABLED".equals(user.getStatus()))
+            throw new BizException("FORBIDDEN","当前账号已停用");
+        if (!Boolean.TRUE.equals(user.getMfaEnabled()) || user.getMfaSecretEnc()==null)
+            throw new BizException("MFA_SETUP_REQUIRED","请先在账号安全中心绑定身份验证器");
+        if (!totpMfaService.verifyCode(unseal(user.getMfaSecretEnc()),code,user.getId()))
+            throw new BizException("MFA_CODE_INVALID","动态验证码无效或已使用");
     }
 
     private UserEntity requireCurrentUser() {

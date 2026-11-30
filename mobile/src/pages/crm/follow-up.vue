@@ -104,13 +104,14 @@
 
       <!-- 时间线轨迹 -->
       <view v-else class="timeline-list">
-        <view v-for="rec in records" :key="rec.id" class="timeline-item">
+        <view v-for="rec in records" :key="(rec.eventSource || 'FOLLOW_UP') + rec.id" class="timeline-item">
           <view class="time-dot" />
           <view class="timeline-content">
             <view class="timeline-head">
               <text class="type-badge">{{ getContactTypeLabel(rec.contactType) }}</text>
               <text class="record-time">{{ rec.createdAt || '刚刚' }}</text>
             </view>
+            <text v-if="rec.businessName">{{ rec.businessName }}</text>
             <text class="record-text">{{ rec.content }}</text>
             <view class="record-footer">
               <text class="record-staff">跟进人：{{ rec.creatorName || 'admin' }}</text>
@@ -182,6 +183,8 @@ onLoad((query: any) => {
 });
 
 function getContactTypeLabel(type: string) {
+  const events:Record<string,string> = {INVITATION:"邀约", APPOINTMENT:"带看", HANDOVER:"交接"};
+  if (events[type]) return events[type];
   const match = contactTypes.find((t) => t.key === type);
   return match ? `${match.icon} ${match.label}` : "商务沟通跟进";
 }

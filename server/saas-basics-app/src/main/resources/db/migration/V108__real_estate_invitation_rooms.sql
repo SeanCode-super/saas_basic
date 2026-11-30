@@ -1,0 +1,1 @@
+ALTER TABLE biz_re_invitation ADD COLUMN selected_unit_labels_json TEXT NULL AFTER participant_member_ids_json;

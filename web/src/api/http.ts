@@ -14,6 +14,7 @@ import {
 declare module "axios" {
   export interface AxiosRequestConfig {
     transportEncrypt?: boolean;
+    protectBinaryQuery?: boolean;
     onCryptoTrace?: (trace: TransportCryptoTrace) => void;
     _retry?: boolean;
     _cryptoRetry?: boolean;
@@ -132,7 +133,8 @@ http.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
     config.headers["X-Tenant-Code"] = subdomainTenant;
   }
 
-  if (isBinaryOrUploadRequest(config)) {
+  const protectBinaryGet=config.protectBinaryQuery && config.method?.toLowerCase()==="get" && config.responseType==="blob";
+  if (isBinaryOrUploadRequest(config) && !protectBinaryGet) {
     return config;
   }
 
@@ -201,6 +203,10 @@ http.interceptors.response.use(
   async (error) => {
     const originalRequest = error?.config as AxiosRequestConfig | undefined;
     if (error?.response) {
+      if (originalRequest?.protectBinaryQuery && typeof Blob!=="undefined" && error.response.data instanceof Blob
+          && error.response.data.type.includes("json")) {
+        try { error.response.data=JSON.parse(await error.response.data.text()); } catch { /* preserve the original HTTP error */ }
+      }
       error.response.data = tryDecryptAxiosPayload(
         originalRequest,
         error.response.data,
@@ -210,6 +216,11 @@ http.interceptors.response.use(
 
     const responseCode = error?.response?.data?.code;
     const status = error?.response?.status;
+    if (originalRequest?.url?.startsWith("/real-estate/") && originalRequest.url !== "/real-estate/access" &&
+        (responseCode === "TENANT_APP_VERSION_UNAVAILABLE" || responseCode === "TENANT_FEATURE_NOT_SUBSCRIBED") &&
+        originalRequest.headers?.Authorization === "Bearer " + useAuthStore().token) {
+      window.dispatchEvent(new CustomEvent("estate-access-lost", { detail: responseCode }));
+    }
 
     // 密钥轮换/策略强制升级：强制拉取最新策略与公钥并无感重试一次
     if (

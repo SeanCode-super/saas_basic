@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReOfflineDraftConflictMapper">
+ <select id="formerAdvisor" resultType="int">
+  SELECT COUNT(*) FROM biz_re_opportunity_assignment WHERE tenant_id=#{tenant} AND opportunity_id=#{opportunity}
+  AND (from_user_id=#{user} OR (to_user_id=#{user} AND status IN ('ACCEPTED','CLAIMED')))
+ </select>
+ <select id="visible" resultType="com.saasbasics.platform.modules.real_estate.entity.ReOfflineDraftConflictEntity">
+    SELECT d.* FROM biz_re_offline_draft_conflict d LEFT JOIN biz_re_opportunity p ON p.tenant_id=d.tenant_id AND p.id=d.opportunity_id AND p.deleted=0
+    WHERE d.tenant_id=#{tenant} AND (d.user_id=#{user} OR (d.resolution_status='CONFLICT_PENDING' AND p.owner_user_id=#{user}))
+    ORDER BY d.id DESC LIMIT 100
+ </select>
+ <select id="lockDraft" resultType="com.saasbasics.platform.modules.real_estate.entity.ReOfflineDraftConflictEntity">
+  SELECT * FROM biz_re_offline_draft_conflict WHERE tenant_id=#{tenant} AND id=#{id} FOR UPDATE
+ </select>
+</mapper>

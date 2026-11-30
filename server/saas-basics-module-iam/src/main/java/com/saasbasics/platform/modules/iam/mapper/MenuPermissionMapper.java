@@ -14,6 +14,9 @@ public interface MenuPermissionMapper extends BaseMapper<MenuPermissionEntity> {
                             @Param("subjectType") String subjectType,
                             @Param("subjectValue") String subjectValue, @Param("actorId") Long actorId);
 
+    List<MenuPermissionEntity> selectActiveSubjectGrants(@Param("tenantId") long tenantId,
+            @Param("keys") List<com.saasbasics.platform.modules.iam.dto.AccessSubjectProfile.GrantKey> keys);
+
     List<MenuPermissionResponse> selectPermissionList();
 
     MenuPermissionResponse selectPermissionById(@Param("id") Long id);

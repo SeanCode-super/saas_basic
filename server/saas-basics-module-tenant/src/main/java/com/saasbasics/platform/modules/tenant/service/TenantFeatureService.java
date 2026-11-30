@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.saasbasics.platform.common.tenant.TenantFeatureProvider;
+import com.saasbasics.platform.common.tenant.TenantApplication;
 import com.saasbasics.platform.modules.tenant.entity.TenantAppEntity;
 import com.saasbasics.platform.modules.tenant.entity.TenantEntity;
 import com.saasbasics.platform.modules.tenant.entity.TenantPackageEntity;
@@ -38,6 +39,7 @@ public class TenantFeatureService implements TenantFeatureProvider {
     private final ObjectProvider<TenantAppMapper> tenantAppMapperProvider;
     private final ObjectProvider<StringRedisTemplate> redisTemplateProvider;
     private final ObjectMapper objectMapper;
+    private final ObjectProvider<TenantApplication> nativeApplications;
 
     private final Map<Long, LocalCacheEntry> localCache = new ConcurrentHashMap<>();
 
@@ -51,7 +53,8 @@ public class TenantFeatureService implements TenantFeatureProvider {
                                 ObjectProvider<TenantPackageMapper> tenantPackageMapperProvider,
                                 ObjectProvider<TenantAppMapper> tenantAppMapperProvider,
                                 ObjectProvider<StringRedisTemplate> redisTemplateProvider,
-                                ObjectMapper objectMapper) {
+                                ObjectMapper objectMapper, ObjectProvider<TenantApplication> nativeApplications) {
+        this.nativeApplications = nativeApplications;
         this.tenantMapperProvider = tenantMapperProvider;
         this.tenantPackageMapperProvider = tenantPackageMapperProvider;
         this.tenantAppMapperProvider = tenantAppMapperProvider;
@@ -96,7 +99,7 @@ public class TenantFeatureService implements TenantFeatureProvider {
 
     private static String buildRedisKey(Long tenantId) {
         long safeTenantId = (tenantId != null && tenantId > 0L) ? tenantId : 1L;
-        return "saas:t:" + safeTenantId + ":tenant:features:catalog";
+        return "saas:t:" + safeTenantId + ":tenant:features:catalog-v3";
     }
 
     @Override
@@ -108,9 +111,11 @@ public class TenantFeatureService implements TenantFeatureProvider {
         // 1. Try Redis cache
         StringRedisTemplate redis = redisTemplateProvider.getIfAvailable();
         String redisKey = buildRedisKey(tenantId);
+        boolean sharedCacheAvailable = false;
         if (redis != null) {
             try {
                 String cachedJson = redis.opsForValue().get(redisKey);
+                sharedCacheAvailable = true;
                 if (cachedJson != null && !cachedJson.isBlank()) {
                     List<String> list = objectMapper.readValue(cachedJson, new TypeReference<>() {});
                     return Collections.unmodifiableSet(new HashSet<>(list));
@@ -122,7 +127,8 @@ public class TenantFeatureService implements TenantFeatureProvider {
 
         // 2. Try Local Cache
         LocalCacheEntry localEntry = localCache.get(tenantId);
-        if (localEntry != null && !localEntry.isExpired()) {
+        // A reachable shared-cache miss may be a revocation committed by another application node.
+        if (!sharedCacheAvailable && localEntry != null && !localEntry.isExpired()) {
             return localEntry.features();
         }
 
@@ -148,6 +154,16 @@ public class TenantFeatureService implements TenantFeatureProvider {
         if (tenantId == null) {
             return;
         }
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override public void afterCommit() { evict(tenantId); }
+                    });
+        }
+        evict(tenantId);
+    }
+
+    private void evict(Long tenantId) {
         localCache.remove(tenantId);
         StringRedisTemplate redis = redisTemplateProvider.getIfAvailable();
         if (redis != null) {
@@ -201,6 +217,10 @@ public class TenantFeatureService implements TenantFeatureProvider {
             disabled.addAll(parseJsonList(tenant.getDisabledFeaturesJson()));
         }
 
+        var nativeCodes = nativeApplications.orderedStream().map(TenantApplication::code)
+                .collect(java.util.stream.Collectors.toSet());
+        Set<String> installed = new HashSet<>();
+
         // plat_tenant_app subscriptions
         TenantAppMapper appMapper = tenantAppMapperProvider.getIfAvailable();
         if (appMapper != null) {
@@ -210,6 +230,10 @@ public class TenantFeatureService implements TenantFeatureProvider {
             LocalDateTime now = LocalDateTime.now();
             for (TenantAppEntity app : apps) {
                 String code = app.getAppCode().trim().toLowerCase(Locale.ROOT);
+                if (nativeCodes.contains(code)) {
+                    if (app.getInstalledRevision() == null || app.getInstalledRevision() < 1) continue;
+                    installed.add(code);
+                }
                 if ("ENABLED".equalsIgnoreCase(app.getStatus())) {
                     if (app.getExpiredAt() == null || app.getExpiredAt().isAfter(now)) {
                         effective.add(code);
@@ -238,9 +262,11 @@ public class TenantFeatureService implements TenantFeatureProvider {
             }
         }
 
+        // Historical bootstrap copies and package flags do not constitute a native app installation.
+        nativeCodes.stream().filter(code -> !installed.contains(code)).forEach(disabled::add);
         effective.add("dashboard");
         effective.removeIf(flag -> disabled.contains(flag) || disabled.stream()
-                .anyMatch(module -> flag.startsWith("saas." + module + ".")));
+                .anyMatch(module -> flag.equals("saas." + module) || flag.startsWith("saas." + module + ".")));
         // Non-platform tenants (tenantId > 1) can never hold the platform-exclusive 'tenant' governance feature
         if (tenantId != null && tenantId > 1L) {
             effective.removeIf(f -> f.equals("tenant") || f.equals("saas.tenant") || f.startsWith("saas.tenant."));
@@ -252,11 +278,14 @@ public class TenantFeatureService implements TenantFeatureProvider {
         if (json == null || json.isBlank()) {
             return List.of();
         }
+        List<String> flags;
         try {
-            return objectMapper.readValue(json, new TypeReference<>() {});
+            flags = objectMapper.readValue(json, new TypeReference<>() {});
         } catch (Exception ex) {
             // fallback: comma separated
-            return List.of(json.replace("[", "").replace("]", "").replace("\"", "").split(","));
+            flags = List.of(json.replace("[", "").replace("]", "").replace("\"", "").split(","));
         }
+        return flags == null ? List.of() : flags.stream().filter(java.util.Objects::nonNull)
+                .map(flag -> flag.trim().toLowerCase(Locale.ROOT)).filter(flag -> !flag.isEmpty()).toList();
     }
 }

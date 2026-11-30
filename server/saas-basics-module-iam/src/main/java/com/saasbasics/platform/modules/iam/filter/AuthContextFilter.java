@@ -31,6 +31,7 @@ public class AuthContextFilter extends OncePerRequestFilter {
             "/api/auth/password-reset/",
             "/api/auth/invites/",
             "/api/portal/entry",
+            "/api/public/real-estate/",
             "/api/pay/notify",
             "/api/security/transport/policy",
             "/api/health/ready",

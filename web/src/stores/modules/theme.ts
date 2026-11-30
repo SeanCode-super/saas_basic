@@ -9,7 +9,7 @@ export type SurfaceStyle = "matte" | "glass";
 const THEME_STORAGE_KEY = "sb-theme-mode";
 const DENSITY_STORAGE_KEY = "sb-table-density";
 const PRESET_STORAGE_KEY = "sb-theme-preset";
-const SURFACE_STORAGE_KEY = "sb-surface-style-v2";
+const SURFACE_STORAGE_KEY = "sb-surface-style-v3";
 
 function readInitialThemeMode(): ThemeMode {
   if (typeof window === "undefined") {
@@ -43,10 +43,10 @@ function readInitialPreset(): ThemePreset {
 
 function readInitialSurface(): SurfaceStyle {
   if (typeof window === "undefined") {
-    return "glass";
+    return "matte";
   }
   const stored = localStorage.getItem(SURFACE_STORAGE_KEY);
-  return stored === "matte" ? "matte" : "glass";
+  return stored === "glass" ? "glass" : "matte";
 }
 
 function prefersSystemDark(): boolean {

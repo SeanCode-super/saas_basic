@@ -1,0 +1,55 @@
+.estate-map-progress {
+  position: absolute;
+  z-index: 431;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: min(224px, calc(100% - 48px));
+  padding: 12px 16px;
+  border: 1px solid var(--sb-border-color, var(--ios-glass-border, #dbe3ee));
+  border-radius: var(--sb-radius-control, var(--ios-radius-sm, 10px));
+  background: var(--sb-stage-bg, var(--ios-glass-bg-elevated, white));
+  color: var(--sb-text-primary, var(--ios-text-primary, #18243a));
+  box-shadow: var(--sb-shadow-md, var(--ios-glass-shadow-sm));
+  pointer-events: none;
+}
+
+.estate-map-progress-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.estate-map-progress-track {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--sb-border-color, #dce3ee);
+}
+
+.estate-map-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sb-primary-color, var(--ios-primary, #3463dc));
+}
+
+.estate-map-progress-track .is-indeterminate {
+  width: 40%;
+  animation: estate-map-loading 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes estate-map-loading {
+  from { transform: translateX(0); }
+  to { transform: translateX(150%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .estate-map-progress-track .is-indeterminate { animation: none; }
+}

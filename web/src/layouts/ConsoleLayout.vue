@@ -21,6 +21,7 @@ import {
 } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
 import { useRoute, useRouter } from "vue-router";
+import MenuDirectoryPages from "@/components/platform/MenuDirectoryPages.vue";
 import NavigationAtlas from "@/components/platform/NavigationAtlas.vue";
 import NotificationCenter from "@/components/platform/NotificationCenter.vue";
 import QuickLaunchpadPopover from "@/components/platform/QuickLaunchpadPopover.vue";
@@ -31,6 +32,7 @@ import TenantSwitcher from "@/components/platform/TenantSwitcher.vue";
 import ProStatusDot from "@/components/pro/ProStatusDot.vue";
 import TianshuLogo from "@/components/brand/TianshuLogo.vue";
 import { resolveAppIcon } from "@/config/app-icons";
+import { firstMenuPage, matchMenuTrail, menuPages } from "@/utils/menu-navigation";
 import { resolveAppMeta, resolveSectionMeta } from "@/config/app-taxonomy";
 import { resolveAuthorizedFileUrl } from "@/api/modules/file";
 import { updateUserPreferences } from "@/api/modules/profile";
@@ -101,6 +103,12 @@ const sidebarAccordion = ref<boolean>(
 const settingsDrawerVisible = ref(false);
 const commandPaletteVisible = ref(false);
 const viewRefreshSeed = ref(0);
+const cityMapStateKeys = new Set(["city","pin","mapTab","mapBuilding","mapSaleable"]);
+const routeViewKey = computed(() => {
+  if(route.path!=="/apps/real_estate/projects/list" || route.query.view==="ledger")return route.fullPath;
+  const otherQuery=Object.entries(route.query).filter(([key])=>!cityMapStateKeys.has(key));
+  return JSON.stringify([route.path,otherQuery,route.hash,authStore.currentUser?.tenantId,authStore.currentUser?.userId,authStore.currentUser?.subjectBindingPublicId]);
+});
 const enableWatermark = ref(localStorage.getItem("sb_enable_watermark") === "true");
 const railTheme = ref<"dark" | "light">(
   (localStorage.getItem("sb_rail_theme") as "dark" | "light") || "light"
@@ -339,6 +347,7 @@ const clusterMetaMap = computed<Record<string, { label: string; icon: string }>>
   overview: { label: isPlatformScope.value ? "平台总览" : "工作台", icon: "DataBoard" },
   foundation: { label: "基础治理", icon: "Setting" },
   runtime: { label: "运行支撑", icon: "Cpu" },
+  real_estate: { label: "房地产销售平台", icon: "OfficeBuilding" },
   engineering: { label: "工程交付", icon: "Promotion" },
   assurance: { label: "审计追踪", icon: "DocumentChecked" },
   platform: { label: isPlatformScope.value ? "平台总览" : "企业总览", icon: "DataBoard" },
@@ -352,6 +361,10 @@ const appGroups = computed(() => {
 
   for (const app of apps.value) {
     const meta = resolveAppMeta(app.code, app.title, app.metaJson);
+    if (meta.standalone) {
+      groups.set(meta.cluster, { key: meta.cluster, label: app.title, items: app.children });
+      continue;
+    }
     const current = groups.get(meta.cluster) ?? {
       key: meta.cluster,
       label: clusterMetaMap.value[meta.cluster]?.label || localeStore.t(`cluster.${meta.cluster}`),
@@ -441,13 +454,16 @@ watch(
   { immediate: true }
 );
 
-const currentSection = computed<MenuNavItem | null>(() => {
-  const app = currentApp.value;
-  if (!app) {
-    return null;
-  }
-  return app.children.find((item) => item.path && isExactActive(item)) ?? app;
-});
+const activeTrail = computed(() => matchMenuTrail(apps.value, route.path, route.query));
+const currentSection = computed(() => activeTrail.value[activeTrail.value.length - 1] ?? currentApp.value);
+watch(activeTrail, (trail) => {
+  const parent = trail[trail.length - 2];
+  if (parent && trail.length > 2) ensureAppExpanded(parent.id);
+}, { immediate: true });
+
+function descendantPages(app: MenuNavItem) {
+  return menuPages(app.children).map((trail) => trail[trail.length - 1]);
+}
 
 const currentSectionMeta = computed(() =>
   resolveSectionMeta({
@@ -458,38 +474,26 @@ const currentSectionMeta = computed(() =>
   })
 );
 
-const quickEntries = computed<QuickEntry[]>(() => {
-  const entries: QuickEntry[] = [];
-
-  for (const app of apps.value) {
-    entries.push({
-      value: app.title,
-      target: app.children.find((item) => item.path) ?? app
-    });
-
-    for (const section of app.children) {
-      entries.push({
-        value: `${app.title} / ${section.title}`,
-        target: section
-      });
-    }
-  }
-
-  return entries;
-});
+const quickEntries = computed<QuickEntry[]>(() =>
+  menuPages(apps.value).map((trail) => ({
+    value: trail.map((item) => item.title).join(" / "),
+    target: trail[trail.length - 1]
+  }))
+);
 
 const userInitial = computed(() =>
   (authStore.currentUser?.nickname || authStore.currentUser?.username || "U").trim().slice(0, 1).toUpperCase()
 );
 
 function go(item: MenuNavItem) {
-  router.push({ path: item.path, query: item.query });
+  const target = item.path ? item : firstMenuPage(item);
+  if (target) router.push({ path: target.path, query: target.query });
 }
 
 function switchApp(app: MenuNavItem) {
   ensureAppExpanded(app.id);
-  const target = app.children.find((item) => item.path) ?? app;
-  go(target);
+  const target = firstMenuPage(app);
+  if (target) go(target);
 }
 
 function handleAppClick(app: MenuNavItem) {
@@ -520,11 +524,10 @@ function switchCluster(key: string) {
   ensureClusterExpanded(key);
   const targetGroup = appGroups.value.find((g) => g.key === key);
   if (targetGroup && targetGroup.items.length > 0) {
-    const isCurrentInGroup = targetGroup.items.some((item) => item.id === currentApp.value?.id);
+    const isCurrentInGroup = targetGroup.items.some(isSectionActive);
     if (!isCurrentInGroup) {
       const firstApp = targetGroup.items[0];
-      const targetNav = firstApp.children.find((child) => child.path) ?? firstApp;
-      switchApp(targetNav);
+      switchApp(firstApp);
     }
   }
 }
@@ -582,8 +585,9 @@ function toggleSidebarAccordion(val: any, syncServer = true) {
 function resetLayoutSettings() {
   toggleBreadcrumbs(true, false);
   toggleSidebarAccordion(false, false);
+  themeStore.setSurface("matte");
   setLayoutMode("mix", true);
-  ElMessage.success("已恢复平台默认布局与显示设置");
+  ElMessage.success("已恢复平台默认布局与素净实底设置");
 }
 
 function isExactActive(item: MenuNavItem): boolean {
@@ -619,13 +623,11 @@ function handleQuickSelect(item: Record<string, unknown>) {
   }
 }
 
-function handleAtlasSelect(item: any) {
+function handleAtlasSelect(item: MenuNavItem) {
   directoryVisible.value = false;
   mobileDrawerVisible.value = false;
-  const target = item.path ? item : (item.children?.find((c: any) => c.path) ?? item);
-  if (target?.path) {
-    router.push({ path: target.path, query: target.query });
-  }
+  const target = firstMenuPage(item);
+  if (target) go(target);
 }
 
 async function handleLogout() {
@@ -641,8 +643,8 @@ async function handleRefreshNavigation() {
 }
 
 onMounted(() => {
-  if (!menuStore.bootstrapped || menuStore.rawMenus.length === 0) {
-    void menuStore.bootstrap(true);
+  if (!menuStore.bootstrapped && !menuStore.lastError) {
+    void menuStore.bootstrap();
   }
   void authStore.bootstrap();
 });
@@ -702,7 +704,7 @@ onMounted(() => {
                   </div>
                   <div class="rail-popover-sub-list">
                     <div
-                      v-for="item in app.children.filter((child) => child.path)"
+                      v-for="item in descendantPages(app)"
                       :key="item.id"
                       class="rail-popover-sub-item"
                       :class="{ 'is-active': isExactActive(item) }"
@@ -759,9 +761,10 @@ onMounted(() => {
                     class="console-shell__submenu"
                   >
                     <button
-                      v-for="item in app.children.filter((child) => child.path)"
+                      v-for="item in descendantPages(app)"
                       :key="item.id"
                       class="console-shell__submenu-item"
+                            :aria-current="isExactActive(item) ? 'page' : undefined"
                       :class="{ 'is-active': isExactActive(item) }"
                       @click="go(item)"
                     >
@@ -852,7 +855,7 @@ onMounted(() => {
                       </div>
                       <div v-if="app.children && app.children.length" class="rail-popover-sub-list">
                         <div
-                          v-for="item in app.children.filter((child) => child.path)"
+                          v-for="item in descendantPages(app)"
                           :key="item.id"
                           class="rail-popover-sub-item"
                           :class="{ 'is-active': isExactActive(item) }"
@@ -875,6 +878,7 @@ onMounted(() => {
                     'is-expanded': isClusterExpanded(group.key),
                     'is-active': isClusterActive(group)
                   }"
+                  :aria-expanded="isClusterExpanded(group.key)"
                   :title="`${group.label} (点击展开/折叠)`"
                   @click="toggleClusterExpanded(group.key)"
                 >
@@ -899,6 +903,7 @@ onMounted(() => {
                           'has-children': app.children.length > 0
                         }"
                         :title="app.title"
+                        :aria-expanded="app.children.length ? isAppExpanded(app.id) : undefined"
                         @click="handleAppClick(app)"
                       >
                         <el-icon class="console-shell__rail-icon">
@@ -917,9 +922,10 @@ onMounted(() => {
                           class="console-shell__submenu console-shell__submenu--nested"
                         >
                           <button
-                            v-for="item in app.children.filter((child) => child.path)"
+                            v-for="item in descendantPages(app)"
                             :key="item.id"
                             class="console-shell__submenu-item"
+                            :aria-current="isExactActive(item) ? 'page' : undefined"
                             :class="{ 'is-active': isExactActive(item) }"
                             @click="go(item)"
                           >
@@ -1037,9 +1043,9 @@ onMounted(() => {
         <!-- 侧栏模式下的面包屑导航 (mix 模式顶栏主域导航优先，避免双栏挤压截断) -->
         <div v-else-if="showBreadcrumbs && layoutMode !== 'mix'" class="console-shell__breadcrumb-bar">
           <span class="console-shell__breadcrumb-app">{{ currentApp?.title ?? "控制台" }}</span>
-          <template v-if="currentApp?.title && currentSectionMeta.label && currentApp.title !== currentSectionMeta.label">
+          <template v-for="node in activeTrail.slice(1)" :key="node.id">
             <span class="console-shell__breadcrumb-sep">/</span>
-            <span class="console-shell__breadcrumb-page">{{ currentSectionMeta.label }}</span>
+            <span class="console-shell__breadcrumb-page">{{ node.title }}</span>
           </template>
         </div>
         <div v-else-if="layoutMode !== 'mix'" class="console-shell__title-block console-shell__title-block--minimal">
@@ -1089,10 +1095,11 @@ onMounted(() => {
                       <component :is="resolveAppIcon(app.code, app.icon)" />
                     </span>
                     <strong>{{ app.title }}</strong>
-                    <span class="console-shell__top-flyout-count">{{ app.children.filter((c) => c.path).length }} 个功能</span>
+                    <span class="console-shell__top-flyout-count">{{ descendantPages(app).length }} 个功能</span>
                   </div>
+                  <MenuDirectoryPages v-if="app.children.some((child) => child.children.length)" :nodes="app.children" @select="go" />
                   <el-dropdown-item
-                    v-for="sub in app.children.filter((c) => c.path)"
+                    v-for="sub in app.children.some((child) => child.children.length) ? [] : descendantPages(app)"
                     :key="sub.id"
                     :class="{ 'is-sub-active': isExactActive(sub) }"
                     @click="go(sub)"
@@ -1175,10 +1182,11 @@ onMounted(() => {
                         <component :is="resolveAppIcon(app.code, app.icon)" />
                       </span>
                       <strong>{{ app.title }}</strong>
-                      <span class="console-shell__top-flyout-count">{{ app.children.filter((c) => c.path).length }} 个功能</span>
+                      <span class="console-shell__top-flyout-count">{{ descendantPages(app).length }} 个功能</span>
                     </div>
-                    <el-dropdown-item
-                      v-for="sub in app.children.filter((c) => c.path)"
+                    <MenuDirectoryPages v-if="app.children.some((child) => child.children.length)" :nodes="app.children" @select="go" />
+                  <el-dropdown-item
+                    v-for="sub in app.children.some((child) => child.children.length) ? [] : descendantPages(app)"
                       :key="sub.id"
                       :class="{ 'is-sub-active': isExactActive(sub) }"
                       @click="go(sub)"
@@ -1243,10 +1251,11 @@ onMounted(() => {
                       <component :is="resolveAppIcon(app.code, app.icon)" />
                     </span>
                     <strong>{{ app.title }}</strong>
-                    <span class="console-shell__top-flyout-count">{{ app.children.filter((c) => c.path).length }} 个功能</span>
+                    <span class="console-shell__top-flyout-count">{{ descendantPages(app).length }} 个功能</span>
                   </div>
+                  <MenuDirectoryPages v-if="app.children.some((child) => child.children.length)" :nodes="app.children" @select="go" />
                   <el-dropdown-item
-                    v-for="sub in app.children.filter((c) => c.path)"
+                    v-for="sub in app.children.some((child) => child.children.length) ? [] : descendantPages(app)"
                     :key="sub.id"
                     :class="{ 'is-sub-active': isExactActive(sub) }"
                     @click="go(sub)"
@@ -1390,7 +1399,7 @@ onMounted(() => {
       <el-watermark class="console-shell__watermark-wrap" :content="watermarkContent" :font="{ color: 'rgba(0, 0, 0, 0.015)', fontSize: 13 }">
         <div id="sb-workspace-stage" class="console-shell__stage">
           <main class="console-shell__workspace">
-            <router-view :key="`${route.fullPath}::${viewRefreshSeed}`" />
+            <router-view :key="`${routeViewKey}::${viewRefreshSeed}`" />
           </main>
         </div>
       </el-watermark>

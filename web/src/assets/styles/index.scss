@@ -749,40 +749,35 @@ html.dark .el-radio-group:has(.el-radio-button) {
 }
 
 /* ==========================================================================
-   7. 对话框与抽屉 (iOS 27 晶透悬浮微倒角毛玻璃)
+   7. 对话框与抽屉（全局居中、比例协调、素净实底优先）
    ========================================================================== */
+.el-overlay-dialog {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 20px !important;
+  overflow: auto !important;
+}
+
 .el-dialog {
-  max-height: calc(100vh - 48px) !important;
-  margin: 24px auto !important;
+  max-width: calc(100vw - 32px) !important;
+  max-height: calc(100vh - 40px) !important;
+  margin: 0 auto !important;
   display: flex !important;
   flex-direction: column !important;
-  border-radius: var(--sb-radius-glass, 20px) !important;
+  border-radius: 14px !important;
   border: 1px solid var(--sb-border-subtle) !important;
-  background: var(--sb-tier3-bg) !important;
-  backdrop-filter: var(--sb-glass-blur-lg) !important;
-  -webkit-backdrop-filter: var(--sb-glass-blur-lg) !important;
-  box-shadow: var(--sb-glass-shadow-lg) !important;
+  background: var(--sb-surface-strong, #ffffff) !important;
+  box-shadow: 0 20px 48px -12px rgba(15, 23, 42, 0.16) !important;
   overflow: hidden;
   position: relative;
 
-  /* 天枢标志性顶部 2.5px 极核钴蓝强调线 */
-  &::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 2.5px;
-    background: linear-gradient(90deg, #1d4ed8 0%, #2563eb 50%, #0ea5e9 100%);
-    z-index: 10;
-  }
-
   .el-dialog__header {
     flex-shrink: 0;
-    padding: 15px 22px 13px;
+    padding: 16px 24px 12px;
     margin-right: 0;
     border-bottom: 1px solid var(--sb-border-subtle) !important;
-    background: var(--sb-tier2-header-bg) !important;
+    background: transparent !important;
 
     .el-dialog__title {
       font-size: 16px;
@@ -797,15 +792,19 @@ html.dark .el-radio-group:has(.el-radio-button) {
     min-height: 0;
     overflow-y: auto !important;
     overscroll-behavior: contain;
-    padding: 20px 22px;
+    padding: 20px 24px;
     background: transparent !important;
+
+    .el-form-item__label {
+      white-space: nowrap;
+    }
   }
 
   .el-dialog__footer {
     flex-shrink: 0;
-    padding: 13px 22px;
+    padding: 12px 24px 16px;
     border-top: 1px solid var(--sb-border-subtle) !important;
-    background: var(--sb-tier2-header-bg) !important;
+    background: transparent !important;
   }
 }
 

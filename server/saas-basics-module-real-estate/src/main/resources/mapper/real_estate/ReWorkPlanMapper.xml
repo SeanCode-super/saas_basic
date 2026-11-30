@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReWorkPlanMapper">
+    <select id="calendarForUser" resultType="com.saasbasics.platform.modules.real_estate.entity.ReWorkPlanEntity">
+        (SELECT * FROM biz_re_work_plan
+         WHERE tenant_id=#{tenant} AND owner_user_id=#{user} AND deleted=0 AND plan_date BETWEEN #{from} AND #{through}
+         ORDER BY plan_date,id LIMIT 200)
+        UNION ALL
+        (SELECT * FROM biz_re_work_plan
+         WHERE tenant_id=#{tenant} AND delegated_to_user_id=#{user} AND owner_user_id&lt;&gt;#{user}
+           AND deleted=0 AND plan_date BETWEEN #{from} AND #{through}
+         ORDER BY plan_date,id LIMIT 200)
+        ORDER BY plan_date,id LIMIT 200
+    </select>
+</mapper>

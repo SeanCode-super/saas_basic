@@ -273,7 +273,7 @@ public class MenuPermissionService {
         List<MenuResponse> allTemplateMenus;
         try (TenantAccessContextHolder.Scope ignored = TenantAccessContextHolder.openSystemBypass(
                 TenantAccessContext.BypassOperation.SYSTEM_TASK_OR_ANNOTATION_IGNORE, "Load system menu templates")) {
-            allTemplateMenus = requiredMenuMapper().selectMenuList();
+            allTemplateMenus = requiredMenuMapper().selectNavigationMenus(principal.tenantId());
         }
 
         // 1. 系统底层无租户环境 (Tenant 0 或 null) 直通系统所有启用的菜单
@@ -285,17 +285,25 @@ public class MenuPermissionService {
                     .toList();
         }
 
+        Set<String> installedApps = allTemplateMenus.stream()
+                .filter(menu -> menu.menuCode() != null && menu.menuCode().startsWith("ext_"))
+                .map(MenuResponse::appCode).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<String> explicitPageGrants = allTemplateMenus.stream()
+                .filter(menu -> menu.menuCode() != null && menu.menuCode().startsWith("ext_"))
+                .filter(this::isStandaloneRoot)
+                .map(MenuResponse::appCode).filter(Objects::nonNull).collect(Collectors.toSet());
         boolean hasOwnTenantMenus = principal.tenantId() != null
                 && principal.tenantId() > 1L
                 && allTemplateMenus.stream()
                         .anyMatch(menu -> principal.tenantId().equals(menu.tenantId())
+                                && !installedApps.contains(menu.appCode())
                                 && "ENABLED".equalsIgnoreCase(menu.status()));
 
         // 2. 租户超级管理员 (Tenant >= 1L)：必须受该租户已获授权应用权限严格过滤，且已初始化专属菜单的租户绝不混入平台自建动态菜单
         if (principal.isSuperAdmin()) {
             return allTemplateMenus
                     .stream()
-                    .filter(menu -> matchesTenantMenuOwnership(principal.tenantId(), menu, hasOwnTenantMenus))
+                    .filter(menu -> matchesTenantMenuOwnership(principal.tenantId(), menu, hasOwnTenantMenus, installedApps))
                     .filter(menu -> "ENABLED".equalsIgnoreCase(menu.status()))
                     .filter(menu -> isMenuAllowedForTenant(menu, effectiveFeatures, principal.tenantId()))
                     .map(menu -> localizeTenantMenu(menu, principal.tenantId()))
@@ -315,10 +323,7 @@ public class MenuPermissionService {
         }
 
         // 2. 从 iam_menu_permission 中获取其他主体例外授权或补充授权
-        List<MenuPermissionEntity> grants = requiredMapper().selectList(new LambdaQueryWrapper<MenuPermissionEntity>()
-                .eq(MenuPermissionEntity::getTenantId, principal.tenantId())
-                .eq(MenuPermissionEntity::getDeleted, 0)
-                .eq(MenuPermissionEntity::getStatus, "ENABLED"));
+        List<MenuPermissionEntity> grants = activeSubjectGrants(principal.tenantId(), subjectProfile);
 
         for (MenuPermissionEntity grant : grants) {
             if (subjectProfile.matches(grant.getSubjectType(), grant.getSubjectValue())) {
@@ -328,7 +333,7 @@ public class MenuPermissionService {
 
         List<MenuResponse> allMenus = allTemplateMenus
                 .stream()
-                .filter(menu -> matchesTenantMenuOwnership(principal.tenantId(), menu, hasOwnTenantMenus))
+                .filter(menu -> matchesTenantMenuOwnership(principal.tenantId(), menu, hasOwnTenantMenus, installedApps))
                 .filter(menu -> "ENABLED".equalsIgnoreCase(menu.status()))
                 .filter(menu -> menu.permissionCode() == null || principal.permissions().contains(menu.permissionCode())
                         || (grantedMenuIds.contains(menu.id()) && isDynamicModelMenu(menu)))
@@ -339,7 +344,8 @@ public class MenuPermissionService {
         // 3. 兜底回退：如果角色菜单映射未单独配置，但账号拥有权限码，自动激活权限码对应菜单
         if (grantedMenuIds.isEmpty() && principal.permissions() != null && !principal.permissions().isEmpty()) {
             for (MenuResponse menu : allMenus) {
-                if (!isDynamicModelMenu(menu) && menu.permissionCode() != null && principal.permissions().contains(menu.permissionCode())) {
+                if (!explicitPageGrants.contains(menu.appCode()) && !isDynamicModelMenu(menu)
+                        && menu.permissionCode() != null && principal.permissions().contains(menu.permissionCode())) {
                     grantedMenuIds.add(menu.id());
                 }
             }
@@ -363,6 +369,20 @@ public class MenuPermissionService {
         }
 
         return allMenus.stream().filter(menu -> visibleIds.contains(menu.id())).toList();
+    }
+
+    private List<MenuPermissionEntity> activeSubjectGrants(long tenantId, AccessSubjectProfile subject) {
+        var keys = subject.menuGrantKeys();
+        return keys.isEmpty() ? List.of() : requiredMapper().selectActiveSubjectGrants(tenantId, keys);
+    }
+
+    private boolean isStandaloneRoot(MenuResponse root) {
+        if (root.metaJson() == null || root.metaJson().isBlank()) return false;
+        try {
+            return objectMapper.readTree(root.metaJson()).path("standalone").asBoolean(false);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
+            return false;
+        }
     }
 
     private MenuResponse localizeTenantMenu(MenuResponse menu, Long tenantId) {
@@ -436,10 +456,7 @@ public class MenuPermissionService {
         }
 
         // 2. 从 iam_menu_permission 中获取例外主体权限
-        List<MenuPermissionEntity> grants = requiredMapper().selectList(new LambdaQueryWrapper<MenuPermissionEntity>()
-                .eq(MenuPermissionEntity::getTenantId, principal.tenantId())
-                .eq(MenuPermissionEntity::getDeleted, 0)
-                .eq(MenuPermissionEntity::getStatus, "ENABLED"));
+        List<MenuPermissionEntity> grants = activeSubjectGrants(principal.tenantId(), subjectProfile);
 
         for (MenuPermissionEntity grant : grants) {
             if (!subjectProfile.matches(grant.getSubjectType(), grant.getSubjectValue())) {
@@ -597,7 +614,7 @@ public class MenuPermissionService {
         }
     }
 
-    private boolean matchesTenantMenuOwnership(Long principalTenantId, MenuResponse menu, boolean hasOwnTenantMenus) {
+    private boolean matchesTenantMenuOwnership(Long principalTenantId, MenuResponse menu, boolean hasOwnTenantMenus, Set<String> installedApps) {
         Long menuTenantId = menu.tenantId();
         if (principalTenantId == null || principalTenantId <= 1L) {
             return menuTenantId == null
@@ -610,7 +627,7 @@ public class MenuPermissionService {
         }
         boolean isBaseline = menuTenantId == null || Long.valueOf(0L).equals(menuTenantId) || Long.valueOf(1L).equals(menuTenantId);
         boolean isTenantDynamicMenu = menu.menuCode() != null && menu.menuCode().startsWith("dyn_");
-        return principalTenantId.equals(menuTenantId) || (isBaseline && !isTenantDynamicMenu);
+        return principalTenantId.equals(menuTenantId) || (isBaseline && !isTenantDynamicMenu && !installedApps.contains(menu.appCode()));
     }
 
     private MenuPermissionMapper requiredMapper() {

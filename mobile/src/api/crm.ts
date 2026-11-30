@@ -9,6 +9,9 @@ export function apiGetCrmStatistics() {
 
 export function apiGetCustomers(params?: {
   inPool?: boolean;
+  mine?: boolean;
+  id?: number;
+  page?: number;
   isPool?: number;
   search?: string;
   keyword?: string;
@@ -17,6 +20,9 @@ export function apiGetCustomers(params?: {
 }) {
   const queryParams: Record<string, any> = {};
   if (params) {
+    if (params.mine) queryParams.mine = true;
+    if (params.id) queryParams.id = params.id;
+    if (params.page) { queryParams.page = params.page; queryParams.size = 50; }
     if (params.isPool !== undefined) {
       queryParams.isPool = params.isPool;
     } else if (params.inPool !== undefined) {
@@ -64,7 +70,7 @@ export function apiClaimCustomer(id: number) {
   });
 }
 
-export function apiReturnCustomerToPool(id: number, reason: string = "移动端退回公海") {
+export function apiReturnCustomerToPool(id: number, reason: string) {
   return request<void>({
     url: `/api/crm/customers/${id}/return-to-pool`,
     method: "POST",

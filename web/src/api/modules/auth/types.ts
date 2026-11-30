@@ -162,3 +162,19 @@ export interface TenantInviteAcceptPayload {
   email?: string;
   mobile?: string;
 }
+
+
+export interface WorkspaceRoleView {
+  id: number;
+  code: string;
+  name: string;
+  department?: string | null;
+  menus: string[];
+}
+
+export interface AssignmentChoice {
+  publicId: string;
+  organizationName?: string;
+  unitName?: string;
+  positionName?: string;
+}

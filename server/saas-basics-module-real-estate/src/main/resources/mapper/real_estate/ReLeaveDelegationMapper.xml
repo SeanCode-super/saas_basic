@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReLeaveDelegationMapper">
+    <select id="lockApplication" resultType="com.saasbasics.platform.modules.real_estate.entity.ReLeaveDelegationEntity">
+        SELECT * FROM biz_re_leave_delegation WHERE tenant_id=#{tenantId} AND id=#{id} FOR UPDATE
+    </select>
+    <select id="countVisiblePerson" resultType="int">
+        SELECT COUNT(*) FROM (
+            SELECT u.id AS user_id, e.dept_id FROM iam_user u
+            LEFT JOIN iam_employee e ON e.id=u.employee_id AND e.tenant_id=u.tenant_id AND e.deleted=0
+            WHERE u.tenant_id=#{tenantId} AND u.deleted=0 AND u.id=#{userId} AND u.status='ENABLED'
+        ) staff
+    </select>
+</mapper>

@@ -12,6 +12,10 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.core.env.Environment;
+import com.zaxxer.hikari.HikariDataSource;
 import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.context.annotation.Bean;
@@ -35,10 +39,13 @@ public class DynamicDataSourceConfig {
     public DynamicRoutingDataSource dataSource(
             DataSourceProperties defaultProperties,
             ObjectProvider<TenantDataSourceRegistry> registryProvider,
-            TenantDataSourceProperties tenantProperties
+            TenantDataSourceProperties tenantProperties, Environment environment
     ) {
         TenantDataSourceRegistry registry = registryProvider.getIfAvailable(TenantDataSourceRegistry::new);
         DataSource defaultDataSource = defaultProperties.initializeDataSourceBuilder().build();
+        if (defaultDataSource instanceof HikariDataSource hikari) {
+            Binder.get(environment).bind("spring.datasource.hikari", Bindable.ofInstance(hikari));
+        }
         trackIfCloseable(defaultDataSource);
 
         for (Map.Entry<Long, TenantDataSourceProperties.DedicatedDataSourceSpec> entry

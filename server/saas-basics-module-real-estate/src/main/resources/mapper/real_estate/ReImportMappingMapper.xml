@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReImportMappingMapper">
+ <select id="serializeTenant" resultType="long">SELECT id FROM plat_tenant WHERE id=#{tenant} FOR UPDATE</select>
+ <select id="existing" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReImportMappingMapper$Row">
+  SELECT input_hash,target_id,amount FROM biz_re_import_mapping WHERE tenant_id=#{tenant} AND import_kind=#{kind} AND source_ref=#{ref}
+ </select>
+ <insert id="complete">
+  INSERT INTO biz_re_import_mapping(tenant_id,import_kind,source_ref,input_hash,target_id,amount,completed_at)
+  VALUES(#{tenant},#{kind},#{ref},#{hash},#{target},#{amount},NOW())
+ </insert>
+ <select id="advisor" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReImportMappingMapper$Advisor">
+  SELECT u.id,COALESCE(NULLIF(u.nickname,''),u.username) name,e.dept_id dept
+  FROM iam_user u LEFT JOIN iam_employee e ON e.tenant_id=u.tenant_id AND e.id=u.employee_id AND e.deleted=0
+  WHERE u.tenant_id=#{tenant} AND u.id=#{user} AND u.status='ENABLED' AND u.deleted=0
+ </select>
+ <update id="assignOpportunity">UPDATE biz_re_opportunity SET owner_user_id=#{advisor.id},owner_user_name=#{advisor.name},dept_id=#{advisor.dept} WHERE tenant_id=#{tenant} AND id=#{id}</update>
+ <update id="assignCustomer">UPDATE crm_customer SET owner_user_id=#{advisor.id},owner_user_name=#{advisor.name},dept_id=#{advisor.dept} WHERE tenant_id=#{tenant} AND id=#{id} AND industry='REAL_ESTATE'</update>
+ <update id="assignBusiness">UPDATE crm_business SET owner_user_id=#{advisor.id},owner_user_name=#{advisor.name},dept_id=#{advisor.dept} WHERE tenant_id=#{tenant} AND id=#{id}</update>
+</mapper>

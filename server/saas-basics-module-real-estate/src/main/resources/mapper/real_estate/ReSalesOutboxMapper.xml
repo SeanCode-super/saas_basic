@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReSalesOutboxMapper">
+ <sql id="columns">(tenant_id,event_type,target_user_id,opportunity_id,biz_version,title,sanitized_body,critical_flag,escalate_deadline_at)</sql>
+ <insert id="customer">
+  INSERT INTO biz_re_notification_route <include refid="columns"/>
+  SELECT o.tenant_id,#{type},o.owner_user_id,o.id,#{revision},#{title},#{body},0,NULL FROM biz_re_opportunity o
+   JOIN iam_user u ON u.tenant_id=o.tenant_id AND u.id=o.owner_user_id AND u.status='ENABLED' AND u.deleted=0
+   WHERE o.tenant_id=#{t} AND o.id=#{opp} AND o.deleted=0 AND o.in_pool=0 AND (#{claimer} IS NULL OR o.owner_user_id=#{claimer})
+   AND NOT EXISTS(SELECT 1 FROM biz_re_notification_pref f WHERE f.tenant_id=o.tenant_id AND f.user_id=o.owner_user_id
+    AND JSON_CONTAINS(IF(JSON_VALID(f.muted_categories_json),f.muted_categories_json,'[]'),JSON_QUOTE(#{type})))
+   ON DUPLICATE KEY UPDATE id=biz_re_notification_route.id
+ </insert>
+ <insert id="assignment">
+  INSERT INTO biz_re_notification_route <include refid="columns"/>
+  SELECT a.tenant_id,CONCAT('RE_ASSIGNMENT_',a.id),a.to_user_id,a.opportunity_id,1,'有新的客户待签收','请打开待接客户，核对交接事项后签收或退回。',1,a.accept_deadline
+  FROM biz_re_opportunity_assignment a JOIN iam_user u ON u.tenant_id=a.tenant_id AND u.id=a.to_user_id AND u.status='ENABLED' AND u.deleted=0
+  WHERE a.tenant_id=#{t} AND a.id=#{assignment} AND a.opportunity_id=#{opp} AND a.status='PENDING_ACCEPT'
+  ON DUPLICATE KEY UPDATE id=biz_re_notification_route.id
+ </insert>
+ <insert id="inventory">
+  INSERT INTO biz_re_notification_route <include refid="columns"/>
+  SELECT DISTINCT o.tenant_id,CONCAT('RE_UNIT_ALERT_',h.id),o.owner_user_id,o.id,COALESCE(#{revision},h.version),'带看或成交房号需要核对','请查看房源详情与待办，核实最新房态。',1,DATE_ADD(NOW(),INTERVAL 30 MINUTE)
+   FROM biz_re_unit h JOIN (
+     SELECT k.opportunity_id,k.tenant_id FROM biz_re_unit_hold_request k WHERE k.tenant_id=#{t} AND k.unit_id=#{unit} AND k.request_status IN ('PENDING_CONFIRMATION','CONFIRMED')
+     UNION SELECT d.opportunity_id,d.tenant_id FROM biz_re_order d WHERE d.tenant_id=#{t} AND d.unit_id=#{unit} AND d.deleted=0 AND d.order_status IN ('SUBSCRIBED','SIGNED')
+   ) affected ON affected.tenant_id=h.tenant_id JOIN biz_re_opportunity o ON o.tenant_id=affected.tenant_id AND o.id=affected.opportunity_id AND o.deleted=0 AND o.in_pool=0
+   JOIN iam_user u ON u.tenant_id=o.tenant_id AND u.id=o.owner_user_id AND u.status='ENABLED' AND u.deleted=0
+   WHERE h.tenant_id=#{t} AND h.id=#{unit}
+   ON DUPLICATE KEY UPDATE id=biz_re_notification_route.id
+ </insert>
+</mapper>

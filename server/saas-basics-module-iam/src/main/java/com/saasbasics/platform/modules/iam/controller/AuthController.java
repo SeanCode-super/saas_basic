@@ -3,6 +3,7 @@ package com.saasbasics.platform.modules.iam.controller;
 import com.saasbasics.platform.common.api.ApiResponse;
 import com.saasbasics.platform.common.auth.RequirePermission;
 import com.saasbasics.platform.modules.iam.dto.AuthCurrentUserResponse;
+import com.saasbasics.platform.modules.iam.dto.WorkspaceRoleView;
 import com.saasbasics.platform.modules.iam.dto.AuthContextSelectionRequest;
 import com.saasbasics.platform.modules.organization.api.OrganizationDirectory;
 import com.saasbasics.platform.modules.iam.dto.AuthLoginRequest;
@@ -143,6 +144,12 @@ public class AuthController {
     @GetMapping("/me")
     public ApiResponse<AuthCurrentUserResponse> me() {
         return ApiResponse.success(authService.currentUser());
+    }
+
+    @GetMapping("/workspace-roles")
+    public ApiResponse<List<WorkspaceRoleView>> workspaceRoles(
+            @RequestParam String appCode) {
+        return ApiResponse.success(authService.workspaceRoles(appCode));
     }
 
     @GetMapping("/context-options")

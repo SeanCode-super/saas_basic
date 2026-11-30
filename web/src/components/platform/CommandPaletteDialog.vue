@@ -30,6 +30,8 @@ import {
 import { interpretAiCommand, type AiCommandResponse } from "@/api/modules/ai";
 import { executeSyncExport } from "@/api/modules/export";
 import { useAuthStore } from "@/stores/modules/auth";
+import { useMenuStore } from "@/stores/modules/menu";
+import { menuPages } from "@/utils/menu-navigation";
 import { useTenantStore } from "@/stores/modules/tenant";
 
 const props = defineProps<{
@@ -58,6 +60,7 @@ const aiExporting = ref(false);
 const aiResult = ref<AiCommandResponse | null>(null);
 
 interface CommandItem {
+  appCode?: string;
   id: string;
   category: "FAST_ACTION" | "APPS" | "PLATFORM";
   title: string;
@@ -76,6 +79,7 @@ const aiQuickExamples = [
 const allCommands: CommandItem[] = [
   {
     id: "action-ai-copilot",
+    appCode: "ai_center",
     category: "FAST_ACTION",
     title: "AI 数据副驾驶 (NL2SQL 驾驶舱)",
     subtitle: "用自然语言查询业务库，自动生成 ECharts 图表、脱敏数据与分析报告",
@@ -84,6 +88,7 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "action-ai-knowledge",
+    appCode: "ai_center",
     category: "FAST_ACTION",
     title: "AI 企业知识库与合同合审 (RAG)",
     subtitle: "DOCX/XLSX/MD 切分入库、混合检索带页码引用问答及合同合规扫描",
@@ -92,6 +97,7 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "action-ai-agents",
+    appCode: "ai_center",
     category: "FAST_ACTION",
     title: "智能体工坊 (Agent Studio)",
     subtitle: "编排专属数字员工人设、挂载知识库与 MCP 工具权限及实时沙盒联调",
@@ -100,6 +106,7 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "action-ai-finetune",
+    appCode: "ai_center",
     category: "FAST_ACTION",
     title: "模型微调与评测 (LoRA Studio)",
     subtitle: "自动采集脱敏样本、导出 Alpaca/ShareGPT JSONL 与 A/B 准确率评估",
@@ -108,6 +115,7 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "action-download-center",
+    appCode: "file",
     category: "FAST_ACTION",
     title: "数据导出与下载中心 (Export Center)",
     subtitle: "SXSSF 流式导出 Excel / CSV / 水印报告、模板管理与大文件异步下载",
@@ -116,6 +124,7 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "action-ai-app-builder",
+    appCode: "codegen",
     category: "FAST_ACTION",
     title: "AI 智能应用工坊 (自然语言建表建页)",
     subtitle: "输入业务场景描述，自动生成实体表结构、后端接口与动态 Vue 页面",
@@ -132,6 +141,7 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "action-monitor",
+    appCode: "system",
     category: "FAST_ACTION",
     title: "服务与应用监控 (Server APM)",
     subtitle: "实时 CPU、JVM 堆、接口 P95/P99 分位延迟、告警规则引擎",
@@ -140,6 +150,7 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "action-screen",
+    appCode: "dashboard",
     category: "FAST_ACTION",
     title: "数字大屏驾驶舱 (Data Screen)",
     subtitle: "全屏自适应科技感运营数据大屏",
@@ -151,6 +162,7 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "action-doc",
+    appCode: "integration",
     category: "FAST_ACTION",
     title: "Knife4j 在线 API 接口文档",
     subtitle: "SpringDoc OpenAPI 3 交互式接口调试台",
@@ -159,14 +171,16 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "app-crm",
+    appCode: "crm",
     category: "APPS",
     title: "客户关系 CRM",
     subtitle: "公海池抢单、销售线索、商机阶段漏斗、合同回款与安全导出",
     icon: TrendCharts,
-    action: () => void router.push("/crm/customer")
+    action: () => void router.push("/crm/customers")
   },
   {
     id: "app-erp",
+    appCode: "erp",
     category: "APPS",
     title: "进销存 ERP",
     subtitle: "商品档案 SKU、实时多仓库存、采购履约入库台账",
@@ -175,6 +189,7 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "app-workflow",
+    appCode: "workflow",
     category: "APPS",
     title: "工作流中心 (BPM)",
     subtitle: "流程定义、节点设计器、待办与审批历史",
@@ -183,6 +198,7 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "app-print",
+    appCode: "report_print",
     category: "APPS",
     title: "单据套打与报表中心 (Print)",
     subtitle: "增值税发票、采购单、物流面单套打，防伪印章与一键打印",
@@ -191,6 +207,7 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "app-pay",
+    appCode: "integration",
     category: "APPS",
     title: "统一聚合支付中台 (Pay Center)",
     subtitle: "微信支付、支付宝签名验真回调、Outbox 自动结算账单",
@@ -199,6 +216,7 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "app-message",
+    appCode: "integration",
     category: "APPS",
     title: "多渠道消息与通知网关 (Notify)",
     subtitle: "企业微信、钉钉、飞书推送，短信与邮件调度审计",
@@ -207,6 +225,7 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "plat-tenant",
+    appCode: "tenant",
     category: "PLATFORM",
     title: "多租户管控与灾备中心",
     subtitle: "租户开通、应用授权、真 ZIP 快照备份与校验恢复",
@@ -215,6 +234,7 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "plat-iam",
+    appCode: "iam",
     category: "PLATFORM",
     title: "身份与权限中心 (IAM)",
     subtitle: "用户账号、角色权限矩阵、数据权限范围、部门组织",
@@ -223,6 +243,7 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "plat-audit",
+    appCode: "audit",
     category: "PLATFORM",
     title: "审计中心与字段级 Diff",
     subtitle: "全链路操作审计日志、Before/After 字段对照对比",
@@ -231,6 +252,7 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "plat-codegen",
+    appCode: "codegen",
     category: "PLATFORM",
     title: "代码生成与 AI 应用引擎 (Codegen)",
     subtitle: "元数据 CRUD 生成与自然语言 AI 建模",
@@ -239,6 +261,7 @@ const allCommands: CommandItem[] = [
   },
   {
     id: "plat-system",
+    appCode: "system",
     category: "PLATFORM",
     title: "系统中心与传输安全策略",
     subtitle: "可控传输加密 (X25519+AES-GCM)、安全基线、字典与序列规则",
@@ -247,13 +270,22 @@ const allCommands: CommandItem[] = [
   }
 ];
 
+const menus = useMenuStore();
+const pageCommands = computed<CommandItem[]>(() => menuPages(menus.navigation).map((trail) => {
+  const page = trail[trail.length - 1];
+  return { id: "menu-" + page.code, category: "APPS", title: page.title,
+    subtitle: trail.slice(0, -1).map((parent) => parent.title).join(" / "), icon: Grid,
+    action: () => void router.push({ path: page.path, query: page.query }) };
+}));
 const filteredCommands = computed(() => {
-  const visibleCommands = isPlatformScope.value
-    ? allCommands
-    : allCommands.filter((c) => c.id !== "plat-tenant");
+  const enabledApps = new Set(menus.enabledMenus.filter(menu => menu.visible).flatMap(menu => [menu.appCode, menu.menuCode]));
+  const visibleCommands = allCommands.filter(command =>
+    (command.id !== "plat-tenant" || isPlatformScope.value) &&
+    (!command.appCode || enabledApps.has(command.appCode))
+  );
   const kw = searchKeyword.value.trim().toLowerCase();
   if (!kw) return visibleCommands;
-  return visibleCommands.filter(
+  return [...pageCommands.value, ...visibleCommands].filter(
     (c) =>
       c.title.toLowerCase().includes(kw) ||
       c.subtitle.toLowerCase().includes(kw) ||
@@ -393,6 +425,7 @@ function handleKeyDown(e: KeyboardEvent) {
     void runAiInterpretation();
     return;
   }
+  if (e.key === "Enter" && e.target instanceof Element && e.target.closest("button")) return;
   if (e.key === "ArrowDown") {
     e.preventDefault();
     if (filteredCommands.value.length > 0) {
@@ -568,30 +601,33 @@ function executeCommand(cmd: CommandItem) {
 
       <!-- Standard Command Search List -->
       <div v-else-if="filteredCommands.length > 0" class="palette-list">
-        <div
+        <button
           v-for="(cmd, idx) in filteredCommands"
           :key="cmd.id"
+          type="button"
+          :aria-label="cmd.title"
           class="palette-item"
           :class="{ 'is-selected': idx === selectedIndex }"
+          @focus="selectedIndex = idx"
           @mouseenter="selectedIndex = idx"
           @click="executeCommand(cmd)"
         >
-          <div class="item-icon-box">
+          <span class="item-icon-box">
             <el-icon><component :is="cmd.icon" /></el-icon>
-          </div>
-          <div class="item-info">
-            <div class="item-title">
+          </span>
+          <span class="item-info">
+            <span class="item-title">
               {{ cmd.title }}
               <span class="category-tag">
                 {{ cmd.category === "FAST_ACTION" ? "指令" : cmd.category === "APPS" ? "应用" : "底座" }}
               </span>
-            </div>
-            <div class="item-subtitle">{{ cmd.subtitle }}</div>
-          </div>
-          <div v-if="idx === selectedIndex" class="item-enter-hint">
+            </span>
+            <span class="item-subtitle">{{ cmd.subtitle }}</span>
+          </span>
+          <span v-if="idx === selectedIndex" class="item-enter-hint">
             <kbd>↵ Enter</kbd>
-          </div>
-        </div>
+          </span>
+        </button>
       </div>
 
       <div v-else class="palette-empty">
@@ -760,6 +796,12 @@ function executeCommand(cmd: CommandItem) {
 .palette-item {
   display: flex;
   align-items: center;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   padding: 10px 14px;
   border-radius: 8px;
   cursor: pointer;
@@ -769,6 +811,11 @@ function executeCommand(cmd: CommandItem) {
 
 .palette-item.is-selected {
   background: #eff6ff;
+}
+
+.palette-item:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
 }
 
 .item-icon-box {

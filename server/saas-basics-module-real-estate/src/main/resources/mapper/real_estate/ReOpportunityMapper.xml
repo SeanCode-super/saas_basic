@@ -1,0 +1,236 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReOpportunityMapper">
+
+    <select id="countRestrictedShareRecipients" resultType="int">
+        SELECT COUNT(*) FROM biz_re_family_member m WHERE m.tenant_id=#{tenantId} AND m.family_id=#{familyId}
+        AND m.deleted=0 AND m.dnd_enabled=1 AND (m.dnd_effective_at IS NULL OR m.dnd_effective_at &lt;= NOW())
+        AND (m.dnd_resume_at IS NULL OR m.dnd_resume_at > NOW())
+        AND (m.dnd_scope IN ('FAMILY','OPPORTUNITY','ALL_FAMILY') OR RIGHT(m.mobile_masked,4)=#{last4})
+        AND (m.dnd_channels_json IS NULL OR m.dnd_channels_json='' OR m.dnd_channels_json='[]'
+             OR JSON_SEARCH(m.dnd_channels_json,'one','ALL') IS NOT NULL
+             OR JSON_SEARCH(m.dnd_channels_json,'one','SHARE') IS NOT NULL
+             OR JSON_SEARCH(m.dnd_channels_json,'one','WECHAT') IS NOT NULL
+             OR JSON_SEARCH(m.dnd_channels_json,'one','SMS') IS NOT NULL)
+    </select>
+
+    <select id="countVisibleForManager" resultType="int">
+        SELECT COUNT(*) FROM biz_re_opportunity o WHERE o.tenant_id=#{tenantId} AND o.id=#{id} AND o.deleted=0
+    </select>
+
+    <select id="searchOpportunitiesForViewer"
+            resultType="com.saasbasics.platform.modules.real_estate.entity.ReOpportunityEntity">
+        SELECT o.*
+        FROM biz_re_opportunity o
+        WHERE o.tenant_id = #{tenantId}
+          AND o.deleted = 0
+        <if test="customerId != null">AND o.primary_customer_id = #{customerId} AND (o.owner_user_id = #{viewerUserId} OR o.visibility_scope != 'SUMMARY_ONLY')</if>
+        <if test="!managerView">
+          AND o.owner_user_id = #{viewerUserId}
+        </if>
+        <if test="stage != null and stage != ''">
+          AND o.stage = #{stage}
+        </if>
+        <if test="(keyword != null and keyword != '') or (mobileHashes != null and mobileHashes.size() > 0)">
+          AND (
+            <choose>
+              <when test="!managerView">
+                (
+                  <if test="keyword != null and keyword != ''">
+                    o.opportunity_code LIKE CONCAT('%', #{keyword}, '%')
+                    OR o.title LIKE CONCAT('%', #{keyword}, '%')
+                  </if>
+                  <if test="keyword != null and keyword != '' and mobileHashes != null and mobileHashes.size() > 0">
+                    OR
+                  </if>
+                  <if test="mobileHashes != null and mobileHashes.size() > 0">
+                    EXISTS (
+                      SELECT 1 FROM biz_re_family_member m
+                      WHERE m.tenant_id = o.tenant_id
+                        AND m.family_id = o.family_id AND m.opportunity_id=o.id
+                        AND m.deleted = 0
+                        AND m.mobile_hash IN <foreach collection="mobileHashes" item="hash" open="(" close=")" separator=",">#{hash}</foreach>
+                    )
+                  </if>
+                )
+              </when>
+              <otherwise>
+                (
+                  (
+                    (o.owner_user_id = #{viewerUserId} OR o.visibility_scope = 'PUBLIC')
+                    AND (
+                      <if test="keyword != null and keyword != ''">
+                        o.opportunity_code LIKE CONCAT('%', #{keyword}, '%')
+                        OR o.title LIKE CONCAT('%', #{keyword}, '%')
+                        OR o.owner_user_name LIKE CONCAT('%', #{keyword}, '%')
+                        OR EXISTS (
+                          SELECT 1 FROM biz_re_family_member m2
+                          WHERE m2.tenant_id = o.tenant_id
+                            AND m2.family_id = o.family_id AND m2.opportunity_id=o.id
+                            AND m2.deleted = 0
+                            AND (m2.salutation LIKE CONCAT('%', #{keyword}, '%')
+                                 OR m2.full_name LIKE CONCAT('%', #{keyword}, '%'))
+                        )
+                      </if>
+                      <if test="keyword != null and keyword != '' and mobileHashes != null and mobileHashes.size() > 0">
+                        OR
+                      </if>
+                      <if test="mobileHashes != null and mobileHashes.size() > 0">
+                        EXISTS (
+                          SELECT 1 FROM biz_re_family_member m3
+                          WHERE m3.tenant_id = o.tenant_id
+                            AND m3.family_id = o.family_id AND m3.opportunity_id=o.id
+                            AND m3.deleted = 0
+                            AND m3.mobile_hash IN <foreach collection="mobileHashes" item="hash" open="(" close=")" separator=",">#{hash}</foreach>
+                        )
+                      </if>
+                    )
+                  )
+                  <if test="keyword != null and keyword != '' and (mobileHashes == null or mobileHashes.size() == 0)">
+                    OR (
+                      o.owner_user_id != #{viewerUserId}
+                      AND o.visibility_scope = 'SUMMARY_ONLY'
+                      AND o.opportunity_code = #{keyword}
+                    )
+                  </if>
+                )
+              </otherwise>
+            </choose>
+          )
+        </if>
+        ORDER BY o.id DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <update id="updateWithVersion">
+        UPDATE biz_re_opportunity
+        SET version = version + 1,
+            updated_at = NOW(),
+            updated_by = #{updatedBy}
+            <if test="visibilityScope != null and visibilityScope != ''">
+              , visibility_scope = #{visibilityScope}
+            </if>
+            <if test="stage != null and stage != ''">
+              , stage = #{stage}
+            </if>
+        WHERE tenant_id = #{tenantId}
+          AND id = #{id}
+          AND version = #{expectedVersion}
+          AND deleted = 0
+    </update>
+
+    <select id="customerActivities" resultType="com.saasbasics.platform.common.crm.CustomerPrivacyExtension$Activity">
+        WITH visible AS (
+          SELECT tenant_id, id, crm_business_id FROM biz_re_opportunity WHERE tenant_id=#{tenant} AND deleted=0
+          AND crm_business_id IN <foreach collection="businesses" item="b" open="(" close=")" separator=",">#{b}</foreach>
+        ), activity AS (
+          SELECT o.tenant_id, i.id, o.crm_business_id business_id, 'INVITATION' source,
+            CASE i.status WHEN 'ACCEPTED' THEN '客户已接受邀约' WHEN 'DECLINED' THEN '客户已婉拒邀约'
+              WHEN 'PENDING' THEN '已发出邀约' ELSE CONCAT('邀约状态 · ',i.status) END content,
+            i.updated_by actor_id, i.updated_at occurred_at
+          FROM visible o JOIN biz_re_invitation i ON i.tenant_id=#{tenant} AND i.opportunity_id=o.id AND i.deleted=0
+          UNION ALL
+          SELECT o.tenant_id,v.id,o.crm_business_id,'APPOINTMENT',
+            CASE v.status WHEN 'SCHEDULED' THEN '已安排带看' WHEN 'COMPLETED' THEN '带看已完成'
+              WHEN 'RESCHEDULED' THEN '带看已改约' WHEN 'NO_SHOW' THEN '客户未到访'
+              ELSE CONCAT('带看状态 · ',v.status) END,v.updated_by,v.updated_at
+          FROM visible o JOIN biz_re_visit_appointment v ON v.tenant_id=#{tenant} AND v.opportunity_id=o.id AND v.deleted=0
+          UNION ALL
+          SELECT o.tenant_id,a.id,o.crm_business_id,'HANDOVER',
+            CASE a.action_type WHEN 'DROP_TO_POOL' THEN '购房需求已转入公海' WHEN 'CLAIM' THEN '购房需求已认领'
+              ELSE CASE a.status WHEN 'ACCEPTED' THEN '接手人已签收' WHEN 'REJECTED' THEN '接手人已退回'
+                ELSE '已发出交接申请' END END,
+            IF(a.action_type='DROP_TO_POOL',a.created_by,a.updated_by),
+            IF(a.action_type='DROP_TO_POOL',a.created_at,a.updated_at)
+          FROM visible o JOIN biz_re_opportunity_assignment a ON a.tenant_id=#{tenant} AND a.opportunity_id=o.id
+        )
+        SELECT a.id,a.business_id,a.source,a.content,u.username actor,a.occurred_at FROM activity a
+        LEFT JOIN iam_user u ON u.id=a.actor_id AND u.tenant_id=#{tenant}
+        ORDER BY a.occurred_at DESC,a.source,a.id DESC LIMIT #{limit}
+    </select>
+    <update id="updatePoolState">
+        UPDATE biz_re_opportunity SET in_pool=#{inPool}, current_pool_id=#{currentPoolId},
+          excluded_reclaim_user_id=#{excludedReclaimUserId}, excluded_reclaim_until=#{excludedReclaimUntil},
+          version=#{version}, updated_at=#{updatedAt}, updated_by=#{updatedBy}
+        WHERE tenant_id=#{tenantId} AND id=#{id} AND deleted=0
+    </update>
+    <update id="syncBusinessOwner">
+        UPDATE crm_business b JOIN biz_re_opportunity o ON o.tenant_id=b.tenant_id AND o.crm_business_id=b.id
+        AND o.primary_customer_id=b.customer_id
+        SET b.owner_user_id=o.owner_user_id,b.owner_user_name=o.owner_user_name,b.dept_id=o.dept_id,
+            b.updated_at=NOW(),b.updated_by=o.updated_by
+        WHERE o.tenant_id=#{tenantId} AND o.id=#{id} AND o.deleted=0 AND b.deleted=0
+    </update>
+    <select id="lockRecipient" resultType="long">
+        SELECT id FROM iam_user WHERE tenant_id=#{tenantId} AND id=#{userId} AND deleted=0 AND status='ENABLED' FOR UPDATE
+    </select>
+    <select id="lockAssignment" resultType="com.saasbasics.platform.modules.real_estate.entity.ReOpportunityAssignmentEntity">
+        SELECT * FROM biz_re_opportunity_assignment WHERE tenant_id=#{tenantId} AND id=#{id} FOR UPDATE
+    </select>
+    <update id="delegateVisits">
+        UPDATE biz_re_visit_appointment SET delegate_user_id=#{delegate},delegate_end_at=scheduled_end_at,
+            version=version+1,updated_at=NOW()
+        WHERE tenant_id=#{tenantId} AND opportunity_id=#{id} AND deleted=0 AND status='SCHEDULED' AND scheduled_end_at>NOW()
+    </update>
+    <update id="closePoolEntry">
+        UPDATE biz_re_opportunity_assignment SET status='CLAIMED',responded_at=NOW(),updated_at=NOW()
+        WHERE tenant_id=#{tenantId} AND opportunity_id=#{id} AND action_type='DROP_TO_POOL' AND status='POOL_OPEN'
+    </update>
+    <select id="poolCards" resultType="com.saasbasics.platform.modules.real_estate.dto.ReSalesWorkbenchDtos$PoolOpportunityCardResponse">
+        SELECT o.id opportunity_id,o.opportunity_code,o.stage,
+            CASE WHEN o.visibility_scope='SUMMARY_ONLY' THEN NULL ELSE CONCAT_WS(' ',o.budget_currency,o.budget_min,o.budget_max) END budget_band,
+            CASE WHEN o.visibility_scope='SUMMARY_ONLY' THEN NULL ELSE
+             (SELECT a.reason FROM biz_re_opportunity_assignment a WHERE a.tenant_id=o.tenant_id AND a.opportunity_id=o.id
+              AND a.action_type='DROP_TO_POOL' ORDER BY a.id DESC LIMIT 1) END drop_reason,
+            CASE WHEN o.visibility_scope='SUMMARY_ONLY' THEN NULL ELSE o.next_action END next_action,
+            o.protection_until,o.current_pool_id pool_id
+        FROM biz_re_opportunity o WHERE o.tenant_id=#{tenantId} AND o.deleted=0 AND o.in_pool=1
+        AND o.current_pool_id IN <foreach collection="pools" item="p" open="(" close=")" separator=",">#{p}</foreach>
+        ORDER BY o.updated_at DESC,o.id DESC LIMIT #{offset},#{size}
+    </select>
+    <update id="claimFromPoolAtomic">
+        UPDATE biz_re_opportunity
+        SET in_pool = 0,
+            current_pool_id = NULL,
+            owner_user_id = #{claimerUserId},
+            owner_user_name = #{claimerUserName},
+            dept_id = #{claimerDeptId},
+            source_type = 'POOL_CLAIMED',
+            protection_until = #{protectionUntil},
+            version = version + 1,
+            updated_at = #{now},
+            updated_by = #{claimerUserId}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{opportunityId}
+          AND in_pool = 1
+          AND deleted = 0
+          AND (
+            excluded_reclaim_user_id IS NULL
+            OR excluded_reclaim_user_id != #{claimerUserId}
+            OR excluded_reclaim_until IS NULL
+            OR excluded_reclaim_until &lt; #{now}
+          )
+    </update>
+
+    <select id="countSignedFamilyOrders" resultType="int">
+        SELECT COUNT(*) FROM biz_re_order s JOIN biz_re_opportunity o ON o.id=s.opportunity_id AND o.tenant_id=s.tenant_id
+        WHERE o.tenant_id=#{tenantId} AND o.family_id=#{familyId} AND s.signed_at IS NOT NULL
+    </select>
+
+    <select id="findDelegateContact" resultType="long">
+        SELECT m.id FROM biz_re_visit_appointment v
+        JOIN biz_re_opportunity o ON o.id=v.opportunity_id AND o.tenant_id=v.tenant_id AND o.deleted=0
+        JOIN biz_re_family_member m ON m.family_id=o.family_id AND m.opportunity_id=o.id AND m.tenant_id=v.tenant_id AND m.deleted=0
+        WHERE v.tenant_id=#{tenantId} AND v.id=#{appointmentId} AND v.delegate_user_id=#{userId}
+          AND v.deleted=0 AND v.status IN ('SCHEDULED','IN_PROGRESS') AND v.delegate_end_at &gt; NOW()
+          AND m.mobile_cipher IS NOT NULL AND m.dnd_enabled=0 AND (
+               JSON_CONTAINS(v.participant_member_ids_json, CAST(m.id AS JSON))
+               OR (COALESCE(JSON_LENGTH(v.participant_member_ids_json),0)=0 AND m.is_primary_contact=1))
+        ORDER BY m.is_primary_contact DESC,m.id LIMIT 1
+    </select>
+
+    <select id="lockForNeeds" resultType="com.saasbasics.platform.modules.real_estate.entity.ReOpportunityEntity">
+        SELECT * FROM biz_re_opportunity WHERE tenant_id = #{tenantId} AND id = #{id} AND deleted = 0 FOR UPDATE
+    </select>
+</mapper>

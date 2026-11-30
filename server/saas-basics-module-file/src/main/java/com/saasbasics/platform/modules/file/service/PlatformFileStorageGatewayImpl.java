@@ -1,5 +1,6 @@
 package com.saasbasics.platform.modules.file.service;
 
+import com.saasbasics.platform.modules.file.storage.LocalObjectUrl;
 import com.saasbasics.platform.common.auth.AuthContext;
 import com.saasbasics.platform.common.auth.AuthPrincipal;
 import com.saasbasics.platform.common.exception.BizException;
@@ -209,10 +210,29 @@ public class PlatformFileStorageGatewayImpl implements PlatformFileStorageGatewa
 
     private StoredUploadResult storedResult(FileObjectEntity file, FileStorageEntity storage, FileClient client) {
         String url = "LOCAL".equalsIgnoreCase(storage.getStorageType())
-                ? "/api/file/raw-download/" + file.getObjectKey() : client.getPublicUrl(file.getObjectKey());
+                ? LocalObjectUrl.download(file.getObjectKey()) : client.getPublicUrl(file.getObjectKey());
         return new StoredUploadResult(file.getId(), storage.getId(), storage.getStorageCode(), storage.getStorageType(),
                 file.getUploadMode(), file.getTargetDir(), file.getObjectKey(), url, file.getFileName(),
                 file.getFileSize(), file.getContentType());
+    }
+
+    @Override
+    public byte[] downloadBusinessObject(Long tenantId,String key,String expectedBizType) {
+        Long tenant=resolveTenantId(tenantId);
+        FilePathPolicyHelper.assertTenantKeyAccess(tenant,key);
+        var obj=fileObjectService.businessObject(tenant,key,expectedBizType);
+        if(obj==null) throw new BizException("FILE_CATEGORY_MISMATCH","无法找到此业务材料");
+        var storage=fileStorageService.findActiveStorageById(tenant,obj.getStorageId());
+        if(storage==null) throw new BizException("FILE_STORAGE_SOURCE_NOT_CONFIGURED","原材料存储源暂不可用");
+        return fileClientFactory.getClient(storage).download(key);
+    }
+
+    @Override
+    public byte[] downloadUserObject(Long tenantId,String key) {
+        String clean=FilePathPolicyHelper.sanitizeFolder(key,null);
+        if(clean==null || clean.isBlank() || !clean.equals(key)) throw new BizException("FILE_INVALID_PATH","无效的文件路径");
+        fileObjectService.requireGenericRead(resolveTenantId(tenantId),clean);
+        return downloadObject(tenantId,clean);
     }
 
     @Override
@@ -238,6 +258,22 @@ public class PlatformFileStorageGatewayImpl implements PlatformFileStorageGatewa
                     "当前没有可用的文件存储源，无法读取目标文件");
         }
         return fileClientFactory.getClient(storage).download(cleanKey);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void deleteBusinessObject(Long tenantId, String objectKey, String expectedBizType) {
+        Long resolved = resolveTenantId(tenantId);
+        FilePathPolicyHelper.assertTenantKeyAccess(resolved, objectKey);
+        FileObjectEntity obj = fileObjectService.findByObjectKey(resolved, objectKey);
+        if (obj == null) return;
+        if (expectedBizType == null || !expectedBizType.equals(obj.getBizType())) {
+            throw new BizException("FILE_CATEGORY_MISMATCH", "文件用途不匹配");
+        }
+        FileStorageEntity storage = fileStorageService.findActiveStorageById(resolved, obj.getStorageId());
+        if (storage == null) throw new BizException("FILE_STORAGE_SOURCE_NOT_CONFIGURED", "原存储源暂不可用");
+        fileClientFactory.getClient(storage).delete(objectKey);
+        fileObjectService.deleteFileRegistration(obj.getId());
     }
 
     private FileStorageEntity resolveTargetStorage(Long tenantId, FileUploadRouteEntity route) {

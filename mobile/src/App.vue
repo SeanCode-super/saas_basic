@@ -15,6 +15,7 @@ onHide(() => {
 </script>
 
 <style>
+@import "./components/real-estate/estate-workspace.css";
 /* =============================================================================
    iOS 27 Liquid Glass 全局跨端移动设计系统
    ============================================================================= */
@@ -132,6 +133,12 @@ uni-button:active,
     overflow-x: hidden;
   }
 }
+@media screen and (min-width: 760px) and (min-height: 450px) {
+  body:has(.project-atlas.atlas-visible) :is(uni-app, #app) {
+    max-width: none;
+    box-shadow: none;
+  }
+}
 /* #endif */
 
 /* 移除默认顶部导航条，实现全屏沉浸式无界体验 */
@@ -213,7 +220,8 @@ uni-tabbar {
   width: 100% !important;
   height: 0 !important;
   z-index: 9999 !important;
-  display: block !important;
+  /* 非底部标签页由 uni-app 的 v-show 设置 display: none。 */
+  display: block;
   background: transparent !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -330,34 +338,10 @@ uni-tabbar .uni-tabbar__item:active {
   transition: transform 0.06s ease !important;
 }
 
-/* 登录页、模态弹窗以及所有二级页面（带 .ios-nav-bar）一律彻底屏蔽底部 TabBar，杜绝遮挡操作按钮 */
-body:has(.mobile-login-page) uni-tabbar,
-body:has(.mobile-login-shell) uni-tabbar,
-body:has(.login-card) uni-tabbar,
-body:has(.login-box) uni-tabbar,
-body:has(.modal-overlay) uni-tabbar,
-body:has(.ios-nav-bar) uni-tabbar,
-body:has(.mobile-edit-page) uni-tabbar,
-body:has(.mobile-password-page) uni-tabbar,
-body:has(.mobile-sessions-page) uni-tabbar,
-body:has(.follow-up-page) uni-tabbar,
-body:has(.workflow-apply-page) uni-tabbar,
-body:has(.ai-page) uni-tabbar,
-body:has(.notify-page) uni-tabbar,
-body:has(.inventory-page) uni-tabbar,
-body:has(uni-page[data-page*="profile/edit"]) uni-tabbar,
-body:has(uni-page[data-page*="profile/password"]) uni-tabbar,
-body:has(uni-page[data-page*="profile/sessions"]) uni-tabbar,
-body:has(uni-page[data-page*="crm/follow-up"]) uni-tabbar,
-body:has(uni-page[data-page*="workflow/apply"]) uni-tabbar,
-body:has(uni-page[data-page*="erp/inventory"]) uni-tabbar,
-body:has(uni-page[data-page*="notify/index"]) uni-tabbar,
-body:has(uni-page[data-page*="ai/index"]) uni-tabbar {
-  display: none !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
-  height: 0 !important;
-  overflow: hidden !important;
+/* Tab pages stay mounted while a business detail is open. */
+body:has(uni-page:not([style*="display: none"]) .modal-overlay) uni-tabbar {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* =============================================================================

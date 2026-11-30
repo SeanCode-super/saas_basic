@@ -1,3 +1,4 @@
+import { wipeReOfflineSnapshotsOnRevoke } from "./re-offline-cache";
 import type { MobileProfileData } from "../api/profile";
 
 const prefix = "TIANSHU_WARM_";
@@ -31,8 +32,9 @@ export function clearBusinessCache() {
 
 export function clearMobileSession() {
   generation++;
+  wipeReOfflineSnapshotsOnRevoke();
   clearBusinessCache();
-  for (const key of ["sb_current_user", "sb_access_token", "sb_refresh_token", "sb_tenant_id", "sb_tenant_code", "sb_tenant_name"]) {
+  for (const key of ["sb_login_epoch", "sb_current_user", "sb_access_token", "sb_refresh_token", "sb_tenant_id", "sb_tenant_code", "sb_tenant_name"]) {
     uni.removeStorageSync(key);
   }
 }

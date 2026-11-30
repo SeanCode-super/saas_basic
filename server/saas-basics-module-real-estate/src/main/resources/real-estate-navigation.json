@@ -1,0 +1,192 @@
+{
+  "version": 4,
+  "retiredMenus": ["re_projects_map"],
+  "domains": [
+    {
+      "key": "work", "label": "我的工作", "icon": "Calendar",
+      "pages": [
+        {"key": "today", "label": "今日工作", "action": "query"},
+        {"key": "calendar", "label": "我的日历与计划", "action": "query"},
+        {"key": "tasks", "label": "我的待办", "action": "query"},
+        {"key": "notifications", "label": "消息提醒", "action": "query"}
+      ]
+    },
+    {
+      "key": "customers", "label": "客户与资源", "icon": "UserFilled",
+      "pages": [
+        {"key": "families", "label": "我的客户与家庭", "action": "query"},
+        {"key": "opportunities", "label": "购房机会", "action": "query"},
+        {"key": "pool", "label": "公海客户", "action": "pool"},
+        {"key": "assignments", "label": "派单与交接", "action": "assign"},
+        {"key": "dedup", "label": "查重与归属记录", "action": "merge"}
+      ]
+    },
+    {
+      "key": "visits", "label": "跟进与带看", "icon": "Clock",
+      "pages": [
+        {"key": "followups", "label": "跟进记录", "action": "followup"},
+        {"key": "invitations", "label": "邀约与回访", "action": "visit"},
+        {"key": "schedule", "label": "带看排班", "action": "visit"},
+        {"key": "records", "label": "到访与带看记录", "action": "visit"},
+        {"key": "recordings", "label": "录音与复盘", "action": "ai"}
+      ]
+    },
+    {
+      "key": "projects", "label": "在售项目与房源", "icon": "OfficeBuilding",
+      "pages": [
+        {"key": "list", "label": "在售项目", "action": "query"},
+        {"key": "inventory", "label": "楼栋销控表", "action": "query"},
+        {"key": "pricing", "label": "房价与库存维护", "action": "unit"},
+        {"key": "checks", "label": "库存核查", "action": "unit"},
+        {"key": "materials", "label": "项目资料与沙盘", "action": "query"}
+      ]
+    },
+    {
+      "key": "matching", "label": "智能选房与谈单", "icon": "Search",
+      "pages": [
+        {"key": "needs", "label": "客户购房需求", "action": "query"},
+        {"key": "recommendations", "label": "AI 好房推荐", "action": "ai"},
+        {"key": "compare", "label": "房源对比与费用测算", "action": "query"},
+        {"key": "shares", "label": "家庭选房单", "action": "ai"},
+        {"key": "waitlist", "label": "候补与置换计划", "action": "followup"}
+      ]
+    },
+    {
+      "key": "onsite", "label": "案场与开盘", "icon": "Location",
+      "pages": [
+        {"key": "filings", "label": "项目报备", "action": "trade"},
+        {"key": "reception", "label": "到场接待与核销", "action": "visit"},
+        {"key": "disputes", "label": "撞单裁决", "action": "team"},
+        {"key": "holds", "label": "锁房与代理回执", "action": "trade"},
+        {"key": "registrations", "label": "认筹与排号", "action": "lottery"},
+        {"key": "opening", "label": "开盘选房", "action": "lottery"}
+      ]
+    },
+    {
+      "key": "contracts", "label": "交易与合同", "icon": "Document",
+      "pages": [
+        {"key": "quotes", "label": "报价与折扣审批", "action": "trade"},
+        {"key": "orders", "label": "认购与签约", "action": "trade"},
+        {"key": "buyers", "label": "买受人资料与付款计划", "action": "trade"},
+        {"key": "changes", "label": "换退与违约", "action": "trade"},
+        {"key": "claims", "label": "外部成交认领", "action": "trade"}
+      ]
+    },
+    {
+      "key": "funds", "label": "资金与结算", "icon": "Wallet",
+      "pages": [
+        {"key": "accounts", "label": "应收应付", "action": "cashier"},
+        {"key": "receipts", "label": "收付款与核销", "action": "cashier"},
+        {"key": "invoices", "label": "发票与退款", "action": "fund_documents"},
+        {"key": "partners", "label": "合作方及代理费结算", "action": "fund_documents"},
+        {"key": "expenses", "label": "项目费用与预算", "action": "cash_review"},
+        {"key": "reconciliation", "label": "多法人对账", "action": "cash_review"}
+      ]
+    },
+    {
+      "key": "commissions", "label": "业绩与佣金", "icon": "Coin",
+      "pages": [
+        {"key": "mine", "label": "我的业绩与佣金", "action": "commission_self"},
+        {"key": "contributions", "label": "贡献归属与分摊", "action": "commission_review"},
+        {"key": "schemes", "label": "分佣方案", "action": "commission_rules"},
+        {"key": "payments", "label": "计提与发放", "action": "commission_review"},
+        {"key": "adjustments", "label": "退佣与调账", "action": "commission_adjust"},
+        {"key": "disputes", "label": "佣金异议与个人欠款", "action": "commission_review"}
+      ]
+    },
+    {
+      "key": "aftersales", "label": "售后服务", "icon": "Service",
+      "pages": [
+        {"key": "handover", "label": "签约交接", "action": "service"},
+        {"key": "mortgages", "label": "网签按揭与办证", "action": "service"},
+        {"key": "delivery", "label": "交付与承诺", "action": "service"},
+        {"key": "tickets", "label": "客诉与回访", "action": "service"}
+      ]
+    },
+    {
+      "key": "team", "label": "团队管理", "icon": "User",
+      "pages": [
+        {"key": "roster", "label": "销售人员与团队", "action": "team"},
+        {"key": "pipeline", "label": "团队客户与跟进", "action": "team"},
+        {"key": "coaching", "label": "目标分解与辅导", "action": "team"},
+        {"key": "cooperation", "label": "跨店联卖", "action": "cooperate"},
+        {"key": "transfers", "label": "调岗与离职交接", "action": "team"}
+      ]
+    },
+    {
+      "key": "oa", "label": "门店 OA", "icon": "Notebook",
+      "pages": [
+        {"key": "approvals", "label": "我的申请与审批", "action": "oa"},
+        {"key": "leave", "label": "请假代班与外勤", "action": "oa"},
+        {"key": "expenses", "label": "报销与用印", "action": "oa"},
+        {"key": "purchasing", "label": "项目采购与付款申请", "action": "oa"},
+        {"key": "notices", "label": "公告与制度签收", "action": "oa"},
+        {"key": "training", "label": "会议与培训", "action": "oa"}
+      ]
+    },
+    {
+      "key": "analytics", "label": "经营分析", "icon": "DataAnalysis",
+      "pages": [
+        {"key": "inventory", "label": "项目销售与去化", "action": "analytics"},
+        {"key": "conversion", "label": "客户与带看转化", "action": "analytics"},
+        {"key": "targets", "label": "团队目标与业绩", "action": "analytics"},
+        {"key": "revenue", "label": "回款与经营贡献", "action": "analytics"},
+        {"key": "group", "label": "集团汇总与 AI 分析", "action": "analytics"}
+      ]
+    },
+    {
+      "key": "settings", "label": "应用设置与数据治理", "icon": "Setting",
+      "pages": [
+        {"key": "access", "label": "开通与岗位授权", "action": "governance"},
+        {"key": "policies", "label": "组织政策与项目规则", "action": "governance"},
+        {"key": "privacy", "label": "资料授权与审计", "action": "governance"},
+        {"key": "imports", "label": "存量迁入与对账", "action": "governance"},
+        {"key": "integrations", "label": "集成与同步异常", "action": "governance"},
+        {"key": "offline", "label": "离线冲突处理", "action": "governance"}
+      ]
+    }
+  ],
+  "roles": [
+    {"code": "re_advisor", "name": "销售顾问", "scope": "SELF", "domains": ["work", "customers", "visits", "projects", "matching", "onsite", "contracts", "commissions", "team", "oa"], "actions": ["query", "create", "update", "phone", "pool", "followup", "visit", "ai", "trade", "cooperate", "notif", "commission_self", "oa"]},
+    {"code": "re_site_agent", "name": "案场专员", "scope": "DEPT_ONLY", "domains": ["work", "visits", "projects", "onsite", "contracts", "oa"], "actions": ["query", "visit", "unit", "trade", "lottery", "notif", "oa"]},
+    {"code": "re_store_manager", "name": "店长与团队经理", "scope": "DEPT_AND_CHILDREN", "domains": ["work", "customers", "visits", "projects", "matching", "onsite", "contracts", "commissions", "team", "oa", "analytics"], "actions": ["query", "create", "update", "phone", "pool", "assign", "merge", "followup", "visit", "ai", "trade", "unit", "lottery", "notif", "commission_self", "team", "cooperate", "oa", "oa_review", "analytics"]},
+    {"code": "re_cashier", "name": "出纳", "scope": "DEPT_ONLY", "domains": ["work", "funds", "oa"], "actions": ["query", "cashier", "fund_documents", "notif", "oa"]},
+    {"code": "re_finance_reviewer", "name": "资金复核员", "scope": "DEPT_ONLY", "domains": ["work", "funds", "oa"], "actions": ["query", "cash_review", "fund_documents", "notif", "oa"]},
+    {"code": "re_commission_finance", "name": "佣金财务", "scope": "DEPT_ONLY", "domains": ["work", "commissions", "oa"], "actions": ["query", "commission_review", "commission_adjust", "commission_rules", "notif", "oa"]},
+    {"code": "re_after_service", "name": "售后客服", "scope": "DEPT_ONLY", "domains": ["work", "aftersales", "projects", "oa"], "actions": ["query", "service", "notif", "oa"]},
+    {"code": "re_group_analyst", "name": "集团经营", "scope": "DEPT_AND_CHILDREN", "domains": ["work", "analytics", "oa"], "actions": ["query", "analytics", "notif", "oa"]},
+    {"code": "re_app_admin", "name": "房产应用管理员", "scope": "DEPT_AND_CHILDREN", "domains": ["work", "settings", "oa"], "actions": ["query", "governance", "map", "notif", "oa"]}
+  ],
+  "actions": [
+    {"action": "query", "name": "房产机会与档案查询", "method": "GET", "path": "/api/real-estate/**"},
+    {"action": "create", "name": "房产机会与档案录入", "method": "POST", "path": "/api/real-estate/opportunities"},
+    {"action": "update", "name": "房产机会与可见性更新", "method": "PUT", "path": "/api/real-estate/opportunities/**"},
+    {"action": "phone", "name": "明文号码解密查看", "method": "POST", "path": "/api/real-estate/members/*/reveal-phone"},
+    {"action": "merge", "name": "客户身份合并与拆回", "method": "POST", "path": "/api/real-estate/dedup/**"},
+    {"action": "assign", "name": "派单与指定转交", "method": "POST", "path": "/api/real-estate/opportunities/*/assign"},
+    {"action": "pool", "name": "公海认领与退海", "method": "POST", "path": "/api/real-estate/opportunities/*/claim"},
+    {"action": "followup", "name": "跟进与个人工作计划", "method": "POST", "path": "/api/real-estate/follow-ups"},
+    {"action": "visit", "name": "邀约带看与请假代班", "method": "POST", "path": "/api/real-estate/visits/**"},
+    {"action": "ai", "name": "AI 口述复盘与辅助", "method": "POST", "path": "/api/real-estate/ai/**"},
+    {"action": "unit", "name": "房源销控与案场回执", "method": "POST", "path": "/api/real-estate/projects/*/units/batch"},
+    {"action": "trade", "name": "报备锁房报价与成交单", "method": "POST", "path": "/api/real-estate/orders/**"},
+    {"action": "lottery", "name": "认筹排号与开盘选房", "method": "POST", "path": "/api/real-estate/lottery/**"},
+    {"action": "map", "name": "地图引擎与POI配置", "method": "PUT", "path": "/api/real-estate/map/config"},
+    {"action": "notif", "name": "通知偏好配置", "method": "PUT", "path": "/api/real-estate/notifications/preferences"},
+    {"action": "manage", "name": "房产团队管理与合规治理", "method": "POST", "path": "/api/real-estate/**"},
+    {"action": "fund_documents", "name": "往来与发票台账查看", "method": "GET", "path": "/api/real-estate/work-pages/funds/**"},
+    {"action": "cashier", "name": "资金往来与实收登记", "method": "POST", "path": "/api/real-estate/receipts"},
+    {"action": "cash_review", "name": "资金复核与法人对账", "method": "POST", "path": "/api/real-estate/legal-entity/**"},
+    {"action": "commission_self", "name": "本人业绩与佣金", "method": "GET", "path": "/api/real-estate/commissions/me/**"},
+    {"action": "commission_review", "name": "佣金计提与异议复核", "method": "POST", "path": "/api/real-estate/commission-disputes/**"},
+    {"action": "commission_adjust", "name": "佣金调账与冲回", "method": "POST", "path": "/api/real-estate/commissions/adjustments/**"},
+    {"action": "commission_rules", "name": "佣金方案维护", "method": "POST", "path": "/api/real-estate/commission-schemes"},
+    {"action": "cooperate", "name": "跨店联卖查看与受理", "method": "POST", "path": "/api/real-estate/coops/*/decide"},
+    {"action": "team", "name": "房产团队与联卖管理", "method": "POST", "path": "/api/real-estate/coops/**"},
+    {"action": "oa", "name": "门店行政申请与签收", "method": "POST", "path": "/api/real-estate/oa-items"},
+    {"action": "oa_review", "name": "门店行政审批", "method": "POST", "path": "/api/real-estate/oa-items/*/review"},
+    {"action": "service", "name": "售后接办与履约", "method": "POST", "path": "/api/real-estate/after-sales/**"},
+    {"action": "analytics", "name": "经营分析与集团报表", "method": "GET", "path": "/api/real-estate/reports/**"},
+    {"action": "governance", "name": "房产应用设置与数据治理", "method": "POST", "path": "/api/real-estate/governance/**"}
+  ]
+}

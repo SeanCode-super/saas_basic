@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReProjectFilingMapper">
+ <select id="lockProject" resultType="long">SELECT id FROM biz_re_project WHERE tenant_id=#{tenant} AND id=#{project} FOR UPDATE</select>
+ <select id="lockFilingProject" resultType="long">
+   SELECT p.id FROM biz_re_project p JOIN biz_re_project_filing f ON f.tenant_id=p.tenant_id AND f.project_id=p.id
+   WHERE p.tenant_id=#{tenant} AND f.id=#{id} FOR UPDATE
+ </select>
+ <update id="protectShares">
+   UPDATE biz_re_commission_ledger c JOIN biz_re_order o ON c.tenant_id=o.tenant_id AND c.order_id=o.id
+   SET c.settlement_status=<choose><when test="freeze">'FROZEN_PROTECTION'</when><otherwise>'ACCRUED'</otherwise></choose>
+   WHERE c.tenant_id=#{tenant} AND c.project_id=#{project} AND o.opportunity_id=#{opp}
+   AND c.beneficiary_user_id=#{user} AND c.ledger_type='ACCRUAL'
+   AND c.settlement_status=<choose><when test="freeze">'ACCRUED'</when><otherwise>'FROZEN_PROTECTION'</otherwise></choose>
+ </update>
+    <select id="scopedFilings" resultType="com.saasbasics.platform.modules.real_estate.entity.ReProjectFilingEntity">
+        SELECT d.* FROM biz_re_project_filing d
+        LEFT JOIN biz_re_opportunity o ON o.tenant_id=d.tenant_id AND o.id=d.opportunity_id AND o.deleted=0
+        WHERE d.tenant_id=#{tenant} AND (d.submitter_user_id=#{scope.userId} OR o.owner_user_id=#{scope.userId} OR
+            (o.visibility_scope!='SUMMARY_ONLY' AND (#{scope.all} OR o.dept_id IN
+                <foreach collection="scope.departments" item="dept" open="(" close=")" separator=",">#{dept}</foreach>)))
+        <if test="id != null">AND d.id=#{id}</if>
+        <if test="project != null">AND d.project_id=#{project}</if>
+        ORDER BY d.id DESC LIMIT 150
+    </select>
+</mapper>

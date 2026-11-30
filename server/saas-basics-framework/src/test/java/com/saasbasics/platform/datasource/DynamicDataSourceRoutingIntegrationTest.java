@@ -26,6 +26,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
                 "spring.datasource.username=sa",
                 "spring.datasource.password=",
                 "spring.datasource.driver-class-name=org.h2.Driver",
+                "spring.datasource.hikari.maximum-pool-size=14",
                 "saas-basics.datasource.dedicated.888.url=jdbc:h2:mem:vip_888_db;DB_CLOSE_DELAY=-1",
                 "saas-basics.datasource.dedicated.888.username=sa",
                 "saas-basics.datasource.dedicated.888.password=",
@@ -58,6 +59,9 @@ class DynamicDataSourceRoutingIntegrationTest {
     @Test
     void routesLiveSqlConnectionsBetweenSharedAndDedicatedPhysicalDatabases() {
         assertThat(primaryDataSource).isInstanceOf(DynamicRoutingDataSource.class);
+        var sharedPool = ((DynamicRoutingDataSource) primaryDataSource).getResolvedDefaultDataSource();
+        assertThat(sharedPool).isInstanceOfSatisfying(com.zaxxer.hikari.HikariDataSource.class,
+                pool -> assertThat(pool.getMaximumPoolSize()).isEqualTo(14));
 
         // Initialize marker table in shared DB
         jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS db_marker (source_name VARCHAR(64))");

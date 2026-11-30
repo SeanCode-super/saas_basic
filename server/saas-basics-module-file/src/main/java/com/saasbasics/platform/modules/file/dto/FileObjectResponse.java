@@ -1,5 +1,7 @@
 package com.saasbasics.platform.modules.file.dto;
 
+import com.saasbasics.platform.modules.file.storage.LocalObjectUrl;
+
 public record FileObjectResponse(
         Long id,
         Long tenantId,
@@ -20,4 +22,9 @@ public record FileObjectResponse(
         String publicUrl,
         String remark
 ) {
+    public FileObjectResponse {
+        if (objectKey != null && (LocalObjectUrl.DOWNLOAD_PREFIX + objectKey).equals(publicUrl)) {
+            publicUrl = LocalObjectUrl.download(objectKey);
+        }
+    }
 }

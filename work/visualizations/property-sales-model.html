@@ -1,0 +1,222 @@
+<section id="estate-explorer" lang="zh-CN" aria-label="在售项目沙盘演示">
+  <header class="estate-head">
+    <div><small>在售楼盘 · 2 个示例项目</small><h2>楼盘销控沙盘</h2></div>
+    <label>查看项目 <select id="estate-project"><option value="0">栖岸庭</option><option value="1">云杉里</option></select></label>
+  </header>
+  <div class="estate-metrics" id="estate-metrics" aria-live="polite"></div>
+  <div class="estate-work">
+    <div class="estate-map">
+      <div class="estate-toolbar"><span>小区总览</span><div><button id="estate-left" aria-label="向左旋转">↶</button><button id="estate-right" aria-label="向右旋转">↷</button></div></div>
+      <canvas id="estate-canvas" aria-label="可旋转的虚构小区三维沙盘，可点击楼栋或从下方选择。"></canvas>
+      <div class="estate-choices" id="estate-buildings" aria-label="选择楼栋"></div>
+    </div>
+    <div class="estate-sheet">
+      <div class="estate-sheet-head"><div><small id="estate-bname"></small><h3>一房一状态</h3></div><label>楼层 <select id="estate-floor"></select></label></div>
+      <div class="estate-rooms" id="estate-rooms" aria-label="本层房源"></div>
+      <div class="estate-detail" aria-live="polite"><h3 id="estate-unit"></h3><p id="estate-plan"></p><strong id="estate-price"></strong></div>
+      <div class="estate-actions" id="estate-actions"></div>
+      <small id="estate-updated"></small>
+    </div>
+  </div>
+</section>
+<style>
+#estate-explorer{--ink:light-dark(#20312c,#e3eee8);--soft:light-dark(#53645b,#b3c5b8);--line:light-dark(#cbd5c8,#42544c);--paper:light-dark(#fbfcf8,#192720);--panel:light-dark(#eff3e9,#24352b);--key:light-dark(#246757,#a1dbbb);color:var(--ink);background:var(--paper);font-family:"Instrument Sans",-apple-system,"PingFang SC",sans-serif;max-width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+#estate-explorer *{box-sizing:border-box}
+#estate-explorer :is(h2,h3,p){margin:0}
+#estate-explorer small{color:var(--soft);font-size:12px}
+#estate-explorer h2{font-size:22px;font-weight:650;letter-spacing:-.03em}
+#estate-explorer h3{font-size:17px;font-weight:600}
+#estate-explorer label{font-size:12px;color:var(--soft)}
+#estate-explorer :is(select,button){font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 9px;background:var(--paper);min-height:34px}
+#estate-explorer button:not(:disabled),#estate-explorer select{cursor:pointer}
+#estate-explorer button[aria-pressed=true],#estate-explorer .estate-strong{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+#estate-explorer .estate-head,#estate-explorer .estate-sheet-head,#estate-explorer .estate-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#estate-explorer .estate-head{flex-wrap:wrap;padding:16px 18px 12px}
+#estate-explorer .estate-metrics{padding:0 18px 14px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;border-bottom:1px solid var(--line)}
+#estate-explorer .estate-metrics span{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;color:var(--soft);font-size:12px}
+#estate-explorer .estate-metrics b{color:var(--ink);font-size:23px;font-weight:600;font-variant-numeric:tabular-nums}
+#estate-explorer .estate-work{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(205px,1fr)}
+#estate-explorer .estate-map{background:var(--panel);display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+#estate-explorer .estate-toolbar{padding:10px 12px 0;color:var(--soft);font-size:12px}
+#estate-explorer .estate-toolbar>div,#estate-explorer .estate-choices,#estate-explorer .estate-actions{display:flex;gap:6px;flex-wrap:wrap}
+#estate-explorer .estate-toolbar button{min-width:36px;font-size:17px}
+#estate-explorer canvas{display:block;width:100%;height:230px;touch-action:pan-y;cursor:grab}
+#estate-explorer .estate-choices{padding:0 12px 12px}
+#estate-explorer .estate-choices button{font-size:12px}
+#estate-explorer .estate-sheet{padding:14px;display:flex;flex-direction:column;gap:10px}
+#estate-explorer .estate-rooms{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#estate-explorer .estate-rooms button{display:flex;justify-content:space-between;align-items:baseline;gap:4px;font-variant-numeric:tabular-nums}
+#estate-explorer .estate-rooms button span{font-size:11px}
+#estate-explorer .estate-rooms [data-state="0"]:not([aria-pressed=true]){color:var(--key)}
+#estate-explorer .estate-detail{border-top:1px solid var(--line);padding-top:10px}
+#estate-explorer .estate-detail p{font-size:13px;color:var(--soft);margin:4px 0}
+#estate-explorer .estate-price{font-variant-numeric:tabular-nums}
+#estate-explorer .estate-actions button{font-size:13px}
+@media(max-width:590px){#estate-explorer .estate-work{grid-template-columns:1fr}#estate-explorer canvas{height:210px}#estate-explorer .estate-metrics{gap:4px}#estate-explorer .estate-head{padding:12px}#estate-explorer .estate-metrics{padding:0 12px 12px}}
+@media(pointer:coarse){#estate-explorer :is(button,select){min-height:44px}}
+</style>
+<script>
+(()=>{
+  const root=document.getElementById('estate-explorer');
+  const el=id=>root.querySelector('#estate-'+id);
+  const canvas=el('canvas'),ctx=canvas.getContext('2d');
+  const sites=[
+    {name:'栖岸庭',blocks:[[-49,-27,8],[46,-26,7],[13,34,6]]},
+    {name:'云杉里',blocks:[[-42,-22,6],[35,22,5]]}
+  ];
+  const states=['可售','锁定','认购','签约'];
+  const sizes=[89,105,116,128];
+  const base=new Map();
+  sites.forEach((site,p)=>site.blocks.forEach((block,b)=>{
+    for(let f=1;f<=block[2];f++) for(let u=0;u<4;u++){
+      const seed=(17*f+11*u+5*b+3*p)%11;
+      const key=[p,b,f,u].join('-');
+      base.set(key,{p,b,f,u,state:seed<6?0:seed<8?1:seed===8?2:3});
+    }
+  }));
+  let project=0,building=0,floor=4,unit=0,angle=-0.52,changes={},timeBySite={};
+  let hitAreas=[];
+  const key=()=>[project,building,floor,unit].join('-');
+  const block=()=>sites[project].blocks[building];
+  const num=(f,u)=>String(f*100+u+1);
+  const roomState=k=>changes[k]??base.get(k).state;
+  function persist(){
+    const state={project,building,floor,unit,angle,changes,timeBySite};
+    window.openai?.setWidgetState?.({modelContent:{示例项目:sites[project].name,楼栋:building+1,房号:num(floor,unit)},privateContent:state})?.catch(()=>{});
+  }
+  function restore(saved){
+    const s=saved?.privateContent;
+    if(!s || !sites[s.project]?.blocks[s.building] || !Number.isInteger(s.floor) || s.floor<1 || s.floor>sites[s.project].blocks[s.building][2] || ![0,1,2,3].includes(s.unit))return;
+    project=s.project;building=s.building;floor=s.floor;unit=s.unit;
+    angle=Number.isFinite(s.angle)?s.angle:-0.52;
+    changes=Object.fromEntries(Object.entries(s.changes??{}).filter(([k,v])=>base.has(k)&&[0,1,2,3].includes(v)));
+    timeBySite=s.timeBySite??{};
+  }
+  function button(label,action,pressed){
+    const node=document.createElement('button');node.type='button';node.textContent=label;
+    if(pressed!==undefined)node.setAttribute('aria-pressed',String(pressed));
+    node.addEventListener('click',action);return node;
+  }
+  function chooseBuilding(i){
+    building=i;floor=Math.min(floor,block()[2]);unit=0;render();persist();
+  }
+  function setRoomState(next){
+    changes[key()]=next;
+    timeBySite[project]=new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
+    render();persist();
+  }
+  function render(){
+    el('project').value=String(project);
+    const counts=[0,0,0,0],available=sites[project].blocks.map(()=>0);
+    for(const [k,r] of base){if(r.p!==project)continue;const status=roomState(k);counts[status]++;if(status===0)available[r.b]++;}
+    el('metrics').replaceChildren(...states.map((name,i)=>{
+      const s=document.createElement('span'),v=document.createElement('b');v.textContent=counts[i];s.append(v,name+' / 套');return s;
+    }));
+    el('buildings').replaceChildren(...available.map((n,i)=>button((i+1)+'栋 · '+n+'可售',()=>chooseBuilding(i),building===i)));
+    el('bname').textContent=sites[project].name+' · '+(building+1)+' 栋';
+    const floors=el('floor');floors.replaceChildren();
+    for(let n=block()[2];n>=1;n--)floors.add(new Option(n+' F',String(n)));
+    floors.value=String(floor);
+    el('rooms').replaceChildren(...sizes.map((size,i)=>{
+      const status=roomState([project,building,floor,i].join('-'));
+      const b=button(num(floor,i),()=>{unit=i;render();persist();},i===unit);
+      const s=document.createElement('span');s.textContent=states[status];b.append(s);b.dataset.state=status;return b;
+    }));
+    const status=roomState(key());
+    el('unit').textContent=(building+1)+' 栋 '+num(floor,unit)+' 室 · '+states[status];
+    el('plan').textContent=sizes[unit]+' ㎡ · '+(unit===3?'四':'三')+'室两厅 · '+['南向','东南向','南向','西南向'][unit];
+    el('price').textContent='参考总价 '+Math.round(sizes[unit]*(2.15+project*.14)+floor*1.3+building*1.5)+' 万元';
+    const acts=el('actions');acts.replaceChildren();
+    for(const [label,next] of [[['模拟锁定',1]],[['模拟认购',2],['释放锁定',0]],[['模拟签约',3]],[]][status]){
+      acts.append(button(label,()=>setRoomState(next)));
+    }
+    if(acts.firstChild)acts.firstChild.classList.add('estate-strong');
+    el('updated').textContent='虚构房源 · '+(timeBySite[project]?'本次演示更新于 '+timeBySite[project]:'案场初始台账');
+    draw();
+  }
+  function draw(){
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    if(!(w&&h))return;
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+    const scale=Math.min((w-26)/238,(h-20)/159);
+    const c=Math.cos(angle),s=Math.sin(angle);
+    const depth=(x,y)=>x*s+y*c;
+    const projectPoint=([x,y,z=0])=>[w/2+(x*c-y*s)*scale,h*.60+(depth(x,y)*.54-z*.85)*scale];
+    function path(points){
+      const line=new Path2D();points.map(projectPoint).forEach(([x,y],i)=>i?line.lineTo(x,y):line.moveTo(x,y));line.closePath();return line;
+    }
+    function paint(points,fill){const shape=path(points);ctx.fillStyle=fill;ctx.fill(shape);return shape;}
+    function rect(x,y,ww,hh,z,color){return paint([[x,y,z],[x+ww,y,z],[x+ww,y+hh,z],[x,y+hh,z]],color);}
+    function tree(x,y){
+      const [px,py]=projectPoint([x,y,4]);ctx.fillStyle='#637b62';ctx.fillRect(px-.7*scale,py,1.4*scale,4*scale);
+      ctx.beginPath();ctx.ellipse(px,py-2*scale,2.8*scale,4*scale,0,0,Math.PI*2);ctx.fillStyle='#91a88b';ctx.fill();
+    }
+    hitAreas=[];
+    rect(-89,-62,178,124,-2,'#afb7aa');rect(-89,-62,178,124,0,'#dcdace');
+    rect(-84,-57,168,114,0,'#e9e6d8');rect(-79,-52,158,104,0,'#bdc9ad');
+    rect(-78,2,156,6,0,'#eeeadc');rect(-8,-51,5,102,0,'#eeeadc');
+    rect(-66,17,37,19,0,'#b5cdc6');rect(-63,20,31,13,0,'#9dbfb8');
+    const objects=[];
+    for(let i=0;i<13;i++){
+      for(const y of [-46,47]){const x=-72+i*12;objects.push({x,y,tree:true});}
+    }
+    sites[project].blocks.forEach(([x,y,floors],i)=>{
+      rect(x-16,y-8,37,18,0,'#aeb7a2');objects.push({x,y,floors,i});
+    });
+    objects.sort((a,b)=>depth(a.x,a.y)-depth(b.x,b.y));
+    for(const o of objects){
+      if(o.tree){tree(o.x,o.y);continue;}
+      const {x,y,floors,i}=o,chosen=i===building,top=floors*7;
+      const corners=[[x-16,y-8],[x+16,y-8],[x+16,y+8],[x-16,y+8]];
+      const faces=[];
+      for(let j=0;j<4;j++){
+        const a=corners[j],b=corners[(j+1)%4];
+        const facing=(b[1]-a[1])*s-(b[0]-a[0])*c;
+        if(facing<=0)continue;
+        const front=j%2===0;
+        const shell=chosen?(front?'#537e70':'#77968a'):(front?'#c0b49c':'#d3c8b0');
+        faces.push(paint([[...a,0],[...b,0],[...b,top],[...a,top]],shell));
+        const onSide=(t,z)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,z];
+        for(let f=0;f<floors;f++){
+          const z=f*7;
+          if(chosen&&floor===f+1)paint([onSide(0,z),onSide(1,z),onSide(1,z+6.8),onSide(0,z+6.8)],'#beaa78');
+          const bays=front?5:3;
+          for(let k=0;k<bays;k++){const l=(k+.16)/bays,r=(k+.79)/bays;
+            paint([onSide(l,z+1.2),onSide(r,z+1.2),onSide(r,z+4.9),onSide(l,z+4.9)],chosen?'#c2d3c9':'#889b97');}
+          paint([onSide(0,z+6.4),onSide(1,z+6.4),onSide(1,z+7),onSide(0,z+7)],chosen?'#97afa2':'#e8dfcc');
+        }
+      }
+      faces.push(paint(corners.map(p=>[...p,top]),chosen?'#c1d6c6':'#eee7d6'));
+      rect(x-7,y-4,14,8,top+.6,chosen?'#9fb7aa':'#cdc7b3');
+      const [tx,ty]=projectPoint([x,y,top+5]);
+      ctx.font='600 12px -apple-system, sans-serif';ctx.textAlign='center';
+      ctx.fillStyle='#324b43';ctx.fillRect(tx-14,ty-14,28,15);ctx.fillStyle='#ffffff';ctx.fillText((i+1)+'栋',tx,ty-3);
+      hitAreas.push({i,faces,label:[tx-14,ty-14,28,15]});
+    }
+    ctx.setTransform(1,0,0,1,0,0);
+  }
+  function rotate(delta){angle+=delta;draw();persist();}
+  el('left').onclick=()=>rotate(-Math.PI/8);el('right').onclick=()=>rotate(Math.PI/8);
+  el('project').onchange=e=>{project=Number(e.target.value);building=0;unit=0;floor=4;render();persist();};
+  el('floor').onchange=e=>{floor=Number(e.target.value);unit=0;render();persist();};
+  let start=null,dragged=false;
+  canvas.onpointerdown=e=>{start={x:e.clientX,y:e.clientY,angle};dragged=false;canvas.setPointerCapture(e.pointerId);};
+  canvas.onpointermove=e=>{
+    if(!start)return;const dx=e.clientX-start.x;
+    if(Math.abs(dx)>5){dragged=true;angle=start.angle+dx*.013;draw();}
+  };
+  canvas.onpointercancel=()=>{start=null;};
+  canvas.onpointerup=e=>{
+    if(!start)return;start=null;
+    if(dragged){persist();return;}
+    const rect=canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
+    for(const {i,faces,label:[lx,ly,lw,lh]} of [...hitAreas].reverse()){
+      if((x>=lx&&x<=lx+lw&&y>=ly&&y<=ly+lh)||faces.some(face=>ctx.isPointInPath(face,x,y))){chooseBuilding(i);break;}
+    }
+  };
+  restore(window.openai?.widgetState);render();
+  window.addEventListener('openai:set_globals',event=>{if(event.detail?.globals?.widgetState){restore(event.detail.globals.widgetState);render();}});
+  new ResizeObserver(draw).observe(canvas);
+})();
+</script>

@@ -8,6 +8,9 @@ public class CrmCustomerResponse {
     private Long id;
     private String customerCode;
     private String name;
+    private String customerType;
+    public String getCustomerType() { return customerType; }
+    public void setCustomerType(String customerType) { this.customerType = customerType; }
     private String industry;
     private String level;
     private String source;

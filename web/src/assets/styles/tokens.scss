@@ -11,6 +11,7 @@
 
   /* 核心主色阶 (Obsidian Indigo Default) */
   --sb-primary-color: #4f46e5;
+  --sb-on-primary: #ffffff;
   --sb-primary-hover: #4338ca;
   --sb-primary-strong: #3730a3;
   --sb-primary-weak: rgba(79, 70, 229, 0.08);
@@ -228,6 +229,7 @@ html.dark {
   --sb-stage-bg: #111115;
 
   --sb-primary-color: #818cf8;
+  --sb-on-primary: var(--sb-stage-bg);
   --sb-primary-hover: #6366f1;
   --sb-primary-strong: #4f46e5;
   --sb-primary-weak: rgba(99, 102, 241, 0.16);

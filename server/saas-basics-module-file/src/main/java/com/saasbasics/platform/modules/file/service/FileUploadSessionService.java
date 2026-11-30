@@ -219,6 +219,8 @@ public class FileUploadSessionService {
             throw new BizException("FILE_INVALID_PATH", "对象路径 objectKey 不能为空");
         }
         FilePathPolicyHelper.assertTenantKeyAccess(tenantId, safeKey);
+        var objectMapper=fileObjectMapperProvider.getIfAvailable();
+        if(objectMapper!=null && objectMapper.businessReadRequired(tenantId,safeKey)) throw new BizException("FILE_BUSINESS_ACCESS_REQUIRED","本材料须从原业务单据按用途查看");
         FileClientFactory factory = fileClientFactoryProvider != null ? fileClientFactoryProvider.getIfAvailable() : null;
         if (factory == null) {
             throw new BizException("FILE_CLIENT_FACTORY_UNAVAILABLE", "存储客户端工厂未就绪");

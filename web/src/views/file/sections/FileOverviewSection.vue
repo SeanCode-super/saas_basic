@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ElMessage } from "element-plus";
-import { Folder, UploadFilled, Document, Box, CircleCheck, View, Download, CopyDocument } from "@element-plus/icons-vue";
+import { Folder, UploadFilled, Document, Box, View, Download, CopyDocument } from "@element-plus/icons-vue";
 import BaseCard from "@/components/base/BaseCard.vue";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
+import { resolveAuthorizedFileUrl, type FileObjectRow, type FileStorageRow, type FileUploadSessionRow } from "@/api/modules/file";
+import { useAuthStore } from "@/stores/modules/auth";
+import { copyFileObjectLink, fileObjectLink, handleFileObjectDownload } from "../file-object-actions";
 
 const props = defineProps<{
   storagePolicy: {
@@ -12,34 +14,52 @@ const props = defineProps<{
   uploadPolicy: {
     maxFileMb: number;
   };
-  objectRows: Array<Record<string, unknown>>;
-  storageRows?: Array<Record<string, unknown>>;
-  uploadSessions?: Array<Record<string, unknown>>;
+  objectRows: FileObjectRow[];
+  storageRows?: FileStorageRow[];
+  uploadSessions?: FileUploadSessionRow[];
 }>();
 
 const previewDialogVisible = ref(false);
-const previewTitle = ref("");
-const previewUrl = ref("");
+const previewItem = ref<FileObjectRow>();
+const previewFailed = ref(false);
+const authStore = useAuthStore();
+const previewImage = computed(() => previewItem.value?.contentType?.startsWith("image/") ||
+  /^(png|jpe?g|webp|gif|svg)$/i.test(previewItem.value?.fileExt || ""));
 
-const totalObjectsCount = computed(() => (props.objectRows ? props.objectRows.length : 12));
-const totalSessionsCount = computed(() => (props.uploadSessions ? props.uploadSessions.length : 3));
-const storagesCount = computed(() => (props.storageRows ? props.storageRows.length : 2));
+const totalFileBytes = computed(() => props.objectRows.reduce((sum, row) => sum + Number(row.fileSize || 0), 0));
+const enabledStorageCount = computed(() => (props.storageRows || []).filter(row => row.status === "ENABLED").length);
+const distribution = computed(() => {
+  const storages = new Map((props.storageRows || []).map(s => [s.id, {name: s.storageName, count: 0, bytes: 0}]));
+  const unassigned = { name: "未关联存储源", count: 0, bytes: 0 };
+  const categories = new Map<string, { name: string; count: number; bytes: number }>();
+  for (const file of props.objectRows) {
+    const bytes = Number(file.fileSize || 0);
+    const storage = file.storageId ? storages.get(file.storageId) || unassigned : unassigned;
+    storage.count++;
+    storage.bytes += bytes;
+    const type = file.contentType?.split("/")[0];
+    const category = type === "image" ? "图片" : type === "video" || type === "audio" ? "音视频" : "文档及其他文件";
+    const group = categories.get(category) || {name: category, count: 0, bytes: 0};
+    group.count++;
+    group.bytes += bytes;
+    categories.set(category, group);
+  }
+  const storageRows = [...storages.values()];
+  if (unassigned.count) storageRows.push(unassigned);
+  return { storages: storageRows, categories: [...categories.values()] };
+});
+function fileSize(bytes: number): string {
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let value = bytes, index = 0;
+  while (value >= 1024 && index < units.length - 1) { value /= 1024; index++; }
+  return `${value.toLocaleString("zh-CN", {maximumFractionDigits: 1})} ${units[index]}`;
+}
 const showDistributions = ref(false);
 
-function handlePreview(row: any) {
-  previewTitle.value = row.fileName || "文件预览";
-  previewUrl.value = row.publicUrl || "https://images.unsplash.com/photo-1557804506-669a67965ba0?auto=format&fit=crop&w=1200&q=80";
+function handlePreview(row: FileObjectRow) {
+  previewItem.value = row;
+  previewFailed.value = false;
   previewDialogVisible.value = true;
-}
-
-function handleCopyUrl(row: any) {
-  const url = row.publicUrl || `https://oss.saas-basics.local/saas-basics/${row.objectKey || row.fileName || 'demo.png'}`;
-  navigator.clipboard.writeText(url);
-  ElMessage.success("已复制对象访问直链至剪贴板");
-}
-
-function handleDownload(row: any) {
-  ElMessage.success(`正在触发对象 [${row.fileName || '文件'}] 安全防篡改直传下载...`);
 }
 </script>
 
@@ -50,31 +70,31 @@ function handleDownload(row: any) {
       <div class="telemetry-left">
         <div class="metric-item">
           <el-icon class="icon-blue"><Box /></el-icon>
-          <span class="label">存储配额</span>
-          <span class="value">128.4 GB / 500 GB (25.6%)</span>
+          <span class="label">登记文件大小</span>
+          <span class="value">{{ fileSize(totalFileBytes) }}</span>
         </div>
         <div class="divider"></div>
         <div class="metric-item">
           <el-icon class="icon-green"><Document /></el-icon>
-          <span class="label">托管对象总量</span>
-          <span class="value">{{ totalObjectsCount }} 个</span>
+          <span class="label">登记文件</span>
+          <span class="value">{{ objectRows.length }} 个</span>
         </div>
         <div class="divider"></div>
         <div class="metric-item">
           <el-icon class="icon-purple"><UploadFilled /></el-icon>
-          <span class="label">活跃上传</span>
-          <span class="value">{{ totalSessionsCount }} 个会话</span>
+          <span class="label">上传会话</span>
+          <span class="value">{{ uploadSessions?.length || 0 }} 个</span>
         </div>
         <div class="divider"></div>
         <div class="metric-item">
           <el-icon class="icon-amber"><Folder /></el-icon>
-          <span class="label">存储池在线</span>
-          <span class="value">{{ storagesCount }} 个节点</span>
+          <span class="label">启用的存储源</span>
+          <span class="value">{{ enabledStorageCount }} 个</span>
         </div>
       </div>
       <div class="telemetry-right">
         <el-button link type="primary" size="small" @click="showDistributions = !showDistributions">
-          {{ showDistributions ? '收起存储分布看板' : '展开多云/资产分布看板' }}
+          {{ showDistributions ? '收起登记分布' : '查看登记分布' }}
         </el-button>
       </div>
     </div>
@@ -86,32 +106,16 @@ function handleDownload(row: any) {
         <BaseCard class="chart-card">
           <template #header>
             <div class="panel-header">
-              <h3>存储适配器分布与健康度</h3>
-              <p>生产环境对象多云冗余容灾与访问链路负载。</p>
+              <h3>各存储源登记文件</h3>
+              <p>按当前可见台账汇总，实际可读取的文件以下载结果为准。</p>
             </div>
           </template>
           <div class="pool-stack">
-            <div class="pool-item">
-              <div class="pool-head">
-                <span class="pool-name">MinIO 高性能私有化存储池 (主节点)</span>
-                <span class="pool-cap">85.0 GB (66%)</span>
-              </div>
-              <el-progress :percentage="66" status="success" :stroke-width="8" />
+            <div v-for="storage in distribution.storages" :key="storage.name" class="pool-item">
+              <div class="pool-head"><span class="pool-name">{{ storage.name }}</span>
+                <span class="pool-cap">{{ storage.count }} 个 · {{ fileSize(storage.bytes) }}</span></div>
             </div>
-            <div class="pool-item">
-              <div class="pool-head">
-                <span class="pool-name">Aliyun OSS 热数据归档桶</span>
-                <span class="pool-cap">32.0 GB (25%)</span>
-              </div>
-              <el-progress :percentage="25" :stroke-width="8" />
-            </div>
-            <div class="pool-item">
-              <div class="pool-head">
-                <span class="pool-name">AWS S3 异地容灾冷备份</span>
-                <span class="pool-cap">11.4 GB (9%)</span>
-              </div>
-              <el-progress :percentage="9" status="warning" :stroke-width="8" />
-            </div>
+            <span v-if="!distribution.storages.length">暂无存储源登记信息</span>
           </div>
         </BaseCard>
 
@@ -119,39 +123,16 @@ function handleDownload(row: any) {
         <BaseCard class="chart-card">
           <template #header>
             <div class="panel-header">
-              <h3>资产分类与生命周期状态</h3>
-              <p>业务图片、合同文档、音视频与归档备份占比。</p>
+              <h3>登记文件类型</h3>
+              <p>按登记的文件类型统计数量和大小。</p>
             </div>
           </template>
           <div class="category-grid">
-            <div class="cat-pill">
-              <span class="cat-badge badge-blue"></span>
-              <div class="cat-info">
-                <span class="cat-title">业务图片 (Images)</span>
-                <span class="cat-num">54.2 GB (42%)</span>
-              </div>
+            <div v-for="group in distribution.categories" :key="group.name" class="cat-pill">
+              <div class="cat-info"><span class="cat-title">{{ group.name }}</span>
+                <span class="cat-num">{{ group.count }} 个 · {{ fileSize(group.bytes) }}</span></div>
             </div>
-            <div class="cat-pill">
-              <span class="cat-badge badge-green"></span>
-              <div class="cat-info">
-                <span class="cat-title">文档与合同 (Docs)</span>
-                <span class="cat-num">36.0 GB (28%)</span>
-              </div>
-            </div>
-            <div class="cat-pill">
-              <span class="cat-badge badge-purple"></span>
-              <div class="cat-info">
-                <span class="cat-title">多媒体资源 (Media)</span>
-                <span class="cat-num">23.1 GB (18%)</span>
-              </div>
-            </div>
-            <div class="cat-pill">
-              <span class="cat-badge badge-amber"></span>
-              <div class="cat-info">
-                <span class="cat-title">归档与备份 (Archives)</span>
-                <span class="cat-num">15.1 GB (12%)</span>
-              </div>
-            </div>
+            <span v-if="!distribution.categories.length">暂无登记文件</span>
           </div>
         </BaseCard>
       </div>
@@ -185,7 +166,7 @@ function handleDownload(row: any) {
         </el-table-column>
         <el-table-column prop="fileSize" label="大小" width="84">
           <template #default="{ row }">
-            <span>{{ row.fileSize ? (Number(row.fileSize) / 1024).toFixed(1) + ' KB' : '1.0 MB' }}</span>
+            <span>{{ row.fileSize == null ? '—' : fileSize(Number(row.fileSize)) }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="visibility" label="可见性" width="88">
@@ -195,28 +176,31 @@ function handleDownload(row: any) {
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="status" label="状态" width="86">
-          <template #default>
-            <el-tag type="success" size="small"><el-icon><CircleCheck /></el-icon> 正常</el-tag>
+        <el-table-column prop="status" label="台账状态" width="96">
+          <template #default="{ row }">
+            <el-tag size="small">{{ ['ACTIVE','AVAILABLE','STORED'].includes(row.status) ? '已登记' : (row.status || '已登记') }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="255" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" :icon="View" @click="handlePreview(row)">预览</el-button>
-            <el-button link type="primary" :icon="CopyDocument" @click="handleCopyUrl(row)">复制直链</el-button>
-            <el-button link type="success" :icon="Download" @click="handleDownload(row)">下载</el-button>
+            <el-button link type="primary" :icon="CopyDocument" @click="copyFileObjectLink(row)">复制直链</el-button>
+            <el-button link type="success" :icon="Download" @click="handleFileObjectDownload(row)">下载</el-button>
           </template>
         </el-table-column>
       </el-table>
     </el-card>
 
     <!-- 预览面板 -->
-    <WorkspacePanel v-model="previewDialogVisible" :title="previewTitle" width="640px" destroy-on-close>
-      <div style="text-align: center; padding: 16px">
-        <img :src="previewUrl" alt="预览" style="max-width: 100%; max-height: 400px; border-radius: 6px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.1)" />
+    <WorkspacePanel v-model="previewDialogVisible" :title="previewItem?.fileName || '文件预览'" width="640px" destroy-on-close>
+      <div v-if="previewItem" style="text-align: center; padding: 16px">
+        <img v-if="previewImage && !previewFailed" :src="resolveAuthorizedFileUrl(fileObjectLink(previewItem), authStore.token)"
+          :alt="previewItem.fileName" style="max-width: 100%; max-height: 400px" @error="previewFailed = true" />
+        <p v-else>{{ previewFailed ? '图片未能读取，可点击下载查看原因。' : '请下载后查看此类型的文件。' }}</p>
       </div>
       <template #footer>
         <el-button @click="previewDialogVisible = false">关闭</el-button>
+        <el-button v-if="previewItem" type="primary" :icon="Download" @click="handleFileObjectDownload(previewItem)">下载文件</el-button>
       </template>
     </WorkspacePanel>
   </div>

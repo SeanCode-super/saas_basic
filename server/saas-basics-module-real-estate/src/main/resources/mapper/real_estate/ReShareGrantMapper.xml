@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReShareGrantMapper">
+ <select id="approvedBenefits" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReShareGrantMapper$Benefit">
+  SELECT discount_amount, benefits_json FROM biz_re_quote WHERE tenant_id=#{tenant} AND opportunity_id=#{opportunity}
+    AND unit_id=#{unit} AND price_version_at_quote=#{version} AND valid_until&gt;NOW() AND approval_status='APPROVED'
+  ORDER BY id DESC LIMIT 30
+ </select>
+</mapper>

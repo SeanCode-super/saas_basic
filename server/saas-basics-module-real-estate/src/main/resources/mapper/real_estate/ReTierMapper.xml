@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReTierMapper">
+ <insert id="add">INSERT INTO biz_re_tier_rule(tenant_id,project_id,effective_month,qualifying_units,bonus_pct,award_mode,created_by)
+  VALUES(#{t},#{r.projectId},#{r.effectiveMonth},#{r.qualifyingUnits},#{r.bonusPct},#{r.awardMode},#{user})</insert>
+ <select id="rules" resultType="com.saasbasics.platform.modules.real_estate.dto.CommissionTierRule">SELECT id,project_id,effective_month,qualifying_units,bonus_pct,award_mode FROM biz_re_tier_rule
+  WHERE tenant_id=#{t} AND project_id=#{p} ORDER BY effective_month DESC</select>
+ <select id="rule" resultType="com.saasbasics.platform.modules.real_estate.dto.CommissionTierRule">SELECT id,project_id,effective_month,qualifying_units,bonus_pct,award_mode FROM biz_re_tier_rule
+  WHERE tenant_id=#{t} AND project_id=#{p} AND effective_month&lt;=#{m} ORDER BY effective_month DESC LIMIT 1</select>
+ <insert id="makeLock">INSERT INTO biz_re_tier_member_month(tenant_id,project_id,beneficiary_id,signed_month) VALUES(#{t},#{p},#{u},#{m}) ON DUPLICATE KEY UPDATE signed_month=VALUES(signed_month)</insert>
+ <select id="lock" resultType="long">SELECT beneficiary_id FROM biz_re_tier_member_month WHERE tenant_id=#{t} AND project_id=#{p} AND beneficiary_id=#{u} AND signed_month=#{m} FOR UPDATE</select>
+ <select id="signedOrders" resultType="long">SELECT o.id FROM biz_re_order o JOIN biz_re_unit u ON u.tenant_id=o.tenant_id AND u.id=o.unit_id AND u.product_type IN ('RESIDENTIAL','APARTMENT') WHERE o.tenant_id=#{t} AND o.project_id=#{p} AND o.deleted=0
+  AND o.order_status='SIGNED' AND o.signed_at&gt;=#{start} AND o.signed_at&lt;#{end} AND (o.owner_user_id=#{u} OR EXISTS(SELECT 1 FROM biz_re_commission_ledger c
+      WHERE c.tenant_id=o.tenant_id AND c.order_id=o.id AND c.ledger_type='ACCRUAL' AND c.beneficiary_user_id=#{u}))
+  ORDER BY o.signed_at,o.id</select>
+ <select id="beneficiaries" resultType="long">SELECT DISTINCT beneficiary_user_id FROM biz_re_commission_ledger WHERE tenant_id=#{t} AND order_id=#{order} AND ledger_type='ACCRUAL' ORDER BY beneficiary_user_id</select>
+ <select id="originals" resultType="com.saasbasics.platform.modules.real_estate.entity.ReCommissionLedgerEntity">
+  SELECT c.*,c.commission_amount+COALESCE((SELECT SUM(r.commission_amount) FROM biz_re_commission_ledger r
+    WHERE r.tenant_id=c.tenant_id AND r.source_ledger_id=c.id AND r.ledger_type='CLAWBACK'),0) tier_eligible_amount
+  FROM biz_re_commission_ledger c JOIN biz_re_order o ON o.tenant_id=c.tenant_id AND o.id=c.order_id
+  WHERE c.tenant_id=#{t} AND c.project_id=#{p} AND c.beneficiary_user_id=#{u} AND c.ledger_type='ACCRUAL' AND o.order_status='SIGNED'
+  AND o.signed_at&gt;=#{start} AND o.signed_at&lt;#{end} ORDER BY c.id
+ </select>
+ <select id="activeAwards" resultType="com.saasbasics.platform.modules.real_estate.entity.ReCommissionLedgerEntity">
+  SELECT c.*,c.commission_amount+COALESCE((SELECT SUM(r.commission_amount) FROM biz_re_commission_ledger r
+    WHERE r.tenant_id=c.tenant_id AND r.source_ledger_id=c.id AND r.ledger_type='TIER_REVERSAL'),0) tier_eligible_amount
+  FROM biz_re_commission_ledger c WHERE c.tenant_id=#{t} AND c.tier_rule_id=#{rule} AND c.beneficiary_user_id=#{u}
+  AND c.ledger_type='TIER_BONUS' AND c.tier_base_month=#{m} ORDER BY c.id FOR UPDATE
+ </select>
+ <insert id="debt">INSERT INTO biz_re_personal_deficit_ledger(tenant_id,project_id,order_id,beneficiary_user_id,source_ledger_id,triggering_order_id,trigger_reason,deficit_amount,remaining_deficit_amount,settlement_month,status)
+  VALUES(#{t},#{award.projectId},#{award.orderId},#{award.beneficiaryUserId},#{source},#{trigger},'已发阶梯奖金回退',#{amount},#{amount},#{period},'PENDING_OFFSET')</insert>
+ <select id="debtSummary" resultType="map">SELECT MIN(id) id,COALESCE(SUM(deficit_amount),0) amount,COALESCE(SUM(remaining_deficit_amount),0) remaining,MAX(settlement_month) period FROM biz_re_personal_deficit_ledger
+  WHERE tenant_id=#{t} AND triggering_order_id=#{trigger} AND beneficiary_user_id=#{u}</select>
+</mapper>

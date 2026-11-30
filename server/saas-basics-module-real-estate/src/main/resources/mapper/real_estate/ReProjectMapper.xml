@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReProjectMapper">
+  <sql id="onSaleScope">
+    p.tenant_id = #{tenantId} AND p.deleted = 0 AND p.sale_status = 'ON_SALE'
+  </sql>
+  <sql id="mappedPoint">
+    p.longitude BETWEEN -180 AND 180 AND p.latitude BETWEEN -90 AND 90
+    AND (p.latitude != 0 OR p.longitude != 0)
+    AND UPPER(TRIM(p.coord_system)) IN ('WGS84','CGCS2000','GCJ02','BD09')
+  </sql>
+  <select id="onSaleCities" resultType="com.saasbasics.platform.modules.real_estate.dto.ReMapDtos$ProjectCity">
+    SELECT COALESCE(MAX(CASE WHEN RIGHT(TRIM(p.city),1) = '市' THEN TRIM(p.city) END), MIN(TRIM(p.city))) AS city,
+           COUNT(*) AS projectCount, SUM(CASE WHEN <include refid="mappedPoint"/> THEN 1 ELSE 0 END) AS mappedCount
+    FROM biz_re_project p
+    WHERE <include refid="onSaleScope"/> AND TRIM(p.city) != ''
+    GROUP BY CASE WHEN RIGHT(TRIM(p.city),1) = '市' AND CHAR_LENGTH(TRIM(p.city)) &gt; 1
+                  THEN LEFT(TRIM(p.city), CHAR_LENGTH(TRIM(p.city))-1) ELSE TRIM(p.city) END
+    ORDER BY COUNT(*) DESC, MIN(TRIM(p.city))
+  </select>
+  <select id="onSaleDirectory" resultType="com.saasbasics.platform.modules.real_estate.dto.ReMapDtos$DirectoryProjectRow">
+    SELECT p.id AS projectId, p.project_code AS projectCode, p.project_name AS projectName,
+           p.city, p.district, p.address, p.sales_office_address AS salesOfficeAddress, p.sale_mode AS saleMode, p.sale_status AS saleStatus,
+           p.longitude, p.latitude, p.coord_system AS coordSystem, CASE WHEN <include refid="mappedPoint"/> THEN 1 ELSE 0 END AS mapped,
+           (s.id IS NOT NULL AND s.image_width &gt; 0 AND s.image_height &gt; 0 AND JSON_TYPE(s.nodes_json) = 'ARRAY'
+            AND JSON_LENGTH(s.nodes_json) &gt; 0) AS hasModel
+    FROM biz_re_project p LEFT JOIN biz_re_sandtable s
+      ON s.id = p.sandtable_id AND s.project_id = p.id AND s.tenant_id = p.tenant_id
+    WHERE <include refid="onSaleScope"/> AND TRIM(p.city) IN (#{city}, CONCAT(#{city}, '市'))
+    <if test="beforeId != null"> AND p.id &lt; #{beforeId} </if>
+    <if test="keyword != ''">
+      AND (LOCATE(#{keyword}, p.project_name) &gt; 0 OR LOCATE(#{keyword}, p.registered_name) &gt; 0
+        OR LOCATE(#{keyword}, p.project_code) &gt; 0 OR LOCATE(#{keyword}, p.district) &gt; 0
+        OR LOCATE(#{keyword}, p.address) &gt; 0 OR LOCATE(#{keyword}, p.sales_office_address) &gt; 0)
+    </if>
+    ORDER BY p.id DESC LIMIT #{limit}
+  </select>
+  <select id="searchPlaces" resultType="com.saasbasics.platform.modules.real_estate.entity.ReProjectEntity">
+    SELECT id, project_name, registered_name, city, district, address, sales_office_address, longitude, latitude, coord_system
+    FROM biz_re_project
+    WHERE tenant_id = #{tenantId} AND deleted = 0 AND longitude IS NOT NULL AND latitude IS NOT NULL
+    <if test="city != null and city != ''">
+      AND TRIM(city) IN (#{city}, CONCAT(#{city}, '市'))
+    </if>
+      AND (LOCATE(#{keyword}, project_name) &gt; 0 OR LOCATE(#{keyword}, registered_name) &gt; 0
+        OR LOCATE(#{keyword}, address) &gt; 0 OR LOCATE(#{keyword}, sales_office_address) &gt; 0
+        OR LOCATE(#{keyword}, district) &gt; 0 OR LOCATE(#{keyword}, city) &gt; 0)
+    ORDER BY CASE WHEN project_name = #{keyword} OR registered_name = #{keyword} THEN 0
+                  WHEN LOCATE(#{keyword}, project_name) &gt; 0 OR LOCATE(#{keyword}, registered_name) &gt; 0 THEN 1 ELSE 2 END,
+             id DESC
+    LIMIT 10
+  </select>
+  <sql id="allPricedSaleableUnitsInCny">
+    COUNT(IF(q.saleable AND NOT q.is_cny, q.positive_price, NULL)) = 0
+  </sql>
+  <select id="inventorySummaries" resultType="com.saasbasics.platform.modules.real_estate.dto.ReProjectAndTradeDtos$InventorySummary">
+    SELECT q.project_id projectId, COUNT(q.unit_id) totalUnits, SUM(q.saleable) availableUnits,
+           CASE WHEN <include refid="allPricedSaleableUnitsInCny"/> THEN MIN(IF(q.saleable, q.positive_price, NULL)) END minPrice,
+           CASE WHEN <include refid="allPricedSaleableUnitsInCny"/> THEN MAX(IF(q.saleable, q.positive_price, NULL)) END maxPrice,
+           COALESCE(SUM(q.unit_version),0) roomVersions, MAX(q.project_version) projectVersion
+      FROM (
+        SELECT p.id project_id, p.version project_version, u.id unit_id, u.version unit_version,
+               IF(u.total_price &gt; 0, u.total_price, NULL) positive_price,
+               UPPER(TRIM(COALESCE(u.currency, ''))) COLLATE utf8mb4_bin = 'CNY' is_cny,
+               IF(<include refid="com.saasbasics.platform.modules.real_estate.mapper.ReUnitMapper.currentlySaleable"><property name="databaseClock" value="CURRENT_TIMESTAMP"/></include>, 1, 0) saleable
+          FROM biz_re_project p LEFT JOIN biz_re_unit u ON u.tenant_id = p.tenant_id AND u.project_id = p.id AND u.deleted = 0
+         WHERE p.tenant_id = #{tenantId} AND p.deleted = 0 AND p.id IN
+         <foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach>
+      ) q GROUP BY q.project_id
+  </select>
+</mapper>

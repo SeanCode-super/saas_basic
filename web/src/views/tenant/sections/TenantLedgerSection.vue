@@ -519,14 +519,7 @@ async function openQuotaDrawer(row: TenantRow) {
 const tenantStore = useTenantStore();
 
 function handleSwitchTenant(row: TenantRow) {
-  tenantStore.setCurrentTenant({
-    id: row.id,
-    code: row.tenantCode,
-    name: row.tenantName,
-    plan: row.packageName || "ENTERPRISE",
-    isolationMode: row.isolationMode
-  });
-  ElMessage.success(`已切换当前工作空间至「${row.tenantName} (${row.tenantCode})」！`);
+  tenantStore.switchTenant(row.tenantCode);
 }
 
 async function handleToggleStatus(row: TenantRow) {

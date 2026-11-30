@@ -11,6 +11,21 @@
         ORDER BY ur.id DESC
     </select>
 
+    <select id="selectWorkspaceRolePages" resultType="com.saasbasics.platform.modules.iam.dto.WorkspaceRoleView$Page">
+        SELECT r.id AS roleId,r.role_code AS roleCode,r.role_name AS roleName,d.dept_name AS department,m.menu_code AS menuCode
+        FROM iam_user_role ur
+        JOIN iam_role r ON r.tenant_id=ur.tenant_id AND r.id=ur.role_id AND r.deleted=0 AND r.status='ENABLED'
+        JOIN iam_role_menu g ON g.tenant_id=ur.tenant_id AND g.role_id=r.id AND g.deleted=0
+        JOIN iam_menu m ON m.tenant_id=g.tenant_id AND m.id=g.menu_id AND m.deleted=0 AND m.status='ENABLED'
+                       AND m.app_code=#{appCode} AND m.menu_type='MENU' AND m.visible=1
+        JOIN iam_user u ON u.tenant_id=ur.tenant_id AND u.id=ur.user_id AND u.deleted=0
+        LEFT JOIN iam_employee e ON e.tenant_id=u.tenant_id AND e.id=u.employee_id AND e.deleted=0
+        LEFT JOIN iam_department d ON d.tenant_id=e.tenant_id AND d.id=e.dept_id AND d.deleted=0
+        WHERE ur.tenant_id=#{tenantId} AND ur.user_id=#{userId} AND ur.deleted=0
+          AND (ur.expire_at IS NULL OR ur.expire_at &gt; #{now})
+        ORDER BY r.sort_no,r.id,m.sort_no,m.id
+    </select>
+
     <update id="deleteAssignments">
         UPDATE iam_user_role
         SET deleted = 1, deleted_at = NOW(3), updated_at = NOW(3),

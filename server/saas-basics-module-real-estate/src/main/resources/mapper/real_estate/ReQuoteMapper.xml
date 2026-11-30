@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReQuoteMapper">
+ <sql id="canSubscribe">
+   (q.approval_status='APPROVED' AND q.valid_until &gt; CURRENT_TIMESTAMP AND u.deleted=0
+    AND u.external_conflict_flag=0 AND u.price_version=q.price_version_at_quote
+    AND (u.unit_status='AVAILABLE' OR (u.unit_status='HELD' AND EXISTS (
+       SELECT 1 FROM biz_re_unit_hold_request h WHERE h.tenant_id=q.tenant_id AND h.unit_id=q.unit_id
+       AND h.opportunity_id=q.opportunity_id AND h.request_status='CONFIRMED' AND h.confirmed_until &gt; CURRENT_TIMESTAMP))))
+ </sql>
+ <select id="visible" resultType="com.saasbasics.platform.modules.real_estate.entity.ReQuoteEntity">
+  SELECT q.*,u.product_type,u.unit_label,<include refid="canSubscribe"/> AS subscribable FROM biz_re_quote q LEFT JOIN biz_re_unit u ON u.tenant_id=q.tenant_id AND u.id=q.unit_id JOIN biz_re_opportunity o ON o.tenant_id=q.tenant_id AND o.id=q.opportunity_id AND o.deleted=0
+  WHERE q.tenant_id=#{tenant}
+  <if test="project!=null">AND q.project_id=#{project}</if>
+  <if test="opp!=null">AND q.opportunity_id=#{opp}</if>
+  <if test="id!=null">AND q.id=#{id}</if>
+  <if test="beforeId!=null">AND q.id &lt; #{beforeId}</if>
+  <if test="eligible">AND <include refid="canSubscribe"/></if>
+  <if test="!scope.all">
+   AND (o.owner_user_id=#{scope.userId}
+    <if test="departmental"> OR o.dept_id IN <foreach collection="scope.departments" item="d" open="(" close=")" separator=",">#{d}</foreach></if>)
+  </if>
+  ORDER BY q.id DESC LIMIT #{limit}
+ </select>
+</mapper>

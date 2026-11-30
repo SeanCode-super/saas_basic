@@ -6,7 +6,7 @@
         <text class="page-title">移动审批中心</text>
         <text class="page-desc">在线审批单据、办理流转与历史追溯</text>
       </view>
-      <button class="apply-btn" @click="navToApply">
+      <button v-if="access.apply" class="apply-btn" @click="navToApply">
         <text class="apply-plus">+</text>
         <text class="apply-text">发起审批</text>
       </button>
@@ -17,6 +17,7 @@
       <view class="ios27-chip-group">
         <view
           class="ios27-chip"
+          v-if="access.tasks"
           :class="{ 'is-active': activeTab === 'pending' }"
           @click="activeTab = 'pending'"
         >
@@ -25,6 +26,7 @@
         </view>
         <view
           class="ios27-chip"
+          v-if="access.mine"
           :class="{ 'is-active': activeTab === 'my' }"
           @click="activeTab = 'my'"
         >
@@ -32,6 +34,7 @@
         </view>
         <view
           class="ios27-chip"
+          v-if="access.tasks"
           :class="{ 'is-active': activeTab === 'completed' }"
           @click="activeTab = 'completed'"
         >
@@ -46,11 +49,15 @@
     </view>
 
     <!-- 优雅空状态 -->
+    <view v-else-if="issue" class="state-box" role="alert">
+      <text>{{ issue }}</text><button @click="loadData(true)">重新读取</button>
+    </view>
+    <view v-else-if="!access.mine" class="state-box">当前岗位未开通个人审批。</view>
     <view v-else-if="currentList.length === 0" class="state-box">
       <AppEmpty
         type="task"
         :title="activeTab === 'pending' ? '当前暂无待办事项' : '暂无相关审批流单据'"
-        :desc="activeTab === 'pending' ? '所有待办审批已全部处理完毕，保持高效！' : '点击右上角即可随时发起新业务审批'"
+        :desc="activeTab === 'pending' ? '所有待办审批已全部处理完毕，保持高效！' : '当前列表没有审批单据'"
         action-text="刷新同步"
         @action="loadData(true)"
       />
@@ -94,7 +101,7 @@
         </view>
 
         <!-- 悬浮指令流光栏：精工连续曲率微圆角·量子极光未来感控制条 -->
-        <view v-if="activeTab === 'pending'" class="card-actions" @click.stop>
+        <view v-if="activeTab === 'pending' && access.handle" class="card-actions" @click.stop>
           <button class="btn btn-reject" @click="openActionModal(task, 'REJECT')">
             <AppIcon name="close" :size="13" color="#64748b" :stroke-width="2.2" />
             <text class="btn-label">驳回退回</text>
@@ -208,7 +215,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { onPullDownRefresh, onShow } from "@dcloudio/uni-app";
 import AppIcon from "../../components/ui/AppIcon.vue";
 import AppSkeleton from "../../components/ui/AppSkeleton.vue";
@@ -223,13 +230,21 @@ import {
 import { formatUserDisplayName } from "../../utils/dict";
 import { getCachedData, sessionGeneration, setCachedData } from "../../utils/warm-cache";
 
-const activeTab = ref<"pending" | "my" | "completed">("pending");
-const loading = ref(false);
+import { apiGetUserInfo } from "../../api/auth";
+import { workflowAccess } from "../../utils/workflow-access";
+import { currentReUser, estateViewScope } from "../../utils/re-navigation";
 
-// 核心优化：温热数据首帧挂载，点击 Tab 瞬间呈现，杜绝骨架屏闪烁
-const pendingTasks = ref<any[]>(getCachedData("WF_PENDING", []));
-const myInstances = ref<any[]>(getCachedData("WF_MY", []));
-const completedTasks = ref<any[]>(getCachedData("WF_COMPLETED", []));
+type Tab = "pending" | "my" | "completed";
+const activeTab = ref<Tab>("pending");
+const access = ref(workflowAccess(currentReUser()));
+const loading = ref(true), issue = ref("");
+const cacheKeys = { pending: "WF_PENDING", completed: "WF_COMPLETED", my: "WF_MY" };
+const rows = ref<Record<Tab, any[]>>({pending: [], my: [], completed: []});
+const pendingTasks = computed(() => rows.value.pending);
+const currentList = computed(() => rows.value[activeTab.value]);
+let sequence = 0;
+let profileSequence = 0;
+let checkingProfile = false, previousScope = "";
 
 // 操作弹窗状态
 const actionModalVisible = ref(false);
@@ -248,66 +263,71 @@ const currentPresetChips = computed(() => {
   return actionType.value === "AGREE" ? agreeChips : rejectChips;
 });
 
-const currentList = computed(() => {
-  if (activeTab.value === "pending") return pendingTasks.value;
-  if (activeTab.value === "my") return myInstances.value;
-  return completedTasks.value;
-});
-
-async function loadData(isRefresh = false) {
-  // 仅在无任何缓存数据时才展示骨架屏；已有数据时完全静默平滑对齐
-  if (!isRefresh && currentList.value.length === 0) {
-    loading.value = true;
-  }
+async function loadData(refreshProfile = false) {
+  const ticket = ++sequence, generation = sessionGeneration();
+  const current = () => ticket === sequence && generation === sessionGeneration();
   try {
-    const generation = sessionGeneration();
-    const [pList, mList, cList] = await Promise.all([
-      apiGetPendingTasks().catch(() => null),
-      apiGetMyInstances().catch(() => null),
-      apiGetCompletedTasks().catch(() => null)
-    ]);
-
-    if (generation !== sessionGeneration()) return;
-    const formatTask = (t: any) => ({
-      ...t,
-      instanceNo: (t.instanceNo || "SP-2026102601").replace("WF", "SP-"),
+    if (refreshProfile) {
+      const check = ++profileSequence;
+      checkingProfile = true;
+      try {
+        const user = await apiGetUserInfo();
+        if (check !== profileSequence || generation !== sessionGeneration()) return;
+        uni.setStorageSync("sb_current_user", JSON.stringify(user));
+        access.value = workflowAccess(user);
+        if (!access.value.tasks && access.value.mine) activeTab.value = "my";
+      } finally { if (check === profileSequence) checkingProfile = false; }
+    }
+    if (!current()) return;
+    const tab = activeTab.value;
+    issue.value = "";
+    for (const key of Object.keys(cacheKeys) as Tab[]) {
+      if (!(key === "my" ? access.value.mine : access.value.tasks)) {
+        rows.value[key] = [];
+        setCachedData(cacheKeys[key], null);
+      }
+    }
+    if (!(tab === "my" ? access.value.mine : access.value.tasks)) return;
+    const saved = getCachedData<any[] | null>(cacheKeys[tab], null);
+    loading.value = saved === null;
+    rows.value[tab] = saved ?? [];
+    const data = tab === "pending" ? await apiGetPendingTasks()
+      : tab === "completed" ? await apiGetCompletedTasks() : await apiGetMyInstances(access.value.tasks);
+    if (!current()) return;
+    rows.value[tab] = data.map(t => ({
+      ...t, instanceNo: t.instanceNo?.replace("WF", "SP-"),
       initiatorName: formatUserDisplayName(t.initiatorName, "平台管理员"),
       assigneeName: formatUserDisplayName(t.assigneeName, "审核人"),
-      createdAt: t.createdAt ? String(t.createdAt).replace("T", " ").substring(0, 16) : "刚刚"
-    });
-
-    if (Array.isArray(pList)) {
-      const formatted = pList.map(formatTask);
-      pendingTasks.value = formatted;
-      setCachedData("WF_PENDING", formatted);
+      createdAt: t.createdAt?.replace("T", " ").substring(0, 16)
+    }));
+    setCachedData(cacheKeys[tab], rows.value[tab]);
+  } catch (error: any) {
+    if (!current()) return;
+    if (error?.statusCode === 403 || error?.statusCode === 401) {
+      for (const key of Object.keys(cacheKeys) as Tab[]) { rows.value[key] = []; setCachedData(cacheKeys[key], null); }
     }
-    if (Array.isArray(mList)) {
-      const formatted = mList.map(formatTask);
-      myInstances.value = formatted;
-      setCachedData("WF_MY", formatted);
-    }
-    if (Array.isArray(cList)) {
-      const formatted = cList.map(formatTask);
-      completedTasks.value = formatted;
-      setCachedData("WF_COMPLETED", formatted);
-    }
+    issue.value = error?.statusCode === 403 ? "当前岗位没有这项审批权限" : "审批列表读取失败";
   } finally {
-    loading.value = false;
-    uni.stopPullDownRefresh();
+    if (current()) { loading.value = false; uni.stopPullDownRefresh(); }
   }
 }
 
-onMounted(() => {
-  loadData(true);
-});
-
+watch(activeTab, () => { if (!checkingProfile) void loadData(); }, {flush: "sync"});
 onShow(() => {
-  loadData(true);
+  const scope = estateViewScope();
+  if (scope !== previousScope) {
+    previousScope = scope;
+    access.value = workflowAccess(currentReUser());
+    rows.value={pending:[],my:[],completed:[]};
+    const allowed=activeTab.value==="my" ? access.value.mine : access.value.tasks;
+    const warm=allowed ? getCachedData<any[] | null>(cacheKeys[activeTab.value], null) : null;
+    rows.value[activeTab.value]=warm ?? [];
+    loading.value=warm===null;issue.value="";
+    actionModalVisible.value=false;detailModalVisible.value=false;currentSelectedTask.value=null;
+  }
+  void loadData(true);
 });
-
-onPullDownRefresh(() => {
-  loadData(true);
-});
+onPullDownRefresh(() => { void loadData(true); });
 
 function navToApply() {
   uni.navigateTo({ url: "/pages/workflow/apply" });
@@ -351,9 +371,7 @@ async function submitAction() {
   }
 }
 
-onMounted(() => {
-  loadData();
-});
+
 </script>
 
 <style scoped>

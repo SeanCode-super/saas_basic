@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
+import { useRoute } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   Calendar,
@@ -212,8 +213,11 @@ function refreshAll() {
   loadWorkspaceData();
 }
 
+const currentRoute=useRoute();
 onMounted(() => {
   refreshAll();
+  const linkedId=Number(currentRoute?.query?.instanceId);
+  if (Number.isSafeInteger(linkedId) && linkedId>0) viewInstanceDetail(linkedId);
 });
 
 onUnmounted(() => {

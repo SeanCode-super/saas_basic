@@ -4,6 +4,12 @@ import java.time.LocalDateTime;
 
 public class CrmFollowUpRecordResponse {
     private Long id;
+    private String eventSource = "FOLLOW_UP";
+    private String businessName;
+    public String getEventSource() { return eventSource; }
+    public void setEventSource(String value) { this.eventSource = value; }
+    public String getBusinessName() { return businessName; }
+    public void setBusinessName(String value) { this.businessName = value; }
     private String bizType;
     private Long bizId;
     private String followType;

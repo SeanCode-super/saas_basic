@@ -1,6 +1,9 @@
+import { notifyNavigationChange } from "@/utils/navigation-freshness";
 import { http } from "@/api/http";
 import type { ApiResponse } from "@/types/http";
 import type {
+  AssignmentChoice,
+  WorkspaceRoleView,
   AuthCurrentUser,
   AuthLoginRequest,
   AuthLoginResponse,
@@ -92,11 +95,13 @@ export async function loginBySso(payload: { channel: string; authCode: string; s
 
 export async function selectAuthContext(assignmentPublicId: string): Promise<AuthCurrentUser> {
   const response = await http.put<ApiResponse<AuthCurrentUser>>("/auth/context", { assignmentPublicId });
+  notifyNavigationChange();
   return response.data.data;
 }
 
 export async function clearAuthContext(): Promise<AuthCurrentUser> {
   const response = await http.delete<ApiResponse<AuthCurrentUser>>("/auth/context");
+  notifyNavigationChange();
   return response.data.data;
 }
 
@@ -119,3 +124,14 @@ export async function acceptTenantInvite(token: string, payload: TenantInviteAcc
   return response.data.data;
 }
 
+
+
+export async function fetchWorkspaceRoles(appCode: string) {
+  const response = await http.get<ApiResponse<WorkspaceRoleView[]>>("/auth/workspace-roles", { params: { appCode } });
+  return response.data.data;
+}
+
+export async function fetchAssignmentOptions() {
+  const response = await http.get<ApiResponse<AssignmentChoice[]>>("/auth/context-options");
+  return response.data.data;
+}

@@ -3,21 +3,15 @@ import { computed } from "vue";
 import { resolveAppMeta } from "@/config/app-taxonomy";
 import { useLocaleStore } from "@/stores/modules/locale";
 
-interface AtlasNavItem {
-  id: number | string;
-  code: string;
-  title: string;
-  path: string;
-  query: Record<string, string>;
-  children: AtlasNavItem[];
-}
+import type { MenuNavItem } from "@/stores/modules/menu";
+import MenuDirectoryPages from "./MenuDirectoryPages.vue";
 
 defineEmits<{
-  select: [item: AtlasNavItem];
+  select: [item: MenuNavItem];
 }>();
 
 const props = defineProps<{
-  apps: AtlasNavItem[];
+  apps: MenuNavItem[];
   activeCode?: string;
   title?: string;
   description?: string;
@@ -27,20 +21,17 @@ const props = defineProps<{
 const localeStore = useLocaleStore();
 
 const groupedApps = computed(() => {
-  const groups = new Map<string, AtlasNavItem[]>();
+  const groups = new Map<string, {key: string; label: string; items: MenuNavItem[]}>();
 
   for (const app of props.apps) {
-    const key = resolveAppMeta(app.code, app.title).cluster;
-    const current = groups.get(key) ?? [];
-    current.push(app);
+    const meta = resolveAppMeta(app.code, app.title, app.metaJson);
+    const key = meta.cluster;
+    const current = groups.get(key) || { key, label: meta.standalone ? app.title : localeStore.t(`cluster.${key}`), items: [] };
+    current.items.push(...(meta.standalone ? app.children : [app]));
     groups.set(key, current);
   }
 
-  return Array.from(groups.entries()).map(([key, items]) => ({
-    key,
-    label: localeStore.t(`cluster.${key}`),
-    items
-  }));
+  return Array.from(groups.values());
 });
 </script>
 
@@ -60,14 +51,7 @@ const groupedApps = computed(() => {
             {{ item.title }}
           </button>
           <div v-if="item.children.length" class="navigation-atlas__sections">
-            <button
-              v-for="child in item.children"
-              :key="child.id"
-              class="navigation-atlas__section-button"
-              @click="$emit('select', child)"
-            >
-              {{ child.title }}
-            </button>
+            <MenuDirectoryPages :nodes="item.children" @select="$emit('select', $event)" />
           </div>
         </article>
       </div>

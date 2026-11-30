@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReNotificationRouteMapper">
+ <insert id="insertOnce" useGeneratedKeys="true" keyProperty="id">
+   INSERT INTO biz_re_notification_route(tenant_id,event_type,target_user_id,opportunity_id,biz_version,title,sanitized_body,critical_flag,read_flag,escalated,escalated_to_user_id,escalate_deadline_at,created_at)
+   VALUES(#{tenantId},#{eventType},#{targetUserId},#{opportunityId},#{bizVersion},#{title},#{sanitizedBody},#{criticalFlag},0,0,#{escalatedToUserId},#{escalateDeadlineAt},#{createdAt})
+   ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)
+ </insert>
+ <select id="readIdentity" resultType="com.saasbasics.platform.modules.real_estate.entity.ReNotificationRouteEntity">
+ SELECT * FROM biz_re_notification_route WHERE tenant_id=#{tenantId} AND target_user_id=#{targetUserId} AND opportunity_id=#{opportunityId} AND biz_version=#{bizVersion} AND event_type=#{eventType} FOR UPDATE
+ </select>
+ <select id="recipientExists" resultType="boolean">SELECT EXISTS(SELECT 1 FROM iam_user WHERE tenant_id=#{tenant} AND id=#{user} AND status='ENABLED' AND deleted=0)</select>
+ <select id="due" resultType="com.saasbasics.platform.modules.real_estate.entity.ReNotificationRouteEntity">
+  SELECT n.id,n.tenant_id,n.event_type,n.target_user_id,n.opportunity_id,n.biz_version,m.id AS escalated_to_user_id
+  FROM biz_re_notification_route n JOIN iam_user u ON u.tenant_id=n.tenant_id AND u.id=n.target_user_id AND u.deleted=0
+   JOIN iam_employee e ON e.tenant_id=u.tenant_id AND e.id=u.employee_id AND e.deleted=0
+   JOIN iam_department d ON d.tenant_id=e.tenant_id AND d.id=e.dept_id AND d.deleted=0
+   LEFT JOIN iam_department parent ON parent.tenant_id=d.tenant_id AND parent.id=d.parent_id AND parent.deleted=0
+   JOIN iam_user m ON m.tenant_id=n.tenant_id AND m.deleted=0 AND m.status='ENABLED' AND m.id=CASE WHEN d.leader_user_id>0 AND d.leader_user_id&lt;>u.id THEN d.leader_user_id ELSE parent.leader_user_id END AND m.id&lt;>u.id
+  WHERE n.critical_flag=1 AND n.read_flag=0 AND n.escalated=0 AND n.escalate_deadline_at &lt;= #{now}
+  ORDER BY n.escalate_deadline_at,n.id LIMIT 100
+ </select>
+ <update id="claim">UPDATE biz_re_notification_route SET escalated=1,escalated_to_user_id=#{manager} WHERE tenant_id=#{tenant} AND id=#{id} AND read_flag=0 AND escalated=0 AND escalate_deadline_at &lt;= #{now}</update>
+ <update id="readOwn">UPDATE biz_re_notification_route SET read_flag=1,read_at=COALESCE(read_at,NOW()) WHERE tenant_id=#{tenant} AND id=#{id} AND target_user_id=#{actor}</update>
+ <select id="inbox" resultType="com.saasbasics.platform.modules.real_estate.entity.ReNotificationRouteEntity">
+   SELECT n.*,CASE WHEN n.event_type IN ('RE_OPPORTUNITY_CREATED','RE_POOL_CLAIMED')
+     OR n.event_type REGEXP '^(RE_ASSIGNMENT|RE_UNIT_ALERT|PHONE_RATE)_[0-9]+$'
+     THEN UNIX_TIMESTAMP(n.created_at) END queued_epoch
+   FROM biz_re_notification_route n WHERE n.tenant_id=#{tenant} AND n.target_user_id=#{actor}
+   <if test="id!=null">AND n.id=#{id}</if><if test="before!=null">AND n.id&lt;#{before}</if>
+   <if test="unread">AND n.read_flag=0</if>
+   ORDER BY n.id DESC LIMIT 50
+ </select>
+ <select id="targets" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReNotificationRouteMapper$Target">
+   WITH inbox AS (
+     SELECT id,tenant_id,opportunity_id,event_type,biz_version FROM biz_re_notification_route
+     WHERE tenant_id=#{tenant} AND target_user_id=#{actor}
+       AND id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+   )
+   SELECT n.id notification_id,'OPPORTUNITY' kind,o.id record_id,CAST(NULL AS UNSIGNED) project_id,o.opportunity_code reference
+   FROM inbox n JOIN biz_re_opportunity o ON o.tenant_id=n.tenant_id AND o.id=n.opportunity_id AND o.deleted=0 AND o.in_pool=0
+   WHERE n.event_type IN ('RE_OPPORTUNITY_CREATED','RE_POOL_CLAIMED')
+     AND (o.owner_user_id=#{actor} OR
+       (#{manager} AND o.visibility_scope!='SUMMARY_ONLY' AND (#{all} OR o.dept_id IN <foreach collection="depts" item="id" open="(" separator="," close=")">#{id}</foreach>)))
+   UNION ALL
+   SELECT n.id,'ASSIGNMENT',a.id,NULL,CONCAT(o.opportunity_code,' · 交接单 #',a.id)
+   FROM inbox n JOIN biz_re_opportunity_assignment a ON a.tenant_id=n.tenant_id AND a.opportunity_id=n.opportunity_id
+     AND a.id=CAST(IF(n.event_type REGEXP '^RE_ASSIGNMENT_[0-9]+$',SUBSTRING_INDEX(n.event_type,'_',-1),'0') AS UNSIGNED) AND n.event_type=CONCAT('RE_ASSIGNMENT_',a.id)
+   JOIN biz_re_opportunity o ON o.tenant_id=a.tenant_id AND o.id=a.opportunity_id AND o.deleted=0
+   WHERE (a.from_user_id=#{actor} OR a.to_user_id=#{actor} OR o.owner_user_id=#{actor}) AND (#{dispatch} OR (a.to_user_id=#{actor} AND a.status='PENDING_ACCEPT'))
+   UNION ALL
+   SELECT n.id,'UNIT',u.id,p.id,CONCAT(p.project_code,' · ',u.unit_label)
+   FROM inbox n JOIN biz_re_unit u ON u.tenant_id=n.tenant_id AND u.deleted=0
+     AND u.id=CAST(IF(n.event_type REGEXP '^RE_UNIT_ALERT_[0-9]+$',SUBSTRING_INDEX(n.event_type,'_',-1),'0') AS UNSIGNED) AND n.event_type=CONCAT('RE_UNIT_ALERT_',u.id)
+   JOIN biz_re_project p ON p.tenant_id=u.tenant_id AND p.id=u.project_id AND p.deleted=0
+   UNION ALL
+   SELECT n.id,'UNIT',u.id,p.id,CONCAT(p.project_code,' · ',u.unit_label)
+   FROM inbox n JOIN biz_re_price_proposal q ON n.event_type='UNIT_PRICE_CHANGED'
+     AND q.id=n.biz_version AND q.tenant_id=n.tenant_id AND q.status='APPROVED'
+   JOIN biz_re_unit u ON u.id=q.unit_id AND u.project_id=q.project_id AND u.tenant_id=q.tenant_id AND u.deleted=0
+   JOIN biz_re_project p ON p.id=u.project_id AND p.tenant_id=u.tenant_id AND p.deleted=0
+   UNION ALL
+   SELECT n.id,'PROTECTED',NULL,NULL,NULL
+   FROM inbox n LEFT JOIN biz_re_opportunity o ON o.tenant_id=n.tenant_id AND o.id=n.opportunity_id AND o.deleted=0
+   WHERE n.opportunity_id>0 AND (o.id IS NULL OR o.in_pool=1 OR o.visibility_scope='SUMMARY_ONLY'
+     OR (o.owner_user_id&lt;>#{actor} AND NOT (#{manager} AND (#{all} OR COALESCE(o.dept_id,0) IN
+       <foreach collection="depts" item="id" open="(" separator="," close=")">#{id}</foreach>))))
+ </select>
+</mapper>

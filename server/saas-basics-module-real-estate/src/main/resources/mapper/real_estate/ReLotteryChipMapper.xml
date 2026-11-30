@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReLotteryChipMapper">
+
+    <update id="claimSelectionSlotAtomic">
+        UPDATE biz_re_lottery_chip
+        SET selection_status = 'SELECTED',
+            selected_unit_id = #{unitId},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{chipId}
+          AND selection_status='CALLED' AND call_expires_at &gt;= #{now}
+          AND version = #{expectedVersion}
+    </update>
+
+    <select id="lockProject" resultType="long">SELECT id FROM biz_re_project WHERE tenant_id=#{tenant} AND id=#{project} FOR UPDATE</select>
+    <select id="selectionStatus" resultType="string">SELECT selection_status FROM biz_re_lottery_chip WHERE tenant_id=#{tenant} AND id=#{chip}</select>
+    <select id="lockProjectForChip" resultType="long">
+      SELECT p.id FROM biz_re_project p JOIN biz_re_lottery_chip c ON c.project_id=p.id AND c.tenant_id=p.tenant_id
+      WHERE p.tenant_id=#{tenant} AND c.id=#{chip} FOR UPDATE
+    </select>
+    <select id="nextRank" resultType="long">
+      SELECT id FROM biz_re_lottery_chip WHERE tenant_id=#{tenant} AND project_id=#{project} AND batch_code=#{batch}
+       AND lottery_rank IS NOT NULL AND selection_status='REGISTERED' ORDER BY lottery_rank LIMIT 1
+    </select>
+    <update id="callNext">UPDATE biz_re_lottery_chip SET selection_status='CALLED',call_expires_at=#{expiry},version=version+1
+       WHERE tenant_id=#{tenant} AND id=#{chip} AND selection_status='REGISTERED'</update>
+    <update id="expireCall">UPDATE biz_re_lottery_chip SET selection_status='SKIPPED',version=version+1
+       WHERE tenant_id=#{tenant} AND id=#{chip} AND selection_status='CALLED' AND call_expires_at &lt; #{now}</update>
+    <select id="dueCalls" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReLotteryChipMapper$ExpiredCall">
+      SELECT c.tenant_id,c.id,t.tenant_code FROM biz_re_lottery_chip c JOIN plat_tenant t ON t.id=c.tenant_id WHERE c.selection_status='CALLED' AND c.call_expires_at &lt; #{now} ORDER BY c.call_expires_at LIMIT 100
+    </select>
+</mapper>

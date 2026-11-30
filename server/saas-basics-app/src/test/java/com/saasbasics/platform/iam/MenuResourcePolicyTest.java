@@ -167,7 +167,7 @@ class MenuResourcePolicyTest {
                 102L, 1L, 0L, "MENU", "dyn_form_1", "平台动态菜单", null, null,
                 null, null, true, false, 30, "ENABLED", null, null
         );
-        when(menuMapper.selectMenuList()).thenReturn(List.of(tenantMenu, platformMenu, platformDynMenu));
+        when(menuMapper.selectNavigationMenus(2L)).thenReturn(List.of(tenantMenu, platformMenu, platformDynMenu));
 
         MenuPermissionService service = permissionService(menuMapper, permissionMapper);
         AuthPrincipal tenantSuperAdmin = new AuthPrincipal(
@@ -194,7 +194,7 @@ class MenuResourcePolicyTest {
                 102L, 1L, 0L, "MENU", "dyn_form_1", "平台动态菜单", null, null,
                 null, null, true, false, 20, "ENABLED", null, null
         );
-        when(menuMapper.selectMenuList()).thenReturn(List.of(platformMenu, platformDynMenu));
+        when(menuMapper.selectNavigationMenus(2L)).thenReturn(List.of(platformMenu, platformDynMenu));
 
         MenuPermissionService service = permissionService(menuMapper, permissionMapper);
         AuthPrincipal tenantSuperAdmin = new AuthPrincipal(

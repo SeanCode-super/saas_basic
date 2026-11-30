@@ -53,8 +53,14 @@ public class TenantFeatureGuardInterceptor implements HandlerInterceptor {
         AuthPrincipal principal = AuthContext.get();
         if (annotation.installedRevision() > 0) {
             TenantAppAccess access = installations.getIfAvailable();
-            if (principal == null || principal.tenantId() == null || access == null
-                    || !access.isInstalled(principal.tenantId(), annotation.value(), annotation.installedRevision())) {
+            if (principal == null || principal.tenantId() == null || access == null) {
+                throw new BizException("TENANT_FEATURE_NOT_SUBSCRIBED", annotation.message());
+            }
+            var status = access.availability(principal.tenantId(), annotation.value(), annotation.installedRevision());
+            if (status == TenantAppAccess.Availability.SERVER_REVISION_BEHIND) {
+                throw new BizException("TENANT_APP_VERSION_UNAVAILABLE", "此应用已开通，当前服务版本过低。请联系平台管理员更新服务后重试。");
+            }
+            if (status != TenantAppAccess.Availability.AVAILABLE) {
                 throw new BizException("TENANT_FEATURE_NOT_SUBSCRIBED", annotation.message());
             }
             return true;

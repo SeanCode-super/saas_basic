@@ -168,6 +168,26 @@ public class CredentialVaultService {
         return prefix + "****" + suffix;
     }
 
+    /** Active digest first, followed by readable historical key versions during index rotation. */
+    public java.util.List<String> blindIndexes(String purpose,String normalized) {
+        if (!properties.isEnabled()) throw new BizException("VAULT_DISABLED","凭据库未启用，无法处理敏感索引");
+        var versions=new java.util.LinkedHashSet<String>();versions.add(activeKeyVersion());
+        if (properties.getPreviousKeys()!=null) versions.addAll(properties.getPreviousKeys().keySet());
+        var result=new java.util.ArrayList<String>();
+        try {
+            for (String version:versions) {
+                String material=resolveKeyMaterial(version);
+                if (material==null || material.isBlank()) throw new BizException("VAULT_KEY_NOT_FOUND","缺少敏感索引密钥");
+                var mac=javax.crypto.Mac.getInstance("HmacSHA256");
+                mac.init(new SecretKeySpec(material.getBytes(StandardCharsets.UTF_8),"HmacSHA256"));
+                byte[] scoped=mac.doFinal(("tianshu:blind-index:"+purpose).getBytes(StandardCharsets.UTF_8));
+                mac.init(new SecretKeySpec(scoped,"HmacSHA256"));
+                result.add("h2:"+version+":"+HexFormat.of().formatHex(mac.doFinal(normalized.getBytes(StandardCharsets.UTF_8))));
+            }
+            return result;
+        } catch(GeneralSecurityException error) {throw new IllegalStateException("HmacSHA256 unavailable",error);}
+    }
+
     public String fingerprint(String value) {
         if (value == null || value.isBlank()) {
             return "";

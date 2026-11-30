@@ -193,6 +193,40 @@ class TransportCryptoEngineAndFilterTest {
     }
 
     @Test
+    void protectedContractFileRequiresEncryptedGetAndReturnsExactBinaryContent() throws Exception {
+        TestFixture fixture=newFixture();
+        fixture.policyService().updatePolicy(new TransportCryptoPolicySnapshot(
+                TransportCryptoMode.REQUIRED,TransportScopeMode.ALL_API,TransportCryptoPolicySnapshot.ALGORITHM_SUITE,
+                true,true,true,true,300,List.of("/api/**"),List.of("/api/security/transport/policy"),List.of(),5L,Instant.now(),"contract documents"));
+        String path="/api/real-estate/orders/164/buyer-documents/25/content";
+        var plain=new MockHttpServletRequest("GET",path);
+        plain.addParameter("purpose","MORTGAGE");
+        var denied=new MockHttpServletResponse();
+        fixture.filter().doFilter(plain,denied,(request,response)->org.junit.jupiter.api.Assertions.fail("明文请求不得进入合同控制器"));
+        assertThat(denied.getStatus()).isEqualTo(428);
+        assertThat(denied.getContentAsString()).contains("TRANSPORT_ENCRYPTION_REQUIRED");
+        var session=clientNegotiate(fixture.keyRing().getActiveKey(),"buyer-document-nonce-fixture");
+        byte[] iv=new byte[12];RNG.nextBytes(iv);
+        String aad=TransportCryptoService.buildAad("QRY","GET",path,session.kid(),session.ts(),session.nonce());
+        var signed=new MockHttpServletRequest("GET",path);
+        signed.addHeader(TransportCryptoFilter.HEADER_ENCRYPTED,"1");
+        signed.addHeader(TransportCryptoFilter.HEADER_KID,session.kid());
+        signed.addHeader(TransportCryptoFilter.HEADER_EPK,session.epkB64());
+        signed.addHeader(TransportCryptoFilter.HEADER_TS,session.ts());
+        signed.addHeader(TransportCryptoFilter.HEADER_NONCE,session.nonce());
+        signed.addHeader(TransportCryptoFilter.HEADER_ENC_QUERY,Base64.getEncoder().encodeToString(iv)+"."+encryptGcm(session.reqKey(),iv,"purpose=MORTGAGE",aad));
+        byte[] pdf="%PDF-1.4\nsynthetic-evidence".getBytes(StandardCharsets.US_ASCII);
+        var result=new MockHttpServletResponse();
+        fixture.filter().doFilter(signed,result,(request,response)->{
+            assertThat(request.getParameter("purpose")).isEqualTo("MORTGAGE");
+            response.setContentType("application/pdf");
+            response.getOutputStream().write(pdf);
+        });
+        assertThat(result.getStatus()).isEqualTo(200);
+        assertThat(result.getContentAsByteArray()).isEqualTo(pdf);
+    }
+
+    @Test
     void enforcesSensitiveScopeAndSupportsKeyRotationGraceWindow() throws Exception {
         TestFixture f = newFixture();
         f.policyService().updatePolicy(new TransportCryptoPolicySnapshot(

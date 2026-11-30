@@ -1,0 +1,47 @@
+package com.saasbasics.platform.modules.real_estate.dto;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
+public record ReOpportunityDetailResponse(
+        Long id,
+        String opportunityCode,
+        String title,
+        Long crmBusinessId,
+        Long primaryCustomerId,
+        Long familyId,
+        Long ownerUserId,
+        String ownerUserName,
+        String sourceType,
+        String originalSource,
+        String originChannel,
+        String visibilityScope,
+        boolean summaryRestricted,
+        String stage,
+        Integer intentLevel,
+        String intentBasis,
+        String purpose,
+        String paymentMethod,
+        String budgetCurrency,
+        BigDecimal budgetMin,
+        BigDecimal budgetMax,
+        BigDecimal downPaymentMin,
+        BigDecimal downPaymentMax,
+        BigDecimal monthlyPayMin,
+        BigDecimal monthlyPayMax,
+        LocalDate plannedMoveInDate,
+        LocalDate plannedDecisionDate,
+        boolean oldHomeSaleDependent,
+        String oldHomeNotes,
+        String blockersText,
+        String nextAction,
+        LocalDateTime nextActionDueAt,
+        String deferReason,
+        String customFieldsJson,
+        Integer version,
+        List<ReFamilyMemberResponse> familyMembers,
+        List<ReCandidateProjectResponse> candidateProjects,
+        List<RePreferenceResponse> preferences
+) {}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReStoreOaItemMapper">
+ <select id="lockItem" resultType="com.saasbasics.platform.modules.real_estate.entity.ReStoreOaItemEntity">
+   SELECT * FROM biz_re_store_oa_item WHERE tenant_id=#{tenantId} AND id=#{id} FOR UPDATE
+ </select>
+ <select id="completedWorkflowItems" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReStoreOaItemMapper$Outcome">
+   SELECT i.id,i.tenant_id tenantId,w.status,t.tenant_code FROM biz_re_store_oa_item i JOIN plat_tenant t ON t.id=i.tenant_id JOIN wf_process_instance w
+   ON w.tenant_id=i.tenant_id AND w.id=i.workflow_instance_id AND w.deleted=0
+   WHERE i.status='PENDING' AND w.status IN ('APPROVED','REJECTED','CANCELLED') ORDER BY i.id LIMIT 100
+ </select>
+</mapper>

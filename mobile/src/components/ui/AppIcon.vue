@@ -98,6 +98,11 @@
         <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
       </g>
 
+      <g v-else-if="name === 'wallet'">
+        <path d="M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14v10H6a3 3 0 0 1-3-3V7"/><path d="M20 12h-4v5h4"/>
+      </g>
+      <g v-else-if="name === 'chart'"><path d="M4 3v17h17M8 15v-4m5 4V7m5 8V9"/></g>
+
       <!-- 清理缓存 / 扫帚 -->
       <g v-else-if="name === 'broom' || name === 'clean'">
         <path d="m14 12 4-4a2.83 2.83 0 0 0-4-4l-4 4" />
@@ -204,6 +209,13 @@
       <g v-else-if="name === 'mail' || name === 'email'">
         <rect width="20" height="16" x="2" y="4" rx="2" />
         <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+      </g>
+
+      <g v-else-if="name === 'chevron-down'"><path d="m6 9 6 6 6-6"/></g>
+      <g v-else-if="name === 'plus'"><path d="M12 5v14M5 12h14"/></g>
+      <g v-else-if="name === 'locate'">
+        <circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/>
+        <path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>
       </g>
 
       <!-- 箭头向右 -->

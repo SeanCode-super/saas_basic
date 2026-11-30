@@ -181,6 +181,14 @@
       </view>
 
       <view class="form-body">
+        <view v-if="editingCompany" class="company-picker">
+          <label for="company-code">企业编号</label>
+          <view class="company-picker-controls">
+            <input id="company-code" v-model="companyCode" aria-label="企业编号" placeholder="管理员提供的企业编号" :maxlength="64" confirm-type="done" @confirm="applyCompany" />
+            <button class="forgot-btn" :disabled="!companyCode.trim()" @click="applyCompany">确认</button>
+          </view>
+        </view>
+        <text v-if="companyError" class="company-error" role="alert">{{ companyError }}</text>
         <!-- 账号输入 -->
         <view class="input-cell" :class="{ 'is-focused': focusField === 'username' }">
           <view class="cell-icon">
@@ -224,6 +232,7 @@
         </view>
         <!-- 辅助操作 -->
         <view class="sub-actions-row">
+          <button class="forgot-btn" @click="toggleCompany">{{ editingCompany ? '收起企业编号' : isTenantPortal ? '切换企业' : '使用企业账号' }}</button>
           <button class="forgot-btn" @click="handleForgotPassword">忘记密码？</button>
         </view>
 
@@ -239,7 +248,9 @@
 </template>
 
 <script setup lang="ts">
+import { prewarmEstateHome } from "../../utils/re-home-data";
 import { clearMobileSession } from "../../utils/warm-cache";
+import { estateReturnPath } from "../../utils/re-page-link";
 import { computed, reactive, ref, watch } from "vue";
 import { onLoad, onUnload } from "@dcloudio/uni-app";
 import { apiLogin, apiGetPortalEntry, type PortalEntry } from "../../api/auth";
@@ -252,6 +263,9 @@ const mfaRequired = ref(false);
 const totpCode = ref("");
 const focusField = ref<"username" | "password" | null>(null);
 const portal = ref<PortalEntry | null>(null);
+const editingCompany = ref(false);
+const companyCode = ref("");
+const companyError = ref("");
 const svgUid = "ts-mobile";
 
 // 完美继承 PC 端明亮模式下的天体轨调色盘
@@ -328,8 +342,9 @@ function extractTenantCodeFromUrl(query?: any): string {
 }
 
 let portalRevision = 0;
-function selectPortal(code: string) {
+function selectPortal(code: string, manual = false) {
   const revision = ++portalRevision;
+  companyError.value = "";
   form.tenantCode = code;
   form.clientId = "";
   portal.value = null;
@@ -343,7 +358,25 @@ function selectPortal(code: string) {
       form.clientId = entry.clientId;
       form.tenantCode = entry.tenantCode || code;
     })
-    .catch(() => {});
+    .catch(() => {
+      if (manual && revision === portalRevision) {
+        companyError.value = "未能加载企业入口，请核对编号和网络后重试";
+        editingCompany.value = true;
+      }
+    });
+}
+
+function toggleCompany() {
+  companyCode.value = isTenantPortal.value ? form.tenantCode : "";
+  companyError.value = "";
+  editingCompany.value = !editingCompany.value;
+}
+
+function applyCompany() {
+  const code = companyCode.value.trim();
+  if (!code) return;
+  editingCompany.value = false;
+  selectPortal(code, true);
 }
 
 // #ifdef H5
@@ -354,8 +387,10 @@ function syncPortalFromHash() {
 }
 // #endif
 
+let returnTo = "";
 onLoad(query => {
-  selectPortal(extractTenantCodeFromUrl(query));
+  returnTo = estateReturnPath(query?.returnTo);
+  selectPortal(extractTenantCodeFromUrl(query) || String(uni.getStorageSync("sb_tenant_code") || ""));
   // #ifdef H5
   window.addEventListener("hashchange", syncPortalFromHash);
   // #endif
@@ -415,6 +450,7 @@ async function handleLogin() {
     };
     const res = await apiLogin(payload);
     clearMobileSession();
+    uni.setStorageSync("sb_login_epoch", String(Date.now()));
     uni.setStorageSync("sb_access_token", res.accessToken);
     uni.setStorageSync("sb_refresh_token", res.refreshToken);
     if (res.currentUser?.tenantId) {
@@ -426,9 +462,10 @@ async function handleLogin() {
     if (res.currentUser) {
       uni.setStorageSync("sb_current_user", JSON.stringify(res.currentUser));
     }
+    if (!returnTo || returnTo === "/pages/index/index") void prewarmEstateHome().catch(() => {});
     uni.showToast({ title: "登录成功", icon: "success" });
     setTimeout(() => {
-      uni.reLaunch({ url: "/pages/index/index" });
+      uni.reLaunch({ url: returnTo || "/pages/index/index" });
     }, 400);
   } catch (err: any) {
     if (err?.code === "AUTH_MFA_REQUIRED" || err?.code === "AUTH_MFA_INVALID") mfaRequired.value = true;
@@ -745,10 +782,16 @@ async function handleLogin() {
 }
 .sub-actions-row {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   margin: 2px 0 4px;
 }
+.company-picker { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: #263853; }
+.company-picker-controls { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #8795aa; }
+.company-picker-controls input { flex: 1; min-width: 0; min-height: 44px; font-size: 16px; }
+.company-error { color: #973830; font-size: 14px; }
 .forgot-btn {
+  min-height: 40px;
+  margin: 0;
   padding: 0 4px;
   font-size: 13px;
   color: #475877;

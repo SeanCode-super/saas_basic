@@ -1,3 +1,4 @@
+import { notifyNavigationChange } from "@/utils/navigation-freshness";
 import { http } from "@/api/http";
 import type { ApiResponse, PageResponse } from "@/types/http";
 import type {
@@ -116,12 +117,14 @@ export async function upgradeTenantApp(code: string, revision: number, tenantId?
   await http.put(`/tenant/apps/extensions/${encodeURIComponent(code)}/revision/${revision}`, null, {
     params: tenantId ? { tenantId } : {}
   });
+  notifyNavigationChange();
 }
 
 export async function subscribeTenantApp(payload: TenantAppSubscribePayload, tenantId?: number): Promise<TenantAppResponse> {
   const response = await http.post<ApiResponse<TenantAppResponse>>("/tenant/apps/subscribe", payload, {
     params: tenantId ? { tenantId } : {}
   });
+  notifyNavigationChange();
   return response.data.data;
 }
 
@@ -132,12 +135,14 @@ export async function updateTenantAppStatus(id: number, status: string, tenantId
       ...(tenantId ? { tenantId } : {})
     }
   });
+  notifyNavigationChange();
 }
 
 export async function toggleTenantAppAuthorization(payload: { appCode: string; enabled: boolean; remark?: string }, tenantId?: number): Promise<void> {
   await http.put<ApiResponse<void>>("/tenant/apps/authorize", payload, {
     params: tenantId ? { tenantId } : {}
   });
+  notifyNavigationChange();
 }
 
 export async function batchAuthorizeTenantApps(
@@ -147,10 +152,12 @@ export async function batchAuthorizeTenantApps(
   await http.put<ApiResponse<void>>("/tenant/apps/batch-authorize", payload, {
     params: tenantId ? { tenantId } : {}
   });
+  notifyNavigationChange();
 }
 
 export async function resetTenantPackageBaseline(tenantId?: number): Promise<void> {
   await http.post<ApiResponse<void>>("/tenant/apps/reset-package-baseline", null, {
     params: tenantId ? { tenantId } : {}
   });
+  notifyNavigationChange();
 }

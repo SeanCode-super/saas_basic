@@ -1,0 +1,640 @@
+import type {WorkPlanTiming} from "../../../shared/real-estate/calendar";
+import type { DemandHandover, PoolChoice } from "../../../shared/real-estate/crm";
+import type {Reminder, ReminderQuery} from "../../../shared/real-estate/notifications";
+import type { FollowUpCursor,FollowUpPage } from "../../../shared/real-estate/follow-up-history";
+import { request, uploadFile } from "../utils/request";
+import { collectMapPages } from "../../../shared/real-estate/project";
+import type { ProjectCity, ProjectDirectoryPage } from "../../../shared/real-estate/project-directory";
+import type { ProjectInventoryPage, ProjectInventoryQuery } from "../../../shared/real-estate/project-inventory";
+import type { MapPoint, PlaceSearch } from "../utils/re-project-location";
+
+export interface MobileReOpportunitySummary {
+  familyId?: number;
+  originChannel?:string;
+  originalSource?:string;
+  id: number;
+  opportunityCode: string;
+  title: string;
+  ownerUserName: string;
+  visibilityScope: "PUBLIC" | "SUMMARY_ONLY" | string;
+  summaryRestricted: boolean;
+  stage: string;
+  budgetCurrency?: string;
+  budgetMin?: number;
+  budgetMax?: number;
+  nextAction?: string;
+  version: number;
+}
+
+export function apiListRealEstateOpportunities(params?: { keyword?: string; stage?: string; customerId?: number; page?: number }) {
+  return request<MobileReOpportunitySummary[]>({
+    url: "/api/real-estate/opportunities",
+    method: "GET",
+    params: {
+      page: 1,
+      size: 50,
+      ...(params || {})
+    }
+  });
+}
+
+export function apiGetRealEstateOpportunityDetail(id: number) {
+  return request<any>({
+    url: `/api/real-estate/opportunities/${id}`,
+    method: "GET"
+  });
+}
+
+export function apiUpdateRealEstateOpportunity(id: number, payload: Record<string, any>) {
+  return request<any>({
+    url: `/api/real-estate/opportunities/${id}`,
+    method: "PUT",
+    data: payload
+  });
+}
+
+export function apiCreateRealEstateOpportunity(payload: Record<string, any>, idempotencyKey: string) {
+  return request<any>({
+    url: "/api/real-estate/opportunities",
+    method: "POST",
+    data: payload,
+    header: {
+      "Idempotency-Key": idempotencyKey
+    }
+  });
+}
+
+export function apiUpdateRealEstateVisibility(
+  id: number,
+  visibilityScope: "PUBLIC" | "SUMMARY_ONLY",
+  expectedVersion: number
+) {
+  return request<any>({
+    url: `/api/real-estate/opportunities/${id}/visibility`,
+    method: "PUT",
+    data: { visibilityScope, expectedVersion }
+  });
+}
+
+export function apiListRePoolOpportunities(page = 1) {
+  return request<any[]>({
+    url: "/api/real-estate/pools/opportunities",
+    params: { page, size: 20 },
+    method: "GET"
+  });
+}
+
+export function apiClaimRePoolOpportunity(opportunityId: number) {
+  return request<any>({
+    url: `/api/real-estate/opportunities/${opportunityId}/claim`,
+    method: "POST"
+  });
+}
+
+export function apiListMyReVisits(date: string) {
+  return request<any[]>({url:"/api/real-estate/visits/range",params:{startDate:date,endDate:date,scope:"MY"}});
+}
+
+export function apiListReDailyVisits(date?: string) {
+  return request<any[]>({
+    url: "/api/real-estate/visits/daily",
+    method: "GET",
+    params: date ? { date } : undefined
+  });
+}
+
+export function apiListReWorkPlans(date?: string) {
+  return request<any[]>({
+    url: "/api/real-estate/work-plans",
+    method: "GET",
+    params: date ? { date, endDate: date } : undefined
+  });
+}
+
+export function apiCompleteReWorkPlan(planId: number, resultNote?: string) {
+  return request<any>({
+    url: `/api/real-estate/work-plans/${planId}/complete`,
+    method: "POST",
+    data: { resultNote }
+  });
+}
+
+export function apiGenerateReAiDraft(opportunityId: number, transcript: string) {
+  return request<any>({
+    url: "/api/real-estate/ai/recaps/drafts",
+    method: "POST",
+    data: { opportunityId, transcript, inputMode: "TEXT" }
+  });
+}
+
+export function apiConfirmReAiDraft(draftId: number, editedQuoteOrSummary: string, idempotencyKey: string, editedPreferences: string[] = [], editedNextAction = "", confirmedNextDueAt?: string) {
+  return request<any>({
+    url: `/api/real-estate/ai/recaps/drafts/${draftId}/confirm`,
+    method: "POST",
+    data: { editedQuoteOrSummary, editedPreferences, editedNextAction, confirmedNextDueAt },
+    header: { "Idempotency-Key": idempotencyKey }
+  });
+}
+
+export function apiGetReProject(id:number,internal=false,silent=false) {
+  return request<any>({url:"/api/real-estate/projects/"+id,params:{externalView:!internal},silent});
+}
+export function apiMapInventory(projectId:number, query:ProjectInventoryQuery) {
+  return request<ProjectInventoryPage>({url:"/api/real-estate/projects/"+projectId+"/inventory-page",params:{...query},silent:true});
+}
+
+export function apiListReProjects(params?:{keyword?:string;beforeId?:number;size?:number;includeInternalContacts?:boolean}) {
+  return request<any[]>({
+    url: "/api/real-estate/projects",
+    params, method: "GET"
+  });
+}
+
+export function apiTradeRoomOptions(projectId:number,options:{keyword?:string;beforeId?:number;ids?:number[];size?:number}={}) {
+  return request<any[]>({url:"/api/real-estate/projects/"+projectId+"/trade-room-options",
+    params:{...options,ids:options.ids?.join(",")},silent:true});
+}
+
+export function apiListReProjectUnits(projectId: number,unitId?:number) {
+  return request<any[]>({
+    url: `/api/real-estate/projects/${projectId}/units`,
+    method: "GET",params:{unitId}
+  });
+}
+
+export function apiRequestReUnitHold(unitId: number, opportunityId: number) {
+  return request<any>({
+    url: "/api/real-estate/holds",
+    method: "POST",
+    data: { unitId, opportunityId }
+  });
+}
+
+export function apiMatchReAiUnits(opportunityId: number, projectId?: number, maxBudget?: number) {
+  return request<any>({
+    url: "/api/real-estate/ai/match-units",
+    method: "POST",
+    data: { opportunityId, projectId, maxBudget }
+  });
+}
+
+export function apiListReAlerts() {
+  return request<any[]>({
+    url: "/api/real-estate/alerts",
+    method: "GET"
+  });
+}
+
+export function apiSyncReOfflineDraft(draftType: string, targetId: number, clientVersion: number, localPayloadJson: string) {
+  return request<any>({
+    url: "/api/real-estate/offline/sync-draft",
+    method: "POST",
+    data: { draftType, targetId, clientVersion, localPayloadJson }
+  });
+}
+
+export function apiCreateReShareGrant(opportunityId: number, unitIds: number[], recipientPhoneLast4: string) {
+  return request<any>({
+    url: "/api/real-estate/public-shares",
+    method: "POST",
+    data: { opportunityId, unitIds, recipientPhoneLast4 }
+  });
+}
+
+export function apiListReMapProjects(city?: string, saleStatus?: string) {
+  return collectMapPages(beforeId=>request<any[]>({
+    url: "/api/real-estate/map/projects",
+    method: "GET",
+    params: { city, saleStatus, beforeId, size:200 }
+  }));
+}
+export function apiReProjectCities() {
+  return request<ProjectCity[]>({url:"/api/real-estate/map/project-cities",silent:true});
+}
+export function apiReCityProjectPage(city:string,keyword:string,beforeId?:number) {
+  return request<ProjectDirectoryPage>({url:"/api/real-estate/map/project-directory",
+    params:{city,keyword:keyword || undefined,beforeId,size:200},silent:true});
+}
+
+export function apiPageReFollowUps(opportunityId:number,before:FollowUpCursor|null) {
+  return request<FollowUpPage>({
+    url:`/api/real-estate/opportunities/${opportunityId}/follow-ups/history`,method:"GET",silent:true,
+    params:{size:25,beforeOccurredAt:before?.occurredAt,beforeId:before?.id}
+  });
+}
+
+export function apiAddReFollowUp(payload: {
+  opportunityId: number;
+  channel: string;
+  quoteOrSummary: string;
+  nextAction?: string;
+  nextDueAt?: string;
+}) {
+  return request<any>({
+    url: "/api/real-estate/follow-ups",
+    method: "POST",
+    data: payload
+  });
+}
+
+export function apiCreateReWorkPlan(payload: WorkPlanTiming & {
+  opportunityId?: number;
+  taskType?: string;
+  title: string;
+  planDate: string;
+}) {
+  return request<any>({
+    url: "/api/real-estate/work-plans",
+    method: "POST",
+    data: payload
+  });
+}
+
+export function apiScheduleReVisit(payload: {
+  opportunityId: number;
+  projectCode?: string;
+  visitKind: string;
+  channel: string;
+  candidateTime: string;
+  durationMinutes?: number;
+  confirmedByCustomer?: boolean;
+}) {
+  return request<any>({
+    url: "/api/real-estate/invitations",
+    method: "POST",
+    data: {
+      opportunityId: payload.opportunityId,
+      projectCode: payload.projectCode,
+      visitKind: payload.visitKind,
+      channel: payload.channel,
+      candidateTime: payload.candidateTime,
+      purpose: "移动端预约带看"
+    }
+  }).then((inv: any) => {
+    if (payload.confirmedByCustomer && inv?.id) {
+      return request<any>({
+        url: `/api/real-estate/invitations/${inv.id}/respond`,
+        method: "POST",
+        data: { status: "ACCEPTED", durationMinutes: payload.durationMinutes || 60 }
+      });
+    }
+    return inv;
+  });
+}
+
+export function apiRescheduleReVisit(visitId: number, newStartAt: string, reason: string) {
+  return request<any>({
+    url: `/api/real-estate/visits/${visitId}/reschedule`,
+    method: "POST",
+    data: { newStartAt, reason }
+  });
+}
+
+export async function apiListReTeamUsers() {
+  const members=await request<{id:number; label:string}[]>({url:"/api/real-estate/team/members",method:"GET"});
+  return members.map(row=>({...row,nickname:row.label,username:row.label}));
+}
+
+export function apiCompleteReVisit(
+  visitId: number,
+  outcome: "COMPLETED" | "NO_SHOW" | "CANCELLED" = "COMPLETED",
+  feedbackText = "现场到访完成",
+  nextPromise = "跟进客户意向",
+  cancelOrNoShowReason?: string
+) {
+  return request<any>({
+    url: `/api/real-estate/visits/${visitId}/complete`,
+    method: "POST",
+    data: {
+      outcome,
+      actualAttendeeCount: outcome === "COMPLETED" ? 1 : 0,
+      unitFeedbacks: feedbackText ? [feedbackText] : [],
+      nextPromise,
+      cancelOrNoShowReason
+    }
+  });
+}
+
+export function apiListReLeave() {
+  return request<any[]>({url:"/api/real-estate/leave-delegations",method:"GET"});
+}
+export function apiDecideReLeave(id:number,approved:boolean,delegateUserId?:number) {
+  return request<any>({url:`/api/real-estate/leave-delegations/${id}/decision`,method:"POST",params:{approved,delegateUserId}});
+}
+export function apiSubmitReLeave(delegateUserId:number,reason:string,startAt:string,endAt:string) {
+  return request<any>({
+    url: "/api/real-estate/leave-delegations",
+    method: "POST",
+    data: { startAt, endAt, reason, delegateUserId }
+  });
+}
+
+export function apiListReOrders(projectId?: number) {
+  return request<any[]>({
+    url: "/api/real-estate/orders",
+    method: "GET",
+    params: projectId ? { projectId } : undefined
+  });
+}
+
+export function apiGetRePurchaseSituation(opportunityId: number) {
+  return request<any>({
+    url: `/api/real-estate/opportunities/${opportunityId}/purchase-situation`,
+    method: "GET"
+  });
+}
+
+export function apiTriggerReAutoRecommend(opportunityId: number, triggerSource = "MOBILE_OPEN") {
+  return request<any>({
+    url: `/api/real-estate/opportunities/${opportunityId}/auto-recommend`,
+    method: "POST",
+    params: { triggerSource }
+  });
+}
+
+export function apiListReNotifications(params:ReminderQuery = {}) {
+  return request<Reminder[]>({
+    url: "/api/real-estate/notifications",
+    method: "GET",params
+  });
+}
+
+export function apiReopenReWorkPlan(planId: number) {
+  return request<any>({
+    url: `/api/real-estate/work-plans/${planId}/reopen`,
+    method: "POST"
+  });
+}
+
+export function apiListRePendingAssignments() {
+  return request<any[]>({
+    url: "/api/real-estate/assignments/pending",
+    method: "GET"
+  });
+}
+
+export function apiAcceptReAssignment(assignmentId: number) {
+  return request<any>({
+    url: `/api/real-estate/assignments/${assignmentId}/accept`,
+    method: "POST"
+  });
+}
+
+export function apiRejectReAssignment(assignmentId: number, reason = "日程冲突暂无法接待") {
+  return request<any>({
+    url: `/api/real-estate/assignments/${assignmentId}/reject`,
+    method: "POST",
+    data: { reason }
+  });
+}
+
+export function apiListReOfflineConflicts() {
+  return request<any[]>({
+    url: "/api/real-estate/offline/conflicts",
+    method: "GET"
+  });
+}
+
+export function apiResolveReOfflineConflict(conflictId: number, acceptLocal: boolean) {
+  return request<any>({
+    url: `/api/real-estate/offline/conflicts/${conflictId}/resolve`,
+    method: "POST",
+    params: { acceptLocal }
+  });
+}
+
+export function apiRevealReDelegateContact(visitId: number) {
+  return request<{ mobile:string }>({url:`/api/real-estate/visits/${visitId}/delegate-contact`,method:"POST"});
+}
+
+export function apiRevealReMemberPhone(memberId: number,totpCode?:string) {
+  return request<{ mobile: string }>({
+    url: `/api/real-estate/members/${memberId}/reveal-phone`,
+    method: "POST", data:totpCode?{totpCode}:undefined
+  });
+}
+
+export function apiAddReFamilyMember(opportunityId: number, payload: { salutation: string; mobile?: string;contactConsentMethod?:string }) {
+  return request<any>({
+    url: `/api/real-estate/opportunities/${opportunityId}/members`,
+    method: "POST",
+    data: payload
+  });
+}
+
+export function apiAddRePreference(
+  opportunityId: number,
+  payload: { category: string; requirementLevel: string; content: string; isJointRequirement?: boolean }
+) {
+  return request<any>({
+    url: `/api/real-estate/opportunities/${opportunityId}/preferences`,
+    method: "POST",
+    data: payload
+  });
+}
+
+export function apiListDemandPools() {
+  return request<PoolChoice[]>({ url: "/api/real-estate/pools", silent: true });
+}
+export function apiDropReOpportunityToPool(opportunityId: number, data: DemandHandover) {
+  return request<any>({
+    url: `/api/real-estate/opportunities/${opportunityId}/drop-to-pool`,
+    method: "POST",
+    data
+  });
+}
+
+export function apiUploadReVisitAudio(recordingId: number, filePath: string, durationSeconds: number) {
+  return uploadFile({ url: `/api/real-estate/visit-recordings/${recordingId}/audio`, filePath,
+    formData: { durationSeconds: String(durationSeconds) } });
+}
+
+export function apiListReRecommendations(id: number) {
+  return request<any[]>({ url: `/api/real-estate/opportunities/${id}/recommendations` });
+}
+
+export function apiListReHolds(projectId?: number) {
+  return request<any[]>({
+    url: "/api/real-estate/holds",
+    method: "GET",
+    params: projectId ? { projectId } : undefined
+  });
+}
+
+export function apiConfirmReAgencyHold(holdId: number, approved: boolean, confirmEvidence?: string) {
+  return request<any>({
+    url: `/api/real-estate/holds/${holdId}/confirm`,
+    method: "POST",
+    data: { approved, confirmEvidence }
+  });
+}
+
+export function apiListReQuotes(projectId?: number) {
+  return request<any[]>({
+    url: "/api/real-estate/quotes",
+    method: "GET",
+    params: projectId ? { projectId } : undefined
+  });
+}
+
+export function apiApproveReQuote(quoteId: number, approved: boolean) {
+  return request<any>({
+    url: `/api/real-estate/quotes/${quoteId}/approve`,
+    method: "POST",
+    params: { approved }
+  });
+}
+
+export function apiConfirmReSigning(orderId: number) {
+  return request<any>({
+    url: `/api/real-estate/orders/${orderId}/sign`,
+    method: "POST"
+  });
+}
+
+export function apiUpdateReMortgageStage(orderId: number, mortgageStage: string) {
+  return request<any>({
+    url: `/api/real-estate/orders/${orderId}/mortgage`,
+    method: "POST",
+    data: { mortgageStage }
+  });
+}
+
+export interface MobileOrphanDeal {
+  id:number;
+  projectId:number;
+  externalDealRef:string;
+  unitLabel:string;
+  dealAmount:number;
+  claimStatus:"UNCLAIMED"|"CLAIM_PENDING"|"REJECTED"|"APPROVED";
+  buyerMaskedName?:string|null;
+  claimUserId?:number|null;
+  claimOpportunityId?:number|null;
+  claimEvidence?:string|null;
+  approvedBy?:number|null;
+  canReview:boolean;
+}
+
+export function apiListReOrphanDeals(projectId?: number) {
+  return request<MobileOrphanDeal[]>({
+    url: "/api/real-estate/orphan-deals",
+    method: "GET",
+    params: projectId ? { projectId } : undefined
+  });
+}
+
+export function apiClaimReOrphanDeal(orphanDealId: number, opportunityId: number, claimEvidence: string) {
+  return request<MobileOrphanDeal>({
+    url: `/api/real-estate/orphan-deals/${orphanDealId}/claim`,
+    method: "POST",
+    data: { opportunityId, claimEvidence }
+  });
+}
+
+export function apiReviewReOrphanDeal(id: number, approved: boolean) {
+  return request<MobileOrphanDeal>({
+    url: `/api/real-estate/orphan-deals/${id}/approve`,
+    method: "POST",
+    params: { approved }
+  });
+}
+
+export function apiListReCommissionLedgers() {
+  return request<any[]>({
+    url: "/api/real-estate/commissions/ledgers",
+    method: "GET"
+  });
+}
+
+export function apiListReCommissionDisputes() {
+  return request<any[]>({
+    url: "/api/real-estate/commission-disputes",
+    method: "GET"
+  });
+}
+
+export function apiCreateReCommissionDispute(ledgerId: number, reasonCode: string, detailText: string) {
+  return request<any>({
+    url: "/api/real-estate/commission-disputes",
+    method: "POST",
+    data: { ledgerId, reasonCode, detailText }
+  });
+}
+
+export function apiResolveReCommissionDispute(disputeId: number, upheld: boolean, financeReply: string, adjustmentDelta = 0) {
+  return request<any>({
+    url: `/api/real-estate/commission-disputes/${disputeId}/resolve`,
+    method: "POST",
+    data: { upheld, financeReply, adjustmentDelta }
+  });
+}
+
+export function apiListRePersonalDeficits() {
+  return request<any[]>({
+    url: "/api/real-estate/commissions/personal-deficits",
+    method: "GET"
+  });
+}
+
+export function apiListReDirectExpenses() {
+  return request<any[]>({
+    url: "/api/real-estate/expenses",
+    method: "GET"
+  });
+}
+
+export function apiApproveReDirectExpense(expenseId: number, approved: boolean) {
+  return request<any>({
+    url: `/api/real-estate/expenses/${expenseId}/approve`,
+    method: "POST",
+    params: { approved }
+  });
+}
+
+export function apiSearchReCommunities(keyword: string, city: string) {
+  return request<PlaceSearch>({
+    url: "/api/real-estate/map/place-search",
+    method: "GET", silent: true,
+    params: { keyword, city }
+  });
+}
+
+export function apiDisplayCoordinate(point: MapPoint, source: string, target: string) {
+  return request<MapPoint>({url:"/api/real-estate/map/display-coordinate", silent:true,
+    params:{lng:point.lng,lat:point.lat,source,target}});
+}
+
+export function apiReverseReGeocode(lng: number, lat: number, coordSystem = "GCJ02") {
+  return request<any>({
+    url: "/api/real-estate/map/reverse-geocode",
+    method: "GET", silent: true,
+    params: { lng, lat, coordSystem }
+  });
+}
+
+export function apiCreateOrUpdateReProject(payload: {
+  registration?: import("../../../shared/real-estate/project").ProjectRegistration;
+  registeredName?: string; developerName?:string; agencyName?:string; propertyCompany?:string;
+  saleStatus?:string; inventoryFreshnessHours?:number; receivingLegalEntity?:string; panoramaUrl?:string;
+  businessHours?:string; contacts?:Array<{role?:string;name?:string;phone?:string;internalOnly?:boolean}>;
+  projectCode: string;
+  projectName: string;
+  city: string;
+  district?: string;
+  address?: string;
+  salesOfficeAddress?: string;
+  longitude?: number;
+  latitude?: number;
+  coordSystem?: string;
+  saleMode?: string;
+}) {
+  return request<any>({
+    url: "/api/real-estate/projects",
+    method: "POST",
+    data: payload
+  });
+}
+
+export function apiSyncFieldDraft(draft:import("../utils/re-offline-cache").FieldDraft) {
+  return request<{resolutionStatus:string}>({url:"/api/real-estate/offline/sync-draft",method:"POST",data:draft,silent:true});
+}
