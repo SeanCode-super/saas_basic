@@ -357,17 +357,24 @@ const clusterMetaMap = computed<Record<string, { label: string; icon: string }>>
 }));
 
 const appGroups = computed(() => {
-  const groups = new Map<string, { key: string; label: string; items: MenuNavItem[] }>();
+  const groups = new Map<string, { key: string; label: string; icon?: string; items: MenuNavItem[] }>();
 
   for (const app of apps.value) {
     const meta = resolveAppMeta(app.code, app.title, app.metaJson);
     if (meta.standalone) {
-      groups.set(meta.cluster, { key: meta.cluster, label: app.title, items: app.children });
+      const groupKey = app.code || meta.cluster;
+      groups.set(groupKey, {
+        key: groupKey,
+        label: app.title,
+        icon: app.icon || clusterMetaMap.value[meta.cluster]?.icon || "OfficeBuilding",
+        items: app.children
+      });
       continue;
     }
     const current = groups.get(meta.cluster) ?? {
       key: meta.cluster,
       label: clusterMetaMap.value[meta.cluster]?.label || localeStore.t(`cluster.${meta.cluster}`),
+      icon: clusterMetaMap.value[meta.cluster]?.icon,
       items: []
     };
     current.items.push(app);
@@ -395,7 +402,7 @@ const clusterTabs = computed(() => {
     .map((group) => ({
       key: group.key,
       label: clusterMetaMap.value[group.key]?.label || group.label,
-      icon: clusterMetaMap.value[group.key]?.icon || "Grid",
+      icon: group.icon || clusterMetaMap.value[group.key]?.icon || "Grid",
       items: group.items.filter((app) => app.navPosition !== "SIDE")
     }))
     .filter((group) => group.items.length > 0);
@@ -441,9 +448,10 @@ watch(
   (newApp, oldApp) => {
     if (newApp) {
       const meta = resolveAppMeta(newApp.code, newApp.title, newApp.metaJson);
-      if (meta?.cluster) {
-        activeCluster.value = meta.cluster;
-        ensureClusterExpanded(meta.cluster);
+      const groupKey = meta?.standalone ? (newApp.code || meta.cluster) : meta?.cluster;
+      if (groupKey) {
+        activeCluster.value = groupKey;
+        ensureClusterExpanded(groupKey);
       }
       if (!hasInitializedNav.value || (oldApp && oldApp.id !== newApp.id)) {
         ensureAppExpanded(newApp.id);
@@ -799,7 +807,7 @@ onMounted(() => {
                   @click="handleAppClick(group.items[0])"
                 >
                   <el-icon class="cluster-parent-icon">
-                    <component :is="clusterMetaMap[group.key]?.icon || 'DataBoard'" />
+                    <component :is="group.icon || clusterMetaMap[group.key]?.icon || 'DataBoard'" />
                   </el-icon>
                   <span class="cluster-parent-title">{{ group.label }}</span>
                 </button>
@@ -827,7 +835,7 @@ onMounted(() => {
                     @click="handleCollapsedClusterClick(group.key)"
                   >
                     <el-icon class="cluster-parent-icon">
-                      <component :is="clusterMetaMap[group.key]?.icon || 'Grid'" />
+                      <component :is="group.icon || clusterMetaMap[group.key]?.icon || 'Grid'" />
                     </el-icon>
                     <span class="cluster-parent-title">{{ group.label }}</span>
                   </button>
@@ -837,7 +845,7 @@ onMounted(() => {
                 <div class="rail-popover-menu">
                   <div class="rail-popover-header">
                     <el-icon class="rail-popover-icon">
-                      <component :is="clusterMetaMap[group.key]?.icon || 'Grid'" />
+                      <component :is="group.icon || clusterMetaMap[group.key]?.icon || 'Grid'" />
                     </el-icon>
                     <span class="rail-popover-title">{{ group.label }}</span>
                   </div>
@@ -883,7 +891,7 @@ onMounted(() => {
                   @click="toggleClusterExpanded(group.key)"
                 >
                   <el-icon class="cluster-parent-icon">
-                    <component :is="clusterMetaMap[group.key]?.icon || 'Grid'" />
+                    <component :is="group.icon || clusterMetaMap[group.key]?.icon || 'Grid'" />
                   </el-icon>
                   <span class="cluster-parent-title">{{ group.label }}</span>
                   <el-icon class="cluster-parent-arrow" :class="{ 'is-open': isClusterExpanded(group.key) }">
@@ -1548,17 +1556,17 @@ onMounted(() => {
             <div class="layout-toggle-row">
               <div class="toggle-meta">
                 <span class="toggle-title">品牌主题配色</span>
-                <span class="toggle-desc">支持曜石极光、松石森境、钛金琥珀与经典极光蓝</span>
+                <span class="toggle-desc">默认经典企业蓝，另提供沉稳石墨灰、清雅松墨绿与暖灰商务棕</span>
               </div>
               <el-radio-group
                 :model-value="themeStore.preset"
                 size="small"
-                @update:model-value="themeStore.setPreset($event === 'emerald' || $event === 'titanium' || $event === 'cobalt' ? $event : 'obsidian')"
+                @update:model-value="themeStore.setPreset($event === 'obsidian' || $event === 'emerald' || $event === 'titanium' ? $event : 'cobalt')"
               >
-                <el-radio-button value="obsidian">曜石</el-radio-button>
-                <el-radio-button value="emerald">松石</el-radio-button>
-                <el-radio-button value="titanium">钛金</el-radio-button>
-                <el-radio-button value="cobalt">极光</el-radio-button>
+                <el-radio-button value="cobalt">企业蓝</el-radio-button>
+                <el-radio-button value="obsidian">石墨灰</el-radio-button>
+                <el-radio-button value="emerald">松墨绿</el-radio-button>
+                <el-radio-button value="titanium">商务棕</el-radio-button>
               </el-radio-group>
             </div>
 
@@ -1824,16 +1832,16 @@ onMounted(() => {
     --rail-text-cluster-active: #0f172a;
     --rail-text-app: #1e293b;
     --rail-text-app-hover: #0f172a;
-    --rail-text-app-active: var(--sb-primary-color, #4f46e5);
+    --rail-text-app-active: var(--sb-primary-color, #2563eb);
     --rail-app-bg-hover: rgba(255, 255, 255, 0.62);
     --rail-app-bg-active: rgba(255, 255, 255, 0.94);
     --rail-expanded-bg: rgba(255, 255, 255, 0.50);
     --rail-expanded-text: #0f172a;
-    --rail-expanded-icon: var(--sb-primary-color, #4f46e5);
-    --rail-icon-color: var(--sb-primary-color, #4f46e5);
-    --rail-icon-active: var(--sb-primary-color, #4f46e5);
-    --rail-indicator: var(--sb-primary-color, #4f46e5);
-    --rail-indicator-glow: 0 0 8px rgba(79, 70, 229, 0.35);
+    --rail-expanded-icon: var(--sb-primary-color, #2563eb);
+    --rail-icon-color: #64748b;
+    --rail-icon-active: var(--sb-primary-color, #2563eb);
+    --rail-indicator: var(--sb-primary-color, #2563eb);
+    --rail-indicator-glow: 0 0 6px rgba(37, 99, 235, 0.22);
     --rail-arrow-color: #475569;
     --rail-tree-line: rgba(148, 163, 184, 0.42);
     --rail-footer-bg: rgba(255, 255, 255, 0.46);
@@ -4377,7 +4385,7 @@ html.dark .console-shell__rail.rail-theme--light {
   --rail-expanded-bg: rgba(30, 41, 59, 0.82);
   --rail-expanded-text: #f8fafc;
   --rail-expanded-icon: #60a5fa;
-  --rail-icon-color: #60a5fa;
+  --rail-icon-color: #94a3b8;
   --rail-icon-active: #60a5fa;
   --rail-indicator: #38bdf8;
   --rail-arrow-color: #94a3b8;
@@ -4417,7 +4425,7 @@ html:not([data-surface="glass"]) .console-shell__rail.rail-theme--light {
   --rail-app-bg-active: var(--sb-stage-bg);
   --rail-expanded-bg: rgba(113, 113, 122, 0.07);
   --rail-text-app-active: var(--sb-primary-color);
-  --rail-icon-color: var(--sb-primary-color);
+  --rail-icon-color: #64748b;
   --rail-icon-active: var(--sb-primary-color);
   --rail-indicator: var(--sb-primary-color);
 

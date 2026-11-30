@@ -8,7 +8,7 @@ export type SurfaceStyle = "matte" | "glass";
 
 const THEME_STORAGE_KEY = "sb-theme-mode";
 const DENSITY_STORAGE_KEY = "sb-table-density";
-const PRESET_STORAGE_KEY = "sb-theme-preset";
+const PRESET_STORAGE_KEY = "sb-theme-preset-v2";
 const SURFACE_STORAGE_KEY = "sb-surface-style-v3";
 
 function readInitialThemeMode(): ThemeMode {
@@ -32,13 +32,13 @@ function readInitialTableDensity(): TableDensity {
 
 function readInitialPreset(): ThemePreset {
   if (typeof window === "undefined") {
-    return "obsidian";
+    return "cobalt";
   }
   const stored = localStorage.getItem(PRESET_STORAGE_KEY);
   if (stored === "obsidian" || stored === "emerald" || stored === "titanium" || stored === "cobalt") {
     return stored;
   }
-  return "obsidian";
+  return "cobalt";
 }
 
 function readInitialSurface(): SurfaceStyle {

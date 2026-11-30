@@ -81,40 +81,40 @@ interface PresetPalette {
 
 const presetOptions: PresetPalette[] = [
   {
-    value: "obsidian",
-    label: "曜石极光",
-    color: "#6366f1",
-    rgb: "99, 102, 241",
-    btnMid: "#4338ca",
-    secondary: "#0ea5e9",
-    secondaryRgb: "14, 165, 233"
-  },
-  {
-    value: "emerald",
-    label: "松石森境",
-    color: "#14b8a6",
-    rgb: "20, 184, 166",
-    btnMid: "#0f766e",
+    value: "cobalt",
+    label: "经典企业蓝",
+    color: "#2563eb",
+    rgb: "37, 99, 235",
+    btnMid: "#1d4ed8",
     secondary: "#0284c7",
     secondaryRgb: "2, 132, 199"
   },
   {
-    value: "titanium",
-    label: "钛金琥珀",
-    color: "#f59e0b",
-    rgb: "245, 158, 11",
-    btnMid: "#d97706",
-    secondary: "#ea580c",
-    secondaryRgb: "234, 88, 12"
+    value: "obsidian",
+    label: "沉稳石墨灰",
+    color: "#334155",
+    rgb: "51, 65, 85",
+    btnMid: "#1e293b",
+    secondary: "#64748b",
+    secondaryRgb: "100, 116, 139"
   },
   {
-    value: "cobalt",
-    label: "极光青蓝",
-    color: "#3b82f6",
-    rgb: "59, 130, 246",
-    btnMid: "#1d4ed8",
-    secondary: "#06b6d4",
-    secondaryRgb: "6, 182, 212"
+    value: "emerald",
+    label: "清雅松墨绿",
+    color: "#047857",
+    rgb: "4, 120, 87",
+    btnMid: "#065f46",
+    secondary: "#0f766e",
+    secondaryRgb: "15, 118, 110"
+  },
+  {
+    value: "titanium",
+    label: "暖灰商务棕",
+    color: "#9a5b13",
+    rgb: "154, 91, 19",
+    btnMid: "#78350f",
+    secondary: "#78716c",
+    secondaryRgb: "120, 113, 108"
   }
 ];
 
