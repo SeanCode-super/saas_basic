@@ -121,4 +121,29 @@ public interface ReCockpitMapper {
             @Param("subtreeAdminFlag") int subtreeAdminFlag,
             @Param("remark") String remark,
             @Param("actor") Long actor);
+
+    @InterceptorIgnore(tenantLine = "true")
+    List<Map<String, Object>> queryPersonalRankings(
+            @Param("tenant") Long tenant,
+            @Param("all") boolean all,
+            @Param("depts") List<Long> depts,
+            @Param("actor") Long actor,
+            @Param("startDate") String startDate,
+            @Param("endDate") String endDate,
+            @Param("monthPrefix") String monthPrefix);
+
+    @InterceptorIgnore(tenantLine = "true")
+    List<Map<String, Object>> queryTeamRankings(
+            @Param("tenant") Long tenant,
+            @Param("all") boolean all,
+            @Param("depts") List<Long> depts,
+            @Param("startDate") String startDate,
+            @Param("endDate") String endDate,
+            @Param("monthPrefix") String monthPrefix);
+
+    @InterceptorIgnore(tenantLine = "true")
+    List<Map<String, Object>> queryProjectRankings(
+            @Param("tenant") Long tenant,
+            @Param("startDate") String startDate,
+            @Param("endDate") String endDate);
 }

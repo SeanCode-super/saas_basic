@@ -6,12 +6,10 @@ import { fetchAssignmentOptions, selectAuthContext, type AssignmentChoice } from
 import { useAuthStore } from "@/stores/modules/auth";
 import { useEstateJobStore } from "@/stores/modules/estate-job";
 import { useMenuStore } from "@/stores/modules/menu";
-import { useRealEstateStore } from "@/stores/modules/real-estate";
 
 const auth = useAuthStore();
 const jobs = useEstateJobStore();
 const menu = useMenuStore();
-const estate = useRealEstateStore();
 const route = useRoute();
 const router = useRouter();
 const assignments = ref<AssignmentChoice[]>([]);
@@ -57,7 +55,7 @@ async function load() {
 onMounted(load);
 </script>
 <template>
-  <div class="estate-job-context" aria-label="当前房产工作范围">
+  <div v-if="jobs.error || jobs.roles.length > 1 || assignments.length > 1" class="estate-job-context" aria-label="当前房产工作范围">
     <span v-if="jobs.error">岗位信息加载失败 <button type="button" @click="load">重试</button></span>
     <label v-else-if="jobs.roles.length > 1">
       岗位视图
@@ -67,7 +65,7 @@ onMounted(load);
       </select>
     </label>
     <span v-else>岗位 <b>{{ roleName }}</b></span>
-    <label v-if="assignments.length">
+    <label v-if="assignments.length > 1">
       任职
       <select :value="assignmentId || ''" :disabled="changing" @change="selectAssignment(($event.target as HTMLSelectElement).value)">
         <option value="" disabled>选择任职</option>
@@ -75,8 +73,6 @@ onMounted(load);
       </select>
     </label>
     <span>组织 <b>{{ department || assignment?.organizationName || auth.currentUser?.tenantName || auth.currentUser?.tenantCode }}</b></span>
-    <span v-if="estate.selectedProject">项目 <b>{{ estate.selectedProject.projectName }}</b></span>
-    <span v-if="estate.selectedProject?.receivingLegalEntity">收款法人 <b>{{ estate.selectedProject.receivingLegalEntity }}</b></span>
   </div>
 </template>
 <style scoped>

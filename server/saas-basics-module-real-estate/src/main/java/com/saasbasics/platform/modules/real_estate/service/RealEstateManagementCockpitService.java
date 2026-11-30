@@ -416,6 +416,129 @@ public class RealEstateManagementCockpitService {
         }
     }
 
+    public SalesRankingsResponse salesRankings(String rawPeriodType, String rawMonth, Long requestedDeptId) {
+        AuthPrincipal a = actor();
+        String periodType = rawPeriodType == null ? "MONTH" : rawPeriodType.trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("MONTH", "QUARTER", "YEAR").contains(periodType)) periodType = "MONTH";
+        LocalDate anchor = (rawMonth != null && rawMonth.matches("[0-9]{4}-(0[1-9]|1[0-2])"))
+                ? LocalDate.parse(rawMonth + "-01") : LocalDate.now().withDayOfMonth(1);
+        LocalDate start;
+        LocalDate end;
+        String periodLabel;
+        String monthPrefix;
+        if ("YEAR".equals(periodType)) {
+            start = anchor.withDayOfYear(1);
+            end = anchor.withMonth(12).withDayOfMonth(31);
+            periodLabel = anchor.getYear() + " 年度";
+            monthPrefix = String.valueOf(anchor.getYear());
+        } else if ("QUARTER".equals(periodType)) {
+            int q = (anchor.getMonthValue() - 1) / 3;
+            start = LocalDate.of(anchor.getYear(), q * 3 + 1, 1);
+            end = start.plusMonths(3).minusDays(1);
+            periodLabel = anchor.getYear() + " Q" + (q + 1);
+            monthPrefix = String.valueOf(anchor.getYear());
+        } else {
+            start = anchor;
+            end = anchor.plusMonths(1).minusDays(1);
+            periodLabel = anchor.format(MONTH_FMT);
+            monthPrefix = periodLabel;
+        }
+
+        var scope = operations.scope(a);
+        OrgTreeResponse tree = orgTree();
+        Map<Long, OrgNodeItem> nodeMap = new LinkedHashMap<>();
+        for (OrgNodeItem n : tree.nodes()) nodeMap.put(n.id(), n);
+
+        boolean queryAll = scope.all() && requestedDeptId == null;
+        List<Long> effectiveDepts;
+        String activeDeptName = "全租户排行";
+        if (requestedDeptId != null) {
+            if (!scope.all() && !nodeMap.containsKey(requestedDeptId)) {
+                throw new BizException("FORBIDDEN", "无权查看管辖范围外的销售排行");
+            }
+            List<Long> sub = mapper.listSubtreeDeptIds(a.tenantId(), requestedDeptId);
+            if (!scope.all()) {
+                Set<Long> allowedSet = new HashSet<>(scope.departments());
+                sub = sub.stream().filter(allowedSet::contains).toList();
+            }
+            effectiveDepts = sub.isEmpty() ? List.of(-1L) : sub;
+            activeDeptName = nodeMap.get(requestedDeptId) != null ? nodeMap.get(requestedDeptId).deptName() : ("组织 #" + requestedDeptId);
+        } else {
+            effectiveDepts = scope.all() ? List.of() : scope.departments();
+            if (!scope.all()) {
+                Long rootId = tree.rootDeptIds().isEmpty() ? tree.currentUserDeptId() : tree.rootDeptIds().getFirst();
+                activeDeptName = rootId != null && nodeMap.get(rootId) != null ? nodeMap.get(rootId).deptName() : "本管辖范围";
+            }
+        }
+
+        List<Map<String, Object>> pRaw = mapper.queryPersonalRankings(
+                a.tenantId(), queryAll, effectiveDepts, a.userId(), start.toString(), end.toString(), monthPrefix);
+        List<PersonalRankRow> personal = new ArrayList<>();
+        int pRank = 0;
+        for (Map<String, Object> r : pRaw) {
+            BigDecimal gmv = asDecimal(r.get("signedGmv"));
+            long units = asLongVal(r.get("signedUnits"));
+            long visits = asLongVal(r.get("visitCount"));
+            BigDecimal tgt = asDecimal(r.get("targetAmount"));
+            personal.add(new PersonalRankRow(
+                    ++pRank,
+                    asLong(r.get("userId")),
+                    String.valueOf(r.getOrDefault("userName", "")),
+                    asLong(r.get("deptId")),
+                    String.valueOf(r.getOrDefault("deptName", "")),
+                    gmv,
+                    units,
+                    asDecimal(r.get("cashReceived")),
+                    visits,
+                    visits > 0 ? pct(BigDecimal.valueOf(units), BigDecimal.valueOf(visits)) : BigDecimal.ZERO,
+                    tgt,
+                    pct(gmv, tgt)
+            ));
+        }
+
+        List<Map<String, Object>> tRaw = mapper.queryTeamRankings(
+                a.tenantId(), queryAll, effectiveDepts, start.toString(), end.toString(), monthPrefix);
+        List<TeamRankRow> teams = new ArrayList<>();
+        int tRank = 0;
+        for (Map<String, Object> r : tRaw) {
+            int members = asInt(r.get("memberCount"));
+            BigDecimal gmv = asDecimal(r.get("signedGmv"));
+            BigDecimal tgt = asDecimal(r.get("targetAmount"));
+            BigDecimal perCapita = members > 0 ? gmv.divide(BigDecimal.valueOf(members), 2, RoundingMode.HALF_UP) : gmv;
+            teams.add(new TeamRankRow(
+                    ++tRank,
+                    asLong(r.get("deptId")),
+                    String.valueOf(r.getOrDefault("deptName", "")),
+                    members,
+                    gmv,
+                    asLongVal(r.get("signedUnits")),
+                    perCapita,
+                    asLongVal(r.get("visitCount")),
+                    tgt,
+                    pct(gmv, tgt)
+            ));
+        }
+
+        List<Map<String, Object>> prRaw = mapper.queryProjectRankings(a.tenantId(), start.toString(), end.toString());
+        List<ProjectRankRow> projects = new ArrayList<>();
+        int prRank = 0;
+        for (Map<String, Object> r : prRaw) {
+            long totalU = asLongVal(r.get("totalUnits"));
+            long totalSigned = asLongVal(r.get("totalSignedUnits"));
+            projects.add(new ProjectRankRow(
+                    ++prRank,
+                    asLong(r.get("projectId")),
+                    String.valueOf(r.getOrDefault("projectName", "")),
+                    String.valueOf(r.getOrDefault("city", "")),
+                    asLongVal(r.get("signedUnits")),
+                    asDecimal(r.get("signedGmv")),
+                    totalU > 0 ? pct(BigDecimal.valueOf(totalSigned), BigDecimal.valueOf(totalU)) : BigDecimal.ZERO
+            ));
+        }
+
+        return new SalesRankingsResponse(periodType, periodLabel, requestedDeptId, activeDeptName, personal, teams, projects);
+    }
+
     private <T> T parseJson(Object raw, TypeReference<T> ref, T fallback) {
         if (raw == null) return fallback;
         String s = String.valueOf(raw).trim();

@@ -73,4 +73,13 @@ public class RealEstateManagementCockpitController {
         service.saveScopeGovernance(req);
         return ApiResponse.success(null);
     }
+
+    @GetMapping("/rankings")
+    @RequirePermission("biz_real_estate:analytics")
+    public ApiResponse<SalesRankingsResponse> rankings(
+            @RequestParam(defaultValue = "MONTH") String periodType,
+            @RequestParam(required = false) String month,
+            @RequestParam(required = false) Long deptId) {
+        return ApiResponse.success(service.salesRankings(periodType, month, deptId));
+    }
 }

@@ -2057,3 +2057,57 @@ export async function createReTeamCoaching(payload: {
   const res = await http.post<ApiResponse<number>>("/real-estate/team/coaching", payload);
   return res.data.data;
 }
+
+
+export interface ReSalesRankingsResponse {
+  periodType: "MONTH" | "QUARTER" | "YEAR";
+  periodLabel: string;
+  activeDeptId?: number;
+  activeDeptName: string;
+  personalRankings: Array<{
+    rank: number;
+    userId: number;
+    userName: string;
+    deptId?: number;
+    deptName: string;
+    signedGmv: number;
+    signedUnits: number;
+    cashReceived: number;
+    visitCount: number;
+    conversionPct: number;
+    targetAmount: number;
+    achievementPct: number;
+  }>;
+  teamRankings: Array<{
+    rank: number;
+    deptId: number;
+    deptName: string;
+    memberCount: number;
+    signedGmv: number;
+    signedUnits: number;
+    perCapitaGmv: number;
+    visitCount: number;
+    targetAmount: number;
+    achievementPct: number;
+  }>;
+  projectRankings: Array<{
+    rank: number;
+    projectId: number;
+    projectName: string;
+    city: string;
+    signedUnits: number;
+    signedGmv: number;
+    sellThroughPct: number;
+  }>;
+}
+
+export async function getReSalesRankings(
+  periodType: "MONTH" | "QUARTER" | "YEAR" = "MONTH",
+  month?: string,
+  deptId?: number
+): Promise<ReSalesRankingsResponse> {
+  const res = await http.get<ApiResponse<ReSalesRankingsResponse>>("/real-estate/cockpit/rankings", {
+    params: { periodType, month, deptId }
+  });
+  return res.data.data;
+}

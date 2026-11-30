@@ -23,7 +23,8 @@ describe("authorized menu paths", () => {
   it("exposes project maps inside the project list across all three catalogs", () => {
     expect(estateDomains).toHaveLength(14);
     const paths = estateDomains.flatMap(group => group.pages.map(page => group.key + "/" + page.key));
-    expect(paths).toHaveLength(73);
+    expect(paths).toHaveLength(74);
+    expect(paths).toContain("analytics/rankings");
     expect(paths).toContain("projects/list");
     expect(paths).not.toContain("projects/map");
     expect(new Set(paths).size).toBe(paths.length);

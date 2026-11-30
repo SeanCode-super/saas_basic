@@ -212,6 +212,7 @@ onUnmounted(() => {
   <main class="re-screen" :class="{ 'is-light': !darkMode }">
     <header class="re-screen-head">
       <div class="re-screen-title">
+        <el-button size="small" plain @click="router.push('/apps/real_estate/analytics/rankings')">销售龙虎榜</el-button>
         <el-button size="small" plain @click="router.push('/apps/real_estate/team/roster')">← 返回控制台</el-button>
         <h1>天枢房地产经营战略大屏 · {{ overview?.activeDeptName || "管辖范围" }}</h1>
       </div>

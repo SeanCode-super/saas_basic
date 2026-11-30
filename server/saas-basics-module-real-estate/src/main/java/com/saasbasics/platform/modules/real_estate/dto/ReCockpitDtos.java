@@ -247,4 +247,56 @@ public final class ReCockpitDtos {
             LocalDateTime updatedAt
     ) {
     }
+
+    public record PersonalRankRow(
+            int rank,
+            Long userId,
+            String userName,
+            Long deptId,
+            String deptName,
+            BigDecimal signedGmv,
+            long signedUnits,
+            BigDecimal cashReceived,
+            long visitCount,
+            BigDecimal conversionPct,
+            BigDecimal targetAmount,
+            BigDecimal achievementPct
+    ) {
+    }
+
+    public record TeamRankRow(
+            int rank,
+            Long deptId,
+            String deptName,
+            int memberCount,
+            BigDecimal signedGmv,
+            long signedUnits,
+            BigDecimal perCapitaGmv,
+            long visitCount,
+            BigDecimal targetAmount,
+            BigDecimal achievementPct
+    ) {
+    }
+
+    public record ProjectRankRow(
+            int rank,
+            Long projectId,
+            String projectName,
+            String city,
+            long signedUnits,
+            BigDecimal signedGmv,
+            BigDecimal sellThroughPct
+    ) {
+    }
+
+    public record SalesRankingsResponse(
+            String periodType,
+            String periodLabel,
+            Long activeDeptId,
+            String activeDeptName,
+            List<PersonalRankRow> personalRankings,
+            List<TeamRankRow> teamRankings,
+            List<ProjectRankRow> projectRankings
+    ) {
+    }
 }

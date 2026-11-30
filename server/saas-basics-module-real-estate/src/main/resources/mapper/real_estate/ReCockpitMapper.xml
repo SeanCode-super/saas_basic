@@ -235,4 +235,48 @@
       max_discount_pct=VALUES(max_discount_pct), subtree_admin_flag=VALUES(subtree_admin_flag), remark=VALUES(remark),
       updated_by=#{actor}, updated_at=NOW()
   </insert>
+
+  <select id="queryPersonalRankings" resultType="java.util.LinkedHashMap">
+    SELECT u.id userId, COALESCE(u.nickname, u.username) userName, e.dept_id deptId, COALESCE(d.dept_name,'未分配组织') deptName,
+      COALESCE((SELECT SUM(ord.agreed_total_price) FROM biz_re_order ord WHERE ord.tenant_id=u.tenant_id AND ord.owner_user_id=u.id AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE(COALESCE(ord.signed_at,ord.updated_at)) BETWEEN #{startDate} AND #{endDate}),0) signedGmv,
+      COALESCE((SELECT COUNT(*) FROM biz_re_order ord WHERE ord.tenant_id=u.tenant_id AND ord.owner_user_id=u.id AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE(COALESCE(ord.signed_at,ord.updated_at)) BETWEEN #{startDate} AND #{endDate}),0) signedUnits,
+      COALESCE((SELECT SUM(r.amount) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id WHERE r.tenant_id=u.tenant_id AND ord.owner_user_id=u.id AND r.status='CONFIRMED' AND DATE(r.received_at) BETWEEN #{startDate} AND #{endDate}),0) cashReceived,
+      COALESCE((SELECT COUNT(*) FROM biz_re_visit_appointment v WHERE v.tenant_id=u.tenant_id AND (v.host_user_id=u.id OR v.owner_user_id=u.id) AND v.deleted=0 AND v.status IN ('COMPLETED','SCHEDULED','CONFIRMED') AND DATE(v.scheduled_start_at) BETWEEN #{startDate} AND #{endDate}),0) visitCount,
+      COALESCE((SELECT SUM(t.signed_amount) FROM biz_re_team_target t WHERE t.tenant_id=u.tenant_id AND t.owner_user_id=u.id AND t.period_month LIKE CONCAT(#{monthPrefix},'%')),0) targetAmount
+    FROM iam_user u
+    LEFT JOIN iam_employee e ON e.tenant_id=u.tenant_id AND e.id=u.employee_id AND e.deleted=0
+    LEFT JOIN iam_department d ON d.tenant_id=e.tenant_id AND d.id=e.dept_id AND d.deleted=0
+    WHERE u.tenant_id=#{tenant} AND u.deleted=0 AND u.status='ENABLED'
+      AND (#{all} OR u.id=#{actor} <if test="depts != null and !depts.isEmpty()"> OR e.dept_id IN <foreach collection="depts" item="d" open="(" close=")" separator=",">#{d}</foreach></if>)
+    ORDER BY signedGmv DESC, signedUnits DESC, visitCount DESC
+    LIMIT 100
+  </select>
+
+  <select id="queryTeamRankings" resultType="java.util.LinkedHashMap">
+    SELECT d.id deptId, d.dept_name deptName,
+      (SELECT COUNT(*) FROM iam_employee e WHERE e.tenant_id=d.tenant_id AND e.dept_id=d.id AND e.deleted=0) memberCount,
+      COALESCE((SELECT SUM(ord.agreed_total_price) FROM biz_re_order ord WHERE ord.tenant_id=d.tenant_id AND ord.owner_dept_id=d.id AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE(COALESCE(ord.signed_at,ord.updated_at)) BETWEEN #{startDate} AND #{endDate}),0) signedGmv,
+      COALESCE((SELECT COUNT(*) FROM biz_re_order ord WHERE ord.tenant_id=d.tenant_id AND ord.owner_dept_id=d.id AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE(COALESCE(ord.signed_at,ord.updated_at)) BETWEEN #{startDate} AND #{endDate}),0) signedUnits,
+      COALESCE((SELECT COUNT(*) FROM biz_re_visit_appointment v JOIN biz_re_opportunity o ON o.id=v.opportunity_id AND o.tenant_id=v.tenant_id WHERE v.tenant_id=d.tenant_id AND o.dept_id=d.id AND v.deleted=0 AND DATE(v.scheduled_start_at) BETWEEN #{startDate} AND #{endDate}),0) visitCount,
+      COALESCE((SELECT SUM(t.signed_amount) FROM biz_re_org_target t WHERE t.tenant_id=d.tenant_id AND t.dept_id=d.id AND t.period_month LIKE CONCAT(#{monthPrefix},'%')),0) targetAmount
+    FROM iam_department d
+    WHERE d.tenant_id=#{tenant} AND d.deleted=0
+      <if test="!all">
+        AND d.id IN <foreach collection="depts" item="id" open="(" close=")" separator=",">#{id}</foreach>
+      </if>
+    ORDER BY signedGmv DESC, signedUnits DESC, visitCount DESC
+    LIMIT 100
+  </select>
+
+  <select id="queryProjectRankings" resultType="java.util.LinkedHashMap">
+    SELECT p.id projectId, p.project_name projectName, p.city city,
+      COALESCE((SELECT COUNT(*) FROM biz_re_order ord WHERE ord.tenant_id=p.tenant_id AND ord.project_id=p.id AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE(COALESCE(ord.signed_at,ord.updated_at)) BETWEEN #{startDate} AND #{endDate}),0) signedUnits,
+      COALESCE((SELECT SUM(ord.agreed_total_price) FROM biz_re_order ord WHERE ord.tenant_id=p.tenant_id AND ord.project_id=p.id AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE(COALESCE(ord.signed_at,ord.updated_at)) BETWEEN #{startDate} AND #{endDate}),0) signedGmv,
+      COALESCE((SELECT COUNT(*) FROM biz_re_unit u WHERE u.tenant_id=p.tenant_id AND u.project_id=p.id AND u.deleted=0),0) totalUnits,
+      COALESCE((SELECT COUNT(*) FROM biz_re_unit u WHERE u.tenant_id=p.tenant_id AND u.project_id=p.id AND u.deleted=0 AND u.unit_status='SIGNED'),0) totalSignedUnits
+    FROM biz_re_project p
+    WHERE p.tenant_id=#{tenant} AND p.deleted=0
+    ORDER BY signedGmv DESC, signedUnits DESC
+    LIMIT 50
+  </select>
 </mapper>

@@ -114,6 +114,7 @@ const buildingOptions = computed(() => {
   return Array.from(set);
 });
 
+const page = computed(() => String(route?.params?.page || ""));
 const saleable = computed(() => units.value.filter(u=>saleableRoom(u,selectedProject.value || undefined)));
 const filteredUnits = computed(() => units.value.filter(u=>
   (!buildingFilter.value || u.buildingCode===buildingFilter.value) &&
@@ -915,7 +916,7 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
     <template v-else>
     <el-alert v-if="inventoryNotice" :title="inventoryNotice" type="warning" :closable="false" />
     <p v-if="linkedRoom" role="status">{{linkedRoomIssue || "当前显示提醒关联的房号"}} <el-button link type="primary" @click="allProjectRooms">查看本项目全部房号</el-button></p>
-    <div class="re-top-bar">
+    <div v-if="!(selectedProject && store.projectFilter.viewMode === 'WORKSPACE' && ['pricing', 'inventory', 'checks', 'materials'].includes(page))" class="re-top-bar">
       <div class="re-title-group">
         <h2>{{ ledgerView ? '项目台账' : '在售项目与销控' }}</h2>
         <el-button v-if="ledgerView" size="small" @click="backToProjectList">返回城市地图</el-button>
@@ -988,27 +989,23 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
       <template #header>
         <div class="re-card-header">
           <div class="re-toolbar">
-            <el-button size="small" @click="backToProjectList">{{ route.query?.fromLedger === '1' ? '返回项目台账' : '返回城市地图' }}</el-button>
+            <el-button v-if="!['pricing', 'checks'].includes(page)" size="small" @click="backToProjectList">{{ route.query?.fromLedger === '1' ? '返回项目台账' : '返回城市地图' }}</el-button>
             <el-select :model-value="store.selectedProjectId" @change="switchProject" size="small" style="width: 190px">
               <el-option v-for="p in projects" :key="p.id" :label="p.projectName" :value="p.id" />
             </el-select>
-            <span class="re-muted">
-              案场联系：
-              <template v-if="selectedProject.contacts?.length">
-                {{ selectedProject.contacts.map((c) => `${c.name || c.contactName || ""}(${c.phone || c.role || ""})`).join(" / ") }}
-              </template>
-              <template v-else>暂未登记内部联系人</template>
+            <span v-if="!['pricing', 'checks'].includes(page) && selectedProject.contacts?.length" class="re-muted">
+              案场联系：{{ selectedProject.contacts.map((c) => `${c.name || c.contactName || ""}(${c.phone || c.role || ""})`).join(" / ") }}
             </span>
           </div>
           <div class="re-toolbar">
-            <el-button v-if="canEditUnit" size="small" @click="openEditProjectModal(selectedProject)">编辑位置与资料</el-button>
-            <el-button size="small" type="primary" plain @click="emit('goMatch', store.selectedOpportunityId)">去帮客户选房</el-button>
-            <el-button v-if="canTrade" size="small" @click="emit('goQuote', store.selectedOpportunityId, selectedProject.id)">发起报价</el-button>
+            <el-button v-if="canEditUnit && !['pricing', 'checks'].includes(page)" size="small" @click="openEditProjectModal(selectedProject)">编辑位置与资料</el-button>
+            <el-button v-if="page === 'inventory' || !page" size="small" type="primary" plain @click="emit('goMatch', store.selectedOpportunityId)">去帮客户选房</el-button>
+            <el-button v-if="canTrade && (page === 'inventory' || !page)" size="small" @click="emit('goQuote', store.selectedOpportunityId, selectedProject.id)">发起报价</el-button>
           </div>
         </div>
       </template>
 
-      <el-tabs :model-value="activeSubTab" :before-leave="switchTab">
+      <el-tabs :model-value="activeSubTab" :before-leave="switchTab" :class="{ 're-single-tab': ['pricing', 'checks'].includes(page) }">
         <!-- Tab 1: 房源销控与 Excel 批量导入（可视化销控矩阵 + 表格） -->
         <el-tab-pane label="房源销控" name="units">
           <RePriceReviews v-if="canEditUnit && selectedProject && String(route?.params.page)==='pricing'" :project-id="selectedProject.id" @changed="loadSelectedProjectDetails()"/>
@@ -1678,5 +1675,9 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
   font-size: 12px;
   font-weight: 600;
   color: #1d4ed8;
+}
+
+.re-single-tab :deep(.el-tabs__header) {
+  display: none;
 }
 </style>

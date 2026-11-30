@@ -8,6 +8,7 @@ import EstateJobContext from "@/components/platform/EstateJobContext.vue";
 import { useRealEstateStore } from "@/stores/modules/real-estate";
 import ReBusinessQueue from "./ReBusinessQueue.vue";
 import TeamCommandCenter from "./TeamCommandCenter.vue";
+import SalesLeaderboardView from "./SalesLeaderboardView.vue";
 import { useReWorkPage } from "./useReWorkPage";
 import WorkbenchSection from "./sections/WorkbenchSection.vue";
 import OpportunitiesSection from "./sections/OpportunitiesSection.vue";
@@ -42,18 +43,6 @@ const SECTION_KEYS: ReSection[] = [
   "group"
 ];
 
-const SECTION_LABELS: Record<ReSection, string> = {
-  workbench: "我的工作",
-  opportunities: "客户与公海",
-  projects: "在售项目与销控",
-  match: "帮客户选房",
-  trade: "交易进度",
-  opening: "开盘认筹与认领",
-  finance: "财务与佣金",
-  after_sales: "售后服务",
-  group: "门店与集团经营"
-};
-
 const props = defineProps<{
   initialSection?: ReSection;
 }>();
@@ -69,7 +58,7 @@ function resolveSectionFromPath(path: string): ReSection | null {
   return seg && SECTION_KEYS.includes(seg) ? seg : null;
 }
 
-const {handle, domain, pageLabel, recordId} = useReWorkPage();
+const {handle, domain, recordId} = useReWorkPage();
 const cityMapHome = computed(() => handle.value === "projects/list" && !recordId.value && route?.query?.view !== "ledger");
 const queueHandles = new Set([
   "customers/assignments", "visits/invitations", "visits/records",
@@ -134,11 +123,9 @@ const operatorDisplay = computed(
 <template>
   <div class="re-shell" :class="{ 're-shell--city-map': cityMapHome }" :data-re-watermark="`${operatorDisplay} · 天枢房产工作台`">
     <EstateJobContext />
-    <div v-if="!isQueue && handle!=='work/notifications' && ['workbench','opportunities','projects','match','trade','opening'].includes(activeSection) && (store.selectedOpportunity || store.selectedProject)" class="re-context-strip">
+    <div v-if="!isQueue && ['match','trade','opening'].includes(activeSection) && store.selectedOpportunity" class="re-context-strip">
       <div class="re-ctx-items">
-        <span class="re-ctx-module">{{ pageLabel || SECTION_LABELS[activeSection] }}</span>
         <el-tag
-          v-if="store.selectedOpportunity"
           type="primary"
           effect="light"
           size="small"
@@ -147,30 +134,20 @@ const operatorDisplay = computed(
         >
           服务客户：{{ store.selectedOpportunity.title }} ({{ store.selectedOpportunity.opportunityCode }})
         </el-tag>
-        <el-tag
-          v-if="store.selectedProject"
-          type="primary"
-          effect="light"
-          size="small"
-          closable
-          @close="store.selectedProjectId = undefined"
-        >
-          当前楼盘：{{ store.selectedProject.projectName }}
-        </el-tag>
       </div>
       <div class="re-ctx-actions">
-        <el-button v-if="store.selectedOpportunity && activeSection !== 'match'" size="small" link type="primary" @click="handleGoMatch(store.selectedOpportunity.id)">
+        <el-button v-if="activeSection !== 'match'" size="small" link type="primary" @click="handleGoMatch(store.selectedOpportunity.id)">
           帮该客户选房 →
         </el-button>
-        <el-button v-if="store.selectedOpportunity && activeSection !== 'trade'" size="small" link type="primary" @click="handleGoQuoteTrade(store.selectedOpportunity.id)">
+        <el-button v-if="activeSection !== 'trade'" size="small" link type="primary" @click="handleGoQuoteTrade(store.selectedOpportunity.id)">
           查看/发起交易 →
         </el-button>
-        <span class="re-operator">操作人：{{ operatorDisplay }}</span>
       </div>
     </div>
 
     <div :key="handle || activeSection" class="re-content-body">
-      <TeamCommandCenter v-if="['team/roster', 'analytics/targets', 'analytics/group'].includes(handle)" />
+      <SalesLeaderboardView v-if="handle === 'analytics/rankings'" />
+      <TeamCommandCenter v-else-if="['team/roster', 'analytics/targets', 'analytics/group'].includes(handle)" />
       <ReConversionReview v-else-if="handle==='analytics/conversion'"/>
       <RePolicyRules v-else-if="handle==='settings/policies'"/>
       <ReBusinessQueue v-else-if="isQueue" />

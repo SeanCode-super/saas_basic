@@ -2,16 +2,33 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { reGet } from "../../utils/re-queues";
 
-const props = defineProps<{ mode: "overview" | "inventory" | "finance" }>();
+const props = defineProps<{ mode: "overview" | "inventory" | "finance" | "rankings" }>();
 
 const loading = ref(false);
 const error = ref("");
 const periodMonth = ref(new Date().toISOString().slice(0, 7));
+const periodType = ref<"MONTH" | "QUARTER" | "YEAR">("MONTH");
+const rankMetric = ref<"GMV" | "UNITS" | "CASH" | "VISITS" | "CONVERSION">("GMV");
+const rankTab = ref<"personal" | "team" | "project">("personal");
 const orgNodes = ref<any[]>([]);
 const selectedDeptId = ref<number | undefined>(undefined);
 const overview = ref<any>(null);
 const inventory = ref<any>(null);
 const financeRisk = ref<any>(null);
+const rankings = ref<any>(null);
+
+const PERIOD_OPTIONS = [
+  { key: "MONTH", label: "月度榜" },
+  { key: "QUARTER", label: "季度榜" },
+  { key: "YEAR", label: "年度榜" }
+] as const;
+const METRIC_OPTIONS = [
+  { key: "GMV", label: "签约金额" },
+  { key: "UNITS", label: "成交套数" },
+  { key: "CASH", label: "回款额" },
+  { key: "VISITS", label: "带看量" },
+  { key: "CONVERSION", label: "转化率" }
+] as const;
 
 const selectedDeptLabel = computed(() => {
   if (!selectedDeptId.value) return "全管辖范围";
@@ -31,6 +48,13 @@ async function loadData() {
     orgNodes.value = tree?.nodes || [];
     if (props.mode === "overview") {
       overview.value = await reGet<any>("cockpit/overview", { deptId: selectedDeptId.value, month: periodMonth.value });
+    } else if (props.mode === "rankings") {
+      rankings.value = await reGet<any>("cockpit/rankings", {
+        deptId: selectedDeptId.value,
+        periodType: periodType.value,
+        month: periodMonth.value,
+        metric: rankMetric.value
+      });
     } else if (props.mode === "inventory") {
       inventory.value = await reGet<any>("cockpit/inventory-diagnostics");
     } else {
@@ -61,7 +85,7 @@ onMounted(loadData);
     </view>
 
     <!-- 组织与月份筛选 -->
-    <view v-if="mode === 'overview'" class="mc-filters">
+    <view v-if="mode === 'overview' || mode === 'rankings'" class="mc-filters">
       <picker :range="['全管辖范围', ...orgNodes.map(n => n.deptName)]" @change="onPickDept">
         <view class="mc-pick">组织：{{ selectedDeptLabel }} ⌄</view>
       </picker>
@@ -69,6 +93,59 @@ onMounted(loadData);
         <view class="mc-pick">{{ periodMonth }} ⌄</view>
       </picker>
     </view>
+
+    <!-- 0. 销售龙虎榜与多维排行 -->
+    <template v-if="mode === 'rankings' && rankings">
+      <view class="mc-filters">
+        <picker :range="PERIOD_OPTIONS.map(p => p.label)" @change="periodType = PERIOD_OPTIONS[Number($event.detail.value)].key; loadData()">
+          <view class="mc-pick">{{ PERIOD_OPTIONS.find(p => p.key === periodType)?.label }} ⌄</view>
+        </picker>
+        <picker :range="METRIC_OPTIONS.map(m => m.label)" @change="rankMetric = METRIC_OPTIONS[Number($event.detail.value)].key; loadData()">
+          <view class="mc-pick">按{{ METRIC_OPTIONS.find(m => m.key === rankMetric)?.label }} ⌄</view>
+        </picker>
+      </view>
+      <view class="mc-tab-row">
+        <view class="mc-tab" :class="{ active: rankTab === 'personal' }" @click="rankTab = 'personal'">个人榜</view>
+        <view class="mc-tab" :class="{ active: rankTab === 'team' }" @click="rankTab = 'team'">团队PK</view>
+        <view class="mc-tab" :class="{ active: rankTab === 'project' }" @click="rankTab = 'project'">热销项目</view>
+      </view>
+
+      <view v-if="rankTab === 'personal'" class="mc-card">
+        <text class="mc-title">个人销冠榜（{{ rankings.periodLabel }}）</text>
+        <view v-if="!rankings.personalRankings?.length" class="mc-meta">当前周期暂无排行数据</view>
+        <view v-for="r in rankings.personalRankings" :key="r.userId" class="mc-row-item">
+          <view class="mc-between">
+            <text class="mc-strong">#{{ r.rankNo }} {{ r.userName }} · {{ r.deptName }}</text>
+            <text class="mc-val-sm blue">{{ fmtMoney(r.signedGmv) }}</text>
+          </view>
+          <text class="mc-meta">{{ r.signedOrders }}套 · 实收 {{ fmtMoney(r.cashReceived) }} · 带看 {{ r.periodVisits }} · 转化 {{ r.conversionPct }}%</text>
+        </view>
+      </view>
+
+      <view v-else-if="rankTab === 'team'" class="mc-card">
+        <text class="mc-title">团队 / 门店 PK 榜</text>
+        <view v-if="!rankings.teamRankings?.length" class="mc-meta">当前周期暂无团队排行数据</view>
+        <view v-for="t in rankings.teamRankings" :key="t.deptId" class="mc-row-item">
+          <view class="mc-between">
+            <text class="mc-strong">#{{ t.rankNo }} {{ t.deptName }}</text>
+            <text class="mc-val-sm green">{{ fmtMoney(t.signedGmv) }} ({{ t.achievementPct }}%)</text>
+          </view>
+          <text class="mc-meta">在编 {{ t.memberCount }}人 · 人均 {{ fmtMoney(t.perCapitaGmv) }} · {{ t.signedOrders }}套 · 带看 {{ t.periodVisits }}</text>
+        </view>
+      </view>
+
+      <view v-else class="mc-card">
+        <text class="mc-title">项目热销榜</text>
+        <view v-if="!rankings.projectRankings?.length" class="mc-meta">当前周期暂无项目成交数据</view>
+        <view v-for="p in rankings.projectRankings" :key="p.projectId" class="mc-row-item">
+          <view class="mc-between">
+            <text class="mc-strong">#{{ p.rankNo }} {{ p.projectName }} ({{ p.city }})</text>
+            <text class="mc-val-sm blue">{{ fmtMoney(p.signedGmv) }}</text>
+          </view>
+          <text class="mc-meta">{{ p.signedOrders }}套 · 实收 {{ fmtMoney(p.cashReceived) }} · 去化 {{ p.sellThroughPct }}%</text>
+        </view>
+      </view>
+    </template>
 
     <!-- 1. 经营与团队作战总览 -->
     <template v-if="mode === 'overview' && overview">
@@ -169,4 +246,7 @@ onMounted(loadData);
 .mc-strong { font-weight: 600; color: #0f172a; }
 .mc-meta { display: block; font-size: 12px; color: #64748b; margin-top: 3px; }
 .mc-tag { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #eff6ff; color: #2563eb; }
+.mc-tab-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+.mc-tab { text-align: center; padding: 8px 4px; border-radius: 8px; background: #f1f5f9; color: #475569; font-size: 13px; font-weight: 600; }
+.mc-tab.active { background: #1d4ed8; color: #fff; }
 </style>
