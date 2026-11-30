@@ -13,6 +13,7 @@ import ReMobileReview from "../../components/real-estate/ReMobileReview.vue";
 import ReMobileInbox from "../../components/real-estate/ReMobileInbox.vue";
 import ReMobileAccounting from "../../components/real-estate/ReMobileAccounting.vue";
 import ReMobileSmartMatch from "../../components/real-estate/ReMobileSmartMatch.vue";
+import ReMobileCockpit from "../../components/real-estate/ReMobileCockpit.vue";
 import ReMobileNav from "../../components/real-estate/ReMobileNav.vue";
 import ReInvitationReply from "../../components/real-estate/ReInvitationReply.vue";
 import {currentReUser,hasReAction,loadReDirectory,mobileWorkUrl,reDomains} from "../../utils/re-navigation";
@@ -23,7 +24,7 @@ const pageNo=ref(1),more=ref(false), opportunities=ref<WorkRow[]>([]), quotes=re
 const opp=ref<number>(), left=ref<number>(),right=ref<number>();
 const ownExpenses=ref<WorkRow[]>([]);
 const permitted=ref(false), directoryPaths=ref<string[]>([]);
-const special=computed(()=>["work/notifications","analytics/conversion","settings/policies","funds/reconciliation","matching/needs","matching/compare","matching/waitlist"].includes(key.value));
+const special=computed(()=>["work/notifications","analytics/conversion","settings/policies","funds/reconciliation","matching/needs","matching/compare","matching/waitlist","analytics/group","analytics/targets","analytics/inventory","analytics/revenue"].includes(key.value));
 const key=computed(()=>domain.value+"/"+leaf.value);
 const label=computed(()=>reDomains.find(d=>d.key===domain.value)?.pages.find(p=>p.key===leaf.value)?.label || "工作记录");
 const needsOpportunity=computed(()=>["visits/followups","matching/needs"].includes(key.value));
@@ -122,7 +123,7 @@ const sourceRow=computed(()=>record.value?rows.value.find(r=>r.id===record.value
 </script>
 <template><ReAccessNotice v-if="estateAccess !== 'allowed'" :state="estateAccess" @retry="retryAccess"/>
   <view v-else class="estate-page work-page"><ReMobileNav active="queue" :title="label"/>
-  <ReMobileInbox v-if="permitted && key==='work/notifications'" :record-id="record" :directory-paths="directoryPaths"/><ReMobileAccounting v-else-if="permitted && key==='funds/reconciliation'"/><ReMobileSmartMatch v-else-if="permitted && ['matching/needs','matching/compare','matching/waitlist'].includes(key)" :mode="(leaf as any)"/><ReMobileReview v-else-if="permitted && special" :kind="key"/><template v-if="permitted && !special">
+  <ReMobileInbox v-if="permitted && key==='work/notifications'" :record-id="record" :directory-paths="directoryPaths"/><ReMobileAccounting v-else-if="permitted && key==='funds/reconciliation'"/><ReMobileSmartMatch v-else-if="permitted && ['matching/needs','matching/compare','matching/waitlist'].includes(key)" :mode="(leaf as any)"/><ReMobileCockpit v-else-if="permitted && ['analytics/group','analytics/targets','analytics/inventory','analytics/revenue'].includes(key)" :mode="key==='analytics/inventory'?'inventory':key==='analytics/revenue'?'finance':'overview'"/><ReMobileReview v-else-if="permitted && special" :kind="key"/><template v-if="permitted && !special">
   <ReMobileWorkForm :page-key="key" :selected="sourceRow" :directory-paths="directoryPaths" @saved="saved"/>
   <button v-if="record" @click="clearRecord">查看完整台账</button>
   <ReTradeChoice v-if="followUpPage" v-model="opp" label="客户" :options="historyOptions" remote :loading="customerSearchBusy" @search="searchHistoryCustomers"/>

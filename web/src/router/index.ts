@@ -41,6 +41,16 @@ export const router = createRouter({
       }
     },
     {
+      path: "/real-estate-screen",
+      name: "real-estate-screen",
+      component: () => import("@/views/real_estate/RealEstateDataScreenView.vue"),
+      meta: {
+        title: "房地产经营战略大屏",
+        permissionCode: "biz_real_estate:analytics",
+        hidden: true
+      }
+    },
+    {
       path: "/public/re-share/:token",
       name: "public-re-share",
       component: () => import("@/views/real_estate/PublicShareView.vue"),

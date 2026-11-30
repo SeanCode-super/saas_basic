@@ -7,6 +7,7 @@ import { useAuthStore } from "@/stores/modules/auth";
 import EstateJobContext from "@/components/platform/EstateJobContext.vue";
 import { useRealEstateStore } from "@/stores/modules/real-estate";
 import ReBusinessQueue from "./ReBusinessQueue.vue";
+import TeamCommandCenter from "./TeamCommandCenter.vue";
 import { useReWorkPage } from "./useReWorkPage";
 import WorkbenchSection from "./sections/WorkbenchSection.vue";
 import OpportunitiesSection from "./sections/OpportunitiesSection.vue";
@@ -169,7 +170,8 @@ const operatorDisplay = computed(
     </div>
 
     <div :key="handle || activeSection" class="re-content-body">
-      <ReConversionReview v-if="handle==='analytics/conversion'"/>
+      <TeamCommandCenter v-if="['team/roster', 'analytics/targets', 'analytics/group'].includes(handle)" />
+      <ReConversionReview v-else-if="handle==='analytics/conversion'"/>
       <RePolicyRules v-else-if="handle==='settings/policies'"/>
       <ReBusinessQueue v-else-if="isQueue" />
       <WorkbenchSection

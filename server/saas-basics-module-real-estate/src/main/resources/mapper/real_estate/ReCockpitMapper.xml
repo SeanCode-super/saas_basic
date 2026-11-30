@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReCockpitMapper">
+
+  <sql id="oppScope">
+    AND (#{all} OR o.owner_user_id=#{actor}
+      <if test="depts != null and !depts.isEmpty()"> OR o.dept_id IN <foreach collection="depts" item="d" open="(" close=")" separator=",">#{d}</foreach></if>)
+  </sql>
+
+  <sql id="orderScope">
+    AND (#{all} OR ord.owner_user_id=#{actor}
+      <if test="depts != null and !depts.isEmpty()"> OR ord.owner_dept_id IN <foreach collection="depts" item="d" open="(" close=")" separator=",">#{d}</foreach></if>)
+  </sql>
+
+  <select id="listVisibleDepartments" resultType="java.util.LinkedHashMap">
+    SELECT d.id, d.parent_id parentId, d.dept_name deptName,
+      (SELECT COUNT(*) FROM iam_employee e WHERE e.tenant_id=d.tenant_id AND e.dept_id=d.id AND e.deleted=0) memberCount,
+      (SELECT COUNT(*) FROM iam_department c WHERE c.tenant_id=d.tenant_id AND c.parent_id=d.id AND c.deleted=0) childCount
+    FROM iam_department d
+    WHERE d.tenant_id=#{tenant} AND d.deleted=0
+    <if test="!all">
+      AND d.id IN <foreach collection="depts" item="d" open="(" close=")" separator=",">#{d}</foreach>
+    </if>
+    ORDER BY d.parent_id, d.id
+  </select>
+
+  <select id="listSubtreeDeptIds" resultType="long">
+    WITH RECURSIVE tree AS (
+      SELECT id FROM iam_department WHERE tenant_id=#{tenant} AND id=#{rootDeptId} AND deleted=0
+      UNION ALL
+      SELECT c.id FROM iam_department c JOIN tree t ON c.parent_id=t.id WHERE c.tenant_id=#{tenant} AND c.deleted=0
+    )
+    SELECT id FROM tree
+  </select>
+
+  <select id="queryHeadlineKpis" resultType="java.util.LinkedHashMap">
+    SELECT
+      (SELECT COUNT(*) FROM biz_re_opportunity o WHERE o.tenant_id=#{tenant} AND o.deleted=0 AND o.in_pool=0 AND o.stage NOT IN ('SIGNED','LOST') <include refid="oppScope"/>) activeOpportunities,
+      (SELECT COUNT(*) FROM biz_re_opportunity o WHERE o.tenant_id=#{tenant} AND o.deleted=0 AND o.in_pool=0 AND o.stage NOT IN ('SIGNED','LOST') AND o.next_action_due_at &lt; NOW() <include refid="oppScope"/>) overdueOpportunities,
+      (SELECT COUNT(*) FROM biz_re_visit_appointment v JOIN biz_re_opportunity o ON o.id=v.opportunity_id AND o.tenant_id=v.tenant_id
+        WHERE v.tenant_id=#{tenant} AND v.deleted=0 AND v.status IN ('COMPLETED','CONFIRMED','SCHEDULED') AND DATE_FORMAT(v.scheduled_start_at,'%Y-%m')=#{month} <include refid="oppScope"/>) periodVisits,
+      (SELECT COUNT(*) FROM biz_re_order ord WHERE ord.tenant_id=#{tenant} AND ord.deleted=0 AND ord.order_status='SUBSCRIBED' AND DATE_FORMAT(COALESCE(ord.subscribed_at,ord.created_at),'%Y-%m')=#{month} <include refid="orderScope"/>) subscribedOrders,
+      (SELECT COUNT(*) FROM biz_re_order ord WHERE ord.tenant_id=#{tenant} AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE_FORMAT(COALESCE(ord.signed_at,ord.updated_at),'%Y-%m')=#{month} <include refid="orderScope"/>) signedOrders,
+      (SELECT COALESCE(SUM(ord.agreed_total_price),0) FROM biz_re_order ord WHERE ord.tenant_id=#{tenant} AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE_FORMAT(COALESCE(ord.signed_at,ord.updated_at),'%Y-%m')=#{month} <include refid="orderScope"/>) signedGmv,
+      (SELECT COALESCE(SUM(r.amount),0) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id
+        WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND r.receipt_kind='COMPANY_HOUSING_CASH' AND DATE_FORMAT(r.received_at,'%Y-%m')=#{month} <include refid="orderScope"/>) cashReceived,
+      (SELECT COALESCE(SUM(r.amount),0) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id
+        WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND r.receipt_kind='AGENCY_SERVICE_FEE' AND DATE_FORMAT(r.received_at,'%Y-%m')=#{month} <include refid="orderScope"/>) agencyFeeReceived,
+      (SELECT COALESCE(SUM(c.commission_amount),0) FROM biz_re_commission_ledger c JOIN biz_re_order ord ON ord.id=c.order_id AND ord.tenant_id=c.tenant_id
+        WHERE c.tenant_id=#{tenant} AND c.commission_amount > 0 AND DATE_FORMAT(c.created_at,'%Y-%m')=#{month} <include refid="orderScope"/>) accruedCommission,
+      (SELECT COALESCE(SUM(ABS(c.commission_amount)),0) FROM biz_re_commission_ledger c JOIN biz_re_order ord ON ord.id=c.order_id AND ord.tenant_id=c.tenant_id
+        WHERE c.tenant_id=#{tenant} AND c.commission_amount &lt; 0 AND DATE_FORMAT(c.created_at,'%Y-%m')=#{month} <include refid="orderScope"/>) clawbackCommission
+  </select>
+
+  <select id="queryFunnelCounts" resultType="java.util.LinkedHashMap">
+    SELECT
+      (SELECT COUNT(*) FROM biz_re_opportunity o WHERE o.tenant_id=#{tenant} AND o.deleted=0 AND DATE_FORMAT(o.created_at,'%Y-%m')=#{month} <include refid="oppScope"/>) newOpps,
+      (SELECT COUNT(DISTINCT f.opportunity_id) FROM biz_re_follow_up f JOIN biz_re_opportunity o ON o.id=f.opportunity_id AND o.tenant_id=f.tenant_id
+        WHERE f.tenant_id=#{tenant} AND f.deleted=0 AND DATE_FORMAT(f.created_at,'%Y-%m')=#{month} <include refid="oppScope"/>) followedOpps,
+      (SELECT COUNT(DISTINCT i.opportunity_id) FROM biz_re_invitation i JOIN biz_re_opportunity o ON o.id=i.opportunity_id AND o.tenant_id=i.tenant_id
+        WHERE i.tenant_id=#{tenant} AND i.deleted=0 AND DATE_FORMAT(i.created_at,'%Y-%m')=#{month} <include refid="oppScope"/>) invitedOpps,
+      (SELECT COUNT(DISTINCT v.opportunity_id) FROM biz_re_visit_appointment v JOIN biz_re_opportunity o ON o.id=v.opportunity_id AND o.tenant_id=v.tenant_id
+        WHERE v.tenant_id=#{tenant} AND v.deleted=0 AND v.status='COMPLETED' AND DATE_FORMAT(COALESCE(v.actual_start_at,v.scheduled_start_at),'%Y-%m')=#{month} <include refid="oppScope"/>) visitedOpps,
+      (SELECT COUNT(DISTINCT ord.opportunity_id) FROM biz_re_order ord WHERE ord.tenant_id=#{tenant} AND ord.deleted=0 AND ord.order_status IN ('SUBSCRIBED','SIGNED') AND DATE_FORMAT(COALESCE(ord.subscribed_at,ord.created_at),'%Y-%m')=#{month} <include refid="orderScope"/>) subscribedOpps,
+      (SELECT COUNT(DISTINCT ord.opportunity_id) FROM biz_re_order ord WHERE ord.tenant_id=#{tenant} AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE_FORMAT(COALESCE(ord.signed_at,ord.updated_at),'%Y-%m')=#{month} <include refid="orderScope"/>) signedOpps
+  </select>
+
+  <select id="queryOrgTargetSum" resultType="java.util.LinkedHashMap">
+    SELECT COALESCE(SUM(t.signed_amount),0) signedAmount, COALESCE(SUM(t.signed_units),0) signedUnits
+    FROM biz_re_org_target t
+    WHERE t.tenant_id=#{tenant} AND t.period_month=#{month}
+    <if test="!all">
+      AND t.dept_id IN <foreach collection="depts" item="d" open="(" close=")" separator=",">#{d}</foreach>
+    </if>
+  </select>
+
+  <select id="queryMemberPerformance" resultType="java.util.LinkedHashMap">
+    SELECT u.id userId, COALESCE(u.nickname, u.username) userName, e.dept_id deptId, COALESCE(d.dept_name,'未分配部门') deptName,
+      (SELECT COUNT(*) FROM biz_re_opportunity o WHERE o.tenant_id=u.tenant_id AND o.owner_user_id=u.id AND o.deleted=0 AND o.in_pool=0 AND o.stage NOT IN ('SIGNED','LOST')) activeOpportunities,
+      (SELECT COUNT(*) FROM biz_re_opportunity o WHERE o.tenant_id=u.tenant_id AND o.owner_user_id=u.id AND o.deleted=0 AND o.in_pool=0 AND o.stage NOT IN ('SIGNED','LOST') AND o.next_action_due_at &lt; NOW()) overdueOpportunities,
+      (SELECT COUNT(*) FROM biz_re_visit_appointment v WHERE v.tenant_id=u.tenant_id AND (v.host_user_id=u.id OR v.owner_user_id=u.id) AND v.deleted=0 AND v.status IN ('COMPLETED','SCHEDULED','CONFIRMED') AND DATE_FORMAT(v.scheduled_start_at,'%Y-%m')=#{month}) periodVisits,
+      (SELECT COUNT(*) FROM biz_re_order ord WHERE ord.tenant_id=u.tenant_id AND ord.owner_user_id=u.id AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE_FORMAT(COALESCE(ord.signed_at,ord.updated_at),'%Y-%m')=#{month}) signedOrders,
+      (SELECT COALESCE(SUM(ord.agreed_total_price),0) FROM biz_re_order ord WHERE ord.tenant_id=u.tenant_id AND ord.owner_user_id=u.id AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE_FORMAT(COALESCE(ord.signed_at,ord.updated_at),'%Y-%m')=#{month}) signedGmv,
+      COALESCE((SELECT MAX(t.signed_amount) FROM biz_re_team_target t WHERE t.tenant_id=u.tenant_id AND t.owner_user_id=u.id AND t.period_month=#{month}),0) targetSignedAmount
+    FROM iam_user u
+    LEFT JOIN iam_employee e ON e.tenant_id=u.tenant_id AND e.id=u.employee_id AND e.deleted=0
+    LEFT JOIN iam_department d ON d.tenant_id=e.tenant_id AND d.id=e.dept_id AND d.deleted=0
+    WHERE u.tenant_id=#{tenant} AND u.deleted=0 AND u.status='ENABLED'
+      AND (#{all} OR u.id=#{actor} <if test="depts != null and !depts.isEmpty()"> OR e.dept_id IN <foreach collection="depts" item="d" open="(" close=")" separator=",">#{d}</foreach></if>)
+    ORDER BY signedGmv DESC, periodVisits DESC
+    LIMIT 60
+  </select>
+
+  <select id="queryMonthlyTrend" resultType="java.util.LinkedHashMap">
+    SELECT m.month,
+      COALESCE((SELECT SUM(ord.agreed_total_price) FROM biz_re_order ord WHERE ord.tenant_id=#{tenant} AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE_FORMAT(COALESCE(ord.signed_at,ord.updated_at),'%Y-%m')=m.month <include refid="orderScope"/>),0) signedGmv,
+      COALESCE((SELECT SUM(r.amount) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND DATE_FORMAT(r.received_at,'%Y-%m')=m.month <include refid="orderScope"/>),0) cashReceived,
+      COALESCE((SELECT COUNT(*) FROM biz_re_visit_appointment v JOIN biz_re_opportunity o ON o.id=v.opportunity_id AND o.tenant_id=v.tenant_id WHERE v.tenant_id=#{tenant} AND v.deleted=0 AND DATE_FORMAT(v.scheduled_start_at,'%Y-%m')=m.month <include refid="oppScope"/>),0) visitCount,
+      COALESCE((SELECT COUNT(*) FROM biz_re_order ord WHERE ord.tenant_id=#{tenant} AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE_FORMAT(COALESCE(ord.signed_at,ord.updated_at),'%Y-%m')=m.month <include refid="orderScope"/>),0) signedUnits
+    FROM (
+      SELECT DATE_FORMAT(DATE_SUB(CURRENT_DATE, INTERVAL 5 MONTH),'%Y-%m') month UNION ALL
+      SELECT DATE_FORMAT(DATE_SUB(CURRENT_DATE, INTERVAL 4 MONTH),'%Y-%m') UNION ALL
+      SELECT DATE_FORMAT(DATE_SUB(CURRENT_DATE, INTERVAL 3 MONTH),'%Y-%m') UNION ALL
+      SELECT DATE_FORMAT(DATE_SUB(CURRENT_DATE, INTERVAL 2 MONTH),'%Y-%m') UNION ALL
+      SELECT DATE_FORMAT(DATE_SUB(CURRENT_DATE, INTERVAL 1 MONTH),'%Y-%m') UNION ALL
+      SELECT DATE_FORMAT(CURRENT_DATE,'%Y-%m')
+    ) m
+  </select>
+
+  <select id="queryPendingActions" resultType="java.util.LinkedHashMap">
+    SELECT
+      (SELECT COUNT(*) FROM biz_re_leave_delegation l WHERE l.tenant_id=#{tenant} AND l.status='PENDING') pendingLeaves,
+      (SELECT COUNT(*) FROM biz_re_quote q WHERE q.tenant_id=#{tenant} AND q.approval_status='PENDING') pendingQuotes,
+      (SELECT COUNT(*) FROM biz_re_cross_store_coop c WHERE c.tenant_id=#{tenant} AND c.coop_status IN ('PENDING','PROPOSED')) pendingCoops,
+      (SELECT COUNT(*) FROM biz_re_orphan_deal d WHERE d.tenant_id=#{tenant} AND d.claim_status='PENDING_APPROVAL') pendingOrphans,
+      (SELECT COUNT(*) FROM biz_re_commission_dispute cd WHERE cd.tenant_id=#{tenant} AND cd.dispute_status='OPEN') openDisputes,
+      (SELECT COUNT(*) FROM biz_re_opportunity o WHERE o.tenant_id=#{tenant} AND o.deleted=0 AND o.in_pool=0 AND o.stage NOT IN ('SIGNED','LOST') AND o.next_action_due_at &lt; NOW() <include refid="oppScope"/>) overdueOpportunities
+  </select>
+
+  <select id="queryRecentDeals" resultType="java.util.LinkedHashMap">
+    SELECT ord.id orderId, ord.order_no orderNo, p.project_name projectName, COALESCE(u.unit_label, CONCAT('房源#',ord.unit_id)) unitLabel,
+      COALESCE(d.dept_name,'未归属门店') deptName, ord.agreed_total_price amount, COALESCE(ord.signed_at,ord.updated_at) signedAt
+    FROM biz_re_order ord
+    JOIN biz_re_project p ON p.id=ord.project_id AND p.tenant_id=ord.tenant_id
+    LEFT JOIN biz_re_unit u ON u.id=ord.unit_id AND u.tenant_id=ord.tenant_id
+    LEFT JOIN iam_department d ON d.id=ord.owner_dept_id AND d.tenant_id=ord.tenant_id
+    WHERE ord.tenant_id=#{tenant} AND ord.deleted=0 AND ord.order_status='SIGNED' <include refid="orderScope"/>
+    ORDER BY COALESCE(ord.signed_at,ord.updated_at) DESC
+    LIMIT 12
+  </select>
+
+  <insert id="upsertOrgTarget">
+    INSERT INTO biz_re_org_target(tenant_id, dept_id, parent_dept_id, period_month, signed_amount, signed_units, visit_target, cash_target, created_by, updated_by)
+    VALUES(#{tenant}, #{item.deptId}, #{item.parentDeptId}, #{item.periodMonth}, #{item.signedAmount}, #{item.signedUnits},
+           COALESCE(#{item.visitTarget},0), COALESCE(#{item.cashTarget},0), #{actor}, #{actor})
+    ON DUPLICATE KEY UPDATE parent_dept_id=VALUES(parent_dept_id), signed_amount=VALUES(signed_amount), signed_units=VALUES(signed_units),
+      visit_target=VALUES(visit_target), cash_target=VALUES(cash_target), updated_by=#{actor}, updated_at=NOW()
+  </insert>
+
+  <select id="queryProjectSellThrough" resultType="java.util.LinkedHashMap">
+    SELECT p.id projectId, p.project_name projectName, p.city city, p.sale_status saleStatus,
+      COUNT(u.id) totalUnits,
+      SUM(CASE WHEN u.unit_status='FOR_SALE' THEN 1 ELSE 0 END) forSaleUnits,
+      SUM(CASE WHEN u.unit_status IN ('HELD','SUBSCRIBED') THEN 1 ELSE 0 END) heldUnits,
+      SUM(CASE WHEN u.unit_status='SIGNED' THEN 1 ELSE 0 END) signedUnits,
+      COALESCE(SUM(u.total_price),0) totalValue,
+      COALESCE(SUM(CASE WHEN u.unit_status='SIGNED' THEN u.total_price ELSE 0 END),0) soldValue,
+      SUM(CASE WHEN u.unit_status='FOR_SALE' AND (u.last_verified_at IS NULL OR u.last_verified_at &lt; DATE_SUB(NOW(), INTERVAL COALESCE(p.inventory_freshness_hours,72) HOUR)) THEN 1 ELSE 0 END) staleUnits
+    FROM biz_re_project p
+    LEFT JOIN biz_re_unit u ON u.project_id=p.id AND u.tenant_id=p.tenant_id AND u.deleted=0
+    WHERE p.tenant_id=#{tenant} AND p.deleted=0
+    GROUP BY p.id, p.project_name, p.city, p.sale_status
+    ORDER BY signedUnits DESC, totalUnits DESC
+  </select>
+
+  <select id="queryRejectionReasons" resultType="java.util.LinkedHashMap">
+    SELECT reason_code reasonCode, COUNT(*) cnt
+    FROM biz_re_match_rejection
+    WHERE tenant_id=#{tenant}
+    GROUP BY reason_code
+    ORDER BY cnt DESC
+  </select>
+
+  <select id="queryFinanceSummary" resultType="java.util.LinkedHashMap">
+    SELECT
+      COALESCE((SELECT SUM(r.amount) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND r.receipt_kind='COMPANY_HOUSING_CASH' <include refid="orderScope"/>),0) selfSaleCash,
+      COALESCE((SELECT SUM(r.amount) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND r.receipt_kind='DEVELOPER_ESCROW' <include refid="orderScope"/>),0) developerEscrowCash,
+      COALESCE((SELECT SUM(r.amount) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND r.receipt_kind='AGENCY_SERVICE_FEE' <include refid="orderScope"/>),0) agencyFeeCash,
+      COALESCE((SELECT SUM(ABS(c.commission_amount)) FROM biz_re_commission_ledger c JOIN biz_re_order ord ON ord.id=c.order_id AND ord.tenant_id=c.tenant_id WHERE c.tenant_id=#{tenant} AND c.commission_amount &lt; 0 <include refid="orderScope"/>),0) totalClawback,
+      COALESCE((SELECT SUM(d.remaining_deficit) FROM biz_re_personal_deficit_ledger d WHERE d.tenant_id=#{tenant} AND d.status='OPEN'),0) pendingDeficit
+  </select>
+
+  <select id="queryAgingBuckets" resultType="java.util.LinkedHashMap">
+    SELECT
+      CASE
+        WHEN s.due_date >= CURRENT_DATE THEN '未到期'
+        WHEN DATEDIFF(CURRENT_DATE, s.due_date) &lt;= 30 THEN '逾期1-30天'
+        WHEN DATEDIFF(CURRENT_DATE, s.due_date) &lt;= 60 THEN '逾期31-60天'
+        WHEN DATEDIFF(CURRENT_DATE, s.due_date) &lt;= 90 THEN '逾期61-90天'
+        ELSE '逾期90天以上'
+      END bucketLabel,
+      COUNT(*) scheduleCount,
+      COALESCE(SUM(GREATEST(0, s.due_amount - COALESCE(s.paid_amount,0))),0) unpaidAmount
+    FROM biz_re_payment_schedule s
+    JOIN biz_re_order ord ON ord.id=s.order_id AND ord.tenant_id=s.tenant_id
+    WHERE s.tenant_id=#{tenant} AND s.status IN ('PENDING','PARTIAL') AND ord.order_status != 'CANCELLED' <include refid="orderScope"/>
+    GROUP BY bucketLabel
+  </select>
+
+  <select id="queryLegalEntityLedgers" resultType="java.util.LinkedHashMap">
+    SELECT legal_entity_name legalEntity, settlement_month periodMonth, total_receipt_amount totalReceipt,
+      total_commission_amount totalCommission, reconcile_status status
+    FROM biz_re_legal_entity_ledger
+    WHERE tenant_id=#{tenant}
+    ORDER BY settlement_month DESC, id DESC
+    LIMIT 24
+  </select>
+
+  <select id="querySecuritySummary" resultType="java.util.LinkedHashMap">
+    SELECT
+      (SELECT COUNT(*) FROM biz_re_audit_log WHERE tenant_id=#{tenant} AND action='REVEAL_PLAIN_PHONE' AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)) totalPhoneReveals30d,
+      (SELECT COUNT(*) FROM biz_re_visit_recording WHERE tenant_id=#{tenant}) recordingConsentTotal,
+      (SELECT COUNT(*) FROM biz_re_visit_recording WHERE tenant_id=#{tenant} AND consent_withdrawn=1) recordingWithdrawnCount,
+      (SELECT COUNT(*) FROM biz_re_offline_draft_conflict WHERE tenant_id=#{tenant} AND resolution_status='CONFLICT_PENDING') pendingOfflineConflicts,
+      (SELECT COUNT(*) FROM biz_re_audit_log WHERE tenant_id=#{tenant} AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)) totalAuditEvents30d
+  </select>
+
+  <select id="queryTopPhoneRevealers" resultType="java.util.LinkedHashMap">
+    SELECT a.actor_user_id userId, COALESCE(u.nickname, u.username, CONCAT('用户#',a.actor_user_id)) userName, COUNT(*) revealCount
+    FROM biz_re_audit_log a
+    LEFT JOIN iam_user u ON u.id=a.actor_user_id AND u.tenant_id=a.tenant_id
+    WHERE a.tenant_id=#{tenant} AND a.action='REVEAL_PLAIN_PHONE' AND a.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+    GROUP BY a.actor_user_id, userName
+    ORDER BY revealCount DESC
+    LIMIT 10
+  </select>
+
+  <select id="listScopeGovernance" resultType="java.util.LinkedHashMap">
+    SELECT g.id, g.subject_type subjectType, g.subject_id subjectId,
+      CASE WHEN g.subject_type='ROLE' THEN COALESCE(r.role_name, CONCAT('角色#',g.subject_id))
+           ELSE COALESCE(u.nickname, u.username, CONCAT('员工#',g.subject_id)) END subjectLabel,
+      g.project_ids_json projectIdsJson, g.legal_entities_json legalEntitiesJson,
+      g.max_discount_pct maxDiscountPct, g.subtree_admin_flag subtreeAdminFlag, g.remark, g.updated_at updatedAt
+    FROM biz_re_scope_governance g
+    LEFT JOIN iam_role r ON g.subject_type='ROLE' AND r.id=g.subject_id AND r.tenant_id=g.tenant_id
+    LEFT JOIN iam_user u ON g.subject_type='USER' AND u.id=g.subject_id AND u.tenant_id=g.tenant_id
+    WHERE g.tenant_id=#{tenant}
+    ORDER BY g.id DESC
+  </select>
+
+  <insert id="upsertScopeGovernance">
+    INSERT INTO biz_re_scope_governance(tenant_id, subject_type, subject_id, project_ids_json, legal_entities_json, max_discount_pct, subtree_admin_flag, remark, updated_by)
+    VALUES(#{tenant}, #{subjectType}, #{subjectId}, #{projectIdsJson}, #{legalEntitiesJson}, #{maxDiscountPct}, #{subtreeAdminFlag}, #{remark}, #{actor})
+    ON DUPLICATE KEY UPDATE project_ids_json=VALUES(project_ids_json), legal_entities_json=VALUES(legal_entities_json),
+      max_discount_pct=VALUES(max_discount_pct), subtree_admin_flag=VALUES(subtree_admin_flag), remark=VALUES(remark),
+      updated_by=#{actor}, updated_at=NOW()
+  </insert>
+</mapper>

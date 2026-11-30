@@ -2,6 +2,7 @@
 import { revisitQuestions } from "@/utils/re-share-feedback";
 import {localWorkDate,personalPlanTiming,workPlanSlot,workPlanTitle} from "../../../../../shared/real-estate/calendar";
 import { computed, onMounted, reactive, ref } from "vue";
+import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   acceptReAssignment,
@@ -10,6 +11,7 @@ import {
   completeReVisit,
   completeReWorkPlan,
   createReVisitInvitation,
+  getReCockpitOverview,
   listReShareGrants,
   createReWorkPlan,
   listReLeaveDelegations,
@@ -25,9 +27,11 @@ import {
   respondReVisitInvitation,
   revealReDelegateContact,
   submitReLeaveDelegation,
+  type ReCockpitOverview,
   type ReVisitRow,
   type ReWorkPlanRow
 } from "@/api/modules/real-estate";
+import { formatExactMoney } from "@/utils/re-money";
 import { useAuthStore } from "@/stores/modules/auth";
 import { localDay } from "@/utils/re-local-date";
 import ReReminderInbox from "../ReReminderInbox.vue";
@@ -39,10 +43,22 @@ const emit = defineEmits<{
   (e: "goMatch", oppId: number): void;
 }>();
 
+const router = useRouter();
 const authStore = useAuthStore();
 const store = useRealEstateStore();
 const {page,pageLabel,handle,recordId,route}=useReWorkPage();
 const showAgenda=computed(()=>!handle.value || ["today","calendar","schedule","tasks"].includes(page.value));
+const hasManagementCapability = computed(
+  () => authStore.hasPermission("biz_real_estate:team") || authStore.hasPermission("biz_real_estate:analytics")
+);
+const canOpenScreen = computed(() => authStore.hasPermission("biz_real_estate:analytics"));
+const cockpitBrief = ref<ReCockpitOverview | null>(null);
+function openExecutiveScreen() {
+  window.open("/real-estate-screen", "_blank");
+}
+function openCommandCenter() {
+  void router.push("/apps/real_estate/team/roster");
+}
 const showReminders=computed(()=>!handle.value || ["today","notifications"].includes(page.value));
 const showLeave=computed(()=>!handle.value || page.value==="leave");
 
@@ -537,6 +553,9 @@ onMounted(async () => {
   const intent = store.consumeIntent("SCHEDULE_VISIT");
   const shareId = Number(route?.query?.shareId);
   const opportunityId = intent?.opportunityId || Number(route?.query?.opportunityId);
+  if (hasManagementCapability.value) {
+    getReCockpitOverview().then((ov) => { cockpitBrief.value = ov; }).catch(() => undefined);
+  }
   if (intent || (page.value === "schedule" && shareId > 0 && opportunityId > 0)) {
     openVisitModal(opportunityId,intent?.projectCode,intent?.unitLabel);
     if (shareId > 0) {
@@ -554,6 +573,26 @@ onMounted(async () => {
 <template>
   <div class="re-wb-root">
     <h2 v-if="handle">{{pageLabel}}</h2>
+    <!-- 能力驱动的管理者经营简报条（仅具备团队/经营能力时动态呈现，严格遵循组织树隔离） -->
+    <el-card v-if="hasManagementCapability && cockpitBrief && (!handle || page === 'today')" shadow="never" style="margin-bottom: 12px">
+      <div class="re-wb-topbar" style="margin-bottom: 0">
+        <div class="re-toolbar">
+          <el-tag type="primary" effect="dark">{{ cockpitBrief.activeDeptName }}</el-tag>
+          <span>当月签约：<strong>{{ formatExactMoney(cockpitBrief.kpis.signedGmv) }}</strong>（达成 {{ cockpitBrief.kpis.achievementPct }}%）</span>
+          <span>带看：<strong>{{ cockpitBrief.kpis.periodVisits }}</strong></span>
+          <el-tag v-if="cockpitBrief.kpis.overdueOpportunities > 0" type="danger" size="small">
+            逾期预警 {{ cockpitBrief.kpis.overdueOpportunities }}
+          </el-tag>
+          <el-tag v-if="cockpitBrief.pendingActions.pendingQuotes + cockpitBrief.pendingActions.pendingLeaves + cockpitBrief.pendingActions.pendingCoops > 0" type="warning" size="small">
+            待审批 {{ cockpitBrief.pendingActions.pendingQuotes + cockpitBrief.pendingActions.pendingLeaves + cockpitBrief.pendingActions.pendingCoops }}
+          </el-tag>
+        </div>
+        <div class="re-toolbar">
+          <el-button size="small" type="primary" plain @click="openCommandCenter">进入动态组织指挥台 →</el-button>
+          <el-button v-if="canOpenScreen" size="small" type="success" plain @click="openExecutiveScreen">全屏经营大屏 ↗</el-button>
+        </div>
+      </div>
+    </el-card>
     <div class="re-wb-topbar">
       <div v-if="showAgenda" class="re-toolbar">
         <el-radio-group v-if="canViewTeam" v-model="store.workbenchFilter.viewScope" size="small" @change="loadAgenda">

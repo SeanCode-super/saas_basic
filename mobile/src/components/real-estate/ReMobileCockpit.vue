@@ -1,0 +1,172 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from "vue";
+import { reGet } from "../../utils/re-queues";
+
+const props = defineProps<{ mode: "overview" | "inventory" | "finance" }>();
+
+const loading = ref(false);
+const error = ref("");
+const periodMonth = ref(new Date().toISOString().slice(0, 7));
+const orgNodes = ref<any[]>([]);
+const selectedDeptId = ref<number | undefined>(undefined);
+const overview = ref<any>(null);
+const inventory = ref<any>(null);
+const financeRisk = ref<any>(null);
+
+const selectedDeptLabel = computed(() => {
+  if (!selectedDeptId.value) return "全管辖范围";
+  return orgNodes.value.find((n) => n.id === selectedDeptId.value)?.deptName || "已选组织";
+});
+
+function fmtMoney(v?: number) {
+  if (v == null || !Number.isFinite(Number(v))) return "-";
+  return "¥" + Math.round(Number(v)).toLocaleString("zh-CN");
+}
+
+async function loadData() {
+  loading.value = true;
+  error.value = "";
+  try {
+    const tree = await reGet<any>("cockpit/org-tree");
+    orgNodes.value = tree?.nodes || [];
+    if (props.mode === "overview") {
+      overview.value = await reGet<any>("cockpit/overview", { deptId: selectedDeptId.value, month: periodMonth.value });
+    } else if (props.mode === "inventory") {
+      inventory.value = await reGet<any>("cockpit/inventory-diagnostics");
+    } else {
+      financeRisk.value = await reGet<any>("cockpit/finance-risk");
+    }
+  } catch (e: any) {
+    error.value = e?.message || "加载经营看板失败，请重试";
+  } finally {
+    loading.value = false;
+  }
+}
+
+function onPickDept(e: any) {
+  const idx = Number(e.detail.value);
+  selectedDeptId.value = idx === 0 ? undefined : orgNodes.value[idx - 1]?.id;
+  void loadData();
+}
+
+watch(() => props.mode, loadData);
+onMounted(loadData);
+</script>
+
+<template>
+  <view class="mc-wrap">
+    <view v-if="error" class="mc-card mc-err">
+      <text>{{ error }}</text>
+      <button size="mini" @click="loadData">重新读取</button>
+    </view>
+
+    <!-- 组织与月份筛选 -->
+    <view v-if="mode === 'overview'" class="mc-filters">
+      <picker :range="['全管辖范围', ...orgNodes.map(n => n.deptName)]" @change="onPickDept">
+        <view class="mc-pick">组织：{{ selectedDeptLabel }} ⌄</view>
+      </picker>
+      <picker mode="date" fields="month" :value="periodMonth" @change="periodMonth = $event.detail.value; loadData()">
+        <view class="mc-pick">{{ periodMonth }} ⌄</view>
+      </picker>
+    </view>
+
+    <!-- 1. 经营与团队作战总览 -->
+    <template v-if="mode === 'overview' && overview">
+      <view class="mc-kpi-grid">
+        <view class="mc-kpi"><text class="mc-label">签约 GMV</text><text class="mc-val blue">{{ fmtMoney(overview.kpis.signedGmv) }}</text></view>
+        <view class="mc-kpi"><text class="mc-label">目标达成</text><text class="mc-val green">{{ overview.kpis.achievementPct }}%</text></view>
+        <view class="mc-kpi"><text class="mc-label">当月带看</text><text class="mc-val">{{ overview.kpis.periodVisits }}</text></view>
+        <view class="mc-kpi"><text class="mc-label">逾期风险客</text><text class="mc-val red">{{ overview.kpis.overdueOpportunities }}</text></view>
+      </view>
+
+      <view v-if="overview.childNodes?.length" class="mc-card">
+        <text class="mc-title">下级组织 PK（点任意组织下钻）</text>
+        <view v-for="c in overview.childNodes" :key="c.deptId" class="mc-row-item" @click="selectedDeptId = c.deptId; loadData()">
+          <view class="mc-between">
+            <text class="mc-strong">{{ c.deptName }}</text>
+            <text class="mc-val-sm blue">{{ fmtMoney(c.signedGmv) }} ({{ c.achievementPct }}%)</text>
+          </view>
+          <text class="mc-meta">在编 {{ c.memberCount }}人 · 带看 {{ c.periodVisits }} · 签约 {{ c.signedOrders }}套 · 逾期 {{ c.overdueOpportunities }}</text>
+        </view>
+      </view>
+
+      <view class="mc-card">
+        <text class="mc-title">6 阶段转化漏斗</text>
+        <view v-for="f in overview.funnel" :key="f.stageKey" class="mc-between mc-funnel-row">
+          <text>{{ f.stageLabel }}</text>
+          <text class="mc-strong">{{ f.count }}（{{ f.conversionPct }}%）</text>
+        </view>
+      </view>
+
+      <view v-if="overview.memberRankings?.length" class="mc-card">
+        <text class="mc-title">团队成员效能诊断</text>
+        <view v-for="m in overview.memberRankings.slice(0, 15)" :key="m.userId" class="mc-row-item">
+          <view class="mc-between">
+            <text class="mc-strong">{{ m.userName }} · {{ m.deptName }}</text>
+            <text class="mc-tag">{{ m.quadrantTag }}</text>
+          </view>
+          <text class="mc-meta">带看 {{ m.periodVisits }} · 签约 {{ m.signedOrders }} · {{ fmtMoney(m.signedGmv) }} · 逾期 {{ m.overdueOpportunities }}</text>
+        </view>
+      </view>
+    </template>
+
+    <!-- 2. 项目去化与高阻原因 -->
+    <template v-else-if="mode === 'inventory' && inventory">
+      <view class="mc-card">
+        <text class="mc-title">在售项目去化率</text>
+        <view v-for="p in inventory.projects" :key="p.projectId" class="mc-row-item">
+          <view class="mc-between">
+            <text class="mc-strong">{{ p.projectName }} ({{ p.city }})</text>
+            <text class="mc-val-sm blue">去化 {{ p.sellThroughPct }}%</text>
+          </view>
+          <text class="mc-meta">总 {{ p.totalUnits }} / 可售 {{ p.forSaleUnits }} / 已签 {{ p.signedUnits }} · 超期未核 {{ p.staleUnits }}</text>
+        </view>
+      </view>
+      <view v-if="inventory.rejectionReasons?.length" class="mc-card">
+        <text class="mc-title">高阻房源客户拒绝原因分布</text>
+        <view v-for="r in inventory.rejectionReasons" :key="r.reasonCode" class="mc-between mc-funnel-row">
+          <text>{{ r.reasonLabel }}</text>
+          <text class="mc-strong">{{ r.count }} 次</text>
+        </view>
+      </view>
+    </template>
+
+    <!-- 3. 资金回款与风险 -->
+    <template v-else-if="mode === 'finance' && financeRisk">
+      <view class="mc-kpi-grid">
+        <view class="mc-kpi"><text class="mc-label">自销实收</text><text class="mc-val blue">{{ fmtMoney(financeRisk.selfSaleCash) }}</text></view>
+        <view class="mc-kpi"><text class="mc-label">代理费实收</text><text class="mc-val green">{{ fmtMoney(financeRisk.agencyFeeCash) }}</text></view>
+        <view class="mc-kpi"><text class="mc-label">累计退佣</text><text class="mc-val">{{ fmtMoney(financeRisk.totalClawback) }}</text></view>
+        <view class="mc-kpi"><text class="mc-label">个人待抵扣</text><text class="mc-val red">{{ fmtMoney(financeRisk.pendingDeficit) }}</text></view>
+      </view>
+      <view class="mc-card">
+        <text class="mc-title">应收账款账龄分布</text>
+        <view v-for="b in financeRisk.agingBuckets" :key="b.bucketLabel" class="mc-between mc-funnel-row">
+          <text>{{ b.bucketLabel }} ({{ b.scheduleCount }}期)</text>
+          <text class="mc-strong">{{ fmtMoney(b.unpaidAmount) }}</text>
+        </view>
+      </view>
+    </template>
+  </view>
+</template>
+
+<style scoped>
+.mc-wrap { padding-bottom: 24px; }
+.mc-filters { display: flex; gap: 8px; margin-bottom: 10px; }
+.mc-pick { background: #f1f5f9; padding: 10px 12px; border-radius: 8px; font-size: 14px; color: #0f172a; }
+.mc-kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.mc-kpi { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; }
+.mc-label { display: block; font-size: 12px; color: #64748b; }
+.mc-val { display: block; font-size: 17px; font-weight: 700; margin-top: 4px; color: #0f172a; }
+.mc-val-sm { font-size: 14px; font-weight: 700; }
+.blue { color: #2563eb; } .green { color: #16a34a; } .red { color: #dc2626; }
+.mc-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+.mc-err { border-color: #fca5a5; background: #fef2f2; }
+.mc-title { display: block; font-size: 15px; font-weight: 600; margin-bottom: 8px; color: #0f172a; }
+.mc-row-item { padding: 8px 0; border-bottom: 1px solid #f1f5f9; }
+.mc-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.mc-funnel-row { padding: 6px 0; border-bottom: 1px solid #f8fafc; font-size: 14px; }
+.mc-strong { font-weight: 600; color: #0f172a; }
+.mc-meta { display: block; font-size: 12px; color: #64748b; margin-top: 3px; }
+.mc-tag { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #eff6ff; color: #2563eb; }
+</style>

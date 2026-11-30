@@ -1844,3 +1844,216 @@ export async function resolveReGroupPolicyEffective(policyKey: string, cityRegio
   });
   return res.data.data;
 }
+
+
+// --- V131 动态多级组织指挥台、目标拆解与五大经营统计大屏 ---
+
+export interface ReOrgNodeItem {
+  id: number;
+  parentId: number | null;
+  deptName: string;
+  memberCount: number;
+  childCount: number;
+}
+
+export interface ReOrgTreeResponse {
+  companyWide: boolean;
+  currentUserDeptId?: number;
+  rootDeptIds: number[];
+  nodes: ReOrgNodeItem[];
+}
+
+export interface ReCockpitOverview {
+  periodMonth: string;
+  activeDeptId?: number;
+  activeDeptName: string;
+  companyWide: boolean;
+  hasChildDepts: boolean;
+  kpis: {
+    activeOpportunities: number;
+    overdueOpportunities: number;
+    periodVisits: number;
+    subscribedOrders: number;
+    signedOrders: number;
+    signedGmv: number;
+    cashReceived: number;
+    agencyFeeReceived: number;
+    accruedCommission: number;
+    clawbackCommission: number;
+    targetSignedAmount: number;
+    targetSignedUnits: number;
+    achievementPct: number;
+  };
+  funnel: Array<{ stageKey: string; stageLabel: string; count: number; conversionPct: number }>;
+  childNodes: Array<{
+    deptId: number;
+    deptName: string;
+    childCount: number;
+    memberCount: number;
+    activeOpportunities: number;
+    overdueOpportunities: number;
+    periodVisits: number;
+    signedOrders: number;
+    signedGmv: number;
+    targetSignedAmount: number;
+    targetSignedUnits: number;
+    achievementPct: number;
+  }>;
+  memberRankings: Array<{
+    userId: number;
+    userName: string;
+    deptId?: number;
+    deptName: string;
+    activeOpportunities: number;
+    overdueOpportunities: number;
+    periodVisits: number;
+    signedOrders: number;
+    signedGmv: number;
+    conversionPct: number;
+    targetSignedAmount: number;
+    achievementPct: number;
+    quadrantTag: string;
+  }>;
+  trend: Array<{ month: string; signedGmv: number; cashReceived: number; visitCount: number; signedUnits: number }>;
+  pendingActions: {
+    pendingLeaves: number;
+    pendingQuotes: number;
+    pendingCoops: number;
+    pendingOrphans: number;
+    openDisputes: number;
+    overdueOpportunities: number;
+  };
+  recentDeals: Array<{
+    orderId: number;
+    orderNo: string;
+    projectName: string;
+    unitLabel: string;
+    deptName: string;
+    amount: number;
+    signedAt?: string;
+  }>;
+}
+
+export interface ReInventoryDiagnostics {
+  projects: Array<{
+    projectId: number;
+    projectName: string;
+    city: string;
+    saleStatus: string;
+    totalUnits: number;
+    forSaleUnits: number;
+    heldUnits: number;
+    signedUnits: number;
+    totalValue: number;
+    soldValue: number;
+    sellThroughPct: number;
+    staleUnits: number;
+  }>;
+  rejectionReasons: Array<{ reasonCode: string; reasonLabel: string; count: number }>;
+}
+
+export interface ReFinanceRisk {
+  selfSaleCash: number;
+  developerEscrowCash: number;
+  agencyFeeCash: number;
+  totalClawback: number;
+  pendingDeficit: number;
+  agingBuckets: Array<{ bucketLabel: string; scheduleCount: number; unpaidAmount: number }>;
+  legalEntityLedgers: Array<{
+    legalEntity: string;
+    periodMonth: string;
+    totalReceipt: number;
+    totalCommission: number;
+    status: string;
+  }>;
+}
+
+export interface ReSecurityGovernance {
+  totalPhoneReveals30d: number;
+  recordingConsentTotal: number;
+  recordingWithdrawnCount: number;
+  pendingOfflineConflicts: number;
+  totalAuditEvents30d: number;
+  topPhoneRevealers: Array<{ userId: number; userName: string; revealCount: number }>;
+}
+
+export interface ReScopeGovernanceRow {
+  id: number;
+  subjectType: "ROLE" | "USER";
+  subjectId: number;
+  subjectLabel: string;
+  projectIds: number[];
+  legalEntities: string[];
+  maxDiscountPct?: number | null;
+  subtreeAdminFlag: boolean;
+  remark?: string;
+  updatedAt?: string;
+}
+
+export async function getReCockpitOrgTree(): Promise<ReOrgTreeResponse> {
+  const res = await http.get<ApiResponse<ReOrgTreeResponse>>("/real-estate/cockpit/org-tree");
+  return res.data.data;
+}
+
+export async function getReCockpitOverview(deptId?: number, month?: string): Promise<ReCockpitOverview> {
+  const res = await http.get<ApiResponse<ReCockpitOverview>>("/real-estate/cockpit/overview", {
+    params: { deptId, month }
+  });
+  return res.data.data;
+}
+
+export async function saveReOrgTargets(
+  items: Array<{
+    deptId: number;
+    parentDeptId?: number | null;
+    periodMonth: string;
+    signedAmount: number;
+    signedUnits: number;
+    visitTarget?: number;
+    cashTarget?: number;
+  }>
+): Promise<void> {
+  await http.post("/real-estate/cockpit/org-targets", { items });
+}
+
+export async function getReInventoryDiagnostics(): Promise<ReInventoryDiagnostics> {
+  const res = await http.get<ApiResponse<ReInventoryDiagnostics>>("/real-estate/cockpit/inventory-diagnostics");
+  return res.data.data;
+}
+
+export async function getReFinanceRisk(): Promise<ReFinanceRisk> {
+  const res = await http.get<ApiResponse<ReFinanceRisk>>("/real-estate/cockpit/finance-risk");
+  return res.data.data;
+}
+
+export async function getReSecurityGovernance(): Promise<ReSecurityGovernance> {
+  const res = await http.get<ApiResponse<ReSecurityGovernance>>("/real-estate/cockpit/security-governance");
+  return res.data.data;
+}
+
+export async function listReScopeGovernance(): Promise<ReScopeGovernanceRow[]> {
+  const res = await http.get<ApiResponse<ReScopeGovernanceRow[]>>("/real-estate/cockpit/scope-governance");
+  return res.data.data ?? [];
+}
+
+export async function saveReScopeGovernance(payload: {
+  subjectType: "ROLE" | "USER";
+  subjectId: number;
+  projectIds: number[];
+  legalEntities: string[];
+  maxDiscountPct?: number;
+  subtreeAdminFlag: boolean;
+  remark?: string;
+}): Promise<void> {
+  await http.put("/real-estate/cockpit/scope-governance", payload);
+}
+
+export async function createReTeamCoaching(payload: {
+  ownerUserId: number;
+  opportunityId?: number;
+  title: string;
+  dueDate: string;
+}): Promise<number> {
+  const res = await http.post<ApiResponse<number>>("/real-estate/team/coaching", payload);
+  return res.data.data;
+}
