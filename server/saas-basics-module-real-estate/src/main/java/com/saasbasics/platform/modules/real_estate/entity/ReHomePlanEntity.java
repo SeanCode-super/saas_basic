@@ -15,17 +15,29 @@ public class ReHomePlanEntity {
     private String title;
     private LocalDate dueDate;
     private LocalDate oldHomeFundsDate;
+    private String fundsDateCertainty;
     private Long holdRequestId;
     private LocalDate deadlineSnapshot;
     private String timelineEvidence;
+    private Long targetProjectId;
+    private Long targetUnitId;
+    private String targetUnitLabel;
     public LocalDate getOldHomeFundsDate(){return oldHomeFundsDate;}
     public void setOldHomeFundsDate(LocalDate value){oldHomeFundsDate=value;}
+    public String getFundsDateCertainty(){return fundsDateCertainty;}
+    public void setFundsDateCertainty(String value){fundsDateCertainty=value;}
     public Long getHoldRequestId(){return holdRequestId;}
     public void setHoldRequestId(Long value){holdRequestId=value;}
     public LocalDate getDeadlineSnapshot(){return deadlineSnapshot;}
     public void setDeadlineSnapshot(LocalDate value){deadlineSnapshot=value;}
     public String getTimelineEvidence(){return timelineEvidence;}
     public void setTimelineEvidence(String value){timelineEvidence=value;}
+    public Long getTargetProjectId(){return targetProjectId;}
+    public void setTargetProjectId(Long value){targetProjectId=value;}
+    public Long getTargetUnitId(){return targetUnitId;}
+    public void setTargetUnitId(Long value){targetUnitId=value;}
+    public String getTargetUnitLabel(){return targetUnitLabel;}
+    public void setTargetUnitLabel(String value){targetUnitLabel=value;}
     private String status;
     private LocalDateTime createdAt;
     public Long getId() { return id; }

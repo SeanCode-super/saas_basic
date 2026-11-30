@@ -28,5 +28,10 @@ public final class ReOperationsDtos {
                          @NotNull LocalDate dueDate,@NotEmpty @Size(max=500) List<@NotNull Long> recipients) {}
     public record Payment(@NotBlank @Size(max=128) String voucher) {}
     public record HomePlan(@NotNull Long opportunityId,@NotBlank String kind,@NotBlank @Size(max=180) String title,@NotNull LocalDate dueDate,
-                           LocalDate oldHomeFundsDate,Long holdRequestId,@Size(max=450) String timelineEvidence) {}
+                           LocalDate oldHomeFundsDate,Long holdRequestId,@Size(max=450) String timelineEvidence,
+                           String fundsDateCertainty,Long targetProjectId,Long targetUnitId,@Size(max=120) String targetUnitLabel) {
+        public HomePlan(Long opportunityId,String kind,String title,LocalDate dueDate,LocalDate oldHomeFundsDate,Long holdRequestId,String timelineEvidence){
+            this(opportunityId,kind,title,dueDate,oldHomeFundsDate,holdRequestId,timelineEvidence,null,null,null,null);
+        }
+    }
 }

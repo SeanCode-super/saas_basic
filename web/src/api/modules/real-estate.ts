@@ -425,6 +425,7 @@ export interface ReUnitRow {
   unitLabel: string;
   productType: string;
   layoutText?: string;
+  orientation?: string;
   areaSqm?: number;
   totalPrice: number;
   filedPrice?: number;
@@ -548,17 +549,113 @@ export async function listReOrders(projectId?: number, recordId?: number, option
   return res.data.data ?? [];
 }
 
+export interface ReMatchRejectionRow {
+  id: number;
+  opportunityId: number;
+  unitId: number;
+  unitLabel: string;
+  projectName: string;
+  reasonCode: string;
+  reasonNote?: string;
+  createdAt?: string;
+}
+
 export async function matchReAiUnits(payload: {
   opportunityId: number;
   projectId?: number;
   maxBudget?: number;
+  productType?: string;
   layoutKeyword?: string;
+  limit?: number;
+  minArea?: number;
+  maxArea?: number;
+  orientation?: string;
+  floorBand?: string;
 }): Promise<{ summary: string; disclaimer: string; candidates: ReAiMatchedUnit[] }> {
   const res = await http.post<ApiResponse<{ summary: string; disclaimer: string; candidates: ReAiMatchedUnit[] }>>(
     "/real-estate/ai/match-units",
     payload
   );
   return res.data.data;
+}
+
+export async function rejectReMatchedUnit(
+  opportunityId: number,
+  payload: { unitId: number; reasonCode: string; reasonNote?: string }
+): Promise<ReMatchRejectionRow> {
+  const res = await http.post<ApiResponse<ReMatchRejectionRow>>(
+    `/real-estate/opportunities/${opportunityId}/match-rejections`,
+    payload
+  );
+  return res.data.data;
+}
+
+export async function listReMatchRejections(opportunityId: number): Promise<ReMatchRejectionRow[]> {
+  const res = await http.get<ApiResponse<ReMatchRejectionRow[]>>(
+    `/real-estate/opportunities/${opportunityId}/match-rejections`
+  );
+  return res.data.data ?? [];
+}
+
+export async function restoreReMatchRejection(opportunityId: number, unitId: number): Promise<void> {
+  await http.delete(`/real-estate/opportunities/${opportunityId}/match-rejections/${unitId}`);
+}
+
+export interface ReHomePlanRow {
+  id: number;
+  opportunity: string;
+  opportunityId: number;
+  kind: "WAITLIST" | "REPLACEMENT";
+  title: string;
+  due: string;
+  status: string;
+  fundsDate?: string;
+  certainty?: "CONFIRMED" | "ESTIMATED" | "UNKNOWN";
+  deadline?: string;
+  gapDays?: number | null;
+  evidence?: string;
+  holdRequestId?: number;
+  targetProjectId?: number;
+  targetUnitId?: number;
+  targetUnitLabel?: string;
+  targetUnitStatus?: string;
+}
+
+export async function listReHomePlans(pageNo = 1, size = 100): Promise<ReHomePlanRow[]> {
+  const res = await http.get<ApiResponse<{ rows: ReHomePlanRow[]; hasMore: boolean }>>(
+    "/real-estate/work-pages/matching/waitlist",
+    { params: { pageNo, size } }
+  );
+  return res.data.data?.rows ?? [];
+}
+
+export async function listReReplacementHolds(opportunityId: number): Promise<Array<{ id: number; label: string; deadline: string }>> {
+  const res = await http.get<ApiResponse<Array<{ id: number; label: string; deadline: string }>>>(
+    "/real-estate/home-plans/holds",
+    { params: { opportunityId } }
+  );
+  return res.data.data ?? [];
+}
+
+export async function createReHomePlan(payload: {
+  opportunityId: number;
+  kind: "WAITLIST" | "REPLACEMENT";
+  title: string;
+  dueDate: string;
+  oldHomeFundsDate?: string;
+  fundsDateCertainty?: "CONFIRMED" | "ESTIMATED" | "UNKNOWN";
+  holdRequestId?: number;
+  timelineEvidence?: string;
+  targetProjectId?: number;
+  targetUnitId?: number;
+  targetUnitLabel?: string;
+}): Promise<number> {
+  const res = await http.post<ApiResponse<number>>("/real-estate/home-plans", payload);
+  return res.data.data;
+}
+
+export async function closeReHomePlan(id: number, result: "COMPLETED" | "WITHDRAWN", note: string): Promise<void> {
+  await http.post(`/real-estate/home-plans/${id}/close`, { note }, { params: { result } });
 }
 
 // --- D01–D06 实收结佣、经营账、售后办证与预警 ---
@@ -1412,6 +1509,7 @@ export async function createPublicReShare(payload: {
   opportunityId: number;
   unitIds: number[];
   recipientPhoneLast4: string;
+  expiresAt?: string;
 }): Promise<any> {
   const res = await http.post<ApiResponse<any>>("/real-estate/public-shares", payload);
   return res.data.data;

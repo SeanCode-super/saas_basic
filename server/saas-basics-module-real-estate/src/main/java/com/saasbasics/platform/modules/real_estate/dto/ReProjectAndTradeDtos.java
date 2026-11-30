@@ -600,7 +600,34 @@ public final class ReProjectAndTradeDtos {
             BigDecimal maxBudget,
             String productType,
             String layoutKeyword,
-            Integer limit
+            Integer limit,
+            BigDecimal minArea,
+            BigDecimal maxArea,
+            String orientation,
+            String floorBand
+    ) {
+        public AiMatchUnitRequest(Long opportunityId, Long projectId, BigDecimal maxBudget,
+                                  String productType, String layoutKeyword, Integer limit) {
+            this(opportunityId, projectId, maxBudget, productType, layoutKeyword, limit, null, null, null, null);
+        }
+    }
+
+    public record MatchRejectionRequest(
+            @NotNull Long unitId,
+            @NotBlank String reasonCode,
+            String reasonNote
+    ) {
+    }
+
+    public record MatchRejectionResponse(
+            Long id,
+            Long opportunityId,
+            Long unitId,
+            String unitLabel,
+            String projectName,
+            String reasonCode,
+            String reasonNote,
+            LocalDateTime createdAt
     ) {
     }
 

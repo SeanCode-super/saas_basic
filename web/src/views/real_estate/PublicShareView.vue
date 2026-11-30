@@ -7,7 +7,7 @@ import {
   viewPublicReShare,
   type RePublicShareGuestView
 } from "@/api/modules/real-estate";
-import { familyShareNotes } from "@/utils/re-share-feedback";
+import { familyShareNotes, summarizeShareReactions, type UnitReactionKind } from "@/utils/re-share-feedback";
 import { formatExactMoney } from "@/utils/re-money";
 
 const route = useRoute();
@@ -17,10 +17,19 @@ const feedbackScope = ref("ADVISOR_ONLY");
 const likedNotes = ref("");
 const room = ref("");
 const revisit = ref(false);
+const reactions = ref<Record<string, UnitReactionKind>>({});
 const notes = computed(() => familyShareNotes(shareData.value?.memberFeedbackJson));
+const reactionSummary = computed(() => summarizeShareReactions(shareData.value?.memberFeedbackJson));
 const loading = ref(false);
 const shareData = ref<RePublicShareGuestView | null>(null);
 const errorMsg = ref("");
+
+function toggleReaction(unitLabel: string, kind: UnitReactionKind) {
+  const next = { ...reactions.value };
+  if (next[unitLabel] === kind) delete next[unitLabel];
+  else next[unitLabel] = kind;
+  reactions.value = next;
+}
 
 async function verifyAndLoad() {
   if (!phoneLast4.value.trim()) {
@@ -36,6 +45,7 @@ async function verifyAndLoad() {
     likedNotes.value = previous?.note || "";
     room.value = previous?.room || "";
     revisit.value = previous?.revisit || false;
+    reactions.value = previous?.reactions ? { ...previous.reactions } : {};
   } catch (err: any) {
     errorMsg.value = err?.response?.data?.message || err?.message || "链接已撤回或核验失败";
     shareData.value = null;
@@ -45,14 +55,24 @@ async function verifyAndLoad() {
 }
 
 async function submitFeedback() {
-  if (!shareData.value || !likedNotes.value.trim()) return;
+  if (!shareData.value) return;
+  if (!likedNotes.value.trim() && Object.keys(reactions.value).length === 0) {
+    ElMessage.warning("请至少收藏/排除一套房源或填写选房意见");
+    return;
+  }
   try {
     shareData.value = await submitPublicReShareFeedback(token.value, {
       phoneLast4: phoneLast4.value.trim(),
       feedbackScope: feedbackScope.value,
-      memberFeedbackJson: JSON.stringify({ note: likedNotes.value.trim(), room: room.value, revisit: feedbackScope.value === "GROUP" && revisit.value, submittedAt: new Date().toISOString() })
+      memberFeedbackJson: JSON.stringify({
+        note: likedNotes.value.trim(),
+        room: room.value,
+        revisit: feedbackScope.value === "GROUP" && revisit.value,
+        reactions: reactions.value,
+        submittedAt: new Date().toISOString()
+      })
     });
-    ElMessage.success("您的选房意见已保存");
+    ElMessage.success("您的选房意见与偏好标记已保存");
   } catch (err: any) {
     ElMessage.error(err?.response?.data?.message || err?.message || "提交失败");
   }
@@ -83,13 +103,26 @@ async function submitFeedback() {
         <el-alert :title="shareData.disclaimerText" type="warning" :closable="false" style="margin-bottom: 14px" />
 
         <el-table :data="shareData.units" size="small" border class="re-guest-desktop-table" style="margin-bottom: 16px">
-          <el-table-column prop="projectName" label="项目" min-width="140" />
-          <el-table-column prop="unitLabel" label="房号" width="130" />
-          <el-table-column prop="layoutText" label="户型" width="120" />
-          <el-table-column prop="areaSqm" label="面积(㎡)" width="100" />
-          <el-table-column label="有效优惠方案" min-width="180"><template #default="{ row }"><div v-for="label in row.approvedBenefits" :key="label">{{ label }}</div><span v-if="!row.approvedBenefits?.length">暂无</span></template></el-table-column>
-          <el-table-column label="参考总价（元）" min-width="165">
+          <el-table-column prop="projectName" label="项目" min-width="130" />
+          <el-table-column prop="unitLabel" label="房号" width="120" />
+          <el-table-column prop="layoutText" label="户型" width="110" />
+          <el-table-column prop="areaSqm" label="面积(㎡)" width="90" />
+          <el-table-column label="有效优惠方案" min-width="150"><template #default="{ row }"><div v-for="label in row.approvedBenefits" :key="label">{{ label }}</div><span v-if="!row.approvedBenefits?.length">暂无</span></template></el-table-column>
+          <el-table-column label="参考总价（元）" min-width="140">
             <template #default="{ row }">{{ formatExactMoney(row.totalPrice) }}</template>
+          </el-table-column>
+          <el-table-column label="我的态度" width="165" fixed="right">
+            <template #default="{ row }">
+              <el-button size="small" :type="reactions[row.unitLabel] === 'FAVORITE' ? 'success' : 'default'" @click="toggleReaction(row.unitLabel, 'FAVORITE')">
+                {{ reactions[row.unitLabel] === 'FAVORITE' ? '已收藏' : '收藏' }}
+              </el-button>
+              <el-button size="small" :type="reactions[row.unitLabel] === 'EXCLUDE' ? 'danger' : 'default'" @click="toggleReaction(row.unitLabel, 'EXCLUDE')">
+                {{ reactions[row.unitLabel] === 'EXCLUDE' ? '已排除' : '排除' }}
+              </el-button>
+              <div v-if="reactionSummary[row.unitLabel]" style="font-size: 11px; color: #64748b; margin-top: 4px">
+                收藏 {{ reactionSummary[row.unitLabel].favorites }} · 排除 {{ reactionSummary[row.unitLabel].excludes }}
+              </div>
+            </template>
           </el-table-column>
         </el-table>
 
@@ -99,15 +132,27 @@ async function submitFeedback() {
               <strong>{{ row.projectName }} · {{ row.unitLabel }}</strong>
               <el-tag size="small" type="primary">{{ formatExactMoney(row.totalPrice) }}</el-tag>
             </div>
-            <div style="color: #64748b; font-size: 13px">
+            <div style="color: #64748b; font-size: 13px; margin-bottom: 8px">
               {{ row.layoutText || "-" }} · 面积 {{ row.areaSqm || "-" }} ㎡
             </div>
             <div v-for="label in row.approvedBenefits" :key="label">可选方案 · {{ label }}</div>
+            <div style="display: flex; gap: 8px; margin-top: 8px; align-items: center">
+              <el-button size="small" :type="reactions[row.unitLabel] === 'FAVORITE' ? 'success' : 'default'" @click="toggleReaction(row.unitLabel, 'FAVORITE')">
+                {{ reactions[row.unitLabel] === 'FAVORITE' ? '已收藏' : '收藏这套' }}
+              </el-button>
+              <el-button size="small" :type="reactions[row.unitLabel] === 'EXCLUDE' ? 'danger' : 'default'" @click="toggleReaction(row.unitLabel, 'EXCLUDE')">
+                {{ reactions[row.unitLabel] === 'EXCLUDE' ? '已排除' : '暂不考虑' }}
+              </el-button>
+            </div>
           </el-card>
         </div>
 
         <section v-if="notes.length" aria-label="已分享的意见">
-          <p v-for="(entry,i) in notes" :key="i"><strong>{{ entry.mine ? "我的意见" : "家人意见" }}</strong> · {{ entry.room }} {{ entry.note }}</p>
+          <p v-for="(entry,i) in notes" :key="i">
+            <strong>{{ entry.mine ? "我的意见" : "家人意见" }}</strong>
+            <span v-if="entry.room"> · {{ entry.room }}</span>
+            <span v-if="entry.note"> {{ entry.note }}</span>
+          </p>
         </section>
         <el-form label-width="110px">
           <el-form-item v-if="shareData.units.length" label="针对哪个房号">
@@ -129,7 +174,7 @@ async function submitFeedback() {
             <el-input v-model="likedNotes" type="textarea" :rows="2" maxlength="1200" placeholder="如：喜欢 1201 南北通透，想确认周末复看" />
           </el-form-item>
           <el-form-item>
-            <el-button type="success" :disabled="!likedNotes.trim()" @click="submitFeedback">提交选房意见</el-button>
+            <el-button type="success" :disabled="!likedNotes.trim() && !Object.keys(reactions).length" @click="submitFeedback">提交收藏与选房意见</el-button>
           </el-form-item>
         </el-form>
       </template>

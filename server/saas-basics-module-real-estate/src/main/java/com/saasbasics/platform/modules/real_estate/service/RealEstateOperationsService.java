@@ -195,15 +195,27 @@ public class RealEstateOperationsService {
         var item=new ReHomePlanEntity();item.setTenantId(actor.tenantId());item.setOwnerUserId(actor.userId());
         item.setOpportunityId(p.getId());item.setPlanKind(request.kind());item.setTitle(request.title());item.setDueDate(request.dueDate());item.setStatus("OPEN");
         if ("REPLACEMENT".equals(request.kind())) {
-            if (request.oldHomeFundsDate()==null || request.timelineEvidence()==null || request.timelineEvidence().isBlank())
+            String certainty = request.fundsDateCertainty() == null || request.fundsDateCertainty().isBlank()
+                    ? "ESTIMATED" : request.fundsDateCertainty().trim().toUpperCase(Locale.ROOT);
+            if (!Set.of("CONFIRMED", "ESTIMATED", "UNKNOWN").contains(certainty)) {
+                throw new BizException("INVALID_CERTAINTY", "日期确定度仅支持合同确定、客户预计或未知");
+            }
+            if (!"UNKNOWN".equals(certainty) && (request.oldHomeFundsDate()==null || request.timelineEvidence()==null || request.timelineEvidence().isBlank()))
                 throw new BizException("MISSING_FUNDS_BASIS","请填写旧房款预计到账日期和核对依据");
-            item.setOldHomeFundsDate(request.oldHomeFundsDate()); item.setTimelineEvidence(request.timelineEvidence().trim());
+            item.setFundsDateCertainty(certainty);
+            item.setOldHomeFundsDate("UNKNOWN".equals(certainty) ? null : request.oldHomeFundsDate());
+            item.setTimelineEvidence(request.timelineEvidence() == null ? "客户旧房到账日期暂未确定" : request.timelineEvidence().trim());
             if (request.holdRequestId()!=null) {
                 var hold = replacementHolds(p.getId()).stream().filter(h->h.id().equals(request.holdRequestId())).findFirst()
                         .orElseThrow(()->new BizException("HOLD_EXPIRED","所选锁房已过期或不属于该客户"));
                 item.setHoldRequestId(hold.id());item.setDeadlineSnapshot(hold.deadline());
             }
+        } else {
+            item.setFundsDateCertainty("ESTIMATED");
         }
+        item.setTargetProjectId(request.targetProjectId());
+        item.setTargetUnitId(request.targetUnitId());
+        item.setTargetUnitLabel(request.targetUnitLabel() == null || request.targetUnitLabel().isBlank() ? null : request.targetUnitLabel().trim());
         item.setCreatedAt(LocalDateTime.now());homePlans.insert(item);
         createPlan(actor,actor.userId(),p.getId(),request.title(),request.dueDate(),request.kind());
         return item.getId();

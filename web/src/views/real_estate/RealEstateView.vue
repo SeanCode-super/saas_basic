@@ -71,7 +71,7 @@ function resolveSectionFromPath(path: string): ReSection | null {
 const {handle, domain, pageLabel, recordId} = useReWorkPage();
 const cityMapHome = computed(() => handle.value === "projects/list" && !recordId.value && route?.query?.view !== "ledger");
 const queueHandles = new Set([
-  "customers/assignments", "visits/invitations", "visits/records", "matching/waitlist",
+  "customers/assignments", "visits/invitations", "visits/records",
   "funds/accounts", "funds/invoices", "funds/partners", "commissions/contributions", "commissions/payments",
   "team/roster", "team/pipeline", "team/coaching", "team/transfers", "oa/notices", "oa/training",
   "analytics/inventory", "analytics/conversion", "analytics/targets", "analytics/revenue",
@@ -84,7 +84,7 @@ const domainSections: Record<string, ReSection> = {
 };
 const specializedSections: Record<string,ReSection> = {
   "onsite/registrations":"opening", "onsite/opening":"opening", "contracts/claims":"opening",
-  "matching/needs":"opportunities", "visits/schedule":"workbench", "oa/leave":"workbench",
+  "visits/schedule":"workbench", "oa/leave":"workbench",
   "funds/reconciliation":"group"
 };
 const activeSection = computed(() => specializedSections[handle.value] || domainSections[domain.value] || props.initialSection || resolveSectionFromPath(route?.path || "") || "opportunities");

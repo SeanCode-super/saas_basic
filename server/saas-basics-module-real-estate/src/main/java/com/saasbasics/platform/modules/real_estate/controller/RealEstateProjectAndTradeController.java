@@ -371,4 +371,25 @@ public class RealEstateProjectAndTradeController {
     public ApiResponse<AiMatchUnitResponse> matchUnits(@Valid @RequestBody AiMatchUnitRequest req) {
         return ApiResponse.success(tradeService.matchUnitsForOpportunity(req));
     }
+
+    @PostMapping("/opportunities/{opportunityId}/match-rejections")
+    @RequirePermission("biz_real_estate:ai")
+    public ApiResponse<MatchRejectionResponse> rejectMatchedUnit(
+            @PathVariable Long opportunityId,
+            @Valid @RequestBody MatchRejectionRequest req) {
+        return ApiResponse.success(tradeService.rejectMatchedUnit(opportunityId, req));
+    }
+
+    @GetMapping("/opportunities/{opportunityId}/match-rejections")
+    @RequirePermission("biz_real_estate:query")
+    public ApiResponse<List<MatchRejectionResponse>> listMatchRejections(@PathVariable Long opportunityId) {
+        return ApiResponse.success(tradeService.listMatchRejections(opportunityId));
+    }
+
+    @DeleteMapping("/opportunities/{opportunityId}/match-rejections/{unitId}")
+    @RequirePermission("biz_real_estate:ai")
+    public ApiResponse<Void> restoreMatchRejection(@PathVariable Long opportunityId, @PathVariable Long unitId) {
+        tradeService.restoreMatchRejection(opportunityId, unitId);
+        return ApiResponse.success(null);
+    }
 }

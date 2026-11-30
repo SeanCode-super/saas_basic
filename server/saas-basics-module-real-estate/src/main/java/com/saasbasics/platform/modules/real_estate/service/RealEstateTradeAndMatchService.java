@@ -53,6 +53,7 @@ public class RealEstateTradeAndMatchService {
     private final RealEstateOperationsService operations;
     private final RealEstateBuyerRoster buyerRoster;
     @org.springframework.beans.factory.annotation.Autowired private RealEstateTierCommissionService tiers;
+    @org.springframework.beans.factory.annotation.Autowired(required = false) private ReMatchRejectionMapper matchRejectionMapper;
 
     public RealEstateTradeAndMatchService(
             ReLotteryChipMapper lotteryChipMapper,
@@ -834,7 +835,27 @@ public class RealEstateTradeAndMatchService {
         securityService.requireOpportunityDetails(opp, actor);
         ReMatchRequirements criteria = matchRequirements(opp, req);
         int limit = req.limit() == null ? 5 : Math.clamp(req.limit(), 1, 10);
-        List<ReUnitEntity> candidates = unitMapper.searchCandidateUnits(tenantId, req.projectId(), criteria, null, limit);
+        Set<Long> rejectedUnitIds = new HashSet<>();
+        if (matchRejectionMapper != null) {
+            matchRejectionMapper.selectList(new LambdaQueryWrapper<ReMatchRejectionEntity>()
+                    .eq(ReMatchRejectionEntity::getTenantId, tenantId)
+                    .eq(ReMatchRejectionEntity::getOpportunityId, opp.getId()))
+                    .forEach(r -> rejectedUnitIds.add(r.getUnitId()));
+        }
+        boolean hasExtraFilters = !rejectedUnitIds.isEmpty() || req.minArea() != null || req.maxArea() != null
+                || (req.orientation() != null && !req.orientation().isBlank())
+                || (req.floorBand() != null && !req.floorBand().isBlank());
+        int fetchLimit = hasExtraFilters ? Math.max(limit * 6, 40) : limit;
+        List<ReUnitEntity> rawCandidates = unitMapper.searchCandidateUnits(tenantId, req.projectId(), criteria, null, fetchLimit);
+        List<ReUnitEntity> candidates = rawCandidates.stream()
+                .filter(u -> !rejectedUnitIds.contains(u.getId()))
+                .filter(u -> req.minArea() == null || (u.getAreaSqm() != null && u.getAreaSqm().compareTo(req.minArea()) >= 0))
+                .filter(u -> req.maxArea() == null || (u.getAreaSqm() != null && u.getAreaSqm().compareTo(req.maxArea()) <= 0))
+                .filter(u -> req.orientation() == null || req.orientation().isBlank()
+                        || (u.getOrientation() != null && u.getOrientation().contains(req.orientation().trim())))
+                .filter(u -> matchesFloorBand(u.getFloorNo(), req.floorBand()))
+                .limit(limit)
+                .toList();
 
         List<AiMatchedUnitItem> items = new ArrayList<>();
         for (ReUnitEntity u : candidates) {
@@ -864,6 +885,93 @@ public class RealEstateTradeAndMatchService {
                 items.isEmpty() ? "当前无满足全部硬性条件的可售房源" : "已从实时在售且未冻结房源中匹配 " + items.size() + " 套候选",
                 "AI 辅助仅供参考；房源锁定与最终价格以案场实时销控及获批报价单为准，不作升值或学区口头承诺。",
                 items);
+    }
+
+    private boolean matchesFloorBand(Integer floorNo, String floorBand) {
+        if (floorBand == null || floorBand.isBlank()) return true;
+        if (floorNo == null) return false;
+        return switch (floorBand.trim().toUpperCase(Locale.ROOT)) {
+            case "LOW" -> floorNo <= 5;
+            case "MID" -> floorNo >= 6 && floorNo <= 15;
+            case "HIGH" -> floorNo >= 16;
+            default -> true;
+        };
+    }
+
+    @Transactional
+    public MatchRejectionResponse rejectMatchedUnit(Long opportunityId, MatchRejectionRequest req) {
+        AuthPrincipal actor = requirePrincipal();
+        Long tenantId = actor.tenantId();
+        ReOpportunityEntity opp = inventoryService.requireOpportunity(tenantId, opportunityId);
+        securityService.requireOpportunityDetails(opp, actor);
+        ReUnitEntity unit = unitMapper.selectById(req.unitId());
+        if (unit == null || !tenantId.equals(unit.getTenantId()) || !Integer.valueOf(0).equals(unit.getDeleted())) {
+            throw new BizException("UNIT_NOT_FOUND", "房源不存在");
+        }
+        ReMatchRejectionEntity existing = matchRejectionMapper.selectOne(new LambdaQueryWrapper<ReMatchRejectionEntity>()
+                .eq(ReMatchRejectionEntity::getTenantId, tenantId)
+                .eq(ReMatchRejectionEntity::getOpportunityId, opp.getId())
+                .eq(ReMatchRejectionEntity::getUnitId, unit.getId())
+                .last("LIMIT 1"));
+        if (existing != null) {
+            existing.setReasonCode(req.reasonCode().trim());
+            existing.setReasonNote(req.reasonNote() == null ? null : req.reasonNote().trim());
+            matchRejectionMapper.updateById(existing);
+        } else {
+            existing = new ReMatchRejectionEntity();
+            existing.setTenantId(tenantId);
+            existing.setOpportunityId(opp.getId());
+            existing.setUnitId(unit.getId());
+            existing.setReasonCode(req.reasonCode().trim());
+            existing.setReasonNote(req.reasonNote() == null ? null : req.reasonNote().trim());
+            existing.setCreatedBy(actor.userId());
+            existing.setCreatedAt(LocalDateTime.now());
+            matchRejectionMapper.insert(existing);
+        }
+        ReProjectEntity project = inventoryService.requireProject(tenantId, unit.getProjectId());
+        securityService.recordAudit(tenantId, actor, "REJECT_MATCH_UNIT", "RE_OPPORTUNITY",
+                String.valueOf(opp.getId()), "{\"unitId\":" + unit.getId() + ",\"reasonCode\":\"" + existing.getReasonCode() + "\"}");
+        return new MatchRejectionResponse(existing.getId(), opp.getId(), unit.getId(), unit.getUnitLabel(),
+                project.getProjectName(), existing.getReasonCode(), existing.getReasonNote(), existing.getCreatedAt());
+    }
+
+    public List<MatchRejectionResponse> listMatchRejections(Long opportunityId) {
+        AuthPrincipal actor = requirePrincipal();
+        Long tenantId = actor.tenantId();
+        ReOpportunityEntity opp = inventoryService.requireOpportunity(tenantId, opportunityId);
+        securityService.requireOpportunityDetails(opp, actor);
+        if (matchRejectionMapper == null) return List.of();
+        List<ReMatchRejectionEntity> list = matchRejectionMapper.selectList(new LambdaQueryWrapper<ReMatchRejectionEntity>()
+                .eq(ReMatchRejectionEntity::getTenantId, tenantId)
+                .eq(ReMatchRejectionEntity::getOpportunityId, opp.getId())
+                .orderByDesc(ReMatchRejectionEntity::getId));
+        List<MatchRejectionResponse> out = new ArrayList<>();
+        for (ReMatchRejectionEntity r : list) {
+            ReUnitEntity u = unitMapper.selectById(r.getUnitId());
+            String unitLabel = u != null ? u.getUnitLabel() : ("房源 #" + r.getUnitId());
+            String projectName = "-";
+            if (u != null) {
+                try {
+                    projectName = inventoryService.requireProject(tenantId, u.getProjectId()).getProjectName();
+                } catch (RuntimeException ignored) {}
+            }
+            out.add(new MatchRejectionResponse(r.getId(), r.getOpportunityId(), r.getUnitId(), unitLabel,
+                    projectName, r.getReasonCode(), r.getReasonNote(), r.getCreatedAt()));
+        }
+        return out;
+    }
+
+    @Transactional
+    public void restoreMatchRejection(Long opportunityId, Long unitId) {
+        AuthPrincipal actor = requirePrincipal();
+        Long tenantId = actor.tenantId();
+        ReOpportunityEntity opp = inventoryService.requireOpportunity(tenantId, opportunityId);
+        securityService.requireOpportunityDetails(opp, actor);
+        if (matchRejectionMapper == null) return;
+        matchRejectionMapper.delete(new LambdaQueryWrapper<ReMatchRejectionEntity>()
+                .eq(ReMatchRejectionEntity::getTenantId, tenantId)
+                .eq(ReMatchRejectionEntity::getOpportunityId, opp.getId())
+                .eq(ReMatchRejectionEntity::getUnitId, unitId));
     }
 
     ReMatchRequirements matchRequirements(ReOpportunityEntity opportunity, AiMatchUnitRequest query) {
