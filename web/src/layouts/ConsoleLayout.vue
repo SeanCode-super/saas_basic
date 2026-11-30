@@ -113,6 +113,10 @@ const enableWatermark = ref(localStorage.getItem("sb_enable_watermark") === "tru
 const railTheme = ref<"dark" | "light">(
   (localStorage.getItem("sb_rail_theme_v3") as "dark" | "light") || "light"
 );
+if (!localStorage.getItem("sb_rail_theme_v3")) {
+  localStorage.setItem("sb_rail_theme_v3", "light");
+  localStorage.setItem("sb_rail_theme", "light");
+}
 const userAvatarUrl = computed(() =>
   resolveAuthorizedFileUrl(authStore.currentUser?.avatarUrl, authStore.token)
 );
@@ -127,7 +131,7 @@ function handlePreferencesSynced(event: Event) {
   if (detail.layoutMode === "mix" || detail.layoutMode === "side" || detail.layoutMode === "top") {
     layoutMode.value = detail.layoutMode;
   }
-  if (detail.railTheme === "light" || detail.railTheme === "dark") {
+  if (detail.railTheme === "light" || (detail.railTheme === "dark" && localStorage.getItem("sb_rail_theme_v3") === "dark")) {
     railTheme.value = detail.railTheme;
   }
   if (typeof detail.showBreadcrumbs === "boolean") {
@@ -170,8 +174,9 @@ function handleLocaleChange(value: unknown) {
 function toggleRailTheme() {
   railTheme.value = railTheme.value === "dark" ? "light" : "dark";
   localStorage.setItem("sb_rail_theme_v3", railTheme.value);
+  localStorage.setItem("sb_rail_theme", railTheme.value);
   persistShellPreferences();
-  ElMessage.success(`已切换侧栏风格为「${railTheme.value === "dark" ? "专业深蓝" : "极简雅白"}」`);
+  ElMessage.success(`已切换侧栏风格为「${railTheme.value === "dark" ? "深钛金灰" : "极简雅白"}」`);
 }
 
 const watermarkContent = computed(() => {
@@ -4412,32 +4417,6 @@ html:not([data-surface="glass"]) .console-shell__rail {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border-radius: 12px;
-}
-
-html:not([data-surface="glass"]) .console-shell__rail.rail-theme--dark {
-  --rail-bg: #0f172a;
-  --rail-border: #1e293b;
-  --rail-brand-bg: #0f172a;
-  --rail-brand-border: rgba(255, 255, 255, 0.08);
-  --rail-footer-bg: #0f172a;
-  --rail-footer-border: rgba(255, 255, 255, 0.08);
-  --rail-text-cluster: #cbd5e1;
-  --rail-text-cluster-hover: #ffffff;
-  --rail-text-cluster-active: #ffffff;
-  --rail-text-app: #e2e8f0;
-  --rail-text-app-hover: #ffffff;
-  --rail-text-app-active: #ffffff;
-  --rail-app-bg-hover: rgba(255, 255, 255, 0.08);
-  --rail-app-bg-active: rgba(37, 99, 235, 0.28);
-  --rail-expanded-bg: rgba(255, 255, 255, 0.06);
-  --rail-icon-color: #94a3b8;
-  --rail-icon-active: #60a5fa;
-  --rail-indicator: #3b82f6;
-  --rail-arrow-color: #64748b;
-
-  background: #0f172a;
-  border: 1px solid #1e293b;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.14);
 }
 
 html:not([data-surface="glass"]) .console-shell__rail.rail-theme--light {
