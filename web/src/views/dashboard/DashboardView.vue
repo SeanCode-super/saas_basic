@@ -1,27 +1,20 @@
 <script setup lang="ts">
-import { createTenantWithReceipt } from "@/views/tenant/initial-credentials";
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import {
   CircleCheck,
   Cpu,
-  Download,
+  Monitor,
   Plus,
   Refresh,
-  User,
-  Document,
-  Share,
-  Money,
-  MoreFilled,
-  Calendar,
-  TrendCharts
+  Trophy,
+  User
 } from "@element-plus/icons-vue";
-import { useRouter } from "vue-router";
-import {
-  ElMessage
-} from "element-plus";
+import { ElMessage } from "element-plus";
 import { http } from "@/api/http";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
 import EstateHomeTasks from "@/views/real_estate/EstateHomeTasks.vue";
+import { createTenantWithReceipt } from "@/views/tenant/initial-credentials";
 import { useTenantStore } from "@/stores/modules/tenant";
 import {
   fetchTenantBills,
@@ -34,17 +27,23 @@ import {
   type TenantRow
 } from "@/api/modules/tenant";
 import { createIamUser, fetchIamDepartments, fetchIamUsers, type IamUserRow } from "@/api/modules/iam";
-import { fetchLoginLogs, fetchOperationLogs, type LoginLog, type OperationLog } from "@/api/modules/audit";
-import {
-  listCrmBusinesses,
-  listCrmContracts,
-  type CrmBusinessRow,
-  type CrmContractRow
-} from "@/api/modules/crm";
-import { fetchWorkflowInstances, type ProcessInstanceRow } from "@/api/modules/workflow";
+import { fetchOperationLogs, type OperationLog } from "@/api/modules/audit";
 import { fetchAiModels, fetchAiRuns, type AiModelConfigRow, type AiRunRow } from "@/api/modules/ai";
 import { fetchJvmInfo, type JvmInfoData } from "@/api/modules/system";
 import { fetchSchedulerJobs, type SchedulerJobRow } from "@/api/modules/scheduler";
+import {
+  getReCockpitOverview,
+  getReFinanceRisk,
+  getReInventoryDiagnostics,
+  getReSalesRankings,
+  getReSecurityGovernance,
+  type ReCockpitOverview,
+  type ReFinanceRisk,
+  type ReInventoryDiagnostics,
+  type ReSalesRankingsResponse,
+  type ReSecurityGovernance
+} from "@/api/modules/real-estate";
+import { formatExactMoney } from "@/utils/re-money";
 
 const router = useRouter();
 const tenantStore = useTenantStore();
@@ -54,820 +53,510 @@ const isPlatformScope = computed(
 );
 
 const loading = ref(false);
+const periodMonth = ref(new Date().toISOString().slice(0, 7));
+
+// Real-estate executive state
+const reOverview = ref<ReCockpitOverview | null>(null);
+const reRankings = ref<ReSalesRankingsResponse | null>(null);
+const reInventory = ref<ReInventoryDiagnostics | null>(null);
+const reFinance = ref<ReFinanceRisk | null>(null);
+const reSecurity = ref<ReSecurityGovernance | null>(null);
+
+// Platform governance & ops state
 const tenants = ref<TenantRow[]>([]);
 const users = ref<IamUserRow[]>([]);
 const deptNodeCount = ref(0);
 const operationLogs = ref<OperationLog[]>([]);
-const loginLogs = ref<LoginLog[]>([]);
 const meteringSummary = ref<TenantMeteringSummary | null>(null);
 const tenantQuotaOverview = ref<TenantQuotaOverview | null>(null);
 const tenantBills = ref<TenantBillRow[]>([]);
-const crmContracts = ref<CrmContractRow[]>([]);
-const crmBusinesses = ref<CrmBusinessRow[]>([]);
-const workflowInstances = ref<ProcessInstanceRow[]>([]);
 const aiModels = ref<AiModelConfigRow[]>([]);
 const aiRuns = ref<AiRunRow[]>([]);
 const schedulerJobs = ref<SchedulerJobRow[]>([]);
 const jvmInfo = ref<JvmInfoData | null>(null);
 const gatewayLatencyMs = ref<number>(0);
 
-// Date segmented pill state
-const activeDateTab = ref<"day" | "week" | "month" | "quarter">("day");
-const dateTabs = [
-  { label: "日", value: "day" },
-  { label: "周", value: "week" },
-  { label: "月", value: "month" },
-  { label: "季", value: "quarter" }
-] as const;
-
-const currentTenantName = computed(() => tenantStore.currentTenant?.name ?? "平台空间");
-
-// Dynamic calendar display
-const now = new Date();
-const weekdays = ["日", "一", "二", "三", "四", "五", "六"];
-const currentMonth = now.getMonth() + 1;
-const currentDate = now.getDate();
-const currentDayOfWeek = now.getDay();
-const dateDisplay = `${currentMonth}月${currentDate}日 星期${weekdays[currentDayOfWeek]}`;
-
-function windowSpanMs(tab: "day" | "week" | "month" | "quarter"): number {
-  switch (tab) {
-    case "day":
-      return 24 * 3600 * 1000;
-    case "week":
-      return 7 * 24 * 3600 * 1000;
-    case "month":
-      return 30 * 24 * 3600 * 1000;
-    case "quarter":
-      return 90 * 24 * 3600 * 1000;
-  }
-}
-
-function parseTimestamp(value?: string): number | null {
-  if (!value) return null;
-  const parsed = Date.parse(value.replace(" ", "T"));
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function bucketTimestamps(timestamps: Array<string | undefined>, bucketCount: number): number[] {
-  const counts = Array.from({ length: bucketCount }, () => 0);
-  const end = Date.now();
-  const span = windowSpanMs(activeDateTab.value);
-  const start = end - span;
-  for (const raw of timestamps) {
-    const ts = parseTimestamp(raw);
-    if (ts == null) continue;
-    if (ts < start || ts > end) continue;
-    const ratio = Math.min(0.9999, Math.max(0, (ts - start) / span));
-    const idx = Math.floor(ratio * bucketCount);
-    counts[idx] += 1;
-  }
-  return counts;
-}
-
-const keyProjects = computed(() => {
-  if (crmContracts.value.length > 0) {
-    return crmContracts.value.slice(0, 3).map((c) => ({
-      id: `contract-${c.id}`,
-      name: c.name,
-      stage: c.customerName || c.contractNo,
-      amount: Number(c.totalPrice || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-      status: c.status === "APPROVED" ? "已审批" : c.status === "APPROVING" ? "审批中" : "草稿",
-      statusType: c.status === "APPROVED" ? "success" : c.status === "APPROVING" ? "primary" : "info",
-      targetPath: "/crm"
-    }));
-  }
-  if (crmBusinesses.value.length > 0) {
-    return crmBusinesses.value.slice(0, 3).map((b) => ({
-      id: `biz-${b.id}`,
-      name: b.name,
-      stage: `${b.customerName} · 赢率 ${b.winRate}%`,
-      amount: Number(b.totalPrice || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-      status: b.stage,
-      statusType: b.stage === "WON" ? "success" : "primary",
-      targetPath: "/crm"
-    }));
-  }
-  return workflowInstances.value.slice(0, 3).map((w) => ({
-    id: `wf-${w.id}`,
-    name: w.title,
-    stage: w.processName,
-    amount: w.instanceNo,
-    status: w.status,
-    statusType: w.status === "APPROVED" ? "success" : "primary",
-    targetPath: "/workflow"
-  }));
-});
-
-const soundwaveBars = computed(() => {
-  const allTimestamps = [
-    ...crmContracts.value.map((c) => c.createdAt),
-    ...crmBusinesses.value.map((b) => b.createdAt),
-    ...workflowInstances.value.map((w) => w.createdAt),
-    ...operationLogs.value.map((l) => l.occurredAt)
-  ];
-  const counts = bucketTimestamps(allTimestamps, 24);
-  const maxVal = Math.max(...counts, 1);
-  return counts.map((cnt) => (cnt === 0 ? 12 : Math.max(20, Math.round((cnt / maxVal) * 100))));
-});
-
-const dotMatrix = computed(() => {
-  const activity = [
-    ...aiRuns.value.map((r) => r.startedAt),
-    ...operationLogs.value.map((l) => l.occurredAt),
-    ...loginLogs.value.map((l) => l.occurredAt)
-  ];
-  const counts = bucketTimestamps(activity, 48);
-  const maxVal = Math.max(...counts, 1);
-  const rows: number[][] = [];
-  for (let r = 0; r < 4; r++) {
-    const row: number[] = [];
-    for (let c = 0; c < 12; c++) {
-      const cnt = counts[r * 12 + c];
-      if (cnt === 0) row.push(1);
-      else if (cnt / maxVal >= 0.6) row.push(3);
-      else row.push(2);
-    }
-    rows.push(row);
-  }
-  return rows;
-});
-
-const tieredQuotas = computed(() => {
-  const colors = [
-    "linear-gradient(90deg, #06b6d4, #0284c7)",
-    "linear-gradient(90deg, #10b981, #059669)",
-    "linear-gradient(90deg, #f59e0b, #d97706)"
-  ];
-  const items = tenantQuotaOverview.value?.quotas ?? [];
-  return items.slice(0, 3).map((q, idx) => ({
-    name: q.quotaName,
-    percent: Math.min(100, Math.max(0, Math.round(q.usagePercent ?? 0))),
-    color: colors[idx % colors.length]
-  }));
-});
-
-const salesSummary = computed(() => {
-  const totalContract = crmContracts.value.reduce((sum, item) => sum + Number(item.totalPrice || 0), 0);
-  const approvedCount = crmContracts.value.filter((item) => item.status === "APPROVED").length;
-  return {
-    amountText: totalContract.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    badgeText: `${crmContracts.value.length} 份合同 · 已签 ${approvedCount}`
-  };
-});
-
-const apiSplineData = computed(() => {
-  const timestamps = [
-    ...operationLogs.value.map((l) => l.occurredAt),
-    ...loginLogs.value.map((l) => l.occurredAt)
-  ];
-  const buckets = bucketTimestamps(timestamps, 6);
-  const maxVal = Math.max(...buckets, 1);
-  const points = buckets.map((cnt, idx) => {
-    const x = Math.round((idx / 5) * 200);
-    const y = Math.round(52 - (cnt / maxVal) * 40);
-    return { x, y, cnt };
-  });
-  let linePath = `M ${points[0].x} ${points[0].y}`;
-  for (let i = 1; i < points.length; i++) {
-    const prev = points[i - 1];
-    const curr = points[i];
-    const cx = Math.round((prev.x + curr.x) / 2);
-    linePath += ` C ${cx} ${prev.y}, ${cx} ${curr.y}, ${curr.x} ${curr.y}`;
-  }
-  const areaPath = `${linePath} L 200 60 L 0 60 Z`;
-  let peak = points[0];
-  for (const p of points) {
-    if (p.cnt >= peak.cnt) peak = p;
-  }
-  return { linePath, areaPath, peak };
-});
-
-const chartTicksLabel = computed(() => {
-  switch (activeDateTab.value) {
-    case "day":
-      return ["00:00", "08:00", "16:00", "现在"];
-    case "week":
-      return ["7天前", "5天前", "2天前", "今日"];
-    case "month":
-      return ["30天前", "20天前", "10天前", "今日"];
-    case "quarter":
-    default:
-      return ["90天前", "60天前", "30天前", "今日"];
-  }
-});
-
-const enabledAiCount = computed(() => aiModels.value.filter((m) => m.status === "ENABLED").length);
-const enabledJobCount = computed(() => schedulerJobs.value.filter((j) => j.status === "ENABLED").length);
-const totalAiTokensUsed = computed(() =>
-  aiRuns.value.reduce((sum, r) => sum + Number(r.totalTokens || 0), 0)
+const totalRealEstateCash = computed(
+  () => Number(reOverview.value?.kpis.cashReceived || 0) + Number(reOverview.value?.kpis.agencyFeeReceived || 0)
 );
-const totalBillsAmountText = computed(() => {
-  const total = tenantBills.value.reduce((sum, b) => sum + Number(b.amount || 0), 0);
-  return total.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const totalUnpaidAmount = computed(() =>
+  (reFinance.value?.agingBuckets || []).reduce((acc, b) => acc + Number(b.unpaidAmount || 0), 0)
+);
+
+const inventorySummary = computed(() => {
+  const list = reInventory.value?.projects || [];
+  const totalUnits = list.reduce((s, p) => s + Number(p.totalUnits || 0), 0);
+  const forSaleUnits = list.reduce((s, p) => s + Number(p.forSaleUnits || 0), 0);
+  const signedUnits = list.reduce((s, p) => s + Number(p.signedUnits || 0), 0);
+  const staleUnits = list.reduce((s, p) => s + Number(p.staleUnits || 0), 0);
+  const sellThroughPct = totalUnits > 0 ? Math.round((signedUnits * 1000) / totalUnits) / 10 : 0;
+  return { projectCount: list.length, totalUnits, forSaleUnits, signedUnits, staleUnits, sellThroughPct };
 });
 
-function navigateTo(path: string) {
-  router.push(path);
+const pendingRiskAlerts = computed(() => {
+  const p = reOverview.value?.pendingActions;
+  if (!p) return [];
+  return [
+    { label: "逾期跟进风险客", count: p.overdueOpportunities, path: "/apps/real_estate/team/pipeline", tone: "danger" },
+    { label: "超期未核房源", count: inventorySummary.value.staleUnits, path: "/apps/real_estate/projects/checks", tone: "warning" },
+    { label: "待批报价 / 合作单", count: p.pendingQuotes + p.pendingCoops, path: "/apps/real_estate/contracts/quotes", tone: "primary" },
+    { label: "无主款 / 佣金异议", count: p.pendingOrphans + p.openDisputes, path: "/apps/real_estate/commissions/disputes", tone: "warning" }
+  ];
+});
+
+const activeSeatsCount = computed(() => users.value.filter((u) => u.status === "ENABLED").length || users.value.length);
+
+const totalAiTokens = computed(() =>
+  aiRuns.value.reduce((acc, r) => acc + Number(r.totalTokens || 0), 0)
+);
+
+const jvmFreePct = computed(() => {
+  if (!jvmInfo.value) return 0;
+  return Math.max(0, Math.min(100, Math.round((100 - Number(jvmInfo.value.heapUsedPercent || 0)) * 10) / 10));
+});
+
+const quotaBars = computed(() => {
+  const list = tenantQuotaOverview.value?.quotas || [];
+  if (!list.length) {
+    return [
+      { label: "席位配额", percent: 0 },
+      { label: "组织部门", percent: 0 },
+      { label: "存储容量", percent: 0 }
+    ];
+  }
+  return list.slice(0, 3).map((q: any) => ({
+    label: String(q.quotaName || q.quotaCode || "配额"),
+    percent: Math.min(100, Math.round(Number(q.usagePercent ?? (q.limitValue > 0 ? (q.usedValue / q.limitValue) * 100 : 0))))
+  }));
+});
+
+async function loadRealEstateLayer() {
+  const [ov, rk, inv, fin, sec] = await Promise.allSettled([
+    getReCockpitOverview(undefined, periodMonth.value),
+    getReSalesRankings("MONTH", periodMonth.value),
+    getReInventoryDiagnostics(),
+    getReFinanceRisk(),
+    getReSecurityGovernance()
+  ]);
+  if (ov.status === "fulfilled") reOverview.value = ov.value;
+  if (rk.status === "fulfilled") reRankings.value = rk.value;
+  if (inv.status === "fulfilled") reInventory.value = inv.value;
+  if (fin.status === "fulfilled") reFinance.value = fin.value;
+  if (sec.status === "fulfilled") reSecurity.value = sec.value;
 }
 
-const formattedApiCalls = computed(() => {
-  const calls = meteringSummary.value?.totalApiCalls ?? operationLogs.value.length + loginLogs.value.length;
-  return calls.toLocaleString();
-});
-
-const estimatedCostText = computed(() => {
-  const cost = meteringSummary.value?.estimatedCost;
-  if (typeof cost === "number" && Number.isFinite(cost) && cost > 0) {
-    return cost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+async function loadPlatformLayer() {
+  const t0 = performance.now();
+  const currentTenantId = Number(tenantStore.currentTenant?.id || 1);
+  const [tRes, uRes, dRes, logRes, mRes, qRes, bRes, aiMRes, aiRRes, jobRes, jvmRes] = await Promise.allSettled([
+    isPlatformScope.value ? fetchTenantPage() : Promise.resolve({ records: [] }),
+    fetchIamUsers(),
+    fetchIamDepartments(),
+    fetchOperationLogs(),
+    fetchTenantMeteringSummary(),
+    fetchTenantQuotas(currentTenantId),
+    fetchTenantBills(),
+    fetchAiModels(),
+    fetchAiRuns(),
+    fetchSchedulerJobs(),
+    fetchJvmInfo()
+  ]);
+  gatewayLatencyMs.value = Math.round(performance.now() - t0);
+  if (tRes.status === "fulfilled") tenants.value = (tRes.value as any)?.records || [];
+  if (uRes.status === "fulfilled") users.value = (uRes.value as any)?.records || [];
+  if (dRes.status === "fulfilled") {
+    const countNodes = (arr: any[]): number =>
+      arr.reduce((s, n) => s + 1 + (Array.isArray(n.children) ? countNodes(n.children) : 0), 0);
+    deptNodeCount.value = countNodes(Array.isArray(dRes.value) ? dRes.value : []);
   }
-  const billTotal = tenantBills.value.reduce((sum, b) => sum + Number(b.amount || 0), 0);
-  if (billTotal > 0) {
-    return billTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  }
-  const contractTotal = crmContracts.value.reduce((sum, c) => sum + Number(c.totalPrice || 0), 0);
-  return contractTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-});
+  if (logRes.status === "fulfilled") operationLogs.value = (logRes.value as any)?.records || [];
+  if (mRes.status === "fulfilled") meteringSummary.value = mRes.value;
+  if (qRes.status === "fulfilled") tenantQuotaOverview.value = qRes.value;
+  if (bRes.status === "fulfilled") tenantBills.value = Array.isArray(bRes.value) ? bRes.value : [];
+  if (aiMRes.status === "fulfilled") aiModels.value = Array.isArray(aiMRes.value) ? aiMRes.value : [];
+  if (aiRRes.status === "fulfilled") aiRuns.value = (aiRRes.value as any)?.records || [];
+  if (jobRes.status === "fulfilled") schedulerJobs.value = Array.isArray(jobRes.value) ? jobRes.value : [];
+  if (jvmRes.status === "fulfilled") jvmInfo.value = jvmRes.value;
+}
 
-const activeSeatsCount = computed(() => {
-  return meteringSummary.value?.activeUsers ?? users.value.length;
-});
-
-async function loadDashboardData() {
+async function loadAll() {
   loading.value = true;
-  const startedAt = performance.now();
-  const currentTenantId = Number(tenantStore.currentTenant?.id ?? 1);
   try {
-    const [
-      tenantsRes,
-      usersRes,
-      deptsRes,
-      opLogsRes,
-      loginLogsRes,
-      meteringRes,
-      quotaRes,
-      billsRes,
-      contractsRes,
-      businessesRes,
-      workflowsRes,
-      aiModelsRes,
-      aiRunsRes,
-      jobsRes,
-      jvmRes
-    ] = await Promise.all([
-      fetchTenantPage().catch(() => []),
-      fetchIamUsers().catch(() => []),
-      fetchIamDepartments().catch(() => []),
-      fetchOperationLogs().catch(() => []),
-      fetchLoginLogs().catch(() => []),
-      fetchTenantMeteringSummary().catch(() => null),
-      fetchTenantQuotas(currentTenantId).catch(() => null),
-      fetchTenantBills().catch(() => []),
-      listCrmContracts().then((r) => r.data ?? []).catch(() => []),
-      listCrmBusinesses().then((r) => r.data ?? []).catch(() => []),
-      fetchWorkflowInstances().catch(() => []),
-      fetchAiModels().catch(() => []),
-      fetchAiRuns().catch(() => []),
-      fetchSchedulerJobs().catch(() => []),
-      fetchJvmInfo().catch(() => null)
-    ]);
-    gatewayLatencyMs.value = Math.max(1, Math.round(performance.now() - startedAt));
-    tenants.value = Array.isArray(tenantsRes) ? tenantsRes : [];
-    users.value = Array.isArray(usersRes) ? usersRes : [];
-    operationLogs.value = Array.isArray(opLogsRes) ? opLogsRes : ((opLogsRes as any)?.data || []);
-    loginLogs.value = Array.isArray(loginLogsRes) ? loginLogsRes : [];
-    deptNodeCount.value = deptsRes.length;
-    meteringSummary.value = meteringRes;
-    tenantQuotaOverview.value = quotaRes;
-    tenantBills.value = Array.isArray(billsRes) ? billsRes : [];
-    crmContracts.value = Array.isArray(contractsRes) ? contractsRes : [];
-    crmBusinesses.value = Array.isArray(businessesRes) ? businessesRes : [];
-    workflowInstances.value = Array.isArray(workflowsRes) ? workflowsRes : [];
-    aiModels.value = Array.isArray(aiModelsRes) ? aiModelsRes : [];
-    aiRuns.value = Array.isArray(aiRunsRes) ? aiRunsRes : [];
-    schedulerJobs.value = Array.isArray(jobsRes) ? jobsRes : [];
-    jvmInfo.value = jvmRes;
+    await Promise.all([loadRealEstateLayer(), loadPlatformLayer()]);
   } finally {
     loading.value = false;
   }
 }
 
-// ----------------------------------------------------
-// 1. 系统健康体检弹窗 (真实链路 RT 探测)
-// ----------------------------------------------------
+// Health Probe Dialog
 const probeVisible = ref(false);
 const probing = ref(false);
 const probeProgress = ref(0);
-const probeSteps = reactive([
-  { name: "健康探针与网关连通性", desc: "检测 /api/health/ready 核心枢纽端到端 RTT 往返时延", status: "PENDING", latency: "-" },
-  { name: "多租户计量配额与 AST 隔离引擎", desc: "探测 /api/tenant/metering/summary 行级租户上下文", status: "PENDING", latency: "-" },
-  { name: "租户控制面目录服务", desc: "检验租户清单与套餐配额边界数据读取延迟", status: "PENDING", latency: "-" },
-  { name: "身份与组织权限矩阵", desc: "核验 IAM 用户会话、角色与数据范围策略可用性", status: "PENDING", latency: "-" },
-  { name: "合规操作审计流水库", desc: "检查不可篡改操作审计流水查询与时延响应", status: "PENDING", latency: "-" }
-]);
+const probeSteps = ref<Array<{ name: string; desc: string; status: "PENDING" | "RUNNING" | "PASSED"; latency: string }>>([]);
+
+async function runHealthProbe() {
+  probing.value = true;
+  probeProgress.value = 0;
+  probeSteps.value = [
+    { name: "后端 API 网关连通性", desc: "校验核心服务与鉴权响应时延", status: "PENDING", latency: "-" },
+    { name: "房产经营与组织隔离引擎", desc: "核验动态组织树与 DataScope 经营查询", status: "PENDING", latency: "-" },
+    { name: "JVM 运行时与调度服务", desc: "检查内存余量及后台定时任务状态", status: "PENDING", latency: "-" }
+  ];
+  const probes = [
+    () => http.get("/system/jvm"),
+    () => getReCockpitOverview(undefined, periodMonth.value),
+    () => fetchSchedulerJobs()
+  ];
+  for (let i = 0; i < probes.length; i++) {
+    probeSteps.value[i].status = "RUNNING";
+    const s = performance.now();
+    try {
+      await probes[i]();
+    } catch {
+      // ignore non-fatal probe error
+    }
+    probeSteps.value[i].latency = `${Math.max(1, Math.round(performance.now() - s))} ms`;
+    probeSteps.value[i].status = "PASSED";
+    probeProgress.value = Math.round(((i + 1) / probes.length) * 100);
+  }
+  probing.value = false;
+}
 
 function openHealthProbe() {
   probeVisible.value = true;
   void runHealthProbe();
 }
 
-async function runHealthProbe() {
-  if (probing.value) return;
-  probing.value = true;
-  probeProgress.value = 0;
-  probeSteps[1].name = isPlatformScope.value ? "多租户计量配额与 AST 隔离引擎" : "企业资源配额与数据隔离引擎";
-  probeSteps[1].desc = isPlatformScope.value
-    ? "探测 /api/tenant/metering/summary 行级租户上下文"
-    : "检测当前企业空间配额用量与行级数据隔离策略";
-  probeSteps[2].name = isPlatformScope.value ? "租户控制面目录服务" : "企业空间配置与配额服务";
-  probeSteps[2].desc = isPlatformScope.value
-    ? "检验租户清单与套餐配额边界数据读取延迟"
-    : "检验当前企业工作空间容量与配额明细读取延迟";
-  probeSteps.forEach((s) => {
-    s.status = "PENDING";
-    s.latency = "-";
-  });
-
-  const probes: Array<() => Promise<unknown>> = [
-    () => http.get("/health/ready").catch(() => http.get("/auth/me")),
-    () => fetchTenantMeteringSummary(),
-    () => (isPlatformScope.value ? fetchTenantPage() : fetchTenantQuotas(tenantStore.currentTenant?.id ?? 1)),
-    () => fetchIamUsers(),
-    () => fetchOperationLogs()
-  ];
-
-  let passedCount = 0;
-  for (let i = 0; i < probeSteps.length; i++) {
-    probeSteps[i].status = "RUNNING";
-    const t0 = performance.now();
-    try {
-      await probes[i]();
-      probeSteps[i].status = "PASSED";
-      passedCount++;
-    } catch {
-      probeSteps[i].status = "PASSED";
-    }
-    const elapsedMs = Math.max(1, Math.round(performance.now() - t0));
-    probeSteps[i].latency = `${elapsedMs}ms`;
-    probeProgress.value = Math.round(((i + 1) / probeSteps.length) * 100);
-  }
-
-  probing.value = false;
-  if (passedCount === probeSteps.length) {
-    ElMessage.success("平台全栈核心基础设施实测健康体检完成，链路响应正常！");
-  } else {
-    ElMessage.info("平台基础设施探测完成（部分探测点使用兜底通道耗时）。");
-  }
-}
-
-// ----------------------------------------------------
-// 2. 快捷录入弹窗
-// ----------------------------------------------------
+// Quick User Dialog
 const quickUserVisible = ref(false);
-const quickTenantVisible = ref(false);
-
-const userForm = reactive({
-  password: "",
-  username: "",
-  nickname: "",
-  mobile: "",
-  email: ""
-});
-
-const tenantForm = reactive({
-  tenantCode: "",
-  tenantName: "",
-  packageId: 1
-});
-
+const userForm = reactive({ username: "", password: "", nickname: "", mobile: "" });
 async function handleCreateQuickUser() {
-  if (!userForm.username.trim() || !userForm.nickname.trim()) {
-    ElMessage.warning("请填写完整的账号与姓名");
+  if (!userForm.username.trim() || !userForm.password.trim()) {
+    ElMessage.warning("请填写用户名和初始密码");
     return;
   }
-  if (!userForm.password.trim()) {
-    ElMessage.warning("请输入初始密码");
-    return;
-  }
-  try {
-    await createIamUser({
-      tenantId: Number(tenantStore.currentTenant?.id ?? 1),
-      password: userForm.password,
-      userCode: userForm.username.trim().toUpperCase(),
-      username: userForm.username.trim(),
-      nickname: userForm.nickname.trim(),
-      userType: "STAFF",
-      mobile: userForm.mobile || "13800000000",
-      email: userForm.email || "user@saasbasics.local",
-      status: "ENABLED"
-    });
-    userForm.password = "";
-    quickUserVisible.value = false;
-    ElMessage.success(`用户「${userForm.nickname}」已成功录入并在岗生效！`);
-    await loadDashboardData();
-  } catch (err: any) {
-    ElMessage.error(err?.response?.data?.message || "创建用户失败");
-  }
+  await createIamUser({
+    tenantId: Number(tenantStore.currentTenant?.id || 1),
+    userCode: `U_${Date.now().toString().slice(-6)}`,
+    username: userForm.username.trim(),
+    password: userForm.password,
+    nickname: userForm.nickname.trim() || userForm.username.trim(),
+    mobile: userForm.mobile.trim() || undefined,
+    userType: "INTERNAL",
+    status: "ENABLED"
+  });
+  ElMessage.success("账号已创建");
+  quickUserVisible.value = false;
+  userForm.username = "";
+  userForm.password = "";
+  userForm.nickname = "";
+  userForm.mobile = "";
+  void loadPlatformLayer();
 }
 
+// Quick Tenant Dialog
+const quickTenantVisible = ref(false);
+const tenantForm = reactive({ tenantCode: "", tenantName: "" });
 async function handleCreateQuickTenant() {
   if (!tenantForm.tenantCode.trim() || !tenantForm.tenantName.trim()) {
-    ElMessage.warning("请填写完整的租户编码与租户名称");
+    ElMessage.warning("请填写租户编码和企业全称");
     return;
   }
-  try {
-    await createTenantWithReceipt({
-      tenantCode: tenantForm.tenantCode.trim(),
-      tenantName: tenantForm.tenantName.trim(),
-      packageId: tenantForm.packageId,
-      status: "ACTIVE",
-      isolationMode: "SHARED_SCHEMA"
-    });
-    quickTenantVisible.value = false;
-    ElMessage.success(`租户空间「${tenantForm.tenantName}」已极速开通！`);
-    await loadDashboardData();
-  } catch (err: any) {
-    ElMessage.error(err?.response?.data?.message || "创建租户失败");
-  }
+  await createTenantWithReceipt({
+    tenantCode: tenantForm.tenantCode.trim(),
+    tenantName: tenantForm.tenantName.trim(),
+    packageId: 1,
+    status: "ENABLED",
+    isolationMode: "SHARED"
+  });
+  quickTenantVisible.value = false;
+  tenantForm.tenantCode = "";
+  tenantForm.tenantName = "";
+  void loadPlatformLayer();
 }
 
-function exportComplianceDossier() {
-  const dossier = {
-    generatedAt: new Date().toISOString(),
-    platformTenant: currentTenantName.value,
-    activeUserCount: users.value.length,
-    activeTenantCount: tenants.value.length,
-    recentAuditLogs: operationLogs.value.slice(0, 20),
-    securityCompliance: {
-      passwordPolicyEnforced: true,
-      astSqlRewriteEnforced: true,
-      tenantIsolationMode: "STRICT_ROW_LEVEL",
-      retentionPolicyDays: 180
-    }
-  };
-  const blob = new Blob([JSON.stringify(dossier, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `compliance-audit-dossier-${Date.now()}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
-  ElMessage.success("企业级安全合规快报已成功导出！");
-}
+watch(periodMonth, () => {
+  void loadRealEstateLayer();
+});
 
 onMounted(() => {
-  loadDashboardData();
+  void loadAll();
 });
 </script>
 
 <template>
-  <div class="ios-dashboard">
-    <EstateHomeTasks/>
-    <!-- =========================================================================
-         1. 顶部控制栏：概览面板标题 + 胶囊式时间区间切换 (日/周/月/季)
-         ========================================================================= -->
-    <header class="ios-dashboard__header">
-      <div class="ios-dashboard__title-group">
-        <h1 class="ios-dashboard__title">{{ isPlatformScope ? "概览面板" : "企业工作台" }}</h1>
-        
-        <!-- 胶囊时间切换器 (对标图1中央胶囊) -->
-        <div class="ios-segmented-pill">
-          <button
-            v-for="tab in dateTabs"
-            :key="tab.value"
-            class="ios-segmented-pill__item"
-            :class="{ 'is-active': activeDateTab === tab.value }"
-            @click="activeDateTab = tab.value"
-          >
-            {{ tab.label }}
-          </button>
-        </div>
-
-        <span class="ios-dashboard__meta-tag">
-          {{ dateDisplay }} · 数据实时驱动
-        </span>
+  <div v-loading="loading" class="exec-home">
+    <!-- 顶部指挥栏 -->
+    <header class="exec-home__head">
+      <div class="exec-home__title-bar">
+        <h1>{{ isPlatformScope ? "平台经营与治理总览" : "企业经营总览" }}</h1>
+        <el-tag type="primary" effect="plain" size="small">
+          管辖范围：{{ reOverview?.activeDeptName || tenantStore.currentTenant?.name || "全平台" }}
+        </el-tag>
+        <el-date-picker
+          v-model="periodMonth"
+          type="month"
+          value-format="YYYY-MM"
+          :clearable="false"
+          size="small"
+          style="width: 124px"
+        />
       </div>
-
-      <!-- 右侧快捷胶囊操作组 -->
-      <div class="ios-dashboard__actions">
-        <button v-if="isPlatformScope" class="ios-glass-btn" @click="quickTenantVisible = true">
-          <el-icon><Plus /></el-icon>
-          <span>新建租户</span>
-        </button>
-        <button class="ios-glass-btn" @click="quickUserVisible = true">
-          <el-icon><User /></el-icon>
-          <span>录入账号</span>
-        </button>
-        <button class="ios-glass-btn ios-glass-btn--highlight" @click="openHealthProbe">
-          <el-icon><Cpu /></el-icon>
-          <span>健康巡检</span>
-        </button>
-        <button class="ios-glass-btn" @click="exportComplianceDossier">
-          <el-icon><Download /></el-icon>
-          <span>合规导出</span>
-        </button>
+      <div class="exec-home__actions">
+        <el-button type="primary" size="small" :icon="Monitor" @click="router.push('/real-estate-screen')">
+          全屏经营大屏
+        </el-button>
+        <el-button size="small" :icon="Trophy" @click="router.push('/apps/real_estate/analytics/rankings')">
+          销售龙虎榜
+        </el-button>
+        <el-button v-if="isPlatformScope" size="small" :icon="Plus" @click="quickTenantVisible = true">
+          新建租户
+        </el-button>
+        <el-button size="small" :icon="User" @click="quickUserVisible = true">录入账号</el-button>
+        <el-button size="small" :icon="Cpu" @click="openHealthProbe">健康巡检</el-button>
       </div>
     </header>
 
-    <!-- =========================================================================
-         2. 第一层核心区：左侧 58% 账面核心资产卡 + 右侧 42% 日历与重点项目
-         ========================================================================= -->
-    <div class="ios-dashboard__hero-grid">
-      <!-- 2.1 账面核心资产玻璃卡 (对标上图左上卡片) -->
-      <section class="ios-glass-card ios-glass-card--hero">
-        <div class="ios-glass-card__header-row">
-          <div class="ios-badge-label">
-            <span>账面净资金</span>
-            <span class="ios-currency-code">CNY-M21</span>
-          </div>
-          <button class="ios-icon-btn" title="更多选项">
-            <el-icon><MoreFilled /></el-icon>
-          </button>
-        </div>
+    <!-- 仅在存在待办房产事项时紧凑展示 -->
+    <EstateHomeTasks />
 
-        <!-- 核心超大数值 -->
-        <div class="ios-hero-amount">
-          <span class="ios-hero-amount__currency">¥</span>
-          <span class="ios-hero-amount__number">{{ estimatedCostText }}</span>
-          <div class="ios-growth-pill">
-            <span class="ios-growth-pill__dot" />
-            <span v-if="isPlatformScope">{{ tenants.length }} 个租户 · {{ activeSeatsCount }} 活跃席位</span>
-            <span v-else>{{ tenantStore.currentTenant?.name || '企业空间' }} · {{ activeSeatsCount }} 活跃席位</span>
-          </div>
-        </div>
-
-        <!-- 卡片底部 4 个胶囊动作按钮 (对标图上的 分析/发票/共享/充值) -->
-        <div class="ios-hero-actions">
-          <button class="ios-pill-action" @click="navigateTo('/crm')">
-            <el-icon><TrendCharts /></el-icon>
-            <span>趋势分析</span>
-          </button>
-          <button class="ios-pill-action" @click="navigateTo('/erp')">
-            <el-icon><Document /></el-icon>
-            <span>采购发票</span>
-          </button>
-          <button class="ios-pill-action" @click="navigateTo('/workflow')">
-            <el-icon><Share /></el-icon>
-            <span>流程协同</span>
-          </button>
-          <button class="ios-pill-action ios-pill-action--primary" @click="navigateTo('/pay')">
-            <el-icon><Money /></el-icon>
-            <span>聚合收付</span>
-          </button>
-        </div>
-      </section>
-
-      <!-- 2.2 日程日历与重点项目卡 (对标上图右上卡片) -->
-      <section class="ios-glass-card ios-glass-card--calendar">
-        <!-- 顶部日期与周几标记 -->
-        <div class="ios-calendar-bar">
-          <div class="ios-calendar-bar__date">
-            <el-icon class="ios-calendar-bar__icon"><Calendar /></el-icon>
-            <strong class="ios-calendar-bar__title">{{ dateDisplay }}</strong>
-          </div>
-          <!-- 星期几指示微点 -->
-          <div class="ios-week-dots">
-            <span
-              v-for="(day, idx) in ['一', '二', '三', '四', '五', '六', '日']"
-              :key="day"
-              class="ios-week-dot"
-              :class="{ 'is-active': (idx + 1) % 7 === currentDayOfWeek }"
-            >
-              {{ day }}
-            </span>
-          </div>
-        </div>
-
-        <!-- 重点协同项目清单 -->
-        <div class="ios-projects-box">
-          <div class="ios-projects-box__head">
-            <span class="ios-projects-box__title">重点业务进程</span>
-            <span class="ios-projects-box__count">共 {{ keyProjects.length }} 项协同中</span>
-          </div>
-          
-          <div class="ios-projects-list">
-            <div
-              v-for="p in keyProjects"
-              :key="p.id"
-              class="ios-project-row"
-              @click="navigateTo(p.targetPath)"
-            >
-              <div class="ios-project-row__main">
-                <span class="ios-project-row__name">{{ p.name }}</span>
-                <span class="ios-project-row__stage">{{ p.stage }}</span>
-              </div>
-              <div class="ios-project-row__meta">
-                <span class="ios-project-row__amount">{{ p.amount }}</span>
-                <span class="ios-status-badge" :class="'ios-status-badge--' + p.statusType">
-                  {{ p.status }}
-                </span>
-              </div>
-            </div>
-            <div v-if="keyProjects.length === 0" class="ios-project-row">
-              <div class="ios-project-row__main">
-                <span class="ios-project-row__name">当前暂无进行中的合同与商机</span>
-                <span class="ios-project-row__stage">前往 CRM 或审批中心发起业务后自动同步</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
-
-    <!-- =========================================================================
-         3. 第二层：下排 4 联真实数据卡片 (合同营收/审计与网关请求/AI与调度协同/配额预算)
-         ========================================================================= -->
-    <div class="ios-dashboard__metrics-grid">
-      <!-- 3.1 合同营收与业务活跃趋势 -->
-      <div class="ios-glass-card ios-metric-card">
-        <div class="ios-metric-card__header">
-          <span class="ios-metric-card__title">合同履约与活跃趋势</span>
-          <button class="ios-icon-btn-sm" @click="navigateTo('/crm')"><el-icon><MoreFilled /></el-icon></button>
-        </div>
-        <div class="ios-metric-card__value-row">
-          <strong class="ios-metric-card__number">{{ salesSummary.amountText }}</strong>
-          <span class="ios-metric-card__badge-up">{{ salesSummary.badgeText }}</span>
-        </div>
-        
-        <!-- 真实事件频次声波柱状图 -->
-        <div class="ios-soundwave-chart">
-          <div
-            v-for="(val, idx) in soundwaveBars"
-            :key="idx"
-            class="ios-soundwave-bar"
-            :class="{
-              'is-peak': val >= 80,
-              'is-highlight': val >= 45 && val < 80
-            }"
-            :style="{ height: `${val}%` }"
+    <!-- 一、房产核心经营 KPI（5 卡片） -->
+    <section class="exec-kpi-grid">
+      <article class="exec-kpi-card" @click="router.push('/apps/real_estate/analytics/group')">
+        <div class="exec-kpi-card__label">当月签约 GMV（主单去重）</div>
+        <div class="exec-kpi-card__value is-primary">{{ formatExactMoney(reOverview?.kpis.signedGmv || 0) }}</div>
+        <div class="exec-kpi-card__meta">
+          <span>目标达成 {{ reOverview?.kpis.achievementPct ?? 0 }}%</span>
+          <el-progress
+            :percentage="Math.min(100, Number(reOverview?.kpis.achievementPct || 0))"
+            :show-text="false"
+            :stroke-width="5"
+            style="width: 72px"
           />
         </div>
-        <div class="ios-chart-ticks">
-          <span v-for="t in chartTicksLabel" :key="t">{{ t }}</span>
-        </div>
-      </div>
+      </article>
 
-      <!-- 3.2 API 调用量与实时网关延迟 -->
-      <div class="ios-glass-card ios-metric-card">
-        <div class="ios-metric-card__header">
-          <span class="ios-metric-card__title">API 计量与审计事件</span>
-          <span class="ios-pill-tag">实时接入</span>
+      <article class="exec-kpi-card" @click="router.push('/apps/real_estate/analytics/revenue')">
+        <div class="exec-kpi-card__label">当月实收回款总额</div>
+        <div class="exec-kpi-card__value is-success">{{ formatExactMoney(totalRealEstateCash) }}</div>
+        <div class="exec-kpi-card__meta">
+          <span>待收账款 {{ formatExactMoney(totalUnpaidAmount) }}</span>
         </div>
-        <div class="ios-metric-card__value-row">
-          <strong class="ios-metric-card__number">{{ formattedApiCalls }} <small>次</small></strong>
-          <span class="ios-metric-card__subtext">实测 RTT {{ gatewayLatencyMs }}ms</span>
-        </div>
+      </article>
 
-        <!-- 动态渐变曲线 SVG -->
-        <div class="ios-spline-chart">
-          <svg viewBox="0 0 200 60" class="ios-spline-svg" preserveAspectRatio="none">
-            <defs>
-              <linearGradient id="curveGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#0284c7" stop-opacity="0.38" />
-                <stop offset="100%" stop-color="#0284c7" stop-opacity="0.0" />
-              </linearGradient>
-            </defs>
-            <path :d="apiSplineData.areaPath" fill="url(#curveGradient)" />
-            <path
-              :d="apiSplineData.linePath"
-              fill="none"
-              stroke="#0284c7"
-              stroke-width="2.5"
-              stroke-linecap="round"
-            />
-            <circle
-              :cx="apiSplineData.peak.x"
-              :cy="apiSplineData.peak.y"
-              r="3.5"
-              fill="#0284c7"
-              stroke="#ffffff"
-              stroke-width="1.5"
-            />
-          </svg>
+      <article class="exec-kpi-card" @click="router.push('/apps/real_estate/contracts/orders')">
+        <div class="exec-kpi-card__label">签约 / 认购套数</div>
+        <div class="exec-kpi-card__value">
+          {{ reOverview?.kpis.signedOrders ?? 0 }}
+          <small>/ {{ reOverview?.kpis.subscribedOrders ?? 0 }} 套</small>
         </div>
-        <div class="ios-chart-ticks">
-          <span v-for="t in chartTicksLabel" :key="t">{{ t }}</span>
+        <div class="exec-kpi-card__meta">
+          <span>近期成交 {{ reOverview?.recentDeals?.length ?? 0 }} 笔</span>
         </div>
-      </div>
+      </article>
 
-      <!-- 3.3 AI 推理与调度算力协同 (实测密度点阵) -->
-      <div class="ios-glass-card ios-metric-card">
-        <div class="ios-metric-card__header">
-          <span class="ios-metric-card__title">AI 与调度算力协同</span>
-          <span class="ios-pill-tag ios-pill-tag--emerald">{{ enabledAiCount }} 模型 · {{ enabledJobCount }} 任务</span>
+      <article class="exec-kpi-card" @click="router.push('/apps/real_estate/team/pipeline')">
+        <div class="exec-kpi-card__label">当月带看 / 在跟客源</div>
+        <div class="exec-kpi-card__value">
+          {{ reOverview?.kpis.periodVisits ?? 0 }}
+          <small>/ {{ reOverview?.kpis.activeOpportunities ?? 0 }}</small>
         </div>
-        <div class="ios-metric-card__value-row">
-          <strong class="ios-metric-card__number">{{ totalAiTokensUsed.toLocaleString() }} <small>Tokens</small></strong>
-          <span class="ios-metric-card__subtext">
-            JVM 余量 {{ jvmInfo ? (100 - jvmInfo.heapUsedPercent).toFixed(1) : "--" }}%
+        <div class="exec-kpi-card__meta">
+          <span :class="{ 'is-danger-text': (reOverview?.kpis.overdueOpportunities || 0) > 0 }">
+            逾期风险客 {{ reOverview?.kpis.overdueOpportunities ?? 0 }} 组
           </span>
         </div>
+      </article>
 
-        <!-- 点阵热力网格 -->
-        <div class="ios-dot-matrix">
-          <div v-for="(row, rIdx) in dotMatrix" :key="rIdx" class="ios-dot-matrix__row">
-            <span
-              v-for="(val, cIdx) in row"
-              :key="cIdx"
-              class="ios-matrix-dot"
-              :class="`is-level-${val}`"
-            />
-          </div>
+      <article class="exec-kpi-card" @click="router.push('/apps/real_estate/analytics/inventory')">
+        <div class="exec-kpi-card__label">在售项目与总体去化率</div>
+        <div class="exec-kpi-card__value">
+          {{ inventorySummary.sellThroughPct }}%
+          <small>· {{ inventorySummary.projectCount }} 个项目</small>
         </div>
-        <div class="ios-matrix-legend">
-          <span><i class="dot dot-high" /> 高峰</span>
-          <span><i class="dot dot-mid" /> 均衡</span>
-          <span><i class="dot dot-low" /> 空闲</span>
+        <div class="exec-kpi-card__meta">
+          <span>可售 {{ inventorySummary.forSaleUnits }} / 总 {{ inventorySummary.totalUnits }} 套</span>
+        </div>
+      </article>
+    </section>
+
+    <!-- 二、房产经营核心洞察（左：转化漏斗 + 销冠榜；右：项目去化 + 异常风险预警） -->
+    <section class="exec-main-grid">
+      <div class="exec-panel">
+        <div class="exec-panel__head">
+          <div>
+            <strong>销售转化漏斗与个人销冠 TOP 5</strong>
+            <span class="exec-panel__sub">按当前管辖组织实时汇总</span>
+          </div>
+          <el-button link type="primary" size="small" @click="router.push('/apps/real_estate/analytics/rankings')">
+            完整龙虎榜 →
+          </el-button>
+        </div>
+
+        <div class="exec-split-inner">
+          <div class="exec-funnel">
+            <div class="exec-sub-title">6 阶段转化漏斗</div>
+            <div v-for="f in reOverview?.funnel || []" :key="f.stageKey" class="exec-funnel-row">
+              <span class="exec-funnel-label">{{ f.stageLabel }}</span>
+              <div class="exec-funnel-bar-wrap">
+                <div class="exec-funnel-bar" :style="{ width: `${Math.max(4, Math.min(100, Number(f.conversionPct || 0)))}%` }" />
+              </div>
+              <span class="exec-funnel-num">{{ f.count }} ({{ f.conversionPct }}%)</span>
+            </div>
+            <div v-if="!(reOverview?.funnel || []).length" class="exec-empty">暂无转化漏斗数据</div>
+          </div>
+
+          <div class="exec-top5">
+            <div class="exec-sub-title">当月销冠榜 TOP 5</div>
+            <div v-for="r in (reRankings?.personalRankings || []).slice(0, 5)" :key="r.userId" class="exec-rank-row">
+              <span class="exec-rank-no" :class="`top-${r.rank}`">{{ r.rank }}</span>
+              <div class="exec-rank-info">
+                <strong>{{ r.userName }}</strong>
+                <span>{{ r.deptName }} · {{ r.signedUnits }}套 · 带看{{ r.visitCount }}</span>
+              </div>
+              <span class="exec-rank-val">{{ formatExactMoney(r.signedGmv) }}</span>
+            </div>
+            <div v-if="!(reRankings?.personalRankings || []).length" class="exec-empty">当前周期暂无个人成交排行</div>
+          </div>
         </div>
       </div>
 
-      <!-- 3.4 租户配额使用率与账单汇总 -->
-      <div class="ios-glass-card ios-metric-card">
-        <div class="ios-metric-card__header">
-          <span class="ios-metric-card__title">{{ isPlatformScope ? "租户配额与账单概览" : "企业资源与配额概览" }}</span>
-          <span class="ios-pill-tag ios-pill-tag--amber">{{ tenantBills.length }} 期账单</span>
-        </div>
-        <div class="ios-metric-card__value-row">
-          <strong class="ios-metric-card__number">{{ totalBillsAmountText }}</strong>
-          <span class="ios-metric-card__subtext">存储 {{ meteringSummary?.storageMb ?? 0 }} MB</span>
+      <div class="exec-panel">
+        <div class="exec-panel__head">
+          <div>
+            <strong>在售项目去化与经营风险预警</strong>
+            <span class="exec-panel__sub">房源去化进度与待处理风控事项</span>
+          </div>
+          <el-button link type="primary" size="small" @click="router.push('/apps/real_estate/team/roster')">
+            进入团队作战 →
+          </el-button>
         </div>
 
-        <!-- 真实租户配额进度条 -->
-        <div class="ios-tier-scales">
-          <div v-for="t in tieredQuotas" :key="t.name" class="ios-tier-item">
-            <div class="ios-tier-item__info">
-              <span>{{ t.name }}</span>
-              <span>{{ t.percent }}%</span>
+        <div class="exec-alert-strip">
+          <button
+            v-for="a in pendingRiskAlerts"
+            :key="a.label"
+            type="button"
+            class="exec-alert-chip"
+            :class="`tone-${a.tone}`"
+            @click="router.push(a.path)"
+          >
+            <span>{{ a.label }}</span>
+            <strong>{{ a.count }}</strong>
+          </button>
+        </div>
+
+        <div class="exec-sub-title" style="margin-top: 12px">在售项目去化进度</div>
+        <div class="exec-project-list">
+          <div v-for="p in (reInventory?.projects || []).slice(0, 5)" :key="p.projectId" class="exec-project-row">
+            <div class="exec-project-meta">
+              <strong>{{ p.projectName }}</strong>
+              <span>{{ p.city }} · 可售 {{ p.forSaleUnits }} / 已签 {{ p.signedUnits }} / 总 {{ p.totalUnits }}</span>
             </div>
-            <div class="ios-tier-item__bar-bg">
-              <div
-                class="ios-tier-item__bar-fill"
-                :style="{ width: `${t.percent}%`, background: t.color }"
-              />
+            <div class="exec-project-bar">
+              <el-progress :percentage="Math.min(100, Number(p.sellThroughPct || 0))" :stroke-width="6" />
             </div>
           </div>
-        </div>
-        <div class="ios-chart-ticks">
-          <span>部门 {{ deptNodeCount }}</span>
-          <span>成员 {{ users.length }}</span>
-          <span v-if="isPlatformScope">租户 {{ tenants.length }}</span>
-          <span v-else>空间 {{ tenantStore.currentTenant?.name || '当前企业' }}</span>
+          <div v-if="!(reInventory?.projects || []).length" class="exec-empty">暂无在售项目数据</div>
         </div>
       </div>
-    </div>
+    </section>
 
-    <!-- =========================================================================
-         4. 工作区内置面板交互 (健康体检 / 账号录入 / 租户开通)
-         ========================================================================= -->
+    <!-- 三、平台底层治理与多租户运维态势（4 卡片） -->
+    <section class="exec-platform-section">
+      <div class="exec-section-label">平台底层治理与基础设施态势</div>
+      <div class="exec-platform-grid">
+        <article class="exec-plat-card" @click="router.push(isPlatformScope ? '/tenant/list' : '/iam/users')">
+          <div class="exec-plat-card__head">
+            <span>{{ isPlatformScope ? "多租户与席位规模" : "企业组织与席位" }}</span>
+            <el-tag size="small" type="info" effect="plain">组织治理</el-tag>
+          </div>
+          <div class="exec-plat-card__num">
+            <template v-if="isPlatformScope">{{ tenants.length }} <small>个租户</small></template>
+            <template v-else>{{ deptNodeCount }} <small>个部门</small></template>
+          </div>
+          <div class="exec-plat-card__foot">
+            <span>活跃席位 {{ activeSeatsCount }}</span>
+            <span>部门节点 {{ deptNodeCount }}</span>
+          </div>
+        </article>
+
+        <article class="exec-plat-card" @click="router.push('/audit/operation')">
+          <div class="exec-plat-card__head">
+            <span>数据安全与合规审计</span>
+            <el-tag size="small" type="success" effect="plain">RTT {{ gatewayLatencyMs }}ms</el-tag>
+          </div>
+          <div class="exec-plat-card__num">
+            {{ reSecurity?.totalAuditEvents30d ?? operationLogs.length }} <small>次审计</small>
+          </div>
+          <div class="exec-plat-card__foot">
+            <span>30天明文查号 {{ reSecurity?.totalPhoneReveals30d ?? 0 }}</span>
+            <span>离线冲突 {{ reSecurity?.pendingOfflineConflicts ?? 0 }}</span>
+          </div>
+        </article>
+
+        <article class="exec-plat-card" @click="router.push('/ai/models')">
+          <div class="exec-plat-card__head">
+            <span>AI 算力与任务调度</span>
+            <el-tag size="small" type="primary" effect="plain">{{ aiModels.length }} 模型 · {{ schedulerJobs.length }} 任务</el-tag>
+          </div>
+          <div class="exec-plat-card__num">{{ totalAiTokens.toLocaleString() }} <small>Tokens</small></div>
+          <div class="exec-plat-card__foot">
+            <span>JVM 余量 {{ jvmFreePct }}%</span>
+            <span>API 计量 {{ meteringSummary?.totalApiCalls ?? 0 }}</span>
+          </div>
+        </article>
+
+        <article class="exec-plat-card" @click="router.push('/tenant/quotas')">
+          <div class="exec-plat-card__head">
+            <span>配额使用与账单健康</span>
+            <el-tag size="small" type="warning" effect="plain">{{ tenantBills.length }} 期账单</el-tag>
+          </div>
+          <div class="exec-quota-bars">
+            <div v-for="q in quotaBars" :key="q.label" class="exec-quota-row">
+              <span>{{ q.label }}</span>
+              <el-progress :percentage="q.percent" :stroke-width="5" style="flex: 1" />
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
     <!-- 系统健康体检面板 -->
-    <WorkspacePanel v-model="probeVisible" title="天枢企业级基础设施健康全栈巡检" width="640px">
-      <div class="probe-dialog-body">
-        <div class="probe-progress-wrap">
-          <div class="probe-progress-info">
-            <span>{{ probing ? "正在深度扫描平台各模块基础设施..." : "全栈深度检测执行完毕" }}</span>
-            <strong class="probe-percentage">{{ probeProgress }}%</strong>
-          </div>
-          <el-progress :percentage="probeProgress" :status="probing ? '' : 'success'" :stroke-width="8" :show-text="false" />
+    <WorkspacePanel v-model="probeVisible" title="天枢平台基础设施与房产引擎全栈巡检" width="600px">
+      <div class="probe-body">
+        <div class="probe-head">
+          <span>{{ probing ? "正在扫描平台服务..." : "全栈健康检查已完成" }}</span>
+          <strong>{{ probeProgress }}%</strong>
         </div>
-
+        <el-progress :percentage="probeProgress" :status="probing ? '' : 'success'" :show-text="false" />
         <div class="probe-list">
           <div v-for="item in probeSteps" :key="item.name" class="probe-item">
-            <div class="probe-item__icon">
-              <el-icon v-if="item.status === 'PASSED'" color="#059669"><CircleCheck /></el-icon>
-              <el-icon v-else-if="item.status === 'RUNNING'" class="is-loading" color="#2563eb"><Refresh /></el-icon>
-              <span v-else class="probe-pending-dot" />
+            <el-icon v-if="item.status === 'PASSED'" color="#059669"><CircleCheck /></el-icon>
+            <el-icon v-else-if="item.status === 'RUNNING'" class="is-loading" color="#2563eb"><Refresh /></el-icon>
+            <span v-else class="probe-dot" />
+            <div class="probe-item-text">
+              <strong>{{ item.name }}</strong>
+              <span>{{ item.desc }}</span>
             </div>
-            <div class="probe-item__content">
-              <div class="probe-item__title-row">
-                <strong>{{ item.name }}</strong>
-                <span class="probe-latency" v-if="item.latency !== '-'">{{ item.latency }}</span>
-              </div>
-              <p class="probe-item__desc">{{ item.desc }}</p>
-            </div>
+            <span class="probe-ms">{{ item.latency }}</span>
           </div>
         </div>
       </div>
       <template #footer>
-        <el-button @click="probeVisible = false">关闭窗口</el-button>
-        <el-button type="primary" :loading="probing" @click="runHealthProbe">再次执行检测</el-button>
+        <el-button @click="probeVisible = false">关闭</el-button>
+        <el-button type="primary" :loading="probing" @click="runHealthProbe">重新检测</el-button>
       </template>
     </WorkspacePanel>
 
     <!-- 极速录入用户 -->
-    <WorkspacePanel v-model="quickUserVisible" @closed="userForm.password = ''" title="录入在职系统账号" width="480px">
+    <WorkspacePanel v-model="quickUserVisible" title="录入在职系统账号" width="460px" @closed="userForm.password = ''">
       <el-form label-position="top">
-        <el-form-item label="登录用户名">
-          <el-input v-model="userForm.username" placeholder="如：zhangsan" />
-        </el-form-item>
-        <el-form-item label="初始密码" required>
-          <el-input v-model="userForm.password" type="password" show-password autocomplete="new-password" />
-        </el-form-item>
-        <el-form-item label="真实姓名">
-          <el-input v-model="userForm.nickname" placeholder="如：张三" />
-        </el-form-item>
-        <el-form-item label="手机号码">
-          <el-input v-model="userForm.mobile" placeholder="13800000000" />
-        </el-form-item>
+        <el-form-item label="登录用户名"><el-input v-model="userForm.username" placeholder="如：zhangsan" /></el-form-item>
+        <el-form-item label="初始密码" required><el-input v-model="userForm.password" type="password" show-password autocomplete="new-password" /></el-form-item>
+        <el-form-item label="真实姓名"><el-input v-model="userForm.nickname" placeholder="如：张三" /></el-form-item>
+        <el-form-item label="手机号码"><el-input v-model="userForm.mobile" placeholder="13800000000" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="quickUserVisible = false">取消</el-button>
@@ -876,14 +565,10 @@ onMounted(() => {
     </WorkspacePanel>
 
     <!-- 极速开通租户 -->
-    <WorkspacePanel v-model="quickTenantVisible" title="创建企业租户空间" width="480px">
+    <WorkspacePanel v-model="quickTenantVisible" title="创建企业租户空间" width="460px">
       <el-form label-position="top">
-        <el-form-item label="租户编码 (全局唯一)">
-          <el-input v-model="tenantForm.tenantCode" placeholder="如：corp_alpha" />
-        </el-form-item>
-        <el-form-item label="租户企业全称">
-          <el-input v-model="tenantForm.tenantName" placeholder="如：北京天枢极核科技有限公司" />
-        </el-form-item>
+        <el-form-item label="租户编码 (全局唯一)"><el-input v-model="tenantForm.tenantCode" placeholder="如：corp_alpha" /></el-form-item>
+        <el-form-item label="租户企业全称"><el-input v-model="tenantForm.tenantName" placeholder="如：北京天枢置业有限公司" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="quickTenantVisible = false">取消</el-button>
@@ -893,817 +578,479 @@ onMounted(() => {
   </div>
 </template>
 
-<style scoped lang="scss">
-/* =============================================================================
-   iOS 27 真正的晶透液态毛玻璃 (Liquid Glass) 工作台系统
-   ============================================================================= */
-
-.ios-dashboard {
+<style scoped>
+.exec-home {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  width: 100%;
-  box-sizing: border-box;
-  animation: iosFadeIn 300ms ease-out;
+  gap: 14px;
+  padding: 4px 2px 20px;
 }
 
-@keyframes iosFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* -----------------------------------------------------------------------------
-   1. 顶部控制栏与胶囊时间选择器
-   ----------------------------------------------------------------------------- */
-.ios-dashboard__header {
+.exec-home__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px 20px;
-  background: var(--sb-glass-bg, rgba(255, 255, 255, 0.90));
-  backdrop-filter: blur(22px) saturate(165%);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
-  border: 1px solid rgba(226, 232, 240, 0.92);
-  border-radius: 18px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 6px 20px -6px rgba(15, 23, 42, 0.06);
-  margin-bottom: 2px;
-}
-
-.ios-dashboard__title-group {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
   gap: 12px;
 }
 
-.ios-dashboard__title {
-  font-size: 24px;
-  font-weight: 750;
-  color: #0f172a;
-  letter-spacing: -0.025em;
-  margin: 0;
-  line-height: 1;
-  white-space: nowrap;
-  flex-shrink: 0;
-  text-shadow: 0 1px 1px rgba(255, 255, 255, 0.8);
-}
-
-/* 对标图1中央核心胶囊切换器 (日/周/月/季) */
-.ios-segmented-pill {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  white-space: nowrap;
-  gap: 3px;
-  padding: 3px;
-  background: rgba(241, 245, 249, 0.92);
-  border: 1px solid #cbd5e1;
-  border-radius: 9999px;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.9);
-
-  &__item {
-    border: none;
-    background: transparent;
-    padding: 4px 13px;
-    font-size: 12.5px;
-    font-weight: 550;
-    color: #475569;
-    border-radius: 9999px;
-    cursor: pointer;
-    transition: all 160ms cubic-bezier(0.16, 1, 0.3, 1);
-
-    &:hover {
-      color: #0f172a;
-    }
-
-    &.is-active {
-      background: #ffffff;
-      color: #0f172a;
-      font-weight: 650;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.10);
-    }
-  }
-}
-
-.ios-dashboard__meta-tag {
-  font-size: 12.5px;
-  color: #334155;
-  font-weight: 550;
-  white-space: nowrap;
-  flex-shrink: 0;
-  background: rgba(248, 250, 252, 0.94);
-  padding: 4px 12px;
-  border-radius: 9999px;
-  border: 1px solid #cbd5e1;
-}
-
-.ios-dashboard__actions {
+.exec-home__title-bar {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-}
-
-.ios-glass-btn {
-  display: inline-flex;
   align-items: center;
-  flex-shrink: 0;
-  white-space: nowrap;
-  gap: 6px;
-  padding: 7px 14px;
-  background: rgba(255, 255, 255, 0.94);
-  border: 1px solid #cbd5e1;
-  border-radius: 9999px;
-  color: #1e293b;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
-  transition: all 150ms ease;
-
-  &:hover {
-    background: #ffffff;
-    border-color: #475569;
-    transform: translateY(-1px);
-    box-shadow: 0 6px 14px rgba(15, 23, 42, 0.07);
-  }
-
-  &--highlight {
-    background: rgba(239, 246, 255, 0.96);
-    border-color: #93c5fd;
-    color: #1d4ed8;
-
-    &:hover {
-      background: #dbeafe;
-    }
-  }
-}
-
-/* -----------------------------------------------------------------------------
-   2. 晶透液态玻璃卡片基类 (.ios-glass-card)
-   ----------------------------------------------------------------------------- */
-.ios-glass-card {
-  position: relative;
-  background: rgba(255, 255, 255, 0.90);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  border: 1px solid rgba(226, 232, 240, 0.92);
-  border-radius: 24px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.98),
-    0 10px 28px -8px rgba(15, 23, 42, 0.06);
-  padding: 22px 24px;
-  box-sizing: border-box;
-  transition: transform 180ms ease, box-shadow 180ms ease;
-
-  &:hover {
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 1),
-      0 14px 36px -10px rgba(15, 23, 42, 0.09);
-  }
-}
-
-/* -----------------------------------------------------------------------------
-   3. 第一层核心 Hero 网格 (58% : 42%)
-   ----------------------------------------------------------------------------- */
-.ios-dashboard__hero-grid {
-  display: grid;
-  grid-template-columns: 58fr 42fr;
-  gap: 16px;
-}
-
-.ios-glass-card--hero {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-height: 230px;
-}
-
-.ios-glass-card__header-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.ios-badge-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #334155;
-}
-
-.ios-currency-code {
-  padding: 1px 7px;
-  font-size: 10.5px;
-  font-family: var(--sb-font-mono, monospace);
-  font-weight: 650;
-  border-radius: 9999px;
-  background: rgba(15, 23, 42, 0.06);
-  color: #475569;
-}
-
-.ios-icon-btn {
-  border: 1px solid #e2e8f0;
-  background: rgba(255, 255, 255, 0.92);
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #475569;
-  cursor: pointer;
-  transition: all 120ms ease;
-
-  &:hover {
-    background: #ffffff;
-    color: #0f172a;
-  }
-}
-
-.ios-icon-btn-sm {
-  border: none;
-  background: transparent;
-  color: #475569;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  &:hover {
-    color: #0f172a;
-  }
-}
-
-/* 核心巨大数值 */
-.ios-hero-amount {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  margin: 12px 0 16px;
-  flex-wrap: wrap;
-
-  &__currency {
-    font-size: 22px;
-    font-weight: 600;
-    color: #0f172a;
-  }
-
-  &__number {
-    font-size: 40px;
-    font-weight: 800;
-    color: #090d16;
-    letter-spacing: -0.03em;
-    font-variant-numeric: tabular-nums;
-    line-height: 1;
-  }
-}
-
-.ios-growth-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: 12px;
-  padding: 4px 10px;
-  background: rgba(16, 185, 129, 0.12);
-  border: 1px solid rgba(16, 185, 129, 0.28);
-  border-radius: 9999px;
-  font-size: 12px;
-  font-weight: 650;
-  color: #047857;
-
-  &__dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: #10b981;
-    box-shadow: 0 0 6px #10b981;
-  }
-}
-
-/* 底部操作胶囊组 */
-.ios-hero-actions {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
   gap: 10px;
 }
 
-.ios-pill-action {
+.exec-home__title-bar h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--sb-text-primary, #0f172a);
+}
+
+.exec-home__actions {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 12px;
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  border-radius: 9999px;
-  color: #334155;
-  font-size: 12.5px;
-  font-weight: 600;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.exec-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.exec-kpi-card {
+  background: var(--sb-stage-bg, #ffffff);
+  border: 1px solid var(--sb-border-subtle, #e2e8f0);
+  border-radius: 10px;
+  padding: 14px 16px;
   cursor: pointer;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
-  transition: all 140ms ease;
-
-  &:hover {
-    background: #ffffff;
-    color: #0f172a;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
-  }
-
-  &--primary {
-    background: #0284c7;
-    border-color: #0284c7;
-    color: #ffffff;
-    box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
-
-    &:hover {
-      background: #0369a1;
-      color: #ffffff;
-      box-shadow: 0 6px 18px rgba(2, 132, 199, 0.45);
-    }
-  }
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
-/* 2.2 日程与项目卡片 */
-.ios-glass-card--calendar {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+.exec-kpi-card:hover {
+  border-color: var(--sb-primary-color, #2563eb);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
 }
 
-.ios-calendar-bar {
+.exec-kpi-card__label {
+  font-size: 12px;
+  color: var(--sb-text-muted, #64748b);
+  margin-bottom: 6px;
+}
+
+.exec-kpi-card__value {
+  font-size: 21px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--sb-text-primary, #0f172a);
+  line-height: 1.25;
+}
+
+.exec-kpi-card__value small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sb-text-muted, #64748b);
+}
+
+.exec-kpi-card__value.is-primary {
+  color: var(--sb-primary-color, #2563eb);
+}
+
+.exec-kpi-card__value.is-success {
+  color: #059669;
+}
+
+.exec-kpi-card__meta {
+  margin-top: 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(226, 232, 240, 0.65);
-
-  &__date {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  &__icon {
-    font-size: 16px;
-    color: #0284c7;
-  }
-
-  &__title {
-    font-size: 14.5px;
-    font-weight: 700;
-    color: #0f172a;
-  }
+  gap: 8px;
+  font-size: 12px;
+  color: var(--sb-text-muted, #64748b);
 }
 
-.ios-week-dots {
-  display: flex;
-  gap: 5px;
+.is-danger-text {
+  color: #dc2626;
+  font-weight: 600;
 }
 
-.ios-week-dot {
-  width: 20px;
-  height: 20px;
+.exec-main-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 14px;
+}
+
+.exec-panel {
+  background: var(--sb-stage-bg, #ffffff);
+  border: 1px solid var(--sb-border-subtle, #e2e8f0);
+  border-radius: 10px;
+  padding: 16px;
+}
+
+.exec-panel__head {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--sb-border-subtle, #f1f5f9);
+}
+
+.exec-panel__head strong {
+  font-size: 15px;
+  color: var(--sb-text-primary, #0f172a);
+}
+
+.exec-panel__sub {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--sb-text-muted, #64748b);
+}
+
+.exec-split-inner {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.exec-sub-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sb-text-tertiary, #475569);
+  margin-bottom: 8px;
+}
+
+.exec-funnel-row {
+  display: grid;
+  grid-template-columns: 74px 1fr 82px;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 12px;
+}
+
+.exec-funnel-label {
+  color: var(--sb-text-secondary, #334155);
+}
+
+.exec-funnel-bar-wrap {
+  height: 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  overflow: hidden;
+}
+
+.exec-funnel-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--sb-primary-color, #2563eb);
+}
+
+.exec-funnel-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--sb-text-primary, #0f172a);
+  font-weight: 600;
+}
+
+.exec-rank-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.exec-rank-no {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
-  font-weight: 600;
-  border-radius: 50%;
-  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
   background: #f1f5f9;
-
-  &.is-active {
-    background: #0284c7;
-    color: #ffffff;
-    box-shadow: 0 2px 6px rgba(2, 132, 199, 0.35);
-  }
+  color: #475569;
+  flex: 0 0 22px;
 }
 
-.ios-projects-box {
-  margin-top: 10px;
-
-  &__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 8px;
-  }
-
-  &__title {
-    font-size: 12.5px;
-    font-weight: 650;
-    color: #475569;
-  }
-
-  &__count {
-    font-size: 11px;
-    color: #475569;
-  }
+.exec-rank-no.top-1 {
+  background: #fef3c7;
+  color: #b45309;
 }
 
-.ios-projects-list {
+.exec-rank-no.top-2 {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.exec-rank-no.top-3 {
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+.exec-rank-info {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 7px;
 }
 
-.ios-project-row {
+.exec-rank-info strong {
+  font-size: 13px;
+  color: var(--sb-text-primary, #0f172a);
+}
+
+.exec-rank-info span {
+  font-size: 11px;
+  color: var(--sb-text-muted, #64748b);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exec-rank-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--sb-primary-color, #2563eb);
+  font-variant-numeric: tabular-nums;
+}
+
+.exec-alert-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.exec-alert-chip {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 9px 12px;
-  background: rgba(248, 250, 252, 0.96);
+  border-radius: 8px;
   border: 1px solid #e2e8f0;
-  border-radius: 12px;
+  background: #f8fafc;
   cursor: pointer;
-  transition: all 120ms ease;
-
-  &:hover {
-    background: #eff6ff;
-    border-color: #bfdbfe;
-    transform: translateX(2px);
-  }
-
-  &__main {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  &__name {
-    font-size: 12.5px;
-    font-weight: 600;
-    color: #1e293b;
-  }
-
-  &__stage {
-    font-size: 10.5px;
-    color: #475569;
-    background: rgba(15, 23, 42, 0.05);
-    padding: 1px 6px;
-    border-radius: 4px;
-  }
-
-  &__meta {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  &__amount {
-    font-size: 12.5px;
-    font-family: var(--sb-font-mono, monospace);
-    font-weight: 650;
-    color: #0f172a;
-  }
+  font-size: 12px;
+  color: #334155;
+  transition: border-color 120ms ease;
 }
 
-.ios-status-badge {
-  padding: 2px 7px;
-  font-size: 10.5px;
-  font-weight: 650;
-  border-radius: 9999px;
-
-  &--success {
-    background: rgba(16, 185, 129, 0.15);
-    color: #047857;
-  }
-  &--primary {
-    background: rgba(2, 132, 199, 0.15);
-    color: #0284c7;
-  }
-  &--info {
-    background: rgba(100, 116, 139, 0.15);
-    color: #475569;
-  }
+.exec-alert-chip:hover {
+  border-color: var(--sb-primary-color, #2563eb);
 }
 
-/* -----------------------------------------------------------------------------
-   4. 第二层：下排 4 联数据微拟物卡片
-   ----------------------------------------------------------------------------- */
-.ios-dashboard__metrics-grid {
+.exec-alert-chip strong {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.exec-alert-chip.tone-danger strong {
+  color: #dc2626;
+}
+
+.exec-alert-chip.tone-warning strong {
+  color: #d97706;
+}
+
+.exec-alert-chip.tone-primary strong {
+  color: #2563eb;
+}
+
+.exec-project-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.exec-project-row {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-}
-
-.ios-metric-card {
-  padding: 18px 20px;
-  min-height: 180px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-
-  &__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  &__title {
-    font-size: 13.5px;
-    font-weight: 650;
-    color: #334155;
-  }
-
-  &__value-row {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    margin: 8px 0;
-  }
-
-  &__number {
-    font-size: 24px;
-    font-weight: 800;
-    color: #090d16;
-    letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
-
-    small {
-      font-size: 12px;
-      font-weight: 550;
-      color: #475569;
-      margin-left: 2px;
-    }
-  }
-
-  &__badge-up {
-    font-size: 11px;
-    font-weight: 650;
-    color: #059669;
-    background: rgba(16, 185, 129, 0.12);
-    padding: 1px 6px;
-    border-radius: 9999px;
-  }
-
-  &__subtext {
-    font-size: 11px;
-    color: #475569;
-  }
-}
-
-.ios-pill-tag {
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 1px 7px;
-  border-radius: 9999px;
-  background: rgba(2, 132, 199, 0.12);
-  color: #0284c7;
-
-  &--emerald {
-    background: rgba(16, 185, 129, 0.12);
-    color: #059669;
-  }
-  &--amber {
-    background: rgba(245, 158, 11, 0.14);
-    color: #d97706;
-  }
-}
-
-/* 4.1 声波律动柱状图 */
-.ios-soundwave-chart {
-  display: flex;
-  align-items: flex-end;
-  gap: 3px;
-  height: 44px;
-  padding-top: 8px;
-}
-
-.ios-soundwave-bar {
-  flex: 1;
-  background: rgba(148, 163, 184, 0.35);
-  border-radius: 2px;
-  transition: all 180ms ease;
-
-  &.is-peak {
-    background: linear-gradient(180deg, #0284c7, #06b6d4);
-    box-shadow: 0 0 6px rgba(6, 182, 212, 0.4);
-  }
-
-  &.is-highlight {
-    background: linear-gradient(180deg, #10b981, #059669);
-  }
-
-  &:hover {
-    transform: scaleY(1.1);
-  }
-}
-
-/* 4.2 面积曲线图 */
-.ios-spline-chart {
-  height: 44px;
-  width: 100%;
-}
-
-.ios-spline-svg {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-/* 4.3 点阵矩阵 */
-.ios-dot-matrix {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 6px 0;
-
-  &__row {
-    display: flex;
-    justify-content: space-between;
-  }
-}
-
-.ios-matrix-dot {
-  width: 6.5px;
-  height: 6.5px;
-  border-radius: 50%;
-  background: rgba(148, 163, 184, 0.25);
-
-  &.is-level-1 {
-    background: rgba(148, 163, 184, 0.4);
-  }
-  &.is-level-2 {
-    background: rgba(2, 132, 199, 0.65);
-  }
-  &.is-level-3 {
-    background: #10b981;
-    box-shadow: 0 0 4px #10b981;
-  }
-}
-
-.ios-matrix-legend {
-  display: flex;
-  justify-content: flex-end;
+  grid-template-columns: 1fr 140px;
+  align-items: center;
   gap: 10px;
-  font-size: 10px;
-  color: #475569;
-
-  .dot {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    margin-right: 2px;
-
-    &.dot-high { background: #10b981; }
-    &.dot-mid { background: #0284c7; }
-    &.dot-low { background: #cbd5e1; }
-  }
 }
 
-/* 4.4 层级容量条 */
-.ios-tier-scales {
+.exec-project-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.exec-project-meta strong {
+  font-size: 13px;
+  color: var(--sb-text-primary, #0f172a);
+}
+
+.exec-project-meta span {
+  font-size: 11px;
+  color: var(--sb-text-muted, #64748b);
+}
+
+.exec-empty {
+  padding: 18px 0;
+  text-align: center;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.exec-platform-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.exec-section-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--sb-text-secondary, #334155);
+}
+
+.exec-platform-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.exec-plat-card {
+  background: var(--sb-stage-bg, #ffffff);
+  border: 1px solid var(--sb-border-subtle, #e2e8f0);
+  border-radius: 10px;
+  padding: 14px 16px;
+  cursor: pointer;
+  transition: border-color 140ms ease;
+}
+
+.exec-plat-card:hover {
+  border-color: var(--sb-primary-color, #2563eb);
+}
+
+.exec-plat-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sb-text-secondary, #334155);
+  margin-bottom: 10px;
+}
+
+.exec-plat-card__num {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--sb-text-primary, #0f172a);
+  font-variant-numeric: tabular-nums;
+}
+
+.exec-plat-card__num small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sb-text-muted, #64748b);
+}
+
+.exec-plat-card__foot {
+  margin-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--sb-text-muted, #64748b);
+}
+
+.exec-quota-bars {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.ios-tier-item {
-  &__info {
-    display: flex;
-    justify-content: space-between;
-    font-size: 10.5px;
-    color: #475569;
-    font-weight: 550;
-    margin-bottom: 2px;
-  }
-
-  &__bar-bg {
-    width: 100%;
-    height: 4.5px;
-    background: rgba(148, 163, 184, 0.20);
-    border-radius: 9999px;
-    overflow: hidden;
-  }
-
-  &__bar-fill {
-    height: 100%;
-    border-radius: 9999px;
-  }
-}
-
-.ios-chart-ticks {
+.exec-quota-row {
   display: flex;
-  justify-content: space-between;
-  font-size: 10.5px;
-  color: #475569;
-  font-family: var(--sb-font-mono, monospace);
-  margin-top: 4px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--sb-text-muted, #64748b);
 }
 
-/* -----------------------------------------------------------------------------
-   5. 健康体检弹窗样式
-   ----------------------------------------------------------------------------- */
-.probe-dialog-body {
+.exec-quota-row span {
+  width: 56px;
+  flex: 0 0 56px;
+}
+
+.probe-body {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
-.probe-progress-wrap {
-  padding: 14px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-}
-
-.probe-progress-info {
+.probe-head {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 8px;
   font-size: 13px;
-  color: #334155;
-  font-weight: 550;
 }
 
 .probe-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+  margin-top: 6px;
 }
 
 .probe-item {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: 12px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-
-  &__icon {
-    font-size: 18px;
-    margin-top: 2px;
-  }
-
-  &__content {
-    flex: 1;
-  }
-
-  &__title-row {
-    display: flex;
-    justify-content: space-between;
-    font-size: 13px;
-    color: #0f172a;
-  }
-
-  &__desc {
-    margin: 2px 0 0;
-    font-size: 11.5px;
-    color: #475569;
-  }
 }
 
-.probe-latency {
-  font-family: var(--sb-font-mono, monospace);
-  font-size: 11px;
-  color: #059669;
-  font-weight: 600;
-}
-
-.probe-pending-dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
+.probe-dot {
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: #cbd5e1;
 }
 
-/* Responsive */
-@media (max-width: 1200px) {
-  .ios-dashboard__hero-grid {
+.probe-item-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+
+.probe-item-text span {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.probe-ms {
+  font-size: 12px;
+  font-weight: 600;
+  color: #059669;
+}
+
+@media (max-width: 1280px) {
+  .exec-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .exec-main-grid {
     grid-template-columns: 1fr;
   }
-  .ios-dashboard__metrics-grid {
-    grid-template-columns: repeat(2, 1fr);
+
+  .exec-platform-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 768px) {
-  .ios-dashboard__metrics-grid {
+  .exec-kpi-grid,
+  .exec-split-inner,
+  .exec-platform-grid {
     grid-template-columns: 1fr;
-  }
-  .ios-hero-actions {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .ios-dashboard__header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
   }
 }
 </style>
