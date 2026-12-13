@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/uni--app-Vue%203-blueviolet.svg" alt="uni-app">
   <img src="https://img.shields.io/badge/TypeScript-5.x-blue.svg" alt="TypeScript">
   <img src="https://img.shields.io/badge/Vite-6.x-purple.svg" alt="Vite">
-  <img src="https://img.shields.io/badge/Flyway-V1--V81-teal.svg" alt="Flyway V1-V81">
+  <img src="https://img.shields.io/badge/Flyway-V1--V93-teal.svg" alt="Flyway V1-V93">
   <img src="https://img.shields.io/badge/MySQL-8.3%2B-blue.svg" alt="MySQL">
   <img src="https://img.shields.io/badge/Redis-7.2%2B-red.svg" alt="Redis">
   <img src="https://img.shields.io/badge/License-Apache%202.0-orange.svg" alt="License">
@@ -63,9 +63,10 @@
 │   ├─ 服务编排与发布中台 (DevOps Center): 进程树/Docker双模纳管 · 本地CI构建 · 制品回滚   │
 │   │                                   : SSE 实时流式终端 · 智能滚屏吸底 · 端口冲突探针  │
 │   ├─ 安全治理与会话强退               : 全局 Access/Refresh Token · RFC 9457 错误响应   │
-│   ├─ 数据库版本自动化演进             : Flyway 12.x 增量迁移规范 (V1 ~ V81 持续受控)    │
-│   ├─ 全链路安全与数字身份             : X25519+AES-GCM 传输加密 · TOTP MFA · 空间快捷中枢│
-│   ├─ AI 智能中枢与可观测              : 双向 MCP Server · OTel GenAI Span · NL2SQL/RAG  │
+│   ├─ 数据库版本自动化演进             : Flyway 12.x 增量迁移规范 (V1 ~ V93 持续受控)    │
+│   ├─ 全链路安全与数字身份             : X25519+AES-GCM 传输加密 · TOTP/WebAuthn Passkeys│
+│   ├─ AI 智能中枢与 Agent 编排         : 全协议模型网关(Anthropic/Gemini/Azure/Ollama)     │
+│   │                                   : 可视化 DAG Agent 编排画布 · 双向 MCP · NL2SQL/RAG│
 │   └─ 基础设施运行时监控               : Actuator 探活 · 慢 SQL 智能诊断 · Redis 键空间  │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
