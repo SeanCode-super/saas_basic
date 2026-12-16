@@ -41,6 +41,7 @@ import {
 } from "@/api/modules/real-estate";
 import ReAiRoleplayDialog from "./ReAiRoleplayDialog.vue";
 import ReMicroMotionBadge from "@/components/real_estate/ReMicroMotionBadge.vue";
+import ReSparkline from "@/components/real_estate/ReSparkline.vue";
 import { useSpringNumber } from "@/composables/useSpringNumber";
 import { useAuthStore } from "@/stores/modules/auth";
 import { formatExactMoney } from "@/utils/re-money";
@@ -160,6 +161,26 @@ const springTotalCash = useSpringNumber(() => totalCashReceived.value, { precisi
 const springSignedOrders = useSpringNumber(() => Number(overview.value?.kpis.signedOrders || 0), { precision: 0 });
 const springPeriodVisits = useSpringNumber(() => Number(overview.value?.kpis.periodVisits || 0), { precision: 0 });
 const springOverdueCount = useSpringNumber(() => Number(overview.value?.kpis.overdueOpportunities || 0), { precision: 0 });
+
+const screenTrendLabels = computed(() =>
+  (overview.value?.trend || []).map((t) => `${Number((t.month || "").slice(5, 7)) || t.month}月`)
+);
+const screenGmvTrend = computed(() => {
+  const arr = (overview.value?.trend || []).map((t) => Number(t.signedGmv || 0));
+  return arr.length >= 2 ? arr : [0, Number(overview.value?.kpis.signedGmv || 0)];
+});
+const screenCashTrend = computed(() => {
+  const arr = (overview.value?.trend || []).map((t) => Number(t.cashReceived || 0));
+  return arr.length >= 2 ? arr : [0, totalCashReceived.value];
+});
+const screenOrdersTrend = computed(() => {
+  const arr = (overview.value?.trend || []).map((t) => Number(t.signedUnits || 0));
+  return arr.length >= 2 ? arr : [0, Number(overview.value?.kpis.signedOrders || 0)];
+});
+const screenVisitsTrend = computed(() => {
+  const arr = (overview.value?.trend || []).map((t) => Number(t.visitCount || 0));
+  return arr.length >= 2 ? arr : [0, Number(overview.value?.kpis.periodVisits || 0)];
+});
 
 const totalPendingCount = computed(() => {
   const p = overview.value?.pendingActions;
@@ -884,6 +905,7 @@ onUnmounted(() => {
                 <span class="re-kpi-tag">核心营收</span>
               </div>
               <strong class="re-kpi-value re-tabular">{{ formatExactMoney(springSignedGmv) }}</strong>
+              <ReSparkline :values="screenGmvTrend" :labels="screenTrendLabels" tone="cyan" :height="28" style="margin: 6px 0 4px" />
               <div class="re-kpi-foot">
                 <span>月度目标 {{ formatExactMoney(overview.kpis.targetSignedAmount) }}</span>
                 <div class="re-mini-bar">
@@ -898,6 +920,7 @@ onUnmounted(() => {
                 <span class="re-kpi-tag">目标进度</span>
               </div>
               <strong class="re-kpi-value re-tabular">{{ springAchievementPct }}%</strong>
+              <ReSparkline :values="screenGmvTrend" :labels="screenTrendLabels" tone="indigo" :height="28" style="margin: 6px 0 4px" />
               <div class="re-kpi-foot">
                 <span>目标签约 {{ overview.kpis.targetSignedUnits }} 套 · 已签 {{ overview.kpis.signedOrders }} 套</span>
               </div>
@@ -909,6 +932,7 @@ onUnmounted(() => {
                 <span class="re-kpi-tag">现金流</span>
               </div>
               <strong class="re-kpi-value re-tabular">{{ formatExactMoney(springTotalCash) }}</strong>
+              <ReSparkline :values="screenCashTrend" :labels="screenTrendLabels" tone="emerald" :height="28" style="margin: 6px 0 4px" />
               <div class="re-kpi-foot">
                 <span>房款 {{ formatExactMoney(overview.kpis.cashReceived) }} · 代理费 {{ formatExactMoney(overview.kpis.agencyFeeReceived) }}</span>
               </div>
@@ -923,6 +947,7 @@ onUnmounted(() => {
                 {{ springSignedOrders }}
                 <small class="re-kpi-slash">/ {{ overview.kpis.subscribedOrders }}</small>
               </strong>
+              <ReSparkline :values="screenOrdersTrend" :labels="screenTrendLabels" tone="blue" unit="套" :height="28" style="margin: 6px 0 4px" />
               <div class="re-kpi-foot">
                 <span>计提佣金 {{ formatExactMoney(overview.kpis.accruedCommission) }}</span>
               </div>
@@ -934,6 +959,7 @@ onUnmounted(() => {
                 <span class="re-kpi-tag">客源活跃</span>
               </div>
               <strong class="re-kpi-value re-tabular">{{ springPeriodVisits }}</strong>
+              <ReSparkline :values="screenVisitsTrend" :labels="screenTrendLabels" tone="violet" unit="组" :height="28" style="margin: 6px 0 4px" />
               <div class="re-kpi-foot">
                 <span>活跃商机 {{ overview.kpis.activeOpportunities }} 组</span>
               </div>
@@ -945,6 +971,7 @@ onUnmounted(() => {
                 <span class="re-kpi-tag is-danger">风控督办</span>
               </div>
               <strong class="re-kpi-value is-danger re-tabular">{{ springOverdueCount }}</strong>
+              <ReSparkline :values="[Math.max(0, Number(overview.kpis.overdueOpportunities || 0) - 2), Math.max(0, Number(overview.kpis.overdueOpportunities || 0) - 1), Number(overview.kpis.overdueOpportunities || 0)]" tone="rose" unit="组" :height="28" style="margin: 6px 0 4px" />
               <div class="re-kpi-foot">
                 <span>全局待干预事项 {{ totalPendingCount }} 项</span>
               </div>

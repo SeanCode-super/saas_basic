@@ -93,6 +93,7 @@ declare module 'vue' {
     QuickLaunchpadPopover: typeof import('./../components/platform/QuickLaunchpadPopover.vue')['default']
     RegistryImportDialog: typeof import('./../components/platform/RegistryImportDialog.vue')['default']
     ReMicroMotionBadge: typeof import('./../components/real_estate/ReMicroMotionBadge.vue')['default']
+    ReSparkline: typeof import('./../components/real_estate/ReSparkline.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     SchemaForm: typeof import('./../components/pro/SchemaForm.vue')['default']

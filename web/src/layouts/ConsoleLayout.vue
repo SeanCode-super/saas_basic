@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import {
   ArrowDown,
   ArrowRight,
@@ -735,11 +735,75 @@ async function handleRefreshNavigation() {
   }
 }
 
+const navScrollRef = ref<HTMLElement | null>(null);
+const navHoverPill = ref({ x: 8, y: 0, w: 200, h: 32, show: false });
+const navActiveIndicator = ref({ x: 8, y: 0, h: 20, show: false });
+
+function handleNavPointerOver(ev: MouseEvent) {
+  const nav = navScrollRef.value;
+  if (!nav || railCollapsed.value) {
+    navHoverPill.value.show = false;
+    return;
+  }
+  const btn = (ev.target as Element | null)?.closest<HTMLElement>(
+    "button.console-shell__cluster-parent, button.console-shell__rail-app, button.console-shell__submenu-item"
+  );
+  if (!btn || !nav.contains(btn)) return;
+  const navRect = nav.getBoundingClientRect();
+  const btnRect = btn.getBoundingClientRect();
+  navHoverPill.value = {
+    x: btnRect.left - navRect.left,
+    y: btnRect.top - navRect.top + nav.scrollTop,
+    w: btnRect.width,
+    h: btnRect.height,
+    show: true
+  };
+}
+
+function handleNavPointerLeave() {
+  navHoverPill.value.show = false;
+}
+
+function syncActiveSpringBar() {
+  void nextTick(() => {
+    const nav = navScrollRef.value;
+    if (!nav || railCollapsed.value) {
+      navActiveIndicator.value.show = false;
+      return;
+    }
+    const active = nav.querySelector<HTMLElement>(
+      ".console-shell__submenu-item.is-active, .console-shell__rail-app:not(.has-children).is-active, .console-shell__cluster-parent--single.is-active"
+    );
+    if (!active) {
+      navActiveIndicator.value.show = false;
+      return;
+    }
+    const navRect = nav.getBoundingClientRect();
+    const actRect = active.getBoundingClientRect();
+    navActiveIndicator.value = {
+      x: Math.max(4, actRect.left - navRect.left),
+      y: actRect.top - navRect.top + nav.scrollTop + 6,
+      h: Math.max(14, actRect.height - 12),
+      show: true
+    };
+  });
+}
+
+watch(
+  () => [route.fullPath, layoutMode.value, railCollapsed.value, menuStore.navigation.length],
+  () => {
+    syncActiveSpringBar();
+    window.setTimeout(syncActiveSpringBar, 190);
+  }
+);
+
 onMounted(() => {
   if (!menuStore.bootstrapped && !menuStore.lastError) {
     void menuStore.bootstrap();
   }
   void authStore.bootstrap();
+  syncActiveSpringBar();
+  window.setTimeout(syncActiveSpringBar, 320);
 });
 </script>
 
@@ -785,7 +849,34 @@ onMounted(() => {
         </div>
       </div>
 
-      <nav class="console-shell__navigation" aria-label="主导航">
+      <nav
+        ref="navScrollRef"
+        class="console-shell__navigation"
+        aria-label="主导航"
+        @mouseover="handleNavPointerOver"
+        @mouseleave="handleNavPointerLeave"
+        @click="syncActiveSpringBar"
+      >
+        <!-- 悬浮跟随微光底衬 + 激活弹簧滑移竖条 -->
+        <span
+          class="nav-hover-spotlight"
+          :class="{ 'is-visible': navHoverPill.show }"
+          :style="{
+            transform: `translate3d(${navHoverPill.x}px, ${navHoverPill.y}px, 0)`,
+            width: `${navHoverPill.w}px`,
+            height: `${navHoverPill.h}px`
+          }"
+          aria-hidden="true"
+        />
+        <span
+          class="nav-active-spring-bar"
+          :class="{ 'is-visible': navActiveIndicator.show }"
+          :style="{
+            transform: `translate3d(${navActiveIndicator.x}px, ${navActiveIndicator.y}px, 0)`,
+            height: `${navActiveIndicator.h}px`
+          }"
+          aria-hidden="true"
+        />
         <!-- 模式 A：顶层父级置顶模式 (Top-Side Mix) 侧栏展示当前主域下的二级应用 -->
         <template v-if="layoutMode === 'mix'">
           <div v-if="!railCollapsed" class="console-shell__cluster-title">
@@ -1445,7 +1536,7 @@ onMounted(() => {
             placement="bottom"
           >
             <button
-              class="console-shell__ai-btn"
+              class="console-shell__ai-btn sb-ai-beam"
               type="button"
               aria-label="打开 AI 助手"
               @click="openAiAssistant"
@@ -1527,7 +1618,11 @@ onMounted(() => {
       <el-watermark class="console-shell__watermark-wrap" :content="watermarkContent" :font="{ color: 'rgba(0, 0, 0, 0.015)', fontSize: 13 }">
         <div id="sb-workspace-stage" class="console-shell__stage">
           <main class="console-shell__workspace">
-            <router-view :key="`${routeViewKey}::${viewRefreshSeed}`" />
+            <router-view v-slot="{ Component }">
+              <Transition name="sb-page-flow" mode="out-in">
+                <component :is="Component" :key="`${routeViewKey}::${viewRefreshSeed}`" />
+              </Transition>
+            </router-view>
           </main>
         </div>
       </el-watermark>

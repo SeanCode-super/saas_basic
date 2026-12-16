@@ -1,20 +1,43 @@
 /* ==========================================================================
-   天枢 UI 精修与物理微交互样式体系 (Emil Kowalski Motion Craft)
-   原则：克制、顺滑、高频不干扰 B 端录入效率，C 端与大屏高级感拉满
+   天枢 60fps 活态交互与 AI 未来感引擎 (Static UI is Dead · Motion Craft v2)
+   包含：鼠标追光 + 边缘高光折射 + AI 流光边框 + 物理弹簧转场 + 玻璃景深
    ========================================================================== */
+
+@property --sb-beam-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
 
 :root {
   --sb-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --sb-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --sb-ease-spring: cubic-bezier(0.34, 1.38, 0.64, 1);
   --sb-dur-fast: 120ms;
-  --sb-dur-base: 180ms;
-  --sb-dur-enter: 320ms;
+  --sb-dur-base: 190ms;
+  --sb-dur-enter: 340ms;
+  --sb-spot-rgb: 22, 119, 255;
 }
 
-/* 1. 轻量按压触感（避免过度抖动） */
+html[data-preset="sage"] {
+  --sb-spot-rgb: 15, 118, 110;
+}
+html[data-preset="warm"] {
+  --sb-spot-rgb: 146, 98, 66;
+}
+html[data-preset="graphite"] {
+  --sb-spot-rgb: 71, 85, 105;
+}
+html[data-preset="navy"] {
+  --sb-spot-rgb: 37, 99, 235;
+}
+html.dark {
+  --sb-spot-rgb: 56, 189, 248;
+}
+
+/* 1. 轻量物理按压触感 */
 .el-button:not(.is-disabled):not(.is-link):active {
-  transform: scale(0.985);
+  transform: scale(0.98);
   transition: transform 90ms var(--sb-ease-out);
 }
 
@@ -31,11 +54,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 4. 错峰优雅入场（主要用于 C 端公开分享页、大屏与 AI 卡片） */
+/* 4. 错峰优雅入场（C 端公开页、大屏、首页 KPI 与 AI 面板） */
 @keyframes reCraftRiseIn {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.992);
+    transform: translateY(12px) scale(0.99);
   }
   to {
     opacity: 1;
@@ -46,33 +69,202 @@
 .re-craft-enter {
   animation: reCraftRiseIn var(--sb-dur-enter) var(--sb-ease-out) both;
 }
-
-.re-craft-delay-1 {
-  animation-delay: 55ms;
-}
-
-.re-craft-delay-2 {
-  animation-delay: 110ms;
-}
-
-.re-craft-delay-3 {
-  animation-delay: 165ms;
-}
+.re-craft-delay-1 { animation-delay: 55ms; }
+.re-craft-delay-2 { animation-delay: 110ms; }
+.re-craft-delay-3 { animation-delay: 165ms; }
+.re-craft-delay-4 { animation-delay: 220ms; }
 
 /* 5. 高定可交互卡片微浮起反馈 */
 .re-craft-card {
   transition:
-    transform var(--sb-dur-base) var(--sb-ease-out),
+    transform 220ms var(--sb-ease-spring),
     border-color var(--sb-dur-base) var(--sb-ease-out),
     box-shadow var(--sb-dur-base) var(--sb-ease-out);
 
   &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 10px 24px -10px rgba(15, 23, 42, 0.12);
+    transform: translateY(-2.5px);
+    box-shadow: 0 14px 30px -12px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.04);
   }
 }
 
-/* 6. AI 实时流式呼吸光环与脉冲 */
+/* 6. 全局光标追光 + 边缘微光折射 (Linear / Raycast / Magic UI Spotlight) */
+.sb-spotlight,
+.exec-kpi-card,
+.exec-panel,
+.exec-plat-card,
+.mgmt-ai-panel,
+.ai-daily-card,
+.fp-card,
+.re-kpi-card,
+.pfp-card,
+.auth-prism-card,
+.ad-row {
+  position: relative;
+  --sx: 50%;
+  --sy: 50%;
+  --spot-o: 0;
+}
+
+.sb-spotlight::after,
+.exec-kpi-card::after,
+.exec-panel::after,
+.exec-plat-card::after,
+.mgmt-ai-panel::after,
+.ai-daily-card::after,
+.fp-card::after,
+.re-kpi-card::after,
+.pfp-card::after,
+.auth-prism-card::after,
+.ad-row::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--spot-o, 0);
+  transition: opacity 260ms ease;
+  z-index: 2;
+  background:
+    radial-gradient(
+      260px circle at var(--sx) var(--sy),
+      rgba(var(--sb-spot-rgb), 0.105),
+      transparent 70%
+    );
+}
+
+/* 边缘追光高亮细环（仅高亮光标附近的 1.5px 边线） */
+.sb-spotlight-rim::before,
+.exec-kpi-card.sb-spotlight-rim::before,
+.fp-card::before,
+.auth-prism-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  opacity: var(--spot-o, 0);
+  transition: opacity 260ms ease;
+  z-index: 3;
+  background: radial-gradient(
+    220px circle at var(--sx) var(--sy),
+    rgba(var(--sb-spot-rgb), 0.62),
+    rgba(99, 102, 241, 0.28) 40%,
+    transparent 70%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+/* 7. AI 专属环绕流光边 (Magic UI Border Beam — GPU @property 60fps 旋转光带) */
+@keyframes sbBeamOrbit {
+  from {
+    --sb-beam-angle: 0deg;
+  }
+  to {
+    --sb-beam-angle: 360deg;
+  }
+}
+
+.sb-ai-beam {
+  position: relative;
+}
+
+.sb-ai-beam::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  z-index: 3;
+  background: conic-gradient(
+    from var(--sb-beam-angle),
+    transparent 0deg,
+    transparent 245deg,
+    rgba(14, 165, 233, 0.55) 285deg,
+    rgba(22, 119, 255, 0.92) 315deg,
+    rgba(99, 102, 241, 0.85) 340deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: sbBeamOrbit 5.8s linear infinite;
+}
+
+/* 8. 3D 轻柔透视跟随（登录舱与重点展示卡） */
+.auth-prism-card,
+.sb-tilt-3d {
+  transform: perspective(1000px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition: transform 220ms var(--sb-ease-out), box-shadow 220ms ease;
+  will-change: transform;
+}
+
+/* 9. 全局页面路由切换丝滑转场 (Choreographed Page Flow) */
+.sb-page-flow-enter-active {
+  transition: opacity 210ms var(--sb-ease-out), transform 240ms var(--sb-ease-out);
+}
+.sb-page-flow-leave-active {
+  transition: opacity 120ms ease-in, transform 120ms ease-in;
+}
+.sb-page-flow-enter-from {
+  opacity: 0;
+  transform: translateY(8px) scale(0.996);
+}
+.sb-page-flow-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+/* 10. 全局主工作区顶部大气柔光景深层 */
+#sb-workspace-stage::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 180px;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(640px 160px at 18% -30%, rgba(var(--sb-spot-rgb), 0.065), transparent 72%),
+    radial-gradient(520px 140px at 84% -25%, rgba(99, 102, 241, 0.05), transparent 72%);
+}
+
+#sb-workspace-stage > .console-shell__workspace {
+  position: relative;
+  z-index: 1;
+}
+
+/* 11. 弹窗物理弹簧展开动效 */
+@keyframes sbDialogSpringIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.el-dialog {
+  animation: sbDialogSpringIn 240ms var(--sb-ease-spring) both;
+}
+
+/* 12. AI 实时流式呼吸光环与脉冲 */
 @keyframes reAiWavePulse {
   0%, 100% {
     transform: scaleY(0.45);
@@ -95,7 +287,7 @@
   }
 }
 
-/* 7. 全局分段控制器与微交互细节精修 (Linear / Vercel Craft) */
+/* 13. 全局分段控制器与微交互细节精修 (Linear / Vercel Craft) */
 .el-segmented {
   --el-segmented-bg-color: var(--sb-surface-contrast, #f1f5f9);
   --el-segmented-item-selected-bg-color: var(--sb-stage-bg, #ffffff);
@@ -106,6 +298,7 @@
 
   .el-segmented__item-selected {
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.10), 0 0 0 1px rgba(15, 23, 42, 0.04) !important;
+    transition: transform 260ms var(--sb-ease-spring), width 260ms var(--sb-ease-spring) !important;
   }
 
   .el-segmented__item {
@@ -134,7 +327,11 @@ html.dark .el-segmented {
     border-radius: 7px;
     padding: 7px 12px;
     font-size: 13px;
-    transition: background 120ms var(--sb-ease-out), color 120ms var(--sb-ease-out);
+    transition: background 120ms var(--sb-ease-out), color 120ms var(--sb-ease-out), transform 120ms var(--sb-ease-out);
+
+    &:hover {
+      transform: translateX(2px);
+    }
   }
 }
 
@@ -142,11 +339,21 @@ html.dark .el-segmented {
   .re-craft-enter,
   .re-craft-delay-1,
   .re-craft-delay-2,
-  .re-craft-delay-3 {
+  .re-craft-delay-3,
+  .re-craft-delay-4,
+  .el-dialog,
+  .sb-ai-beam::before {
     animation: none !important;
   }
   .re-craft-card:hover,
-  .el-button:active {
+  .el-button:active,
+  .auth-prism-card,
+  .sb-tilt-3d {
     transform: none !important;
+  }
+  .sb-spotlight::after,
+  .exec-kpi-card::after,
+  .auth-prism-card::before {
+    display: none !important;
   }
 }

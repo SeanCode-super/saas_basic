@@ -213,6 +213,7 @@
 }
 
 .console-shell__navigation {
+  position: relative;
   flex: 1;
   min-height: 0;
   padding: 8px 8px 16px;
@@ -226,6 +227,55 @@
     background: #e2e8f0;
     border-radius: 4px;
   }
+}
+
+.nav-hover-spotlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 8px;
+  background: var(--sb-primary-weak, rgba(22, 119, 255, 0.08));
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease;
+  will-change: transform;
+
+  &.is-visible {
+    opacity: 1;
+  }
+}
+
+.nav-active-spring-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 3.5px;
+  border-radius: 0 99px 99px 0;
+  background: linear-gradient(180deg, #0ea5e9 0%, var(--sb-primary-color, #1677ff) 60%, #6366f1 100%);
+  box-shadow: 0 0 10px var(--sb-primary-border, rgba(22, 119, 255, 0.55));
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  transition:
+    transform 340ms cubic-bezier(0.34, 1.32, 0.64, 1),
+    height 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+  will-change: transform;
+
+  &.is-visible {
+    opacity: 1;
+  }
+}
+
+.console-shell__cluster-section,
+.console-shell__rail-group {
+  position: relative;
+  z-index: 1;
 }
 
 /* 顶层主域名称 (Top-Side Mix 模式侧栏模块列表标题) */
@@ -328,15 +378,7 @@
       box-shadow: inset 0 0 0 1px var(--sb-primary-border, rgba(22, 119, 255, 0.18)) !important;
 
       &::before {
-        content: "";
-        position: absolute;
-        left: 0;
-        top: 7px;
-        bottom: 7px;
-        width: 3px;
-        border-radius: 0 3px 3px 0;
-        background: var(--sb-primary-color, #1677ff);
-        display: block;
+        display: none;
       }
 
       .cluster-parent-icon {
@@ -691,14 +733,7 @@
     box-shadow: inset 0 0 0 1px var(--sb-primary-border, rgba(22, 119, 255, 0.18)) !important;
 
     &::before {
-      content: "";
-      position: absolute;
-      left: 0;
-      top: 6px;
-      bottom: 6px;
-      width: 3px;
-      border-radius: 0 3px 3px 0;
-      background: var(--sb-primary-color, #1677ff);
+      display: none;
     }
 
     .console-shell__submenu-dot {

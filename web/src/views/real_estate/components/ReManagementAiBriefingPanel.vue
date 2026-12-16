@@ -205,7 +205,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="mgmt-ai-panel re-craft-enter">
+  <section class="mgmt-ai-panel sb-ai-beam re-craft-enter">
     <div class="ma-header">
       <div class="ma-identity">
         <div class="ma-emblem" aria-hidden="true">
@@ -419,22 +419,13 @@ onBeforeUnmount(() => {
     radial-gradient(640px 200px at 96% -20%, rgba(22, 119, 255, 0.085), transparent 68%),
     radial-gradient(420px 160px at 4% -10%, rgba(99, 102, 241, 0.06), transparent 65%),
     var(--sb-stage-bg, #ffffff);
-  border: 1px solid rgba(22, 119, 255, 0.22);
-  border-radius: 14px;
+  border: 1px solid rgba(22, 119, 255, 0.16);
+  border-radius: 16px;
   padding: 18px 20px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  box-shadow: 0 8px 28px -14px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.04);
-}
-.mgmt-ai-panel::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, #1677ff 0%, #6366f1 55%, #0ea5e9 100%);
+  box-shadow: 0 10px 30px -14px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 .ma-header {
   display: flex;

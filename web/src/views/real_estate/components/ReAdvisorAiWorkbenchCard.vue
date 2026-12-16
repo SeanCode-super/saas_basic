@@ -59,7 +59,7 @@ onMounted(() => void load());
 </script>
 
 <template>
-  <section v-loading="loading" class="ai-daily-card re-craft-enter">
+  <section v-loading="loading" class="ai-daily-card sb-ai-beam re-craft-enter">
     <div class="ad-head">
       <div class="ad-identity">
         <div class="ad-emblem" aria-hidden="true">
@@ -149,20 +149,11 @@ onMounted(() => void load());
     radial-gradient(560px 170px at 95% -15%, rgba(22, 119, 255, 0.085), transparent 68%),
     radial-gradient(380px 140px at 3% -10%, rgba(14, 165, 233, 0.06), transparent 64%),
     var(--sb-stage-bg, #ffffff);
-  border: 1px solid rgba(22, 119, 255, 0.22);
-  border-radius: 14px;
+  border: 1px solid rgba(22, 119, 255, 0.16);
+  border-radius: 16px;
   padding: 16px 18px;
   margin-bottom: 14px;
-  box-shadow: 0 8px 26px -14px rgba(15, 23, 42, 0.11), 0 1px 2px rgba(15, 23, 42, 0.04);
-}
-.ai-daily-card::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, #0ea5e9 0%, #1677ff 55%, #6366f1 100%);
+  box-shadow: 0 10px 28px -14px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 .ad-head {
   display: flex;

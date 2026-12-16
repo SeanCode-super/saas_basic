@@ -25,6 +25,7 @@ import { http } from "@/api/http";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
 import EstateHomeTasks from "@/views/real_estate/EstateHomeTasks.vue";
 import ReManagementAiBriefingPanel from "@/views/real_estate/components/ReManagementAiBriefingPanel.vue";
+import ReSparkline from "@/components/real_estate/ReSparkline.vue";
 import { createTenantWithReceipt } from "@/views/tenant/initial-credentials";
 import { useAuthStore } from "@/stores/modules/auth";
 import { useTenantStore } from "@/stores/modules/tenant";
@@ -113,6 +114,39 @@ const springRealEstateCash = useSpringNumber(() => totalRealEstateCash.value, { 
 const springSignedOrders = useSpringNumber(() => Number(reOverview.value?.kpis.signedOrders || 0), { precision: 0 });
 const springPeriodVisits = useSpringNumber(() => Number(reOverview.value?.kpis.periodVisits || 0), { precision: 0 });
 const springSellThroughPct = useSpringNumber(() => inventorySummary.value.sellThroughPct, { precision: 1 });
+
+const sparkLabels = computed(() =>
+  (reOverview.value?.trend || []).map((t) => `${Number((t.month || "").slice(5, 7)) || t.month}月`)
+);
+const sparkGmvSeries = computed(() => {
+  const arr = (reOverview.value?.trend || []).map((t) => Number(t.signedGmv || 0));
+  return arr.length >= 2 ? arr : [0, 0, 0, 0, 0, Number(reOverview.value?.kpis.signedGmv || 0)];
+});
+const sparkCashSeries = computed(() => {
+  const arr = (reOverview.value?.trend || []).map((t) => Number(t.cashReceived || 0));
+  return arr.length >= 2 ? arr : [0, 0, 0, 0, 0, totalRealEstateCash.value];
+});
+const sparkSignedSeries = computed(() => {
+  const arr = (reOverview.value?.trend || []).map((t) => Number(t.signedUnits || 0));
+  return arr.length >= 2 ? arr : [0, 0, 0, 0, 0, Number(reOverview.value?.kpis.signedOrders || 0)];
+});
+const sparkVisitsSeries = computed(() => {
+  const arr = (reOverview.value?.trend || []).map((t) => Number(t.visitCount || 0));
+  return arr.length >= 2 ? arr : [0, 0, 0, 0, 0, Number(reOverview.value?.kpis.periodVisits || 0)];
+});
+const sparkInventorySeries = computed(() => {
+  const list = (reInventory.value?.projects || []).slice(0, 8);
+  if (list.length >= 2) {
+    return list.map((p) => {
+      const total = Number(p.totalUnits || 0);
+      return total > 0 ? Math.round((Number(p.signedUnits || 0) * 1000) / total) / 10 : 0;
+    });
+  }
+  return [0, inventorySummary.value.sellThroughPct];
+});
+const sparkInventoryLabels = computed(() =>
+  (reInventory.value?.projects || []).slice(0, 8).map((p) => p.projectName || "项目")
+);
 
 function openFloorPlanStudio() {
   const firstProjId = reInventory.value?.projects?.[0]?.projectId || 2;
@@ -361,14 +395,17 @@ onMounted(() => {
     <!-- 管理侧 AI 经营参谋（仅对拥有经营分析权限的店长/项目总/营销总可见） -->
     <ReManagementAiBriefingPanel v-if="canReAnalytics" :month="periodMonth" />
 
-    <!-- 一、房产核心经营 KPI（5 卡片 · 弹簧数值 + 精致线性图标） -->
+    <!-- 一、房产核心经营 KPI（5 卡片 · 弹簧数值 + 动态微折线 + 鼠标追光边缘） -->
     <section class="exec-kpi-grid">
-      <article class="exec-kpi-card is-accent-blue re-craft-card re-craft-enter" @click="router.push('/apps/real_estate/analytics/group')">
+      <article class="exec-kpi-card sb-spotlight-rim re-craft-card re-craft-enter" @click="router.push('/apps/real_estate/analytics/group')">
         <div class="exec-kpi-card__top">
           <div class="exec-kpi-card__label">当月签约 GMV（主单去重）</div>
           <span class="exec-kpi-icon is-blue"><TrendingUp :size="14" class="re-lucide-icon" /></span>
         </div>
         <div class="exec-kpi-card__value is-primary re-tabular">{{ formatExactMoney(springSignedGmv) }}</div>
+        <div class="exec-kpi-spark" @click.stop>
+          <ReSparkline :values="sparkGmvSeries" :labels="sparkLabels" tone="blue" :height="32" />
+        </div>
         <div class="exec-kpi-card__meta">
           <span class="re-tabular">目标达成 {{ reOverview?.kpis.achievementPct ?? 0 }}%</span>
           <el-progress
@@ -380,18 +417,21 @@ onMounted(() => {
         </div>
       </article>
 
-      <article class="exec-kpi-card is-accent-emerald re-craft-card re-craft-enter re-craft-delay-1" @click="router.push('/apps/real_estate/analytics/revenue')">
+      <article class="exec-kpi-card sb-spotlight-rim re-craft-card re-craft-enter re-craft-delay-1" @click="router.push('/apps/real_estate/analytics/revenue')">
         <div class="exec-kpi-card__top">
           <div class="exec-kpi-card__label">当月实收回款总额</div>
           <span class="exec-kpi-icon is-emerald"><Wallet :size="14" class="re-lucide-icon" /></span>
         </div>
         <div class="exec-kpi-card__value is-success re-tabular">{{ formatExactMoney(springRealEstateCash) }}</div>
+        <div class="exec-kpi-spark" @click.stop>
+          <ReSparkline :values="sparkCashSeries" :labels="sparkLabels" tone="emerald" :height="32" />
+        </div>
         <div class="exec-kpi-card__meta">
           <span class="re-tabular">待收账款 {{ formatExactMoney(totalUnpaidAmount) }}</span>
         </div>
       </article>
 
-      <article class="exec-kpi-card is-accent-indigo re-craft-card re-craft-enter re-craft-delay-1" @click="router.push('/apps/real_estate/contracts/orders')">
+      <article class="exec-kpi-card sb-spotlight-rim re-craft-card re-craft-enter re-craft-delay-1" @click="router.push('/apps/real_estate/contracts/orders')">
         <div class="exec-kpi-card__top">
           <div class="exec-kpi-card__label">签约 / 认购套数</div>
           <span class="exec-kpi-icon is-indigo"><FileCheck2 :size="14" class="re-lucide-icon" /></span>
@@ -400,12 +440,15 @@ onMounted(() => {
           {{ springSignedOrders }}
           <small>/ {{ reOverview?.kpis.subscribedOrders ?? 0 }} 套</small>
         </div>
+        <div class="exec-kpi-spark" @click.stop>
+          <ReSparkline :values="sparkSignedSeries" :labels="sparkLabels" tone="indigo" unit="套" :height="32" />
+        </div>
         <div class="exec-kpi-card__meta">
           <span>近期成交 {{ reOverview?.recentDeals?.length ?? 0 }} 笔</span>
         </div>
       </article>
 
-      <article class="exec-kpi-card is-accent-violet re-craft-card re-craft-enter re-craft-delay-2" @click="router.push('/apps/real_estate/team/pipeline')">
+      <article class="exec-kpi-card sb-spotlight-rim re-craft-card re-craft-enter re-craft-delay-2" @click="router.push('/apps/real_estate/team/pipeline')">
         <div class="exec-kpi-card__top">
           <div class="exec-kpi-card__label">当月带看 / 在跟客源</div>
           <span class="exec-kpi-icon is-violet"><Users :size="14" class="re-lucide-icon" /></span>
@@ -414,6 +457,9 @@ onMounted(() => {
           {{ springPeriodVisits }}
           <small>/ {{ reOverview?.kpis.activeOpportunities ?? 0 }}</small>
         </div>
+        <div class="exec-kpi-spark" @click.stop>
+          <ReSparkline :values="sparkVisitsSeries" :labels="sparkLabels" tone="violet" unit="组" :height="32" />
+        </div>
         <div class="exec-kpi-card__meta">
           <span :class="{ 'is-danger-text': (reOverview?.kpis.overdueOpportunities || 0) > 0 }">
             逾期风险客 {{ reOverview?.kpis.overdueOpportunities ?? 0 }} 组
@@ -421,7 +467,7 @@ onMounted(() => {
         </div>
       </article>
 
-      <article class="exec-kpi-card is-accent-amber re-craft-card re-craft-enter re-craft-delay-3" @click="router.push('/apps/real_estate/analytics/inventory')">
+      <article class="exec-kpi-card sb-spotlight-rim re-craft-card re-craft-enter re-craft-delay-3" @click="router.push('/apps/real_estate/analytics/inventory')">
         <div class="exec-kpi-card__top">
           <div class="exec-kpi-card__label">在售项目与总体去化率</div>
           <span class="exec-kpi-icon is-amber"><Building2 :size="14" class="re-lucide-icon" /></span>
@@ -429,6 +475,9 @@ onMounted(() => {
         <div class="exec-kpi-card__value re-tabular">
           {{ springSellThroughPct }}%
           <small>· {{ inventorySummary.projectCount }} 个项目</small>
+        </div>
+        <div class="exec-kpi-spark" @click.stop>
+          <ReSparkline :values="sparkInventorySeries" :labels="sparkInventoryLabels" tone="amber" unit="%" :height="32" />
         </div>
         <div class="exec-kpi-card__meta">
           <span>可售 {{ inventorySummary.forSaleUnits }} / 总 {{ inventorySummary.totalUnits }} 套</span>
@@ -680,41 +729,18 @@ onMounted(() => {
   overflow: hidden;
   background: var(--sb-stage-bg, #ffffff);
   border: 1px solid var(--sb-border-subtle, #e2e8f0);
-  border-radius: 12px;
-  padding: 15px 16px 14px;
+  border-radius: 14px;
+  padding: 15px 16px 13px;
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  box-shadow: 0 2px 6px -2px rgba(15, 23, 42, 0.04);
 }
 
-.exec-kpi-card::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--sb-primary-color, #1677ff), #60a5fa);
-  opacity: 0.85;
-}
-
-.exec-kpi-card.is-accent-emerald::before {
-  background: linear-gradient(90deg, #059669, #34d399);
-}
-
-.exec-kpi-card.is-accent-indigo::before {
-  background: linear-gradient(90deg, #4f46e5, #818cf8);
-}
-
-.exec-kpi-card.is-accent-violet::before {
-  background: linear-gradient(90deg, #7c3aed, #a78bfa);
-}
-
-.exec-kpi-card.is-accent-amber::before {
-  background: linear-gradient(90deg, #d97706, #fbbf24);
+.exec-kpi-spark {
+  margin: 8px 0 4px;
 }
 
 .exec-kpi-card:hover {
-  border-color: var(--sb-primary-color, #2563eb);
+  border-color: rgba(22, 119, 255, 0.28);
 }
 
 .exec-kpi-card__top {

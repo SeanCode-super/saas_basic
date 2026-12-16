@@ -43,6 +43,7 @@ const fixedHome: TagItem = {
 };
 
 const visitedTags = ref<TagItem[]>([fixedHome]);
+const activeThumb = ref({ x: 0, w: 0, show: false });
 const contextMenuVisible = ref(false);
 const contextMenuTop = ref(0);
 const contextMenuLeft = ref(0);
@@ -79,10 +80,28 @@ function addTag(r: RouteLocationNormalizedLoaded) {
   }
 }
 
+function syncTagSpringThumb() {
+  void nextTick(() => {
+    const container = scrollRef.value;
+    if (!container) return;
+    const activeEl = container.querySelector<HTMLElement>(".tags-view-item.is-active");
+    if (!activeEl) {
+      activeThumb.value.show = false;
+      return;
+    }
+    activeThumb.value = {
+      x: activeEl.offsetLeft,
+      w: activeEl.offsetWidth,
+      show: true
+    };
+  });
+}
+
 function scrollActiveTagIntoView() {
   void nextTick(() => {
     const activeEl = scrollRef.value?.querySelector<HTMLElement>(".tags-view-item.is-active");
     activeEl?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    syncTagSpringThumb();
   });
 }
 
@@ -130,6 +149,8 @@ function handleTagShortcut(e: KeyboardEvent) {
 
 onMounted(() => {
   window.addEventListener("keydown", handleTagShortcut);
+  syncTagSpringThumb();
+  window.setTimeout(syncTagSpringThumb, 120);
 });
 
 function isActive(tag: TagItem) {
@@ -271,26 +292,37 @@ async function handleToolbarCommand(command: string | number | Record<string, un
 <template>
   <div class="tags-view-container">
     <div ref="scrollRef" class="tags-view-scroll" @wheel="handleWheelScroll">
-      <div
-        v-for="tag in visitedTags"
-        :key="tag.path"
-        class="tags-view-item"
-        :class="{ 'is-active': isActive(tag) }"
-        :title="`${tag.title}（中键关闭 / Alt+W 关闭当前）`"
-        @click="handleSelectTag(tag)"
-        @auxclick.middle.prevent="tag.closable && handleCloseTag(tag, $event)"
-        @contextmenu="openContextMenu(tag, $event)"
-      >
-        <span class="tag-dot" v-if="isActive(tag)" />
-        <span class="tag-title">{{ tag.title }}</span>
-        <el-icon
-          v-if="tag.closable"
-          class="tag-close-btn"
-          @click="handleCloseTag(tag, $event)"
+      <span
+        class="tags-spring-thumb"
+        :class="{ 'is-visible': activeThumb.show }"
+        :style="{
+          transform: `translate3d(${activeThumb.x}px, -50%, 0)`,
+          width: `${activeThumb.w}px`
+        }"
+        aria-hidden="true"
+      />
+      <TransitionGroup name="tag-chip">
+        <div
+          v-for="tag in visitedTags"
+          :key="tag.path"
+          class="tags-view-item"
+          :class="{ 'is-active': isActive(tag) }"
+          :title="`${tag.title}（中键关闭 / Alt+W 关闭当前）`"
+          @click="handleSelectTag(tag)"
+          @auxclick.middle.prevent="tag.closable && handleCloseTag(tag, $event)"
+          @contextmenu="openContextMenu(tag, $event)"
         >
-          <Close />
-        </el-icon>
-      </div>
+          <span class="tag-dot" v-if="isActive(tag)" />
+          <span class="tag-title">{{ tag.title }}</span>
+          <el-icon
+            v-if="tag.closable"
+            class="tag-close-btn"
+            @click="handleCloseTag(tag, $event)"
+          >
+            <Close />
+          </el-icon>
+        </div>
+      </TransitionGroup>
     </div>
 
     <!-- 右侧标签快捷操作下拉 -->
@@ -373,6 +405,7 @@ async function handleToolbarCommand(command: string | number | Record<string, un
 }
 
 .tags-view-scroll {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -381,6 +414,39 @@ async function handleToolbarCommand(command: string | number | Record<string, un
   padding: 0 4px 0 4px;
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+.tags-spring-thumb {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--sb-stage-bg, #ffffff);
+  border: 1px solid var(--sb-border-subtle, #e2e8f0);
+  box-shadow: 0 2px 6px -1px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.02);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition:
+    transform 300ms cubic-bezier(0.34, 1.28, 0.64, 1),
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease;
+  will-change: transform, width;
+
+  &.is-visible {
+    opacity: 1;
+  }
+}
+
+.tag-chip-enter-active,
+.tag-chip-leave-active {
+  transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tag-chip-enter-from,
+.tag-chip-leave-to {
+  opacity: 0;
+  transform: scale(0.92);
 }
 
 .tags-view-actions {
@@ -415,6 +481,8 @@ async function handleToolbarCommand(command: string | number | Record<string, un
 }
 
 .tags-view-item {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   height: 26px;
@@ -428,20 +496,20 @@ async function handleToolbarCommand(command: string | number | Record<string, un
   border-radius: 7px;
   box-shadow: none;
   cursor: pointer;
-  transition: all 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: color 150ms ease, background 150ms ease;
   white-space: nowrap;
   gap: 6px;
 
-  &:hover {
+  &:hover:not(.is-active) {
     color: var(--sb-text-primary);
     background: rgba(15, 23, 42, 0.045);
   }
 
   &.is-active {
-    background: var(--sb-stage-bg, #ffffff);
+    background: transparent;
     color: var(--sb-primary-color, #1677ff);
-    border-color: var(--sb-border-subtle, #e2e8f0);
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.07), 0 0 0 1px rgba(15, 23, 42, 0.02);
+    border-color: transparent;
+    box-shadow: none;
     font-weight: 650;
 
     .tag-dot {
