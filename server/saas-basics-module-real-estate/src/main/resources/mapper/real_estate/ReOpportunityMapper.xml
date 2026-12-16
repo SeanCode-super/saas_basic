@@ -19,6 +19,122 @@
         SELECT COUNT(*) FROM biz_re_opportunity o WHERE o.tenant_id=#{tenantId} AND o.id=#{id} AND o.deleted=0
     </select>
 
+    <sql id="opportunityPagedWhere">
+        WHERE o.tenant_id = #{tenantId}
+          AND o.deleted = 0
+          AND o.in_pool = 0
+        <if test="customerId != null">AND o.primary_customer_id = #{customerId} AND (o.owner_user_id = #{viewerUserId} OR o.visibility_scope != 'SUMMARY_ONLY')</if>
+        <if test="!managerView">
+          AND o.owner_user_id = #{viewerUserId}
+        </if>
+        <if test="stage != null and stage != ''">
+          AND o.stage = #{stage}
+        </if>
+        <if test="resourceType == 'COMPANY'">
+          AND (
+            o.origin_channel LIKE 'COMPANY%'
+            OR o.source_type IN ('COMPANY_ASSIGNED', 'MARKETING_LEAD')
+            OR COALESCE(o.original_source, '') LIKE '%公司%'
+            OR COALESCE(o.original_source, '') LIKE '%派单%'
+          )
+        </if>
+        <if test="resourceType == 'SELF'">
+          AND NOT (
+            o.origin_channel LIKE 'COMPANY%'
+            OR o.source_type IN ('COMPANY_ASSIGNED', 'MARKETING_LEAD')
+            OR COALESCE(o.original_source, '') LIKE '%公司%'
+            OR COALESCE(o.original_source, '') LIKE '%派单%'
+          )
+        </if>
+        <if test="resourceType == 'OVERDUE'">
+          AND o.stage NOT IN ('SIGNED', 'SUBSCRIBED', 'LOST', 'DEAL')
+          AND o.next_action_due_at IS NOT NULL
+          AND o.next_action_due_at &lt; NOW()
+        </if>
+        <if test="(keyword != null and keyword != '') or (mobileHashes != null and mobileHashes.size() > 0)">
+          AND (
+            <choose>
+              <when test="!managerView">
+                (
+                  <if test="keyword != null and keyword != ''">
+                    o.opportunity_code LIKE CONCAT('%', #{keyword}, '%')
+                    OR o.title LIKE CONCAT('%', #{keyword}, '%')
+                  </if>
+                  <if test="keyword != null and keyword != '' and mobileHashes != null and mobileHashes.size() > 0">
+                    OR
+                  </if>
+                  <if test="mobileHashes != null and mobileHashes.size() > 0">
+                    EXISTS (
+                      SELECT 1 FROM biz_re_family_member m
+                      WHERE m.tenant_id = o.tenant_id
+                        AND m.family_id = o.family_id AND m.opportunity_id=o.id
+                        AND m.deleted = 0
+                        AND m.mobile_hash IN <foreach collection="mobileHashes" item="hash" open="(" close=")" separator=",">#{hash}</foreach>
+                    )
+                  </if>
+                )
+              </when>
+              <otherwise>
+                (
+                  (
+                    (o.owner_user_id = #{viewerUserId} OR o.visibility_scope = 'PUBLIC')
+                    AND (
+                      <if test="keyword != null and keyword != ''">
+                        o.opportunity_code LIKE CONCAT('%', #{keyword}, '%')
+                        OR o.title LIKE CONCAT('%', #{keyword}, '%')
+                        OR o.owner_user_name LIKE CONCAT('%', #{keyword}, '%')
+                        OR EXISTS (
+                          SELECT 1 FROM biz_re_family_member m2
+                          WHERE m2.tenant_id = o.tenant_id
+                            AND m2.family_id = o.family_id AND m2.opportunity_id=o.id
+                            AND m2.deleted = 0
+                            AND (m2.salutation LIKE CONCAT('%', #{keyword}, '%')
+                                 OR m2.full_name LIKE CONCAT('%', #{keyword}, '%'))
+                        )
+                      </if>
+                      <if test="keyword != null and keyword != '' and mobileHashes != null and mobileHashes.size() > 0">
+                        OR
+                      </if>
+                      <if test="mobileHashes != null and mobileHashes.size() > 0">
+                        EXISTS (
+                          SELECT 1 FROM biz_re_family_member m3
+                          WHERE m3.tenant_id = o.tenant_id
+                            AND m3.family_id = o.family_id AND m3.opportunity_id=o.id
+                            AND m3.deleted = 0
+                            AND m3.mobile_hash IN <foreach collection="mobileHashes" item="hash" open="(" close=")" separator=",">#{hash}</foreach>
+                        )
+                      </if>
+                    )
+                  )
+                  <if test="keyword != null and keyword != '' and (mobileHashes == null or mobileHashes.size() == 0)">
+                    OR (
+                      o.owner_user_id != #{viewerUserId}
+                      AND o.visibility_scope = 'SUMMARY_ONLY'
+                      AND o.opportunity_code = #{keyword}
+                    )
+                  </if>
+                )
+              </otherwise>
+            </choose>
+          )
+        </if>
+    </sql>
+
+    <select id="searchOpportunitiesPaged"
+            resultType="com.saasbasics.platform.modules.real_estate.entity.ReOpportunityEntity">
+        SELECT o.*
+        FROM biz_re_opportunity o
+        <include refid="opportunityPagedWhere"/>
+        ORDER BY o.id DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="countOpportunitiesPaged" resultType="long">
+        SELECT COUNT(*)
+        FROM biz_re_opportunity o
+        <include refid="opportunityPagedWhere"/>
+    </select>
+
     <select id="searchOpportunitiesForViewer"
             resultType="com.saasbasics.platform.modules.real_estate.entity.ReOpportunityEntity">
         SELECT o.*
@@ -178,14 +294,30 @@
         WHERE tenant_id=#{tenantId} AND opportunity_id=#{id} AND action_type='DROP_TO_POOL' AND status='POOL_OPEN'
     </update>
     <select id="poolCards" resultType="com.saasbasics.platform.modules.real_estate.dto.ReSalesWorkbenchDtos$PoolOpportunityCardResponse">
-        SELECT o.id opportunity_id,o.opportunity_code,o.stage,
+        SELECT o.id opportunity_id,
+            o.opportunity_code,
+            CASE WHEN o.visibility_scope='SUMMARY_ONLY' THEN CONCAT('公海客户(', o.opportunity_code, ')') ELSE COALESCE(NULLIF(o.title, ''), o.opportunity_code) END title,
+            o.stage,
             CASE WHEN o.visibility_scope='SUMMARY_ONLY' THEN NULL ELSE CONCAT_WS(' ',o.budget_currency,o.budget_min,o.budget_max) END budget_band,
             CASE WHEN o.visibility_scope='SUMMARY_ONLY' THEN NULL ELSE
              (SELECT a.reason FROM biz_re_opportunity_assignment a WHERE a.tenant_id=o.tenant_id AND a.opportunity_id=o.id
               AND a.action_type='DROP_TO_POOL' ORDER BY a.id DESC LIMIT 1) END drop_reason,
             CASE WHEN o.visibility_scope='SUMMARY_ONLY' THEN NULL ELSE o.next_action END next_action,
-            o.protection_until,o.current_pool_id pool_id
-        FROM biz_re_opportunity o WHERE o.tenant_id=#{tenantId} AND o.deleted=0 AND o.in_pool=1
+            o.protection_until,
+            o.current_pool_id pool_id,
+            o.origin_channel,
+            o.original_source,
+            COALESCE(NULLIF(pu.nickname, ''), NULLIF(o.owner_user_name, ''), pu.username, '-') prev_owner_user_name,
+            COALESCE(
+                (SELECT a.created_at FROM biz_re_opportunity_assignment a WHERE a.tenant_id=o.tenant_id AND a.opportunity_id=o.id
+                 AND a.action_type='DROP_TO_POOL' ORDER BY a.id DESC LIMIT 1),
+                o.updated_at
+            ) dropped_at,
+            COALESCE(pc.pool_name, '公共客资池') pool_name
+        FROM biz_re_opportunity o
+        LEFT JOIN iam_user pu ON pu.id = o.owner_user_id AND pu.tenant_id = o.tenant_id
+        LEFT JOIN biz_re_pool_config pc ON pc.id = o.current_pool_id AND pc.tenant_id = o.tenant_id
+        WHERE o.tenant_id=#{tenantId} AND o.deleted=0 AND o.in_pool=1
         AND o.current_pool_id IN <foreach collection="pools" item="p" open="(" close=")" separator=",">#{p}</foreach>
         ORDER BY o.updated_at DESC,o.id DESC LIMIT #{offset},#{size}
     </select>
@@ -193,6 +325,8 @@
         UPDATE biz_re_opportunity
         SET in_pool = 0,
             current_pool_id = NULL,
+            excluded_reclaim_user_id = NULL,
+            excluded_reclaim_until = NULL,
             owner_user_id = #{claimerUserId},
             owner_user_name = #{claimerUserName},
             dept_id = #{claimerDeptId},

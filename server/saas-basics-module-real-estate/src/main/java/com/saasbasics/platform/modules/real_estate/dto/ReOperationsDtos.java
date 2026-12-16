@@ -8,7 +8,11 @@ import java.util.Map;
 
 public final class ReOperationsDtos {
     private ReOperationsDtos() {}
-    public record PageData(List<Map<String,Object>> rows,boolean hasMore) {}
+    public record PageData(List<Map<String,Object>> rows,boolean hasMore,Long total) {
+        public PageData(List<Map<String,Object>> rows,boolean hasMore){
+            this(rows,hasMore,null);
+        }
+    }
     public record Member(Long id,String label,Long deptId,String deptName) {}
     public record Budget(@NotNull Long projectId,@NotBlank @Pattern(regexp="[0-9]{4}-(0[1-9]|1[0-2])") String month,
                          @NotNull @PositiveOrZero BigDecimal amount) {}

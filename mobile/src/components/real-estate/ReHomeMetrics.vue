@@ -11,10 +11,10 @@ const props = defineProps<{paths:string[]; revision:number; crm:boolean; integra
 const cards = [
   {key:"visits", label:"今日带看", unit:"场", icon:"visit", path:"visits/schedule", tone:"blue"},
   {key:"plans", label:"今日计划", unit:"项", icon:"clock", path:"work/calendar", tone:"indigo"},
-  {key:"demands", label:"待接购房需求", unit:"条", icon:"building", path:"customers/pool", tone:"amber"},
-  {key:"people", label:"待领客户", unit:"人", icon:"users", path:"", tone:"emerald"}
+  {key:"demands", label:"待接购房需求", unit:"条", icon:"users", path:"customers/pool", tone:"amber"},
+  {key:"projects", label:"在售项目", unit:"盘", icon:"building", path:"projects/list", tone:"emerald"}
 ] as const;
-const allowed = computed(() => cards.filter(card => card.key==="people" ? props.crm : props.paths.includes(card.path)));
+const allowed = computed(() => cards.filter(card => props.paths.includes(card.path)));
 const counts = ref<Partial<Record<Metric,number>>>({});
 const failed = ref(false);
 const busy = ref(true);

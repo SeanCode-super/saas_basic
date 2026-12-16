@@ -4,7 +4,7 @@ import { currentReUser, estateAccessDenied, estateViewScope, workspaceNavigation
 import { canReadPlatformCustomers } from "./crm-navigation";
 
 type Directory = Awaited<ReturnType<typeof workspaceNavigation>> & { integrated: boolean };
-export type Metric = "visits" | "plans" | "demands" | "people";
+export type Metric = "visits" | "plans" | "demands" | "projects" | "people";
 type Counts = Partial<Record<Metric, number>>;
 type Snapshot<T> = { scope: string; at: number; value: T };
 const warmFor = 5 * 60_000;
@@ -44,7 +44,8 @@ export function metricQuery(paths: string[], crm: boolean, now = new Date()) {
   if (paths.includes("visits/schedule")) keys.push("visits");
   if (paths.includes("work/calendar")) keys.push("plans");
   if (paths.includes("customers/pool")) keys.push("demands");
-  if (crm) keys.push("people");
+  if (paths.includes("projects/list")) keys.push("projects");
+  else if (crm) keys.push("people");
   const view = estateViewScope();
   return { keys, date, view, scope: JSON.stringify([view, date, keys]) };
 }
@@ -73,6 +74,10 @@ export function refreshMetrics(query: Query) {
   const jobs: Promise<void>[] = [];
   if (agenda.length) jobs.push(read(agenda, () => request<Counts>({url:"/api/real-estate/home/agenda-counts", params:{date:query.date}, silent:true})));
   if (query.keys.includes("demands")) jobs.push(read(["demands"], async () => ({demands: await request<number>({url:"/api/real-estate/pools/opportunities/count", silent:true})})));
+  if (query.keys.includes("projects")) jobs.push(read(["projects"], async () => {
+    const list = await request<any[]>({url:"/api/real-estate/projects", params:{size:50}, silent:true});
+    return {projects: Array.isArray(list) ? list.length : 0};
+  }));
   if (query.keys.includes("people")) jobs.push(read(["people"], async () => ({people: await request<number>({url:"/api/crm/customers/pool-count", silent:true})})));
   const next = Promise.all(jobs).then(() => {
     if (query.view === estateViewScope()) save("ESTATE_METRICS", query.scope, confirmed);

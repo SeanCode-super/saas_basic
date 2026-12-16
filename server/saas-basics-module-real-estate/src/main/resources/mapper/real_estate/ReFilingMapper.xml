@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReFilingMapper">
+
+    <select id="listByOpportunity" resultType="java.util.LinkedHashMap">
+        SELECT
+            f.id,
+            f.opportunity_id AS opportunityId,
+            f.project_id AS projectId,
+            COALESCE(p.project_name, CONCAT('项目 #', f.project_id)) AS projectName,
+            COALESCE(p.filing_contact_name, '') AS filingContactName,
+            COALESCE(p.filing_contact_phone, '') AS filingContactPhone,
+            COALESCE(
+                (SELECT m.salutation FROM biz_re_family_member m
+                 WHERE m.tenant_id = o.tenant_id AND m.family_id = o.family_id AND m.deleted = 0
+                 ORDER BY m.id ASC LIMIT 1),
+                o.title, ''
+            ) AS customerName,
+            COALESCE(NULLIF(f.masked_mobile, ''), '') AS customerPhoneMasked,
+            f.submitter_user_id AS advisorUserId,
+            COALESCE(NULLIF(u.nickname, ''), u.username, '') AS advisorName,
+            COALESCE(u.mobile, '') AS advisorPhone,
+            f.expected_visit_at AS expectedVisitAt,
+            COALESCE(f.protection_days, 15) AS protectionDays,
+            f.protect_until AS expiresAt,
+            f.filing_status AS filingStatus,
+            COALESCE(f.evidence_ref, '') AS remark,
+            f.created_at AS createdAt,
+            f.updated_at AS updatedAt
+        FROM biz_re_project_filing f
+        LEFT JOIN biz_re_project p ON p.id = f.project_id AND p.tenant_id = f.tenant_id
+        LEFT JOIN biz_re_opportunity o ON o.id = f.opportunity_id AND o.tenant_id = f.tenant_id
+        LEFT JOIN iam_user u ON u.id = f.submitter_user_id AND u.tenant_id = f.tenant_id
+        WHERE f.tenant_id = #{tenantId}
+          AND f.opportunity_id = #{opportunityId}
+        ORDER BY f.created_at DESC, f.id DESC
+    </select>
+
+    <select id="listAll" resultType="java.util.LinkedHashMap">
+        SELECT
+            f.id,
+            f.opportunity_id AS opportunityId,
+            f.project_id AS projectId,
+            COALESCE(p.project_name, CONCAT('项目 #', f.project_id)) AS projectName,
+            COALESCE(p.filing_contact_name, '') AS filingContactName,
+            COALESCE(p.filing_contact_phone, '') AS filingContactPhone,
+            COALESCE(
+                (SELECT m.salutation FROM biz_re_family_member m
+                 WHERE m.tenant_id = o.tenant_id AND m.family_id = o.family_id AND m.deleted = 0
+                 ORDER BY m.id ASC LIMIT 1),
+                o.title, ''
+            ) AS customerName,
+            COALESCE(NULLIF(f.masked_mobile, ''), '') AS customerPhoneMasked,
+            f.submitter_user_id AS advisorUserId,
+            COALESCE(NULLIF(u.nickname, ''), u.username, '') AS advisorName,
+            COALESCE(u.mobile, '') AS advisorPhone,
+            f.expected_visit_at AS expectedVisitAt,
+            COALESCE(f.protection_days, 15) AS protectionDays,
+            f.protect_until AS expiresAt,
+            f.filing_status AS filingStatus,
+            COALESCE(f.evidence_ref, '') AS remark,
+            f.created_at AS createdAt,
+            f.updated_at AS updatedAt
+        FROM biz_re_project_filing f
+        LEFT JOIN biz_re_project p ON p.id = f.project_id AND p.tenant_id = f.tenant_id
+        LEFT JOIN biz_re_opportunity o ON o.id = f.opportunity_id AND o.tenant_id = f.tenant_id
+        LEFT JOIN iam_user u ON u.id = f.submitter_user_id AND u.tenant_id = f.tenant_id
+        WHERE f.tenant_id = #{tenantId}
+        <if test="keyword != null and keyword != ''">
+          AND (
+            COALESCE(p.project_name, '') LIKE CONCAT('%', #{keyword}, '%')
+            OR COALESCE(o.title, '') LIKE CONCAT('%', #{keyword}, '%')
+            OR COALESCE(u.nickname, u.username, '') LIKE CONCAT('%', #{keyword}, '%')
+            OR COALESCE(f.masked_mobile, '') LIKE CONCAT('%', #{keyword}, '%')
+          )
+        </if>
+        ORDER BY f.created_at DESC, f.id DESC
+        LIMIT 200
+    </select>
+
+    <select id="findById" resultType="java.util.LinkedHashMap">
+        SELECT
+            f.id,
+            f.opportunity_id AS opportunityId,
+            f.project_id AS projectId,
+            COALESCE(p.project_name, CONCAT('项目 #', f.project_id)) AS projectName,
+            COALESCE(p.filing_contact_name, '') AS filingContactName,
+            COALESCE(p.filing_contact_phone, '') AS filingContactPhone,
+            COALESCE(
+                (SELECT m.salutation FROM biz_re_family_member m
+                 WHERE m.tenant_id = o.tenant_id AND m.family_id = o.family_id AND m.deleted = 0
+                 ORDER BY m.id ASC LIMIT 1),
+                o.title, ''
+            ) AS customerName,
+            COALESCE(NULLIF(f.masked_mobile, ''), '') AS customerPhoneMasked,
+            f.submitter_user_id AS advisorUserId,
+            COALESCE(NULLIF(u.nickname, ''), u.username, '') AS advisorName,
+            COALESCE(u.mobile, '') AS advisorPhone,
+            f.expected_visit_at AS expectedVisitAt,
+            COALESCE(f.protection_days, 15) AS protectionDays,
+            f.protect_until AS expiresAt,
+            f.filing_status AS filingStatus,
+            COALESCE(f.evidence_ref, '') AS remark,
+            f.created_at AS createdAt,
+            f.updated_at AS updatedAt
+        FROM biz_re_project_filing f
+        LEFT JOIN biz_re_project p ON p.id = f.project_id AND p.tenant_id = f.tenant_id
+        LEFT JOIN biz_re_opportunity o ON o.id = f.opportunity_id AND o.tenant_id = f.tenant_id
+        LEFT JOIN iam_user u ON u.id = f.submitter_user_id AND u.tenant_id = f.tenant_id
+        WHERE f.tenant_id = #{tenantId}
+          AND f.id = #{id}
+        LIMIT 1
+    </select>
+
+    <select id="findProjectFilingMeta" resultType="java.util.LinkedHashMap">
+        SELECT
+            p.id,
+            p.project_name AS projectName,
+            COALESCE(p.filing_contact_name, '') AS filingContactName,
+            COALESCE(p.filing_contact_phone, '') AS filingContactPhone
+        FROM biz_re_project p
+        WHERE p.tenant_id = #{tenantId}
+          AND p.id = #{projectId}
+          AND p.deleted = 0
+        LIMIT 1
+    </select>
+
+    <select id="findOpportunityFilingMeta" resultType="java.util.LinkedHashMap">
+        SELECT
+            o.id,
+            o.title,
+            o.owner_user_id AS ownerUserId,
+            o.owner_user_name AS ownerUserName,
+            COALESCE(
+                (SELECT m.salutation FROM biz_re_family_member m
+                 WHERE m.tenant_id = o.tenant_id AND m.family_id = o.family_id AND m.deleted = 0
+                 ORDER BY m.id ASC LIMIT 1),
+                o.title
+            ) AS customerName,
+            COALESCE(
+                (SELECT m.mobile_masked FROM biz_re_family_member m
+                 WHERE m.tenant_id = o.tenant_id AND m.family_id = o.family_id AND m.deleted = 0
+                   AND m.mobile_masked IS NOT NULL AND m.mobile_masked != ''
+                 ORDER BY m.id ASC LIMIT 1),
+                ''
+            ) AS customerPhoneMasked
+        FROM biz_re_opportunity o
+        WHERE o.tenant_id = #{tenantId}
+          AND o.id = #{opportunityId}
+          AND o.deleted = 0
+        LIMIT 1
+    </select>
+
+    <select id="findUserBasic" resultType="java.util.LinkedHashMap">
+        SELECT
+            u.id,
+            COALESCE(NULLIF(u.nickname, ''), u.username) AS displayName,
+            COALESCE(u.mobile, '') AS phone
+        FROM iam_user u
+        WHERE u.tenant_id = #{tenantId}
+          AND u.id = #{userId}
+          AND u.deleted = 0
+        LIMIT 1
+    </select>
+
+    <insert id="insertFiling">
+        INSERT INTO biz_re_project_filing (
+            tenant_id, opportunity_id, project_id, submitter_user_id,
+            masked_mobile, expected_visit_at, verification_code,
+            protection_rule_template, protect_until, filing_status,
+            evidence_ref, protection_days
+        ) VALUES (
+            #{tenantId}, #{opportunityId}, #{projectId}, #{advisorUserId},
+            COALESCE(NULLIF(#{customerPhoneMasked}, ''), '现场补录'),
+            #{expectedVisitAt},
+            #{filingText},
+            'FIRST_FILING_FIRST_VISIT',
+            #{expiresAt},
+            'ACTIVE',
+            #{remark},
+            #{protectionDays}
+        )
+    </insert>
+
+    <select id="lastInsertId" resultType="long">
+        SELECT LAST_INSERT_ID()
+    </select>
+
+    <update id="renewFiling">
+        UPDATE biz_re_project_filing
+        SET protection_days = #{protectionDays},
+            protect_until = #{expiresAt},
+            filing_status = 'ACTIVE',
+            updated_at = NOW()
+        WHERE tenant_id = #{tenantId}
+          AND id = #{id}
+    </update>
+
+    <update id="markVisited">
+        UPDATE biz_re_project_filing
+        SET filing_status = 'VISITED',
+            updated_at = NOW()
+        WHERE tenant_id = #{tenantId}
+          AND id = #{id}
+    </update>
+
+</mapper>

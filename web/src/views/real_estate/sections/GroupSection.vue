@@ -12,17 +12,16 @@ import {
   decideReCrossStoreCoop,
   generateReLegalEntityBatches,
   getReGroupConsolidatedReport,
+  getReCockpitOrgTree,
   importReLegacyData,
   listReCrossStoreCoops,
-  listReStoreOaItems,
   queryReAiManagerInsight,
   resolveReGroupPolicyEffective,
-  reviewReStoreOaItem,
   saveReGroupPolicy,
-  submitReStoreOaItem,
   type ReAiManagerInsight,
   type ReGroupConsolidatedReport,
-  type ReLegalEntityBatch
+  type ReLegalEntityBatch,
+  type ReOrgNodeItem
 } from "@/api/modules/real-estate";
 import { useAuthStore } from "@/stores/modules/auth";
 import { useRealEstateStore } from "@/stores/modules/real-estate";
@@ -32,7 +31,9 @@ import { useReWorkPage } from "../useReWorkPage";
 import { estateTeamMembers, type TeamMember } from "@/api/modules/real-estate-operations";
 import { fetchWorkflowDefinitions, type ProcessDefinitionRow } from "@/api/modules/workflow";
 import ReBusinessQueue from "../ReBusinessQueue.vue";
-import ReMoneyInput from "../ReMoneyInput.vue";
+import ReOaApprovalCenter from "../ReOaApprovalCenter.vue";
+import ReTablePager from "../components/ReTablePager.vue";
+import { useClientPagination } from "../components/useTablePagination";
 
 const authStore = useAuthStore();
 const store = useRealEstateStore();
@@ -56,6 +57,8 @@ const coops = ref<any[]>([]);
 const oaItems = ref<any[]>([]);
 const consolidatedReport = ref<ReGroupConsolidatedReport | null>(null);
 const legalEntityBatches = ref<ReLegalEntityBatch[]>([]);
+const { page: coopPage, size: coopSize, total: coopTotal, pagedRows: pagedCoops } = useClientPagination(coops, 20);
+const { page: batchPage, size: batchSize, total: batchTotal, pagedRows: pagedBatches } = useClientPagination(legalEntityBatches, 20);
 const aiInsight = ref<ReAiManagerInsight | null>(null);
 const aiQuestion = ref("本月哪个项目转化高，跨店协作与隐私保护客户如何分布？");
 
@@ -102,13 +105,18 @@ async function initData() {
 async function loadGroupData() {
   loading.value = true;
   try {
-    const [coopRows, oaRows, report] = await Promise.all([
+    const [coopRows, orgTreeRes, report] = await Promise.all([
       showCoops.value ? listReCrossStoreCoops() : [],
-      showOa.value ? listReStoreOaItems() : [],
+      showPolicies.value ? getReCockpitOrgTree().catch(() => null) : null,
       showDashboard.value ? getReGroupConsolidatedReport() : null
     ]);
-    coops.value = coopRows.filter(r => !recordId.value || r.id===recordId.value);
-    oaItems.value = oaRows.filter(r => (!recordId.value || r.id===recordId.value) && (handle.value==="oa/expenses" ? r.oaKind==="EXPENSE_REIMBURSE" : handle.value==="oa/purchasing" ? ["PURCHASE","SEAL_USE"].includes(r.oaKind) : true));
+    coops.value = coopRows.filter((r) => !recordId.value || r.id === recordId.value);
+    if (orgTreeRes?.nodes?.length) {
+      policyOrgOptions.value = orgTreeRes.nodes;
+      if (!policyForm.orgNodeId) {
+        policyForm.orgNodeId = orgTreeRes.nodes[0].id;
+      }
+    }
     consolidatedReport.value = report;
     if (activeTab.value === "dashboard") {
       await nextTick();
@@ -176,54 +184,92 @@ async function handleDecideCoop(coop: any, action: string) {
   await loadGroupData();
 }
 
-const oaForm=reactive({oaKind:handle.value==="oa/purchasing"?"PURCHASE":"EXPENSE_REIMBURSE",title:"",amount:0,projectId:undefined as number|undefined,workflowDefinitionId:undefined as number|undefined});
-async function submitOa() {
-  if (!oaForm.title.trim()) {
-    ElMessage.warning("请填写 OA 申请标题");
-    return;
-  }
-  await submitReStoreOaItem({
-    projectId:oaForm.projectId, workflowDefinitionId:oaForm.workflowDefinitionId,
-    oaKind: oaForm.oaKind,
-    title: oaForm.title.trim(),
-    amount: oaForm.oaKind === "SEAL_USE" ? undefined : oaForm.amount
-  });
-  ElMessage.success("门店 OA 事项已提交");
-  oaForm.title = "";
-  await loadGroupData();
+// --- 3. 集团政策树与多法人并账（结构化业务规则配置，彻底告别裸 ID 与裸 JSON） ---
+interface PolicyTemplate {
+  key: string;
+  label: string;
+  kind: "number" | "boolean";
+  valueLabel: string;
+  field: string;
+  unit: string;
+  defaultVal: number | boolean;
+  min?: number;
+  max?: number;
 }
 
-async function handleReviewOa(item: any, approved: boolean) {
-  await reviewReStoreOaItem(item.id, approved);
-  ElMessage.success(approved ? "门店 OA 已审批通过" : "已驳回 OA 申请");
-  await loadGroupData();
-}
+const POLICY_TEMPLATES: PolicyTemplate[] = [
+  { key: "FILING_PROTECTION_DAYS", label: "报备保护期（天）", kind: "number", valueLabel: "保护天数", field: "protectionDays", unit: "天", defaultVal: 7, min: 1, max: 90 },
+  { key: "HOLD_MAX_HOURS", label: "锁房最长保留时长", kind: "number", valueLabel: "保留小时", field: "maxHoldHours", unit: "小时", defaultVal: 48, min: 1, max: 720 },
+  { key: "POOL_DROP_OVERDUE_DAYS", label: "客户逾期掉公海天数", kind: "number", valueLabel: "逾期天数", field: "overdueDays", unit: "天", defaultVal: 7, min: 1, max: 180 },
+  { key: "DISCOUNT_APPROVAL_FLOOR", label: "案场特批折扣底线", kind: "number", valueLabel: "最低折扣(%)", field: "minDiscountPct", unit: "%", defaultVal: 95, min: 50, max: 100 },
+  { key: "COOP_DEFAULT_SPLIT_PCT", label: "跨店联卖默认分成", kind: "number", valueLabel: "合作分成(%)", field: "partnerSplitPct", unit: "%", defaultVal: 40, min: 5, max: 95 },
+  { key: "VISIT_RECORDING_REQUIRED", label: "带看强制录音合规", kind: "boolean", valueLabel: "强制录音", field: "recordingRequired", unit: "", defaultVal: true }
+];
 
-// --- 3. 集团政策树与多法人并账 ---
+const POLICY_SCOPE_LABELS: Record<string, string> = {
+  HEADQUARTERS: "集团总部",
+  CITY_REGION: "区域 / 城市",
+  STORE: "门店 / 案场"
+};
+
+const policyOrgOptions = ref<ReOrgNodeItem[]>([]);
 const policyForm = reactive({
   scopeLevel: "HEADQUARTERS",
   orgNodeId: undefined as number | undefined,
   policyKey: "FILING_PROTECTION_DAYS",
-  policyJson: JSON.stringify({ protectionDays: 7, allowCrossStore: true })
+  policyJson: JSON.stringify({ protectionDays: 7 })
 });
-const resolvePolicyQuery = reactive({ policyKey: "FILING_PROTECTION_DAYS", cityRegionNodeId: undefined as number | undefined, storeNodeId: undefined as number | undefined });
+const policyNumVal = ref<number>(7);
+const policyBoolVal = ref<boolean>(true);
+const activePolicyTpl = computed(() => POLICY_TEMPLATES.find((t) => t.key === policyForm.policyKey) || POLICY_TEMPLATES[0]);
 const resolvedPolicyResult = ref<any | null>(null);
 
+function syncPolicyValueFromTemplate() {
+  const tpl = activePolicyTpl.value;
+  if (tpl.kind === "boolean") {
+    policyBoolVal.value = Boolean(tpl.defaultVal);
+  } else {
+    policyNumVal.value = Number(tpl.defaultVal);
+  }
+}
+
+function buildPolicyJson() {
+  const tpl = activePolicyTpl.value;
+  const val = tpl.kind === "boolean" ? policyBoolVal.value : policyNumVal.value;
+  return JSON.stringify({ [tpl.field]: val });
+}
+
+function formatPolicyReadable(key: string, jsonStr: string) {
+  const tpl = POLICY_TEMPLATES.find((t) => t.key === key);
+  try {
+    const obj = JSON.parse(jsonStr || "{}");
+    if (tpl && tpl.field in obj) {
+      const v = obj[tpl.field];
+      if (tpl.kind === "boolean") return `${tpl.label}：${v ? "强制开启" : "不强制"}`;
+      return `${tpl.label}：${v}${tpl.unit}`;
+    }
+  } catch {
+    // fallback
+  }
+  return jsonStr;
+}
+
 async function submitGroupPolicy() {
+  policyForm.policyJson = buildPolicyJson();
   await saveReGroupPolicy({
     scopeLevel: policyForm.scopeLevel,
     orgNodeId: policyForm.orgNodeId,
     policyKey: policyForm.policyKey.trim(),
-    policyJson: policyForm.policyJson.trim()
+    policyJson: policyForm.policyJson
   });
-  ElMessage.success("集团分层政策已保存");
+  ElMessage.success(`已发布规则：${activePolicyTpl.value.label}`);
 }
 
 async function testResolveGroupPolicy() {
   resolvedPolicyResult.value = await resolveReGroupPolicyEffective(
-    resolvePolicyQuery.policyKey,
-    resolvePolicyQuery.cityRegionNodeId,
-    resolvePolicyQuery.storeNodeId
+    policyForm.policyKey,
+    policyForm.scopeLevel === "CITY_REGION" ? policyForm.orgNodeId : undefined,
+    policyForm.scopeLevel === "STORE" ? policyForm.orgNodeId : undefined
   );
 }
 
@@ -359,7 +405,7 @@ onBeforeUnmount(() => {
                   <el-button v-if="permit('team')" type="primary" @click="openCoopModal">发起联卖</el-button>
                 </div>
               </template>
-              <el-table :data="coops" size="small" border>
+              <el-table :data="pagedCoops" size="small" border>
                 <el-table-column prop="opportunityId" label="机会ID" width="80" />
                 <el-table-column prop="partnerDeptId" label="协作门店" width="90" />
                 <el-table-column prop="partnerSplitPct" label="合作分成%" width="95" />
@@ -370,43 +416,11 @@ onBeforeUnmount(() => {
                   </template>
                 </el-table-column>
               </el-table>
+              <ReTablePager v-model:page="coopPage" v-model:size="coopSize" :total="coopTotal" />
             </el-card>
           </el-col>
           <el-col v-if="showOa" :xs="24" :lg="handle ? 24 : 12">
-            <el-card shadow="never">
-              <template #header><strong>提交申请</strong></template>
-              <el-form inline size="small" style="margin-bottom: 10px">
-                <el-form-item>
-                  <el-select v-model="oaForm.oaKind" style="width: 120px">
-                    <el-option v-if="handle!=='oa/purchasing'" label="门店报销" value="EXPENSE_REIMBURSE" />
-                    <el-option v-if="handle!=='oa/expenses'" label="采购申请" value="PURCHASE" />
-                    <el-option v-if="handle!=='oa/expenses'" label="案场用印" value="SEAL_USE" />
-                    <el-option v-if="!handle || handle==='oa/approvals'" label="公出审批" value="TRAVEL_APPLY" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item><el-input v-model="oaForm.title" placeholder="事由标题" style="width: 160px" /></el-form-item>
-                <el-form-item v-if="oaForm.oaKind !== 'SEAL_USE'"><ReMoneyInput v-model="oaForm.amount" /></el-form-item>
-                <el-form-item label="关联项目"><el-select v-model="oaForm.projectId" clearable placeholder="选择项目" style="width:165px"><el-option v-for="p in store.projects" :key="p.id" :label="p.projectName" :value="p.id"/></el-select></el-form-item>
-                <el-form-item v-if="workflows.length" label="审批流程"><el-select v-model="oaForm.workflowDefinitionId" clearable placeholder="门店审批" style="width:160px"><el-option v-for="w in workflows" :key="w.id" :label="w.processName" :value="w.id"/></el-select></el-form-item>
-                <el-form-item><el-button type="primary" @click="submitOa">提交 OA</el-button></el-form-item>
-              </el-form>
-              <el-table :data="oaItems" size="small" border>
-                <el-table-column prop="oaKind" label="类型" width="120" />
-                <el-table-column prop="title" label="标题" min-width="150" />
-                <el-table-column label="金额" width="110">
-                  <template #default="{ row }">{{ row.amount ? formatExactMoney(row.amount) : "-" }}</template>
-                </el-table-column>
-                <el-table-column prop="status" label="状态" width="100" />
-                <el-table-column label="办理" min-width="155">
-                  <template #default="{ row }">
-                    <template v-if="row.status === 'PENDING' && !row.workflowInstanceId && permit('oa_review') && row.applicantUserId !== authStore.currentUser?.userId">
-                      <el-button size="small" link type="success" @click="handleReviewOa(row, true)">通过</el-button>
-                      <el-button size="small" link type="danger" @click="handleReviewOa(row, false)">驳回</el-button>
-                    </template><router-link v-if="row.workflowInstanceId" :to="{path:'/workflow',query:{instanceId:row.workflowInstanceId}}">查看审批 #{{row.workflowInstanceId}}</router-link>
-                  </template>
-                </el-table-column>
-              </el-table>
-            </el-card>
+            <ReOaApprovalCenter :mode="handle" :workflows="workflows" />
           </el-col>
         </el-row>
       </el-tab-pane>
@@ -416,26 +430,64 @@ onBeforeUnmount(() => {
         <el-row :gutter="14">
           <el-col v-if="showPolicies" :xs="24" :lg="handle ? 24 : 12">
             <el-card shadow="never">
-              <template #header><strong>集团 → 城市群 → 门店 三级政策继承</strong></template>
-              <el-form label-width="95px" size="small">
-                <el-form-item label="层级">
-                  <el-select v-model="policyForm.scopeLevel" style="width: 100%">
-                    <el-option label="集团总部 HEADQUARTERS" value="HEADQUARTERS" />
-                    <el-option label="城市群 CITY_REGION" value="CITY_REGION" />
-                    <el-option label="门店 STORE" value="STORE" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="组织节点ID"><el-input-number v-model="policyForm.orgNodeId" :min="1" style="width: 100%" /></el-form-item>
-                <el-form-item label="政策键"><el-input v-model="policyForm.policyKey" /></el-form-item>
-                <el-form-item label="JSON内容"><el-input v-model="policyForm.policyJson" type="textarea" :rows="2" /></el-form-item>
+              <template #header>
+                <div class="re-card-header">
+                  <strong>组织政策规则配置（集团 → 区域 → 门店逐级继承）</strong>
+                </div>
+              </template>
+              <el-form label-width="105px" size="small">
+                <el-row :gutter="12">
+                  <el-col :span="12">
+                    <el-form-item label="适用层级">
+                      <el-select v-model="policyForm.scopeLevel" style="width: 100%">
+                        <el-option label="集团总部" value="HEADQUARTERS" />
+                        <el-option label="区域 / 城市" value="CITY_REGION" />
+                        <el-option label="门店 / 案场" value="STORE" />
+                      </el-select>
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="12">
+                    <el-form-item label="适用组织">
+                      <el-select v-model="policyForm.orgNodeId" filterable placeholder="选择组织节点" style="width: 100%">
+                        <el-option v-for="d in policyOrgOptions" :key="d.id" :label="d.deptName" :value="d.id" />
+                      </el-select>
+                    </el-form-item>
+                  </el-col>
+                </el-row>
+                <el-row :gutter="12">
+                  <el-col :span="12">
+                    <el-form-item label="业务规则项">
+                      <el-select v-model="policyForm.policyKey" style="width: 100%" @change="syncPolicyValueFromTemplate">
+                        <el-option v-for="tpl in POLICY_TEMPLATES" :key="tpl.key" :label="tpl.label" :value="tpl.key" />
+                      </el-select>
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="12">
+                    <el-form-item :label="activePolicyTpl.valueLabel">
+                      <el-switch
+                        v-if="activePolicyTpl.kind === 'boolean'"
+                        v-model="policyBoolVal"
+                        active-text="强制开启"
+                        inactive-text="不强制"
+                      />
+                      <el-input-number
+                        v-else
+                        v-model="policyNumVal"
+                        :min="activePolicyTpl.min"
+                        :max="activePolicyTpl.max"
+                        style="width: 100%"
+                      />
+                    </el-form-item>
+                  </el-col>
+                </el-row>
                 <el-form-item>
-                  <el-button type="primary" @click="submitGroupPolicy">发布层级政策</el-button>
-                  <el-button @click="testResolveGroupPolicy">穿透试算生效值</el-button>
+                  <el-button type="primary" @click="submitGroupPolicy">保存并发布规则</el-button>
+                  <el-button plain @click="testResolveGroupPolicy">试算当前组织生效规则</el-button>
                 </el-form-item>
               </el-form>
               <ReBusinessQueue v-if="handle" source="settings/policies" embedded/>
-              <el-alert v-if="resolvedPolicyResult" type="success" :closable="false">
-                生效层级：{{ resolvedPolicyResult.scopeLevel }} · 内容：{{ resolvedPolicyResult.policyJson }}
+              <el-alert v-if="resolvedPolicyResult" type="success" :closable="false" style="margin-top: 10px">
+                生效层级：{{ POLICY_SCOPE_LABELS[resolvedPolicyResult.scopeLevel] || resolvedPolicyResult.scopeLevel }} · 生效配置：{{ formatPolicyReadable(resolvedPolicyResult.policyKey, resolvedPolicyResult.policyJson) }}
               </el-alert>
             </el-card>
           </el-col>
@@ -451,7 +503,7 @@ onBeforeUnmount(() => {
               <el-alert v-if="batchError" :title="batchError" type="error" :closable="false"/>
               <p v-if="generated && !legalEntityBatches.length" role="status">本月权限范围内没有待归集的单据，可切换结算月，或在下方查找已有批次。</p>
               <p v-if="generated && legalEntityBatches.length" role="status">批次 {{batchForm.batchNo}} 包含 {{legalEntityBatches.length}} 家法人。</p>
-              <el-table v-if="legalEntityBatches.length" :data="legalEntityBatches" border>
+              <el-table v-if="legalEntityBatches.length" :data="pagedBatches" border>
                 <el-table-column type="expand"><template #default="{row}"><ReLedgerPolicies :snapshot="row.appliedPoliciesJson"/></template></el-table-column>
                 <el-table-column prop="legalEntityName" label="法人主体" min-width="150" />
                 <el-table-column label="实收净额 / 佣金"><template #default="{row}">
@@ -461,6 +513,7 @@ onBeforeUnmount(() => {
                 <el-table-column label="对账状态" width="130"><template #default="{row}">{{voucherStates[row.reconcileStatus] || row.reconcileStatus}}</template></el-table-column>
                 <el-table-column label="来源" width="145"><template #default="{row}"><ReVoucherSources v-if="row.voucherKey" :batch="row"/><span v-else>历史汇总</span></template></el-table-column>
               </el-table>
+              <ReTablePager v-if="legalEntityBatches.length" v-model:page="batchPage" v-model:size="batchSize" :total="batchTotal" />
               <el-button v-if="generated" link type="primary" @click="batchForm.batchNo = suggestedBatchNo(batchForm.settlementMonth)">使用新批次号</el-button>
               <ReAccountingPeriods v-if="handle" ref="periodsView"/>
             </el-card>
@@ -628,5 +681,17 @@ onBeforeUnmount(() => {
 .re-muted {
   color: #64748b;
   font-size: 13px;
+}
+
+.re-oa-header,
+.re-oa-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.re-oa-header {
+  justify-content: space-between;
 }
 </style>

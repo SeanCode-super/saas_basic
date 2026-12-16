@@ -8,7 +8,10 @@ import EstateJobContext from "@/components/platform/EstateJobContext.vue";
 import { useRealEstateStore } from "@/stores/modules/real-estate";
 import ReBusinessQueue from "./ReBusinessQueue.vue";
 import TeamCommandCenter from "./TeamCommandCenter.vue";
+import LeadDispatchCenter from "./LeadDispatchCenter.vue";
+import ProjectFilingCenter from "./ProjectFilingCenter.vue";
 import SalesLeaderboardView from "./SalesLeaderboardView.vue";
+import WorkphoneAndEcCenter from "./WorkphoneAndEcCenter.vue";
 import { useReWorkPage } from "./useReWorkPage";
 import WorkbenchSection from "./sections/WorkbenchSection.vue";
 import OpportunitiesSection from "./sections/OpportunitiesSection.vue";
@@ -65,7 +68,7 @@ const queueHandles = new Set([
   "funds/accounts", "funds/invoices", "funds/partners", "commissions/contributions", "commissions/payments",
   "team/roster", "team/pipeline", "team/coaching", "team/transfers", "oa/notices", "oa/training",
   "analytics/inventory", "analytics/conversion", "analytics/targets", "analytics/revenue",
-  "settings/access", "settings/privacy", "settings/integrations", "settings/offline"
+  "settings/access", "settings/privacy", "settings/offline"
 ]);
 const domainSections: Record<string, ReSection> = {
   work:"workbench", customers:"opportunities", visits:"opportunities", projects:"projects", matching:"match",
@@ -81,7 +84,7 @@ const activeSection = computed(() => specializedSections[handle.value] || domain
 const isQueue = computed(() => queueHandles.has(handle.value));
 const legacyDestinations: Record<ReSection,string> = {
   workbench:"work/today",opportunities:"customers/opportunities",projects:"projects/list",match:"matching/recommendations",
-  trade:"contracts/orders",opening:"onsite/registrations",finance:"funds/receipts",after_sales:"aftersales/handover",group:"team/cooperation"
+  trade:"contracts/orders",opening:"onsite/filings",finance:"funds/receipts",after_sales:"aftersales/tickets",group:"team/cooperation"
 };
 function go(destination: string, query: Record<string,string|number|undefined>={}) {
   void router.push({path:"/apps/real_estate/"+destination,query});
@@ -110,10 +113,10 @@ function handleGoFinanceReceipt(orderId:number,projectId?:number) {
   store.pendingIntent={type:"RECORD_RECEIPT",orderId,projectId};go("funds/receipts",{orderId,projectId});
 }
 function handleGoAfterSales(orderId:number,projectId?:number) {
-  store.pendingIntent={type:"CREATE_TICKET",orderId,projectId};go("aftersales/handover",{orderId,projectId});
+  store.pendingIntent={type:"CREATE_TICKET",orderId,projectId};go("aftersales/tickets",{orderId,projectId});
 }
 function handleCreateReferralCustomer(salutation?:string,mobile?:string) {
-  store.pendingIntent={type:"CREATE_REFERRAL",salutation,mobile};go("customers/families");
+  store.pendingIntent={type:"CREATE_REFERRAL",salutation,mobile};go("customers/opportunities");
 }
 const operatorDisplay = computed(
   () => authStore.currentUser?.nickname || authStore.currentUser?.username || "置业顾问"
@@ -148,6 +151,9 @@ const operatorDisplay = computed(
     <div :key="handle || activeSection" class="re-content-body">
       <SalesLeaderboardView v-if="handle === 'analytics/rankings'" />
       <TeamCommandCenter v-else-if="['team/roster', 'analytics/targets', 'analytics/group'].includes(handle)" />
+      <LeadDispatchCenter v-else-if="handle === 'customers/dispatch'" />
+      <ProjectFilingCenter v-else-if="handle === 'onsite/filings'" />
+      <WorkphoneAndEcCenter v-else-if="['visits/recordings', 'settings/integrations'].includes(handle)" />
       <ReConversionReview v-else-if="handle==='analytics/conversion'"/>
       <RePolicyRules v-else-if="handle==='settings/policies'"/>
       <ReBusinessQueue v-else-if="isQueue" />

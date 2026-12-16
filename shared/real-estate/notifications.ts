@@ -6,6 +6,8 @@ export type ReminderTarget = {
 };
 export type Reminder = {
   id: number;
+  eventType?: string;
+  opportunityId?: number | null;
   title: string;
   sanitizedBody?: string;
   readFlag: boolean;
@@ -16,20 +18,61 @@ export type Reminder = {
 export type ReminderQuery = { recordId?: number; beforeId?: number; unreadOnly?: boolean };
 export type ReminderDestination = { domain: string; page: string; recordId?: number; query?: Record<string, string>; label: string };
 
-export function reminderDestination(target: ReminderTarget | null | undefined, allowed: Set<string>): ReminderDestination | undefined {
-  if (!target?.recordId) return;
-  const id = target.recordId;
-  if (target.kind === "OPPORTUNITY" && allowed.has("customers/opportunities")) {
-    return {domain:"customers",page:"opportunities",recordId:id,label:"查看客户"};
-  }
-  if (target.kind === "UNIT" && target.projectId && allowed.has("projects/inventory")) {
-    return {domain:"projects",page:"inventory",recordId:target.projectId,query:{unitId:String(id)},label:"查看房号"};
-  }
-  if (target.kind === "ASSIGNMENT") {
-    if (allowed.has("customers/assignments")) return {domain:"customers",page:"assignments",recordId:id,label:"查看交接单"};
-    if (allowed.has("work/today") && allowed.has("customers/pool")) {
-      return {domain:"work",page:"today",query:{assignmentId:String(id)},label:"查看待接客户"};
+export function reminderDestination(
+  target: ReminderTarget | null | undefined,
+  allowed: Set<string>,
+  row?: Partial<Reminder>
+): ReminderDestination | undefined {
+  if (target?.recordId) {
+    const id = target.recordId;
+    if (target.kind === "OPPORTUNITY" && allowed.has("customers/opportunities")) {
+      return {domain:"customers",page:"opportunities",recordId:id,label:"查看客户"};
     }
+    if (target.kind === "UNIT" && target.projectId && allowed.has("projects/inventory")) {
+      return {domain:"projects",page:"inventory",recordId:target.projectId,query:{unitId:String(id)},label:"查看房号"};
+    }
+    if (target.kind === "ASSIGNMENT") {
+      if (allowed.has("customers/assignments")) return {domain:"customers",page:"assignments",recordId:id,label:"查看交接单"};
+      if (allowed.has("work/today") && allowed.has("customers/pool")) {
+        return {domain:"work",page:"today",query:{assignmentId:String(id)},label:"查看待接客户"};
+      }
+    }
+  }
+  const ev = (row?.eventType || "").toUpperCase();
+  const title = row?.title || "";
+  if (ev.includes("RADAR") || ev.includes("FLOOR_PLAN_LEAD") || title.includes("访客雷达") || title.includes("海报扫码")) {
+    if (allowed.has("customers/opportunities")) {
+      return row?.opportunityId
+        ? {domain:"customers",page:"opportunities",recordId:row.opportunityId,label:"立即跟进客户"}
+        : {domain:"customers",page:"opportunities",label:"查看意向客户"};
+    }
+  }
+  if (ev.startsWith("PLAN_") || title.includes("计划") || title.includes("待办")) {
+    if (allowed.has("work/today")) return {domain:"work",page:"today",label:"前往今日工作"};
+    if (allowed.has("work/calendar")) return {domain:"work",page:"calendar",label:"前往日历计划"};
+  }
+  if (ev.startsWith("VISIT") || title.includes("带看")) {
+    if (allowed.has("visits/schedule")) return {domain:"visits",page:"schedule",label:"前往带看管理"};
+    if (allowed.has("work/today")) return {domain:"work",page:"today",label:"前往今日工作"};
+  }
+  if (ev.includes("POOL") || title.includes("公海")) {
+    if (allowed.has("customers/pool")) return {domain:"customers",page:"pool",label:"前往公海抢客"};
+  }
+  if (ev.includes("APPROVAL") || ev.includes("OA") || ev.includes("LEAVE") || title.includes("审批") || title.includes("请假")) {
+    if (allowed.has("oa/approvals")) return {domain:"oa",page:"approvals",label:"前往审批中心"};
+  }
+  if (ev.includes("COMMISSION") || ev.includes("PAYMENT") || ev.includes("RECEIPT") || title.includes("佣金") || title.includes("回款")) {
+    if (allowed.has("commissions/mine")) return {domain:"commissions",page:"mine",label:"前往我的佣金"};
+    if (allowed.has("funds/receipts")) return {domain:"funds",page:"receipts",label:"前往收付核销"};
+  }
+  if (ev.includes("LEAD") || ev.includes("OPPORTUNITY") || ev.includes("ASSIGNMENT") || title.includes("客户") || title.includes("商机")) {
+    if (allowed.has("customers/opportunities")) {
+      return {domain:"customers",page:"opportunities",label:"前往我的客户"};
+    }
+    if (allowed.has("customers/pool")) return {domain:"customers",page:"pool",label:"前往公海客户"};
+  }
+  if (allowed.has("work/today")) {
+    return {domain:"work",page:"today",label:"前往今日工作"};
   }
 }
 export function reminderDate(row: Pick<Reminder,"createdAt"|"sentAt">) {

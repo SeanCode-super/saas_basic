@@ -41,6 +41,19 @@ public class RealEstateOpportunityController {
         return ApiResponse.success(opportunityService.listOpportunities(stage, keyword, page, size, customerId));
     }
 
+    @GetMapping("/opportunities/paged")
+    @RequirePermission("biz_real_estate:query")
+    public ApiResponse<RealEstateOpportunityService.OpportunityPagedResponse> listOpportunitiesPaged(
+            @RequestParam(required = false) Long customerId,
+            @RequestParam(required = false) String stage,
+            @RequestParam(required = false) String resourceType,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false, defaultValue = "1") Integer page,
+            @RequestParam(required = false, defaultValue = "20") Integer size) {
+        return ApiResponse.success(opportunityService.listOpportunitiesPaged(
+                stage, resourceType, keyword, page, size, customerId));
+    }
+
     @GetMapping("/opportunities/{id}")
     @RequirePermission("biz_real_estate:query")
     public ApiResponse<ReOpportunityDetailResponse> getOpportunityDetail(@PathVariable Long id) {

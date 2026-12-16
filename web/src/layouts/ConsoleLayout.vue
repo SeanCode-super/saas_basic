@@ -26,6 +26,7 @@ import NavigationAtlas from "@/components/platform/NavigationAtlas.vue";
 import NotificationCenter from "@/components/platform/NotificationCenter.vue";
 import QuickLaunchpadPopover from "@/components/platform/QuickLaunchpadPopover.vue";
 import AiAssistantDrawer from "@/components/platform/AiAssistantDrawer.vue";
+import ReAdvisorAiToolkitDrawer from "@/views/real_estate/components/ReAdvisorAiToolkitDrawer.vue";
 import CommandPaletteDialog from "@/components/platform/CommandPaletteDialog.vue";
 import TagsView from "@/components/platform/TagsView.vue";
 import TenantSwitcher from "@/components/platform/TenantSwitcher.vue";
@@ -110,13 +111,16 @@ const routeViewKey = computed(() => {
   return JSON.stringify([route.path,otherQuery,route.hash,authStore.currentUser?.tenantId,authStore.currentUser?.userId,authStore.currentUser?.subjectBindingPublicId]);
 });
 const enableWatermark = ref(localStorage.getItem("sb_enable_watermark") === "true");
-const railTheme = ref<"dark" | "light">(
-  (localStorage.getItem("sb_rail_theme_v3") as "dark" | "light") || "light"
-);
-if (!localStorage.getItem("sb_rail_theme_v3")) {
-  localStorage.setItem("sb_rail_theme_v3", "light");
+const RAIL_THEME_KEY = "sb_rail_theme_v4";
+if (!localStorage.getItem(RAIL_THEME_KEY)) {
+  localStorage.removeItem("sb_rail_theme_v2");
+  localStorage.removeItem("sb_rail_theme_v3");
+  localStorage.setItem(RAIL_THEME_KEY, "light");
   localStorage.setItem("sb_rail_theme", "light");
 }
+const railTheme = ref<"dark" | "light">(
+  localStorage.getItem(RAIL_THEME_KEY) === "dark" ? "dark" : "light"
+);
 const userAvatarUrl = computed(() =>
   resolveAuthorizedFileUrl(authStore.currentUser?.avatarUrl, authStore.token)
 );
@@ -131,7 +135,7 @@ function handlePreferencesSynced(event: Event) {
   if (detail.layoutMode === "mix" || detail.layoutMode === "side" || detail.layoutMode === "top") {
     layoutMode.value = detail.layoutMode;
   }
-  if (detail.railTheme === "light" || (detail.railTheme === "dark" && localStorage.getItem("sb_rail_theme_v3") === "dark")) {
+  if (detail.railTheme === "light" || (detail.railTheme === "dark" && localStorage.getItem(RAIL_THEME_KEY) === "dark")) {
     railTheme.value = detail.railTheme;
   }
   if (typeof detail.showBreadcrumbs === "boolean") {
@@ -173,7 +177,7 @@ function handleLocaleChange(value: unknown) {
 
 function toggleRailTheme() {
   railTheme.value = railTheme.value === "dark" ? "light" : "dark";
-  localStorage.setItem("sb_rail_theme_v3", railTheme.value);
+  localStorage.setItem(RAIL_THEME_KEY, railTheme.value);
   localStorage.setItem("sb_rail_theme", railTheme.value);
   persistShellPreferences();
   ElMessage.success(`已切换侧栏风格为「${railTheme.value === "dark" ? "深钛金灰" : "极简雅白"}」`);
@@ -200,14 +204,42 @@ function handleGlobalKeydown(e: KeyboardEvent) {
   }
 }
 
+const menuBadgeMap = ref<Record<string, number>>({});
+
+function handleBadgesUpdated(event: Event) {
+  const detail = (event as CustomEvent<Record<string, number>>).detail;
+  if (detail && typeof detail === "object") {
+    menuBadgeMap.value = detail;
+  }
+}
+
+function nodeBadgeCount(node: { path?: string; children?: any[] }): number {
+  let total = node.path ? Number(menuBadgeMap.value[node.path] || 0) : 0;
+  if (Array.isArray(node.children)) {
+    for (const child of node.children) {
+      total += nodeBadgeCount(child);
+    }
+  }
+  return total;
+}
+
+function groupBadgeCount(group: { items?: any[] }): number {
+  if (!Array.isArray(group.items)) return 0;
+  return group.items.reduce((sum, item) => sum + nodeBadgeCount(item), 0);
+}
+
 function handleRefreshActiveView() {
   viewRefreshSeed.value += 1;
 }
 
 onMounted(() => {
+  if (localStorage.getItem(RAIL_THEME_KEY) !== "dark") {
+    railTheme.value = "light";
+  }
   window.addEventListener("keydown", handleGlobalKeydown);
   window.addEventListener("sb-preferences-synced", handlePreferencesSynced);
   window.addEventListener("sb-refresh-active-view", handleRefreshActiveView);
+  window.addEventListener("re-badges-updated", handleBadgesUpdated);
   if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
     railCompactMediaQuery = window.matchMedia(COMPACT_RAIL_QUERY);
     syncRailForViewport(railCompactMediaQuery.matches);
@@ -219,6 +251,7 @@ onUnmounted(() => {
   window.removeEventListener("keydown", handleGlobalKeydown);
   window.removeEventListener("sb-preferences-synced", handlePreferencesSynced);
   window.removeEventListener("sb-refresh-active-view", handleRefreshActiveView);
+  window.removeEventListener("re-badges-updated", handleBadgesUpdated);
   railCompactMediaQuery?.removeEventListener?.("change", handleCompactViewportChange);
 });
 
@@ -227,6 +260,20 @@ const activeCluster = ref<string>("overview");
 const expandedAppIds = ref<number[]>([]);
 const hasInitializedNav = ref(false);
 const aiAssistantRef = ref<InstanceType<typeof AiAssistantDrawer> | null>(null);
+const reAdvisorAiVisible = ref(false);
+const canViewServerMonitor = computed(
+  () => authStore.isSuperAdmin || authStore.hasPermission("system:monitor:query")
+);
+const showTenantSwitcher = computed(
+  () => authStore.isSuperAdmin || authStore.currentUser?.userType === "TENANT_ADMIN"
+);
+const workspaceScopeLabel = computed(() => {
+  if (authStore.isSuperAdmin) return "平台运营总控";
+  if (authStore.hasPermission("biz_real_estate:governance")) return "房产总管理空间";
+  if (authStore.hasPermission("biz_real_estate:manage") || authStore.hasPermission("biz_real_estate:assign")) return "门店管理工作台";
+  if (route.path.startsWith("/apps/real_estate") || authStore.hasPermission("biz_real_estate:query")) return "置业顾问工作台";
+  return "企业工作空间";
+});
 
 // 顶层父级目录展开/收起状态管理 (用于左侧侧栏一级折叠树模式)
 const expandedClusterKeys = ref<string[]>(
@@ -277,6 +324,10 @@ function setCategoryPosition(pos: "top" | "side") {
 }
 
 function openAiAssistant() {
+  if (route.path.startsWith("/apps/real_estate") && !authStore.isSuperAdmin) {
+    reAdvisorAiVisible.value = true;
+    return;
+  }
   aiAssistantRef.value?.openDrawer();
 }
 
@@ -596,6 +647,9 @@ function toggleSidebarAccordion(val: any, syncServer = true) {
 }
 
 function resetLayoutSettings() {
+  railTheme.value = "light";
+  localStorage.setItem(RAIL_THEME_KEY, "light");
+  localStorage.setItem("sb_rail_theme", "light");
   toggleBreadcrumbs(true, false);
   toggleSidebarAccordion(false, false);
   themeStore.setSurface("matte");
@@ -707,7 +761,7 @@ onMounted(() => {
                     @click="handleCollapsedAppClick(app)"
                   >
                     <el-icon class="console-shell__rail-icon">
-                      <component :is="resolveAppIcon(app.code, app.icon)" />
+                      <component :is="resolveAppIcon(app.code, app.icon, app.title)" />
                     </el-icon>
                   </button>
                 </template>
@@ -723,7 +777,9 @@ onMounted(() => {
                       :class="{ 'is-active': isExactActive(item) }"
                       @click="go(item)"
                     >
-                      <span class="rail-popover-sub-dot" />
+                      <el-icon class="rail-popover-sub-icon">
+                        <component :is="resolveAppIcon(item.code, item.icon, item.title)" />
+                      </el-icon>
                       <span class="rail-popover-sub-text">{{ item.title }}</span>
                     </div>
                   </div>
@@ -741,7 +797,7 @@ onMounted(() => {
                   @click="handleAppClick(app)"
                 >
                   <el-icon class="console-shell__rail-icon">
-                    <component :is="resolveAppIcon(app.code, app.icon)" />
+                    <component :is="resolveAppIcon(app.code, app.icon, app.title)" />
                   </el-icon>
                 </button>
               </el-tooltip>
@@ -759,9 +815,10 @@ onMounted(() => {
                   @click="handleAppClick(app)"
                 >
                   <el-icon class="console-shell__rail-icon">
-                    <component :is="resolveAppIcon(app.code, app.icon)" />
+                    <component :is="resolveAppIcon(app.code, app.icon, app.title)" />
                   </el-icon>
                   <span class="console-shell__rail-title">{{ app.title }}</span>
+                  <span v-if="nodeBadgeCount(app) > 0" class="re-nav-badge">{{ nodeBadgeCount(app) > 99 ? "99+" : nodeBadgeCount(app) }}</span>
                   <el-icon v-if="app.children.length" class="console-shell__rail-arrow" :class="{ 'is-open': isAppExpanded(app.id) }">
                     <ArrowRight />
                   </el-icon>
@@ -781,11 +838,11 @@ onMounted(() => {
                       :class="{ 'is-active': isExactActive(item) }"
                       @click="go(item)"
                     >
-                      <el-icon v-if="item.icon" class="console-shell__submenu-icon">
-                        <component :is="item.icon" />
+                      <el-icon class="console-shell__submenu-icon">
+                        <component :is="resolveAppIcon(item.code, item.icon, item.title)" />
                       </el-icon>
-                      <span v-else class="console-shell__submenu-dot" />
                       <span class="console-shell__submenu-text">{{ item.title }}</span>
+                      <span v-if="nodeBadgeCount(item) > 0" class="re-nav-badge">{{ nodeBadgeCount(item) > 99 ? "99+" : nodeBadgeCount(item) }}</span>
                     </button>
                   </div>
                 </transition>
@@ -862,7 +919,7 @@ onMounted(() => {
                         @click="handleAppClick(app)"
                       >
                         <el-icon class="rail-popover-app-icon">
-                          <component :is="resolveAppIcon(app.code, app.icon)" />
+                          <component :is="resolveAppIcon(app.code, app.icon, app.title)" />
                         </el-icon>
                         <span class="rail-popover-app-title">{{ app.title }}</span>
                       </div>
@@ -874,7 +931,9 @@ onMounted(() => {
                           :class="{ 'is-active': isExactActive(item) }"
                           @click="go(item)"
                         >
-                          <span class="rail-popover-sub-dot" />
+                          <el-icon class="rail-popover-sub-icon">
+                            <component :is="resolveAppIcon(item.code, item.icon, item.title)" />
+                          </el-icon>
                           <span class="rail-popover-sub-text">{{ item.title }}</span>
                         </div>
                       </div>
@@ -899,6 +958,7 @@ onMounted(() => {
                     <component :is="group.icon || clusterMetaMap[group.key]?.icon || 'Grid'" />
                   </el-icon>
                   <span class="cluster-parent-title">{{ group.label }}</span>
+                  <span v-if="groupBadgeCount(group) > 0" class="re-nav-badge">{{ groupBadgeCount(group) > 99 ? "99+" : groupBadgeCount(group) }}</span>
                   <el-icon class="cluster-parent-arrow" :class="{ 'is-open': isClusterExpanded(group.key) }">
                     <ArrowRight />
                   </el-icon>
@@ -920,9 +980,10 @@ onMounted(() => {
                         @click="handleAppClick(app)"
                       >
                         <el-icon class="console-shell__rail-icon">
-                          <component :is="resolveAppIcon(app.code, app.icon)" />
+                          <component :is="resolveAppIcon(app.code, app.icon, app.title)" />
                         </el-icon>
                         <span class="console-shell__rail-title">{{ app.title }}</span>
+                        <span v-if="nodeBadgeCount(app) > 0" class="re-nav-badge">{{ nodeBadgeCount(app) > 99 ? "99+" : nodeBadgeCount(app) }}</span>
                         <el-icon v-if="app.children.length" class="console-shell__rail-arrow" :class="{ 'is-open': isAppExpanded(app.id) }">
                           <ArrowRight />
                         </el-icon>
@@ -942,11 +1003,11 @@ onMounted(() => {
                             :class="{ 'is-active': isExactActive(item) }"
                             @click="go(item)"
                           >
-                            <el-icon v-if="item.icon" class="console-shell__submenu-icon">
-                              <component :is="item.icon" />
+                            <el-icon class="console-shell__submenu-icon">
+                              <component :is="resolveAppIcon(item.code, item.icon, item.title)" />
                             </el-icon>
-                            <span v-else class="console-shell__submenu-dot" />
                             <span class="console-shell__submenu-text">{{ item.title }}</span>
+                            <span v-if="nodeBadgeCount(item) > 0" class="re-nav-badge">{{ nodeBadgeCount(item) > 99 ? "99+" : nodeBadgeCount(item) }}</span>
                           </button>
                         </div>
                       </transition>
@@ -1077,7 +1138,7 @@ onMounted(() => {
               @click="switchApp(app)"
             >
               <el-icon class="console-shell__domain-icon">
-                <component :is="resolveAppIcon(app.code, app.icon)" />
+                <component :is="resolveAppIcon(app.code, app.icon, app.title)" />
               </el-icon>
               <span class="console-shell__domain-label">{{ app.title }}</span>
             </button>
@@ -1094,7 +1155,7 @@ onMounted(() => {
                 @click="handleAppClick(app)"
               >
                 <el-icon class="console-shell__domain-icon">
-                  <component :is="resolveAppIcon(app.code, app.icon)" />
+                  <component :is="resolveAppIcon(app.code, app.icon, app.title)" />
                 </el-icon>
                 <span class="console-shell__domain-label">{{ app.title }}</span>
                 <el-icon class="console-shell__top-nav-arrow" style="font-size: 11px; margin-left: 2px;">
@@ -1105,7 +1166,7 @@ onMounted(() => {
                 <el-dropdown-menu class="console-shell__top-flyout">
                   <div class="console-shell__top-flyout-header">
                     <span class="console-shell__top-flyout-icon">
-                      <component :is="resolveAppIcon(app.code, app.icon)" />
+                      <component :is="resolveAppIcon(app.code, app.icon, app.title)" />
                     </span>
                     <strong>{{ app.title }}</strong>
                     <span class="console-shell__top-flyout-count">{{ descendantPages(app).length }} 个功能</span>
@@ -1162,7 +1223,7 @@ onMounted(() => {
                 @click="switchApp(app)"
               >
                 <el-icon class="pinned-pill-icon">
-                  <component :is="resolveAppIcon(app.code, app.icon)" />
+                  <component :is="resolveAppIcon(app.code, app.icon, app.title)" />
                 </el-icon>
                 <span class="pinned-pill-text">{{ app.title }}</span>
               </button>
@@ -1181,7 +1242,7 @@ onMounted(() => {
                   @click="handleAppClick(app)"
                 >
                   <el-icon class="pinned-pill-icon">
-                    <component :is="resolveAppIcon(app.code, app.icon)" />
+                    <component :is="resolveAppIcon(app.code, app.icon, app.title)" />
                   </el-icon>
                   <span class="pinned-pill-text">{{ app.title }}</span>
                   <el-icon class="pinned-pill-arrow">
@@ -1192,7 +1253,7 @@ onMounted(() => {
                   <el-dropdown-menu class="console-shell__top-flyout">
                     <div class="console-shell__top-flyout-header">
                       <span class="console-shell__top-flyout-icon">
-                        <component :is="resolveAppIcon(app.code, app.icon)" />
+                        <component :is="resolveAppIcon(app.code, app.icon, app.title)" />
                       </span>
                       <strong>{{ app.title }}</strong>
                       <span class="console-shell__top-flyout-count">{{ descendantPages(app).length }} 个功能</span>
@@ -1231,7 +1292,7 @@ onMounted(() => {
               @click="switchApp(app)"
             >
               <span class="console-shell__top-nav-icon">
-                <component :is="resolveAppIcon(app.code, app.icon)" />
+                <component :is="resolveAppIcon(app.code, app.icon, app.title)" />
               </span>
               <span class="console-shell__top-nav-title">{{ app.title }}</span>
             </button>
@@ -1250,7 +1311,7 @@ onMounted(() => {
                 @click="handleAppClick(app)"
               >
                 <span class="console-shell__top-nav-icon">
-                  <component :is="resolveAppIcon(app.code, app.icon)" />
+                  <component :is="resolveAppIcon(app.code, app.icon, app.title)" />
                 </span>
                 <span class="console-shell__top-nav-title">{{ app.title }}</span>
                 <el-icon class="console-shell__top-nav-arrow">
@@ -1261,7 +1322,7 @@ onMounted(() => {
                 <el-dropdown-menu class="console-shell__top-flyout">
                   <div class="console-shell__top-flyout-header">
                     <span class="console-shell__top-flyout-icon">
-                      <component :is="resolveAppIcon(app.code, app.icon)" />
+                      <component :is="resolveAppIcon(app.code, app.icon, app.title)" />
                     </span>
                     <strong>{{ app.title }}</strong>
                     <span class="console-shell__top-flyout-count">{{ descendantPages(app).length }} 个功能</span>
@@ -1328,7 +1389,10 @@ onMounted(() => {
             @change-locale="handleLocaleChange"
           />
 
-          <el-tooltip content="AI 大模型智能助手 (DeepSeek / GPT-4o)" placement="bottom">
+          <el-tooltip
+            :content="route.path.startsWith('/apps/real_estate') && !authStore.isSuperAdmin ? '顾问 AI 实战副驾驶（秒回外挂 / 客户对练）' : 'AI 大模型智能助手'"
+            placement="bottom"
+          >
             <button
               class="console-shell__ai-btn"
               type="button"
@@ -1336,7 +1400,7 @@ onMounted(() => {
               @click="openAiAssistant"
             >
               <el-icon class="ai-sparkle-icon"><Cpu /></el-icon>
-              <span class="ai-btn-label">AI 助手</span>
+              <span class="ai-btn-label">{{ route.path.startsWith('/apps/real_estate') && !authStore.isSuperAdmin ? "AI 副驾驶" : "AI 助手" }}</span>
             </button>
           </el-tooltip>
 
@@ -1344,13 +1408,13 @@ onMounted(() => {
 
           <span
             class="console-shell__scope-badge"
-            :class="isPlatformScope ? 'is-platform' : 'is-tenant'"
-            :title="isPlatformScope ? '平台级运营与资源统筹视角' : '当前企业独立工作空间'"
+            :class="authStore.isSuperAdmin ? 'is-platform' : 'is-tenant'"
+            :title="workspaceScopeLabel"
           >
-            {{ isPlatformScope ? "平台运营总控" : "企业空间管理" }}
+            {{ workspaceScopeLabel }}
           </span>
 
-          <TenantSwitcher />
+          <TenantSwitcher v-if="showTenantSwitcher" />
 
           <el-dropdown trigger="click">
             <button class="console-shell__user-trigger" aria-label="用户菜单">
@@ -1388,11 +1452,11 @@ onMounted(() => {
                 </el-dropdown-item>
                 <el-dropdown-item @click="router.push('/profile')">
                   <el-icon><User /></el-icon>
-                  <span>个人中心 (Profile)</span>
+                  <span>个人中心</span>
                 </el-dropdown-item>
-                <el-dropdown-item @click="openServerMonitor">
+                <el-dropdown-item v-if="canViewServerMonitor" @click="openServerMonitor">
                   <el-icon><Monitor /></el-icon>
-                  <span>服务监控 (APM)</span>
+                  <span>服务监控</span>
                 </el-dropdown-item>
                 <el-dropdown-item divided @click="handleLogout">
                   <el-icon><SwitchButton /></el-icon>
@@ -1653,6 +1717,7 @@ onMounted(() => {
 
     <!-- AI 大模型智能助手抽屉 -->
     <AiAssistantDrawer ref="aiAssistantRef" />
+    <ReAdvisorAiToolkitDrawer v-model="reAdvisorAiVisible" initial-tab="reply" />
 
     <!-- 全局 ⌘K 盲打搜索与指令中心 -->
     <CommandPaletteDialog v-model:visible="commandPaletteVisible" />
@@ -4485,5 +4550,23 @@ html.dark[data-surface="glass"] .console-shell__top-dock {
     inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
     inset 0 0 0 1px rgba(255, 255, 255, 0.05),
     0 12px 28px -10px rgba(0, 0, 0, 0.48);
+}
+
+.re-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: auto;
+  margin-right: 4px;
+  border-radius: 99px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
 }
 </style>

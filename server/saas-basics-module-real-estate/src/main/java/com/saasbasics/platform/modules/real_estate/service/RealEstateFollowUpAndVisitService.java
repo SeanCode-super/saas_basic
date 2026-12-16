@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class RealEstateFollowUpAndVisitService {
     @org.springframework.beans.factory.annotation.Autowired private org.springframework.beans.factory.ObjectProvider<RealEstateSalesReviewService> salesReviews;
+    @org.springframework.beans.factory.annotation.Autowired private org.springframework.beans.factory.ObjectProvider<RealEstateAiConversionService> aiConversion;
 
     private static final Set<String> SALES_ADVANCE_STAGES = Set.of("NEW", "CONTACTED", "VISITING", "NEGOTIATING", "DEFERRED", "LOST");
     private static final Set<String> ACTIVE_CHANNELS = Set.of("CALL", "WECHAT", "ONSITE", "ONLINE_TOUR");
@@ -45,6 +46,8 @@ public class RealEstateFollowUpAndVisitService {
     private final RealEstatePoolAndTransferService poolService;
     private final ObjectMapper objectMapper;
     private final RealEstateTradeAndMatchService roomMatching;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ReSmartReminderMapper smartReminderMapper;
 
     public RealEstateFollowUpAndVisitService(
             ReOpportunityMapper opportunityMapper,
@@ -184,6 +187,12 @@ public class RealEstateFollowUpAndVisitService {
                     "FOLLOW_UP", nonBlankOr(req.nextAction(), "跟进客户 " + opp.getOpportunityCode()),
                     req.nextDueAt().toLocalDate(), req.nextDueAt(), req.nextDueAt().plusMinutes(30),
                     false, "NORMAL", req.nextDueAt().minusMinutes(15), actor.userId(), now);
+        }
+
+        RealEstateAiConversionService conv = aiConversion.getIfAvailable();
+        if (conv != null) {
+            String fullText = Objects.toString(req.quoteOrSummary(), "") + " " + Objects.toString(req.interestsAndObjections(), "");
+            conv.inspectTextForBypassRisk(tenantId, opp.getId(), opp.getTitle(), actor.userId(), actor.username(), "跟进记录", fullText);
         }
 
         return followUpResponses(List.of(fu),opp).getFirst();
@@ -712,6 +721,11 @@ public class RealEstateFollowUpAndVisitService {
         plan.setUpdatedAt(LocalDateTime.now());
         plan.setUpdatedBy(actor.userId());
         workPlanMapper.updateById(plan);
+        if (smartReminderMapper != null) {
+            try {
+                smartReminderMapper.markPlanNotificationsRead(tenantId, actor.userId(), plan.getOpportunityId(), plan.getTitle());
+            } catch (Exception ignored) {}
+        }
         return toPlanResponse(plan);
     }
 
@@ -729,6 +743,11 @@ public class RealEstateFollowUpAndVisitService {
         plan.setUpdatedAt(LocalDateTime.now());
         plan.setUpdatedBy(actor.userId());
         workPlanMapper.updateById(plan);
+        if (smartReminderMapper != null) {
+            try {
+                smartReminderMapper.markPlanNotificationsRead(tenantId, actor.userId(), plan.getOpportunityId(), plan.getTitle());
+            } catch (Exception ignored) {}
+        }
         return toPlanResponse(plan);
     }
 

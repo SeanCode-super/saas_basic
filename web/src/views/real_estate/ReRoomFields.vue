@@ -2,7 +2,7 @@
 import { nextTick, ref, useId } from "vue";
 import { measurementFields, roomTypes, type OpeningRoom } from "../../../../shared/real-estate/project";
 
-defineProps<{ buildings?: string[] }>();
+defineProps<{ buildings?: string[]; lockIdentity?: boolean }>();
 const room = defineModel<OpeningRoom>({ required: true });
 const buildingList = useId();
 const roomInput = ref<{focus():void}>();
@@ -14,12 +14,12 @@ defineExpose({focusRoom});
 <template>
   <div class="room-fields">
     <label><span>楼栋<i aria-hidden="true">*</i></span>
-      <input class="room-building" aria-label="楼栋" :list="buildingList" :value="room.buildingCode" maxlength="64" aria-required="true" placeholder="选择或填写楼栋"
+      <input class="room-building" aria-label="楼栋" :list="buildingList" :value="room.buildingCode" :disabled="lockIdentity" maxlength="64" aria-required="true" placeholder="选择或填写楼栋"
         @input="change({buildingCode:($event.target as HTMLInputElement).value})"/>
       <datalist :id="buildingList"><option v-for="code in buildings" :key="code" :value="code"/></datalist>
     </label>
-    <label>单元<el-input :model-value="room.unitNo" maxlength="32" @update:model-value="change({unitNo:$event})"/></label>
-    <label><span>房号<i aria-hidden="true">*</i></span><el-input ref="roomInput" aria-label="房号" :model-value="room.roomNo" maxlength="32" placeholder="如 701" aria-required="true" @update:model-value="change({roomNo:$event})"/></label>
+    <label>单元<el-input :model-value="room.unitNo" :disabled="lockIdentity" maxlength="32" @update:model-value="change({unitNo:$event})"/></label>
+    <label><span>房号<i aria-hidden="true">*</i></span><el-input ref="roomInput" aria-label="房号" :model-value="room.roomNo" :disabled="lockIdentity" maxlength="32" placeholder="如 701" aria-required="true" @update:model-value="change({roomNo:$event})"/></label>
     <label>楼层<el-input-number :model-value="room.floorNo" :controls="false" @update:model-value="change({floorNo:$event})"/></label>
     <label><span>总价（元）<i aria-hidden="true">*</i></span><el-input-number aria-label="总价（元）" :model-value="room.totalPrice" :min="0.01" :precision="2" :controls="false" aria-required="true" placeholder="填写整套房的价格" @update:model-value="change({totalPrice:$event})"/></label>
     <label>户型<el-input :model-value="room.layoutText" @update:model-value="change({layoutText:$event})"/></label>

@@ -126,8 +126,21 @@ public final class ReV13Dtos {
             String unitLabel,
             String layoutText,
             BigDecimal areaSqm,
-            BigDecimal totalPrice, List<String> approvedBenefits
+            BigDecimal totalPrice,
+            List<String> approvedBenefits,
+            String floorPlanImageUrl,
+            String floorPlanName
     ) {
+        public PublicShareUnitCard(
+                Long unitId,
+                String projectName,
+                String unitLabel,
+                String layoutText,
+                BigDecimal areaSqm,
+                BigDecimal totalPrice,
+                List<String> approvedBenefits) {
+            this(unitId, projectName, unitLabel, layoutText, areaSqm, totalPrice, approvedBenefits, null, null);
+        }
     }
 
     public record PublicShareGuestViewResponse(

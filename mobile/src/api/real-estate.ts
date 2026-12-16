@@ -10,8 +10,11 @@ import type { MapPoint, PlaceSearch } from "../utils/re-project-location";
 
 export interface MobileReOpportunitySummary {
   familyId?: number;
-  originChannel?:string;
-  originalSource?:string;
+  sourceType?: string;
+  originChannel?: string;
+  originalSource?: string;
+  primaryCustomerName?: string;
+  primaryCustomerPhoneMasked?: string;
   id: number;
   opportunityCode: string;
   title: string;
@@ -637,4 +640,388 @@ export function apiCreateOrUpdateReProject(payload: {
 
 export function apiSyncFieldDraft(draft:import("../utils/re-offline-cache").FieldDraft) {
   return request<{resolutionStatus:string}>({url:"/api/real-estate/offline/sync-draft",method:"POST",data:draft,silent:true});
+}
+
+// ============================================================
+// 移动端穿透式管理 & AI 赋能接口（与 PC 端共用同一套后端）
+// ============================================================
+
+export type MobileSubtreePeriod = "DAY" | "WEEK" | "MONTH" | "QUARTER" | "YEAR";
+
+export function apiGetReCockpitOrgTree() {
+  return request<any>({ url: "/api/real-estate/cockpit/org-tree", method: "GET" });
+}
+
+export function apiGetReCockpitOverview(deptId?: number, month?: string) {
+  return request<any>({
+    url: "/api/real-estate/cockpit/overview",
+    method: "GET",
+    params: { deptId, month }
+  });
+}
+
+export function apiGetReSubtreeDossier(params: {
+  deptId?: number;
+  userId?: number;
+  periodType?: MobileSubtreePeriod;
+}) {
+  return request<any>({
+    url: "/api/real-estate/governance/subtree/dossier",
+    method: "GET",
+    params
+  });
+}
+
+export function apiListReSubtreeApprovals(params: { deptId?: number; userId?: number }) {
+  return request<any[]>({
+    url: "/api/real-estate/governance/subtree/approvals",
+    method: "GET",
+    params
+  });
+}
+
+export function apiDecideReSubtreeApproval(payload: {
+  itemType: "QUOTE" | "LEAVE" | "COOP";
+  itemId: number;
+  approved: boolean;
+  comment?: string;
+}) {
+  return request<any>({
+    url: "/api/real-estate/governance/subtree/approvals/decide",
+    method: "POST",
+    data: payload
+  });
+}
+
+export function apiListReSubtreeOpportunities(params: {
+  deptId?: number;
+  userId?: number;
+  overdueOnly?: boolean;
+}) {
+  return request<any[]>({
+    url: "/api/real-estate/governance/subtree/opportunities",
+    method: "GET",
+    params
+  });
+}
+
+export function apiListReSubtreePeers() {
+  return request<any[]>({
+    url: "/api/real-estate/governance/subtree/peers",
+    method: "GET"
+  });
+}
+
+export function apiReassignReSubtreeOpportunities(payload: {
+  opportunityIds: number[];
+  targetUserId: number;
+  reason?: string;
+}) {
+  return request<any>({
+    url: "/api/real-estate/governance/subtree/opportunities/reassign",
+    method: "POST",
+    data: payload
+  });
+}
+
+export function apiDropReSubtreeOpportunities(payload: {
+  opportunityIds: number[];
+  reason?: string;
+}) {
+  return request<any>({
+    url: "/api/real-estate/governance/subtree/opportunities/drop-pool",
+    method: "POST",
+    data: payload
+  });
+}
+
+export function apiGetReSubtreeFinanceLedger(params: {
+  deptId?: number;
+  userId?: number;
+  periodType?: MobileSubtreePeriod;
+}) {
+  return request<any>({
+    url: "/api/real-estate/governance/subtree/finance-ledger",
+    method: "GET",
+    params
+  });
+}
+
+export function apiGetReSubtreeRiskAudit(params: {
+  deptId?: number;
+  userId?: number;
+  periodType?: MobileSubtreePeriod;
+}) {
+  return request<any>({
+    url: "/api/real-estate/governance/subtree/risk-audit",
+    method: "GET",
+    params
+  });
+}
+
+export function apiGenerateReDealCopilot(opportunityId: number) {
+  return request<any>({
+    url: `/api/real-estate/ai/opportunities/${opportunityId}/copilot`,
+    method: "POST",
+    data: {}
+  });
+}
+
+export function apiGenerateReBuyerProposal(
+  opportunityId: number,
+  payload?: { downPaymentPct?: number; loanYears?: number; annualRatePct?: number }
+) {
+  return request<any>({
+    url: `/api/real-estate/ai/opportunities/${opportunityId}/proposal`,
+    method: "POST",
+    data: payload || {}
+  });
+}
+
+export function apiCreateReFollowUp(payload: {
+  opportunityId: number;
+  channel: string;
+  effectiveComm: boolean;
+  quoteOrSummary: string;
+  nextAction?: string;
+  nextDueAt?: string;
+}) {
+  return request<any>({
+    url: "/api/real-estate/follow-ups",
+    method: "POST",
+    data: payload
+  });
+}
+
+export interface ReMobileTimelineEvent {
+  id: string;
+  eventType: "CREATE" | "DISPATCH" | "REASSIGN" | "VISIT" | "FOLLOWUP" | "ORDER" | string;
+  statusCode: string;
+  statusLabel: string;
+  badgeType: "primary" | "success" | "warning" | "danger" | "info" | string;
+  title: string;
+  summary: string;
+  operatorName: string;
+  occurredAt: string;
+  projectName?: string;
+  extraLabel?: string;
+}
+
+export interface ReMobileDispatchTarget {
+  userId: number;
+  userName: string;
+  deptId?: number;
+  deptName?: string;
+}
+
+export interface ReMobileDispatchRow {
+  opportunityId: number;
+  title: string;
+  sourceChannel?: string;
+  dispatchNote?: string;
+  budgetMin?: number | null;
+  budgetMax?: number | null;
+  stage: string;
+  intentLevel: number;
+  nextAction?: string;
+  nextActionDueAt?: string;
+  overdue: boolean;
+  ownerUserId: number;
+  ownerUserName: string;
+  ownerDeptName?: string;
+  dispatcherUserId?: number;
+  dispatcherUserName?: string;
+  dispatchedAt?: string;
+  reassignCount: number;
+  followUpCount: number;
+  lastFollowUpAt?: string;
+  lastFollowUpSummary?: string;
+  visitCount: number;
+}
+
+export interface ReMobileDispatchLedger {
+  totalDispatched: number;
+  todayDispatched: number;
+  uncontactedCount: number;
+  activeFollowingCount: number;
+  overdueCount: number;
+  dealCount: number;
+  lostCount: number;
+  items: ReMobileDispatchRow[];
+}
+
+export function apiGetReOpportunityTimeline(opportunityId: number) {
+  return request<ReMobileTimelineEvent[]>({
+    url: `/api/real-estate/opportunities/${opportunityId}/timeline`,
+    method: "GET"
+  });
+}
+
+export function apiListReDispatchTargets() {
+  return request<ReMobileDispatchTarget[]>({
+    url: "/api/real-estate/opportunities/dispatch-targets",
+    method: "GET"
+  });
+}
+
+export function apiGetReDispatchLedger(params?: { keyword?: string }) {
+  return request<ReMobileDispatchLedger>({
+    url: "/api/real-estate/opportunities/dispatch-ledger",
+    method: "GET",
+    params
+  });
+}
+
+export function apiDispatchReCompanyLead(payload: {
+  targetUserId: number;
+  customerSalutation: string;
+  customerMobile?: string;
+  title?: string;
+  originalSource?: string;
+  budgetMin?: number;
+  budgetMax?: number;
+  nextAction?: string;
+  dispatchNote?: string;
+}) {
+  return request<{ opportunityId: number; targetUserName: string; message: string }>({
+    url: "/api/real-estate/opportunities/dispatch",
+    method: "POST",
+    data: payload
+  });
+}
+
+export function apiReassignReDispatchedLead(
+  opportunityId: number,
+  payload: { targetUserId: number; reason?: string }
+) {
+  return request<{ opportunityId: number; targetUserName: string; message: string }>({
+    url: `/api/real-estate/opportunities/dispatch/${opportunityId}/reassign`,
+    method: "POST",
+    data: payload
+  });
+}
+
+export function apiNudgeReDispatchedLead(opportunityId: number, payload?: { message?: string }) {
+  return request<{ opportunityId: number; targetUserName: string; message: string }>({
+    url: `/api/real-estate/opportunities/dispatch/${opportunityId}/nudge`,
+    method: "POST",
+    data: payload || {}
+  });
+}
+
+export interface ReMobileFilingRecord {
+  id: number;
+  opportunityId: number;
+  projectId: number;
+  projectName: string;
+  filingContactName?: string;
+  filingContactPhone?: string;
+  customerName?: string;
+  customerPhoneMasked?: string;
+  advisorUserId: number;
+  advisorName?: string;
+  advisorPhone?: string;
+  expectedVisitAt?: string;
+  protectionDays: number;
+  expiresAt: string;
+  effectiveStatus: "ACTIVE" | "EXPIRING_SOON" | "EXPIRED" | "VISITED" | string;
+  statusLabel: string;
+  remainingHours: number;
+  countdownText: string;
+  filingText: string;
+  remark?: string;
+  createdAt: string;
+}
+
+export function apiListReOpportunityFilings(opportunityId: number) {
+  return request<ReMobileFilingRecord[]>({
+    url: `/api/real-estate/opportunities/${opportunityId}/filings`,
+    method: "GET"
+  });
+}
+
+export function apiCreateReOpportunityFiling(
+  opportunityId: number,
+  payload: {
+    projectId: number;
+    expectedVisitAt?: string;
+    protectionDays?: number;
+    remark?: string;
+  }
+) {
+  return request<ReMobileFilingRecord>({
+    url: `/api/real-estate/opportunities/${opportunityId}/filings`,
+    method: "POST",
+    data: payload
+  });
+}
+
+export function apiRenewReFiling(filingId: number, protectionDays?: number) {
+  return request<ReMobileFilingRecord>({
+    url: `/api/real-estate/filings/${filingId}/renew`,
+    method: "POST",
+    data: protectionDays ? { protectionDays } : {}
+  });
+}
+
+export function apiMarkReFilingVisited(filingId: number) {
+  return request<ReMobileFilingRecord>({
+    url: `/api/real-estate/filings/${filingId}/mark-visited`,
+    method: "POST",
+    data: {}
+  });
+}
+
+export function apiListAllReFilings(params?: {
+  status?: string;
+  projectId?: number;
+  keyword?: string;
+}) {
+  return request<ReMobileFilingRecord[]>({
+    url: "/api/real-estate/filings/ledger",
+    method: "GET",
+    params
+  });
+}
+
+export function apiExtractReLeadFromChat(rawText: string, sourceHint?: string) {
+  return request<any>({
+    url: "/api/real-estate/ai/extract-lead",
+    method: "POST",
+    data: { rawText, sourceHint }
+  });
+}
+
+export function apiGetReConversionRadar(sourceFilter = "ALL") {
+  return request<any>({
+    url: "/api/real-estate/ai/conversion-radar",
+    method: "GET",
+    params: { sourceFilter }
+  });
+}
+
+export function apiNudgeReOpportunityConversion(
+  opportunityId: number,
+  payload?: { actionTitle?: string; customScript?: string }
+) {
+  return request<any>({
+    url: `/api/real-estate/ai/opportunities/${opportunityId}/conversion-nudge`,
+    method: "POST",
+    data: payload || {}
+  });
+}
+
+export function apiListReProjectFloorPlans(projectId: number) {
+  return request<any[]>({
+    url: `/api/real-estate/projects/${projectId}/floor-plans`,
+    method: "GET"
+  });
+}
+
+export function apiListReVisitorRadar(opportunityId?: number, limit = 8) {
+  return request<any[]>({
+    url: "/api/real-estate/radar/recent",
+    method: "GET",
+    params: { opportunityId, limit }
+  });
 }

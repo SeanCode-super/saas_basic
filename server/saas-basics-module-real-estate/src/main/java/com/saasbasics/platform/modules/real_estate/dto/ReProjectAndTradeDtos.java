@@ -90,7 +90,9 @@ public final class ReProjectAndTradeDtos {
             String receivingLegalEntity,
             List<ProjectContactItem> contacts,
             List<FaqWhitelistItem> faqWhitelist,
-            @jakarta.validation.Valid ProjectRegistration registration
+            @jakarta.validation.Valid ProjectRegistration registration,
+            String filingContactName,
+            String filingContactPhone
     ) {
         public ProjectCreateRequest(
             @NotBlank String projectCode,
@@ -117,7 +119,36 @@ public final class ReProjectAndTradeDtos {
         ) {
             this(projectCode, projectName, registeredName, city, district, address, salesOfficeAddress, longitude, latitude,
                     coordSystem, panoramaUrl, businessHours, developerName, agencyName, propertyCompany, saleMode, saleStatus,
-                    inventoryFreshnessHours, receivingLegalEntity, contacts, faqWhitelist, null);
+                    inventoryFreshnessHours, receivingLegalEntity, contacts, faqWhitelist, null, null, null);
+        }
+
+        public ProjectCreateRequest(
+            @NotBlank String projectCode,
+            @NotBlank String projectName,
+            String registeredName,
+            @NotBlank String city,
+            String district,
+            String address,
+            String salesOfficeAddress,
+            BigDecimal longitude,
+            BigDecimal latitude,
+            String coordSystem,
+            String panoramaUrl,
+            String businessHours,
+            String developerName,
+            String agencyName,
+            String propertyCompany,
+            String saleMode,
+            String saleStatus,
+            Integer inventoryFreshnessHours,
+            String receivingLegalEntity,
+            List<ProjectContactItem> contacts,
+            List<FaqWhitelistItem> faqWhitelist,
+            @jakarta.validation.Valid ProjectRegistration registration
+        ) {
+            this(projectCode, projectName, registeredName, city, district, address, salesOfficeAddress, longitude, latitude,
+                    coordSystem, panoramaUrl, businessHours, developerName, agencyName, propertyCompany, saleMode, saleStatus,
+                    inventoryFreshnessHours, receivingLegalEntity, contacts, faqWhitelist, registration, null, null);
         }
     }
 
@@ -230,6 +261,8 @@ public final class ReProjectAndTradeDtos {
             String businessHours,
             String developerName,
             String agencyName,
+            String filingContactName,
+            String filingContactPhone,
             String propertyCompany,
             String saleMode,
             String saleStatus,

@@ -38,25 +38,32 @@
 }
 .estate-page[class] :is(.field,.row-title,.card-head,.re-card-top,.re-row-actions,.re-actions,.trade-actions,.re-search-row,.re-quick-bar){min-width:0;gap:8px;flex-wrap:wrap}
 .estate-page[class] :is(.field,.row-title,.card-head,.re-card-top)>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
-.estate-page[class] button{max-width:100%;line-height:1.4;margin-left:0;margin-right:0;white-space:normal;overflow-wrap:anywhere}
-.estate-page[class] :is(.re-btn,.re-submit-btn,.re-add-btn,.re-search-btn,.re-mini-btn,.re-drop-btn,.re-pill-btn,.trade-actions button,.buttons button,.trade-header button,.agenda-reset,.evidence>button){
-  display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 12px;margin:0;border-radius:var(--ios-radius-sm);font-size:14px;font-weight:550;
+.estate-page[class] button{max-width:100%;line-height:1.25;margin-left:0;margin-right:0;white-space:normal;overflow-wrap:anywhere}
+.estate-page[class] :is(.re-btn,.re-submit-btn,.re-add-btn,.re-search-btn,.re-mini-btn,.re-drop-btn,.trade-actions button,.buttons button,.trade-header button,.agenda-reset,.evidence>button){
+  display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 12px;margin:0;border-radius:10px;font-size:13px;font-weight:600;line-height:1.2;
 }
 .estate-page[class] :is(.re-btn-primary,.re-primary,.re-add-btn,.re-search-btn,.re-submit-btn,.re-pill-btn.active,button[type="primary"]):not([disabled]){
-  background:var(--ios-primary);color:white;border-color:var(--ios-primary);
+  background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border-color:#2563eb;
 }
-.estate-page[class] :is(.re-btn-secondary,.re-secondary,.agenda-reset,.re-mini-btn,.trade-actions button:not([type]),.buttons button:not([type]),.evidence>button){background:#edf3fd;border:1px solid #d5e2f3;color:var(--ios-primary-dark)}
+.estate-page[class] :is(.re-btn-secondary,.re-secondary,.agenda-reset,.re-mini-btn,.trade-actions button:not([type]),.buttons button:not([type]),.evidence>button){background:#eff6ff;border:1px solid #dbeafe;color:#1d4ed8}
 .estate-page[class] .agenda-reset{margin:0 0 12px}.estate-page[class] .evidence{margin:12px 0}
 .estate-page[class] :is(.re-input,.re-textarea,.buyer-input,.re-search-input,.trade-form input,.work-forms input,.work-forms textarea,.choice,.re-picker-box,.choice-value){
   min-width:0;max-width:100%;border:1px solid #cbd6e3;border-radius:var(--ios-radius-sm);background:var(--ios-glass-bg-elevated);color:var(--ios-text-primary);box-sizing:border-box;
 }
+.estate-page[class] button::after{border:none}
 .estate-page[class] :is(input,textarea,picker){min-width:0;max-width:100%}
+.estate-page[class] input,.estate-page[class] uni-input{min-height:36px;box-sizing:border-box}
+.estate-page[class] .uni-input-wrapper{height:100%;display:flex;align-items:center}
 .estate-page[class] .re-sheet-mask{z-index:1000;align-items:flex-end;justify-content:center}
 .estate-page[class] .re-sheet-body{box-sizing:border-box;width:100%;max-width:430px;max-height:86vh;max-height:86dvh;overflow-y:auto;overscroll-behavior:contain;padding:18px 16px calc(18px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;background:var(--ios-glass-bg-elevated)}
 .estate-page[class] .re-sheet-body :is(.re-input,.re-textarea){width:100%}
-.estate-page[class] .re-date-pills{display:flex;align-items:center;flex-wrap:wrap;gap:5px}.estate-page[class] .re-date-pills .re-pill-btn{padding:7px 10px;font-size:13px}
-.estate-page[class] .re-date-pills picker .re-pill-btn{display:flex;align-items:center}
-.estate-page[class] .re-quick-bar .re-btn,.estate-page[class] .re-row-actions .re-btn{flex:1 1 88px}
+.estate-page[class] .re-date-pills{display:inline-flex;align-items:center;gap:4px;padding:3px;border-radius:11px;background:#eaf0f7;flex-wrap:nowrap}
+.estate-page[class] .re-date-pills .re-pill-btn{display:inline-flex;align-items:center;justify-content:center;height:30px;min-height:30px;padding:0 10px;border-radius:8px;font-size:12px;font-weight:600;color:#475569;background:transparent;border:none;margin:0;line-height:1;box-sizing:border-box}
+.estate-page[class] .re-date-pills .re-pill-btn.active{background:#fff;color:#1d4ed8;box-shadow:0 1px 4px rgba(15,23,42,.08)}
+.estate-page[class] .re-date-pills picker{display:inline-flex;align-items:center}
+.estate-page[class] .re-quick-bar{display:grid !important;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.estate-page[class] .re-quick-bar .re-btn{width:100%;height:38px;min-height:38px;padding:0 6px;font-size:12.5px;border-radius:10px}
+.estate-page[class] .re-row-actions .re-btn{flex:1 1 88px;height:36px;min-height:36px}
 .estate-page[class] .re-btn[disabled],.estate-page[class] button[disabled]{opacity:.62}
 .estate-page button:focus-visible,.mobile-workbench button:focus-visible{outline:2px solid var(--ios-primary);outline-offset:2px}
 @media(max-width:360px){.estate-page[class]{padding-left:10px;padding-right:10px}.estate-page[class] .re-wb-header{align-items:flex-start}.estate-page[class] .re-quick-bar .re-btn{padding:8px}}

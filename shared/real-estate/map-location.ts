@@ -1,4 +1,4 @@
-export const DEFAULT_PROJECT_CITY = "秦皇岛市";
+export const DEFAULT_PROJECT_CITY = "北京市";
 export const DEFAULT_MAP_ZOOM = 13;
 
 // City viewport only. A project acquires coordinates when the user selects a place or a point.

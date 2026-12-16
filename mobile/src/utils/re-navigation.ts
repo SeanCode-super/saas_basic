@@ -58,12 +58,13 @@ export function mobileWorkUrl(domain:string,page:string,id?:string|number){
   const link=domain+"/"+page;
   const native: Record<string,[string,string?]>={
     "work/today":["workbench","today"],"work/calendar":["workbench","today"],"work/tasks":["workbench","today"],
-    "customers/families":["opportunities"],"customers/opportunities":["opportunities"],"customers/pool":["workbench","pool"],
-    "visits/schedule":["workbench","today"],"visits/recordings":["workbench","ai"],"oa/leave":["workbench","leave"],
+    "customers/families":["opportunities"],"customers/opportunities":["opportunities"],"customers/pool":["workbench","pool"],"customers/dispatch":["dispatch"],
+    "visits/schedule":["workbench","today"],"oa/leave":["workbench","leave"],
     "projects/list":["projects"],"projects/inventory":["projects"],"projects/materials":["projects"],"projects/checks":["projects"],"projects/pricing":["projects"],
     "matching/recommendations":["projects"],"matching/shares":["projects"],
     "funds/expenses":["finance","expenses"],"contracts/orders":["trade","orders"],"contracts/buyers":["trade","orders"],"contracts/quotes":["trade","quotes"],"contracts/claims":["trade","orphan"],
-    "onsite/holds":["trade","holds"],"commissions/mine":["finance","ledgers"],"commissions/disputes":["finance","disputes"]
+    "onsite/holds":["trade","holds"],"commissions/mine":["finance","ledgers"],"commissions/disputes":["finance","disputes"],
+    "team/roster":["team"],"team/pipeline":["team","opportunities"],"team/coaching":["team"],"analytics/targets":["team"],"analytics/rankings":["team"]
   };
   const target=native[link];
   return "/pages/real-estate/"+(target?.[0] || "queue")+"?domain="+encodeURIComponent(domain)+"&page="+encodeURIComponent(page)

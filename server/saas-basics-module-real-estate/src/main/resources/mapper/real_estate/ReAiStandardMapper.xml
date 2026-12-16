@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReAiStandardMapper">
+
+    <select id="findProfile" resultType="map">
+        SELECT *
+        FROM biz_re_ai_analysis_profile
+        WHERE tenant_id = #{tenantId}
+        LIMIT 1
+    </select>
+
+    <insert id="upsertProfile">
+        INSERT INTO biz_re_ai_analysis_profile (
+            tenant_id, profile_name, active_model_hint, system_role_prompt,
+            sop_weights_json, company_playbook_json, forbidden_redlines_json,
+            strict_json_schema_enabled, updated_by
+        ) VALUES (
+            #{tenantId},
+            COALESCE(#{profileName}, '房产渠道多模型统一AI分析规范'),
+            COALESCE(#{activeModelHint}, 'AUTO_PLATFORM_LLM'),
+            #{systemRolePrompt},
+            #{sopWeightsJson},
+            #{companyPlaybookJson},
+            #{forbiddenRedlinesJson},
+            #{strictJsonSchemaEnabled},
+            #{updatedBy}
+        )
+        ON DUPLICATE KEY UPDATE
+            profile_name = VALUES(profile_name),
+            active_model_hint = VALUES(active_model_hint),
+            system_role_prompt = VALUES(system_role_prompt),
+            sop_weights_json = VALUES(sop_weights_json),
+            company_playbook_json = VALUES(company_playbook_json),
+            forbidden_redlines_json = VALUES(forbidden_redlines_json),
+            strict_json_schema_enabled = VALUES(strict_json_schema_enabled),
+            updated_by = VALUES(updated_by),
+            updated_at = NOW()
+    </insert>
+
+    <select id="findOpportunityFullMeta" resultType="map">
+        SELECT o.id, o.opportunity_code, o.title, o.stage, o.intent_level,
+               o.owner_user_id, o.owner_user_name, o.origin_channel, o.original_source,
+               o.source_type, o.budget_min, o.budget_max, o.in_pool, o.protection_until,
+               o.next_action, o.created_at, o.updated_at,
+               COALESCE(
+                   (SELECT fm.mobile_masked FROM biz_re_family_member fm
+                    WHERE fm.tenant_id = o.tenant_id AND fm.family_id = o.family_id AND fm.deleted = 0
+                    ORDER BY fm.is_primary_contact DESC, fm.id ASC LIMIT 1),
+                   ''
+               ) AS phone_masked
+        FROM biz_re_opportunity o
+        WHERE o.tenant_id = #{tenantId}
+          AND o.id = #{opportunityId}
+          AND o.deleted = 0
+        LIMIT 1
+    </select>
+
+    <select id="listOpportunityCalls" resultType="map">
+        SELECT id, scene_type, project_name, direction, connect_status, duration_sec, valid_call,
+               transcript_text, ai_summary, risk_flag, risk_reason, started_at
+        FROM biz_re_call_record
+        WHERE tenant_id = #{tenantId}
+          AND opportunity_id = #{opportunityId}
+          AND deleted = 0
+        ORDER BY started_at DESC, id DESC
+        LIMIT 20
+    </select>
+
+    <select id="listOpportunityWechats" resultType="map">
+        SELECT id, sender_role, msg_type, content_text, recalled, risk_flag, risk_reason, sent_at
+        FROM biz_re_wechat_message
+        WHERE tenant_id = #{tenantId}
+          AND opportunity_id = #{opportunityId}
+          AND deleted = 0
+        ORDER BY sent_at DESC, id DESC
+        LIMIT 30
+    </select>
+
+    <select id="listOpportunityFollowups" resultType="map">
+        SELECT id, channel, effective_comm, quote_or_summary, next_action, occurred_at
+        FROM biz_re_follow_up
+        WHERE tenant_id = #{tenantId}
+          AND opportunity_id = #{opportunityId}
+          AND deleted = 0
+        ORDER BY occurred_at DESC, id DESC
+        LIMIT 20
+    </select>
+
+    <select id="listOpportunityFilings" resultType="map">
+        SELECT f.id, f.project_id,
+               COALESCE(p.project_name, CONCAT('项目#', f.project_id)) AS project_name,
+               f.filing_status, f.protect_until, f.created_at
+        FROM biz_re_project_filing f
+        LEFT JOIN biz_re_project p ON p.id = f.project_id AND p.tenant_id = f.tenant_id
+        WHERE f.tenant_id = #{tenantId}
+          AND f.opportunity_id = #{opportunityId}
+        ORDER BY f.created_at DESC, f.id DESC
+        LIMIT 15
+    </select>
+
+    <select id="listOpportunityVisits" resultType="map">
+        SELECT id, project_code, visit_mode, status, scheduled_start_at, created_at
+        FROM biz_re_visit_appointment
+        WHERE tenant_id = #{tenantId}
+          AND opportunity_id = #{opportunityId}
+          AND deleted = 0
+        ORDER BY created_at DESC, id DESC
+        LIMIT 15
+    </select>
+
+    <select id="countOpportunityTradeProgress" resultType="map">
+        SELECT
+            (SELECT COUNT(*) FROM biz_re_quote q WHERE q.tenant_id = #{tenantId} AND q.opportunity_id = #{opportunityId}) AS quote_count,
+            (SELECT COUNT(*) FROM biz_re_unit_hold_request h WHERE h.tenant_id = #{tenantId} AND h.opportunity_id = #{opportunityId}) AS hold_count,
+            (SELECT COUNT(*) FROM biz_re_order o WHERE o.tenant_id = #{tenantId} AND o.opportunity_id = #{opportunityId}) AS order_count
+    </select>
+
+    <select id="findJourneySnapshot" resultType="map">
+        SELECT id, tenant_id, opportunity_id, data_hash, ai_source, analysis_json, analyzed_at
+        FROM biz_re_ai_journey_snapshot
+        WHERE tenant_id = #{tenantId}
+          AND opportunity_id = #{opportunityId}
+        LIMIT 1
+    </select>
+
+    <insert id="upsertJourneySnapshot">
+        INSERT INTO biz_re_ai_journey_snapshot (
+            tenant_id, opportunity_id, data_hash, ai_source, analysis_json, analyzed_at
+        ) VALUES (
+            #{tenantId}, #{opportunityId}, COALESCE(#{dataHash}, ''), COALESCE(#{aiSource}, ''), #{analysisJson}, NOW()
+        )
+        ON DUPLICATE KEY UPDATE
+            data_hash = VALUES(data_hash),
+            ai_source = VALUES(ai_source),
+            analysis_json = VALUES(analysis_json),
+            analyzed_at = NOW(),
+            updated_at = NOW()
+    </insert>
+
+</mapper>

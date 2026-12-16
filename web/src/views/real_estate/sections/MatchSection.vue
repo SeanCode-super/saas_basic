@@ -27,6 +27,8 @@ import ReMoneyInput from "../ReMoneyInput.vue";
 import MatchNeedsPane from "./matching/MatchNeedsPane.vue";
 import MatchComparePane from "./matching/MatchComparePane.vue";
 import MatchWaitlistPane from "./matching/MatchWaitlistPane.vue";
+import ReTablePager from "../components/ReTablePager.vue";
+import { useClientPagination } from "../components/useTablePagination";
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -68,6 +70,8 @@ const matchResult = ref<{ summary: string; disclaimer: string; candidates: ReAiM
 const autoRecommendations = ref<any[]>([]);
 const shareGrants = ref<any[]>([]);
 const rejections = ref<ReMatchRejectionRow[]>([]);
+const { page: candPage, size: candSize, total: candTotal, pagedRows: pagedCandidates } = useClientPagination(() => matchResult.value?.candidates || [], 10);
+const { page: sharePage, size: shareSize, total: shareTotal, pagedRows: pagedShareGrants } = useClientPagination(shareGrants, 20);
 
 const filterForm = reactive({
   projectId: undefined as number | undefined,
@@ -460,7 +464,7 @@ onMounted(initData);
             </div>
           </template>
 
-          <el-table v-loading="loading" :data="matchResult?.candidates || []" size="small" border @selection-change="handleSelectionChange">
+          <el-table v-loading="loading" :data="pagedCandidates" size="small" border @selection-change="handleSelectionChange">
             <el-table-column type="selection" width="44" />
             <el-table-column prop="projectName" label="项目" width="130" />
             <el-table-column label="房号 / 户型 / 朝向" min-width="175">
@@ -488,6 +492,7 @@ onMounted(initData);
               </template>
             </el-table-column>
           </el-table>
+          <ReTablePager v-model:page="candPage" v-model:size="candSize" :total="candTotal" hide-when-empty />
 
           <!-- 按勾选清单生成外客分享（支持自定义有效期 + 发送前预览） -->
           <div v-if="activeStep === 'shares' || !handle" class="re-share-composer">
@@ -516,7 +521,7 @@ onMounted(initData);
           <el-col v-if="activeStep === 'shares' || !handle" :xs="24" :lg="24">
             <el-card shadow="never">
               <template #header><strong>已发外客选房单 · 家人收藏/排除与复看问题（支持即时撤回）</strong></template>
-              <el-table :data="shareGrants" size="small" border>
+              <el-table :data="pagedShareGrants" size="small" border>
                 <el-table-column prop="shareToken" label="分享凭证" width="120">
                   <template #default="{ row }">{{ String(row.shareToken || "").slice(0, 10) }}…</template>
                 </el-table-column>
@@ -556,6 +561,7 @@ onMounted(initData);
                   </template>
                 </el-table-column>
               </el-table>
+              <ReTablePager v-model:page="sharePage" v-model:size="shareSize" :total="shareTotal" />
             </el-card>
           </el-col>
 
@@ -563,7 +569,19 @@ onMounted(initData);
             <el-card shadow="never">
               <template #header><strong>自动推盘 Top-3 历史批次</strong></template>
               <el-table :data="autoRecommendations" size="small" border>
-                <el-table-column prop="triggerSource" label="触发来源" width="130" />
+                <el-table-column label="触发来源" width="120">
+                  <template #default="{ row }">
+                    {{
+                      row.triggerSource === "ON_CREATE"
+                        ? "建档自动触发"
+                        : row.triggerSource === "ON_UPDATE"
+                        ? "需求变更触发"
+                        : row.triggerSource === "MANUAL"
+                        ? "手动推盘"
+                        : row.triggerSource || "系统触发"
+                    }}
+                  </template>
+                </el-table-column>
                 <el-table-column label="房源与待核实信息" min-width="200">
                   <template #default="{ row }">
                     <p v-if="row.status !== 'ACTIVE'" class="re-muted">{{ row.invalidReason || "历史结果已失效" }}</p>

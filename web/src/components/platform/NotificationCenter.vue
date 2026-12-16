@@ -1,115 +1,148 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
-import ReReminderInbox from "@/views/real_estate/ReReminderInbox.vue";
-import {useMenuStore} from "@/stores/modules/menu";
-import {estateWorkspaceEnabled} from "@/api/modules/crm";
-import {http} from "@/api/http";
-import { useRouter } from "vue-router";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import {
   Bell,
+  Calendar,
   CircleCheck,
-  Promotion,
+  Money,
   Refresh,
+  Stamp,
   Timer,
   WarningFilled
 } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
-import { useNotificationStore } from "@/stores/modules/notification";
-import { sendTestNotification } from "@/api/modules/notify";
-import type { NotifyCategory, NotifyMessage } from "@/api/modules/notify";
+import ReReminderInbox from "@/views/real_estate/ReReminderInbox.vue";
+import {
+  claimRePoolOpportunity,
+  getReMenuBadges,
+  markAllReNotificationsRead,
+  type ReBusinessReminderItem
+} from "@/api/modules/real-estate";
+
+type BizCategory = "ALL" | "POOL" | "FOLLOWUP" | "APPROVAL" | "FINANCE";
 
 const router = useRouter();
-const notificationStore = useNotificationStore();
-const activeCategory = ref<NotifyCategory>("ALL");
-const popoverVisible = ref(false);
-const menu=useMenuStore(),estateUnread=ref(0),estateRevision=ref(0);
-const estateAvailable=ref(false);
-const hasEstateMenu=computed(()=>menu.enabledMenus.some(m=>m.visible && m.routePath==="/apps/real_estate/work/notifications"));
-const estateInbox=computed(()=>hasEstateMenu.value && estateAvailable.value);
-const totalUnread=computed(()=>notificationStore.unreadCount+estateUnread.value);
-let countSequence=0;
-async function countEstate() {
-  const ticket=++countSequence;
-  if(!hasEstateMenu.value){estateAvailable.value=false;estateUnread.value=0;return;}
-  try{
-    const enabled=await estateWorkspaceEnabled();
-    if(ticket!==countSequence)return;
-    estateAvailable.value=enabled;
-    const count=enabled ? (await http.get("/real-estate/notifications/unread-count")).data.data : 0;
-    if(ticket===countSequence)estateUnread.value=count;
-  }catch{ /* The notification list has its own retry action. */ }
-}
-watch([hasEstateMenu,popoverVisible],()=>{estateRevision.value++;void countEstate();},{immediate:true});
-async function readAll() {
-  await notificationStore.markAllRead();
-  if(estateInbox.value){await http.post("/real-estate/notifications/read-all");estateRevision.value++;await countEstate();}
-}
-const testSending = ref(false);
+const route = useRoute();
 
-const filteredMessages = computed(() => {
-  if (activeCategory.value === "ALL") {
-    return notificationStore.messages;
+const activeCategory = ref<BizCategory>("ALL");
+const popoverVisible = ref(false);
+const loading = ref(false);
+const claimingId = ref<number | null>(null);
+const estateRevision = ref(0);
+const totalUnread = ref(0);
+const bizItems = ref<ReBusinessReminderItem[]>([]);
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+const poolCount = computed(() => bizItems.value.filter((i) => i.category === "POOL").length);
+
+const filteredBizItems = computed(() => {
+  if (activeCategory.value === "ALL") return bizItems.value;
+  if (activeCategory.value === "FOLLOWUP") {
+    return bizItems.value.filter((i) => i.category === "FOLLOWUP" || i.category === "VISIT");
   }
-  return notificationStore.messages.filter((m) => m.category === activeCategory.value);
+  return bizItems.value.filter((i) => i.category === activeCategory.value);
 });
 
-function handleCardClick(item: NotifyMessage) {
-  if (item.readStatus === 0) {
-    notificationStore.markAsRead(item.id);
-  }
-  if (item.bizType === "WORKFLOW_TASK") {
-    popoverVisible.value = false;
-    router.push("/workflow");
-  } else if (item.bizType === "SECURITY_ALERT") {
-    popoverVisible.value = false;
-    router.push("/audit");
-  } else if (item.bizType === "EXPORT_TASK") {
-    popoverVisible.value = false;
-    router.push("/file/download-center");
-  }
-}
-
-async function handleSendTest() {
-  testSending.value = true;
+async function refreshBusinessReminders() {
+  loading.value = true;
   try {
-    const randomTypes = [
-      {
-        category: "WORKFLOW",
-        title: "【待办审批】紧急采买申请等待审批",
-        content: `流程单号【WF-${Date.now().toString().slice(-6)}】发起人【运维部】提交了【紧急服务器扩容审批】，请尽快处理。`,
-        bizType: "WORKFLOW_TASK",
-        bizId: "1"
-      },
-      {
-        category: "AUDIT",
-        title: "【安全审计】检测到跨网段访问尝试",
-        content: "安全防线已拦截一次非授权 IP 尝试访问管理接口的操作，规则库已更新。",
-        bizType: "SECURITY_ALERT",
-        bizId: "SEC-LOG"
-      },
-      {
-        category: "SYSTEM",
-        title: "【系统公告】平台双令牌自动刷新验证通过",
-        content: "用户无感凭据自动续期链路工作正常，会话持久度持续保持安全最优。",
-        bizType: "SYSTEM_ANNOUNCE",
-        bizId: "SYS-01"
-      }
-    ];
-
-    const pick = randomTypes[Math.floor(Math.random() * randomTypes.length)];
-    await sendTestNotification(pick);
-    ElMessage.success("已通过 WebSocket 推送实时通知");
-  } catch (err: any) {
-    ElMessage.error(err?.message || "发送测试消息失败");
+    const res = await getReMenuBadges();
+    bizItems.value = res.items || [];
+    totalUnread.value = Number(res.totalCount || 0);
+    window.dispatchEvent(new CustomEvent("re-badges-updated", { detail: res.badges || {} }));
+  } catch {
+    // 静默容错，避免非房产空间报错
   } finally {
-    testSending.value = false;
+    loading.value = false;
   }
 }
+
+async function handleReadAll() {
+  try {
+    await markAllReNotificationsRead();
+    estateRevision.value += 1;
+    await refreshBusinessReminders();
+    ElMessage.success("业务提醒已全部标为已读");
+  } catch {
+    ElMessage.error("标记已读失败");
+  }
+}
+
+async function handleBizItemClick(item: ReBusinessReminderItem) {
+  if (item.routePath) {
+    await router.push(item.routePath);
+  }
+  popoverVisible.value = false;
+}
+
+const categoryPortalMap: Record<BizCategory, { label: string; path: string }> = {
+  ALL: { label: "进入今日工作台", path: "/apps/real_estate/work/today" },
+  POOL: { label: "进入公海抢客池", path: "/apps/real_estate/customers/pool" },
+  FOLLOWUP: { label: "进入跟进与带看", path: "/apps/real_estate/visits/schedule" },
+  APPROVAL: { label: "进入审批中心", path: "/apps/real_estate/oa/approvals" },
+  FINANCE: { label: "进入资金佣金", path: "/apps/real_estate/commissions/mine" }
+};
+
+async function goCategoryPortal(cat: BizCategory) {
+  const target = categoryPortalMap[cat] || categoryPortalMap.ALL;
+  await router.push(target.path);
+  popoverVisible.value = false;
+}
+
+function handleInboxNavigate() {
+  popoverVisible.value = false;
+}
+
+async function handleQuickClaim(item: ReBusinessReminderItem) {
+  if (!item.opportunityId || claimingId.value) return;
+  claimingId.value = item.opportunityId;
+  try {
+    await claimRePoolOpportunity(item.opportunityId);
+    ElMessage.success("抢入成功！客户已归入您的「我的客户」");
+    popoverVisible.value = false;
+    await refreshBusinessReminders();
+    void router.push(`/apps/real_estate/customers/opportunities/${item.opportunityId}`);
+  } catch (err: any) {
+    ElMessage.error(err?.response?.data?.message || err?.message || "手慢一步，客户已被其他顾问抢入");
+    await refreshBusinessReminders();
+  } finally {
+    claimingId.value = null;
+  }
+}
+
+function onExternalRefresh() {
+  void refreshBusinessReminders();
+}
+
+watch(popoverVisible, (open) => {
+  if (open) {
+    estateRevision.value += 1;
+    void refreshBusinessReminders();
+  }
+});
+
+watch(
+  () => route.path,
+  () => {
+    void refreshBusinessReminders();
+  }
+);
 
 onMounted(() => {
-  notificationStore.loadUnreadCount();
-  notificationStore.loadMessages();
-  notificationStore.connectWebSocket();
+  void refreshBusinessReminders();
+  window.addEventListener("re-refresh-reminders", onExternalRefresh);
+  pollTimer = setInterval(() => {
+    void refreshBusinessReminders();
+  }, 60_000);
+});
+
+onUnmounted(() => {
+  window.removeEventListener("re-refresh-reminders", onExternalRefresh);
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
 });
 </script>
 
@@ -117,12 +150,12 @@ onMounted(() => {
   <el-popover
     v-model:visible="popoverVisible"
     placement="bottom-end"
-    :width="380"
+    :width="400"
     trigger="click"
     popper-class="notification-center-popover"
   >
     <template #reference>
-      <button class="notif-trigger-btn" aria-label="消息通知中心">
+      <button class="notif-trigger-btn" aria-label="业务提醒中心">
         <el-badge
           :value="totalUnread"
           :hidden="totalUnread === 0"
@@ -138,10 +171,10 @@ onMounted(() => {
       <!-- Header -->
       <div class="notif-header">
         <div class="header-left">
-          <span class="header-title">通知中心</span>
-          <div class="ws-status" :class="{ 'is-live': notificationStore.wsConnected }">
+          <span class="header-title">业务提醒中心</span>
+          <div class="ws-status is-live">
             <span class="pulse-dot" />
-            <span class="status-text">{{ notificationStore.wsConnected ? '实时推送' : '连接中' }}</span>
+            <span class="status-text">实时同步</span>
           </div>
         </div>
         <div class="header-right">
@@ -150,96 +183,101 @@ onMounted(() => {
             type="primary"
             size="small"
             :disabled="totalUnread === 0"
-            @click="readAll"
+            @click="handleReadAll"
           >
             全部已读
           </el-button>
         </div>
       </div>
 
-      <!-- Categories Filter Tabs -->
+      <!-- 纯业务维度分类 Tab（彻底剔除系统平台级运维告警） -->
       <div class="notif-tabs">
-        <button
-          class="tab-btn"
-          :class="{ 'is-active': activeCategory === 'ALL' }"
-          @click="activeCategory = 'ALL'"
-        >
+        <button class="tab-btn" :class="{ 'is-active': activeCategory === 'ALL' }" @click="activeCategory = 'ALL'">
           全部
         </button>
-        <button
-          class="tab-btn"
-          :class="{ 'is-active': activeCategory === 'WORKFLOW' }"
-          @click="activeCategory = 'WORKFLOW'"
-        >
-          待办审批
+        <button class="tab-btn" :class="{ 'is-active': activeCategory === 'POOL' }" @click="activeCategory = 'POOL'">
+          公海抢客{{ poolCount > 0 ? `(${poolCount})` : "" }}
         </button>
-        <button
-          class="tab-btn"
-          :class="{ 'is-active': activeCategory === 'AUDIT' }"
-          @click="activeCategory = 'AUDIT'"
-        >
-          安全告警
+        <button class="tab-btn" :class="{ 'is-active': activeCategory === 'FOLLOWUP' }" @click="activeCategory = 'FOLLOWUP'">
+          跟进带看
         </button>
-        <button
-          class="tab-btn"
-          :class="{ 'is-active': activeCategory === 'SYSTEM' }"
-          @click="activeCategory = 'SYSTEM'"
-        >
-          系统公告
+        <button class="tab-btn" :class="{ 'is-active': activeCategory === 'APPROVAL' }" @click="activeCategory = 'APPROVAL'">
+          待我审批
+        </button>
+        <button class="tab-btn" :class="{ 'is-active': activeCategory === 'FINANCE' }" @click="activeCategory = 'FINANCE'">
+          回款预警
         </button>
       </div>
 
-      <!-- Message List -->
-      <div v-loading="notificationStore.loading" class="notif-list">
-        <ReReminderInbox v-if="popoverVisible && estateInbox && activeCategory==='ALL'" :revision="estateRevision" @read="countEstate"/>
+      <!-- 实时业务提醒列表 -->
+      <div v-loading="loading" class="notif-list">
         <div
-          v-for="item in filteredMessages"
+          v-for="item in filteredBizItems"
           :key="item.id"
-          class="notif-item"
-          :class="{ 'is-unread': item.readStatus === 0 }"
-          @click="handleCardClick(item)"
+          class="notif-item is-unread"
+          @click="handleBizItemClick(item)"
         >
           <div class="item-icon-box" :class="`category-${item.category.toLowerCase()}`">
-            <el-icon v-if="item.category === 'WORKFLOW'"><Timer /></el-icon>
-            <el-icon v-else-if="item.category === 'AUDIT'"><WarningFilled /></el-icon>
-            <el-icon v-else><Bell /></el-icon>
+            <el-icon v-if="item.category === 'RISK'" style="color: #dc2626;"><WarningFilled /></el-icon>
+            <el-icon v-else-if="item.category === 'APPROVAL'"><Stamp /></el-icon>
+            <el-icon v-else-if="item.category === 'VISIT'"><Calendar /></el-icon>
+            <el-icon v-else-if="item.category === 'FINANCE'"><Money /></el-icon>
+            <el-icon v-else><Timer /></el-icon>
           </div>
-
           <div class="item-content">
             <div class="item-title-row">
               <span class="item-title">{{ item.title }}</span>
-              <span v-if="item.readStatus === 0" class="unread-dot" />
+              <span v-if="item.critical" class="unread-dot" />
             </div>
-            <p class="item-desc">{{ item.content }}</p>
-            <div class="item-time">
-              {{ item.createdAt?.replace('T', ' ').substring(0, 19) }}
+            <p class="item-desc">{{ item.summary }}</p>
+            <div class="item-time" style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <span>{{ item.timeText }}</span>
+              <el-button
+                v-if="item.category === 'POOL' && item.opportunityId"
+                type="primary"
+                size="small"
+                :loading="claimingId === item.opportunityId"
+                @click.stop="handleQuickClaim(item)"
+              >
+                立即抢入
+              </el-button>
+              <el-button
+                v-else-if="item.routePath"
+                link
+                type="primary"
+                size="small"
+                @click.stop="handleBizItemClick(item)"
+              >
+                前往办理
+              </el-button>
             </div>
           </div>
         </div>
 
-        <div v-if="filteredMessages.length === 0 && (activeCategory!=='ALL' || !estateInbox)" class="notif-empty">
-          <el-icon :size="32" class="empty-icon"><CircleCheck /></el-icon>
-          <span>暂无未读消息</span>
+        <ReReminderInbox
+          v-if="popoverVisible && activeCategory === 'ALL'"
+          embedded
+          :page-size="4"
+          :revision="estateRevision"
+          @read="refreshBusinessReminders"
+          @navigate="handleInboxNavigate"
+        />
+
+        <div v-if="filteredBizItems.length === 0 && activeCategory !== 'ALL'" class="notif-empty">
+          <el-icon :size="30" class="empty-icon"><CircleCheck /></el-icon>
+          <span>当前分类暂无待处理业务提醒</span>
+          <el-button size="small" type="primary" plain style="margin-top: 8px" @click="goCategoryPortal(activeCategory)">
+            {{ categoryPortalMap[activeCategory].label }}
+          </el-button>
         </div>
       </div>
 
-      <!-- Footer Actions -->
+      <!-- Footer -->
       <div class="notif-footer">
-        <el-button
-          size="small"
-          plain
-          :icon="Promotion"
-          :loading="testSending"
-          @click="handleSendTest"
-        >
-          模拟推送测试
+        <el-button size="small" link type="primary" @click="goCategoryPortal(activeCategory)">
+          {{ categoryPortalMap[activeCategory].label }}
         </el-button>
-        <el-button
-          size="small"
-          link
-          type="primary"
-          @click="notificationStore.loadMessages()"
-        >
+        <el-button size="small" link type="primary" @click="refreshBusinessReminders">
           <el-icon><Refresh /></el-icon> 刷新
         </el-button>
       </div>
@@ -259,99 +297,78 @@ onMounted(() => {
   background: var(--el-bg-color);
   color: var(--el-text-color-regular);
   cursor: pointer;
-  transition: all 0.2s ease;
-  padding: 0;
+  transition: all 0.2s;
 }
 
 .notif-trigger-btn:hover {
-  background: var(--el-fill-color-light);
   color: var(--el-color-primary);
-  border-color: var(--el-color-primary-light-7);
+  border-color: var(--el-color-primary-light-5);
+  background: var(--el-color-primary-light-9);
 }
 
 .bell-icon {
   font-size: 17px;
 }
 
-.notif-badge :deep(.el-badge__content) {
-  font-size: 11px;
-  height: 16px;
-  line-height: 16px;
-  padding: 0 5px;
-}
-
 .notif-panel {
   display: flex;
   flex-direction: column;
+  max-height: 500px;
 }
 
 .notif-header {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  padding-bottom: 12px;
+  align-items: center;
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
 .header-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .header-title {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--el-text-color-primary);
 }
 
 .ws-status {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 99px;
   font-size: 11px;
-  padding: 2px 8px;
-  border-radius: 12px;
-  background: var(--el-fill-color-darker);
-  color: var(--el-text-color-secondary);
-}
-
-.ws-status.is-live {
-  background: rgb(16 185 129 / 0.12);
-  color: #10b981;
+  background: #ecfdf5;
+  color: #15803d;
 }
 
 .pulse-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: currentcolor;
-}
-
-.ws-status.is-live .pulse-dot {
-  box-shadow: 0 0 6px #10b981;
+  background: #16a34a;
 }
 
 .notif-tabs {
   display: flex;
   gap: 6px;
   padding: 10px 0;
-  border-bottom: 1px solid var(--el-border-color-extra-light);
+  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
 .tab-btn {
-  background: transparent;
   border: none;
-  font-size: 12px;
-  padding: 4px 8px;
+  background: transparent;
+  padding: 4px 10px;
   border-radius: 6px;
-  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  color: var(--el-text-color-regular);
   cursor: pointer;
-  transition: all 0.2s;
-}
-
-.tab-btn:hover {
-  color: var(--el-color-primary);
 }
 
 .tab-btn.is-active {
@@ -361,29 +378,23 @@ onMounted(() => {
 }
 
 .notif-list {
-  max-height: 340px;
+  flex: 1;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
+  max-height: 360px;
+  padding: 8px 0;
 }
 
 .notif-item {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px 8px;
-  border-bottom: 1px solid var(--el-border-color-extra-light);
+  gap: 10px;
+  padding: 10px 8px;
+  border-radius: 8px;
   cursor: pointer;
-  transition: background-color 0.2s;
-  border-radius: 6px;
+  transition: background 0.15s;
 }
 
 .notif-item:hover {
-  background-color: var(--el-fill-color-light);
-}
-
-.notif-item.is-unread {
-  background-color: rgb(37 99 235 / 0.03);
+  background: #f8fafc;
 }
 
 .item-icon-box {
@@ -393,24 +404,24 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
   flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.category-workflow {
-  background: rgb(245 158 11 / 0.12);
-  color: #f59e0b;
-}
-
-.category-audit {
-  background: rgb(239 68 68 / 0.12);
-  color: #ef4444;
-}
-
-.category-system {
-  background: rgb(37 99 235 / 0.12);
+  background: #eff6ff;
   color: #2563eb;
+}
+
+.item-icon-box.category-approval {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.item-icon-box.category-finance {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.item-icon-box.category-visit {
+  background: #dcfce7;
+  color: #16a34a;
 }
 
 .item-content {
@@ -420,65 +431,57 @@ onMounted(() => {
 
 .item-title-row {
   display: flex;
-  align-items: center;
   justify-content: space-between;
+  align-items: center;
   gap: 6px;
 }
 
 .item-title {
   font-size: 13px;
   font-weight: 600;
-  color: var(--el-text-color-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: #0f172a;
 }
 
 .unread-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: #2563eb;
+  background: #ef4444;
   flex-shrink: 0;
 }
 
 .item-desc {
+  margin: 3px 0;
   font-size: 12px;
-  color: var(--el-text-color-regular);
-  margin: 4px 0 6px;
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  color: #475569;
+  line-height: 1.45;
 }
 
 .item-time {
   font-size: 11px;
-  color: var(--el-text-color-placeholder);
+  color: #94a3b8;
 }
 
 .notif-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 40px 0;
-  color: var(--el-text-color-placeholder);
+  gap: 6px;
+  padding: 28px 0;
+  color: #94a3b8;
   font-size: 13px;
-  gap: 8px;
-}
-
-.empty-icon {
-  color: var(--el-color-success);
 }
 
 .notif-footer {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  padding-top: 10px;
-  margin-top: 4px;
+  align-items: center;
+  padding-top: 8px;
   border-top: 1px solid var(--el-border-color-lighter);
+}
+
+.footer-hint {
+  font-size: 11px;
+  color: #94a3b8;
 }
 </style>

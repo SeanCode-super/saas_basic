@@ -3,10 +3,50 @@ import {request} from "./request";
 export type WorkRow = Record<string, any>;
 const base = "/api/real-estate/";
 export function reGet<T>(path: string, params?: Record<string, unknown>) {
-  return request<T>({url: base + path, params, silent: true});
+  const timeout = path.startsWith("ai/") ? 90000 : undefined;
+  return request<T>({url: base + path, params, silent: true, timeout});
 }
 export function rePost(path: string, data?: object, params?: Record<string, unknown>) {
-  return request({url: base + path, method: "POST", data, params, silent: true});
+  const timeout = path.startsWith("ai/") || path.includes("/transcribe") ? 90000 : undefined;
+  return request({url: base + path, method: "POST", data, params, silent: true, timeout});
+}
+export function reUploadFile<T = any>(path: string, filePath: string, formData?: Record<string, string>): Promise<T> {
+  // #ifdef H5
+  const origin = "";
+  // #endif
+  // #ifndef H5
+  const origin = String(import.meta.env.VITE_MOBILE_API_ORIGIN || "http://localhost:18082").replace(/\/+$/, "");
+  // #endif
+  const token = uni.getStorageSync("sb_access_token") || "";
+  const tenantId = uni.getStorageSync("sb_tenant_id") || "1";
+  const tenantCode = uni.getStorageSync("sb_tenant_code") || "";
+  return new Promise((resolve, reject) => {
+    uni.uploadFile({
+      url: origin + base + path,
+      filePath,
+      name: "file",
+      formData: formData || {},
+      timeout: 90000,
+      header: {
+        "X-Tenant-Id": tenantId,
+        ...(tenantCode ? { "X-Tenant-Code": tenantCode } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      success: (res) => {
+        try {
+          const parsed = typeof res.data === "string" ? JSON.parse(res.data) : res.data;
+          if (res.statusCode >= 200 && res.statusCode < 300 && parsed?.success !== false) {
+            resolve((parsed?.data ?? parsed) as T);
+          } else {
+            reject(new Error(parsed?.message || `上传失败 (${res.statusCode})`));
+          }
+        } catch (err) {
+          reject(new Error("上传响应解析失败"));
+        }
+      },
+      fail: (err) => reject(new Error(err?.errMsg || "网络上传失败"))
+    });
+  });
 }
 
 const sources: Record<string,string> = {

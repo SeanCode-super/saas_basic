@@ -11,6 +11,7 @@ import { useRePageAccess, useReWorkPage } from "./useReWorkPage";
 import ReGovernanceSettings from "./ReGovernanceSettings.vue";
 import ReMoneyInput from "./ReMoneyInput.vue";
 import ReFinanceOrderPicker from "./ReFinanceOrderPicker.vue";
+import ReTablePager from "./components/ReTablePager.vue";
 
 const props = defineProps<{source?: string; embedded?: boolean; projectId?:number; heading?:string}>();
 const {handle, recordId, route} = useReWorkPage();
@@ -29,6 +30,8 @@ const staff = ref<TeamMember[]>([]);
 const orders = ref<ReOrderRow[]>([]);
 const more = ref(false);
 const pageNo = ref(1);
+const pageSize = ref(20);
+const totalCount = ref(0);
 const error = ref("");
 const loading = ref(false);
 const saving = ref(false);
@@ -150,8 +153,12 @@ async function load() {
   loading.value = true; error.value = ""; rows.value = [];
   try {
     const detailId = !props.embedded || handle.value === key.value ? recordId.value : undefined;
-    const data = await workPageRows(key.value,{pageNo:pageNo.value,recordId:detailId, projectId:props.projectId, owner:Number(route?.query?.owner) || undefined});
-    if (request === revision) { rows.value=data.rows;more.value=data.hasMore; }
+    const data = await workPageRows(key.value,{pageNo:pageNo.value,size:pageSize.value,recordId:detailId, projectId:props.projectId, owner:Number(route?.query?.owner) || undefined});
+    if (request === revision) {
+      rows.value=data.rows;
+      more.value=data.hasMore;
+      totalCount.value = typeof data.total === "number" ? data.total : (data.hasMore ? pageNo.value * pageSize.value + 1 : (pageNo.value - 1) * pageSize.value + data.rows.length);
+    }
   } catch(e: any) { if(request===revision) error.value=e?.response?.data?.message || e.message || "未能读取，请重试"; }
   finally { if(request===revision) loading.value=false; }
 }
@@ -353,7 +360,13 @@ defineExpose({ reload: load });
         </template>
       </el-table-column>
     </el-table>
-    <footer v-if="more || pageNo>1"><el-button :disabled="pageNo===1" @click="nextPage(-1)">上一页</el-button>第 {{pageNo}} 页<el-button :disabled="!more" @click="nextPage(1)">下一页</el-button></footer>
+    <ReTablePager
+      v-model:page="pageNo"
+      v-model:size="pageSize"
+      :total="totalCount"
+      hide-when-empty
+      @change="load"
+    />
     <el-dialog :model-value="!!openInvitation" title="登记客户回复" width="min(470px, 95vw)" align-center @close="openInvitation=null">
       <el-form label-position="top">
         <p>{{openInvitation?.opportunity}} · {{display(openInvitation?.due)}}</p>

@@ -177,24 +177,24 @@ const {state: estateAccess, check: retryAccess} = useEstatePageAccess("finance",
 </script>
 
 <style scoped>
-
-.re-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
-.re-tab { flex: 1; font-size: 13px; min-height: 44px; border-radius: 8px; background: #e2e8f0; color: #334155; }
-.re-tab.active { background: #2563eb; color: #fff; }
-.re-kpi-card { color: var(--ios-text-primary); }
-.re-kpi-card .re-meta { color: var(--ios-text-secondary); }
-.re-kpi-val { font-size: 22px; font-weight: 700; display: block; margin-top: 4px; }
-.re-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-bottom: 10px; }
+.re-tabs { display: flex; gap: 6px; padding: 4px; border-radius: 12px; background: #eaf0f7; margin-bottom: 12px; }
+.re-tab { flex: 1; font-size: 13px; height: 36px; min-height: 36px; border-radius: 9px; background: transparent; color: #475569; font-weight: 600; display: flex; align-items: center; justify-content: center; line-height: 1; margin: 0; }
+.re-tab.active { background: #fff; color: #1d4ed8; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06); }
+.re-tab::after, .re-btn::after { border: none; }
+.re-kpi-card { background: linear-gradient(135deg, #eff6ff 0%, #f8fbff 100%); border: 1px solid #bfdbfe; border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; color: var(--ios-text-primary); }
+.re-kpi-card .re-meta { color: #475569; margin-bottom: 4px; }
+.re-kpi-val { font-size: 24px; font-weight: 800; color: #1d4ed8; display: block; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.re-card { background: #fff; border: 1px solid #e7edf5; border-radius: 16px; padding: 14px; margin-bottom: 10px; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.03); }
 .re-card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-.re-title { font-size: 15px; font-weight: 600; color: #0f172a; }
-.re-badge { font-size: 12px; background: #eff6ff; color: #1d4ed8; padding: 2px 8px; border-radius: 999px; }
+.re-title { font-size: 15px; font-weight: 700; color: #0f172a; }
+.re-badge { font-size: 11.5px; font-weight: 600; background: #eff6ff; color: #1d4ed8; padding: 2px 8px; border-radius: 999px; }
 .re-meta { display: block; font-size: 13px; color: #64748b; margin-bottom: 8px; }
-.re-actions { display: flex; gap: 8px; }
-.re-btn { flex: 1; font-size: 14px; min-height: 44px; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
-.re-primary { background: #2563eb; color: #fff; }
-.re-secondary { background: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1; }
-.re-empty { text-align: center; color: #94a3b8; padding: 32px 0; }
+.re-actions { display: flex; gap: 8px; margin-top: 6px; }
+.re-btn { flex: 1; font-size: 13px; font-weight: 600; height: 38px; min-height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; line-height: 1; margin: 6px 0 0; }
+.re-primary { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; }
+.re-secondary { background: #eff6ff; color: #1d4ed8; border: 1px solid #dbeafe; }
+.re-empty { text-align: center; color: #64748b; font-size: 13.5px; background: rgba(255, 255, 255, 0.92); border: 1px solid #e7edf5; border-radius: 16px; padding: 28px 16px; margin-top: 10px; }
 .re-sheet-mask { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: flex-end; z-index: 999; }
-.re-sheet-body { width: 100%; background: #fff; border-radius: 16px 16px 0 0; padding: 18px 16px 24px; }
-.re-textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; margin-bottom: 12px; box-sizing: border-box; font-size: 15px; }
+.re-sheet-body { width: 100%; background: #fff; border-radius: 20px 20px 0 0; padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); }
+.re-textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px; margin-bottom: 12px; box-sizing: border-box; font-size: 14px; background: #f8fafc; }
 </style>

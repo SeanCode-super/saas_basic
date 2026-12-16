@@ -15,6 +15,8 @@ import {
 } from "@/api/modules/real-estate";
 import { useAuthStore } from "@/stores/modules/auth";
 import ReBusinessQueue from "../ReBusinessQueue.vue";
+import ReTablePager from "../components/ReTablePager.vue";
+import { useClientPagination } from "../components/useTablePagination";
 import { useReWorkPage } from "../useReWorkPage";
 import { useRealEstateStore } from "@/stores/modules/real-estate";
 
@@ -34,6 +36,7 @@ const loading = ref(false);
 const tickets = ref<ReAfterSalesTicketRow[]>([]);
 const alerts = ref<ReAlertItem[]>([]);
 const orders = ref<ReOrderRow[]>([]);
+const { page: ticketPage, size: ticketSize, total: ticketTotal, pagedRows: pagedTickets } = useClientPagination(tickets, 20);
 
 const ticketDialogVisible = ref(false);
 const ticketForm = reactive({
@@ -184,7 +187,7 @@ onMounted(async () => {
       <el-col :xs="24" :lg="handle ? 24 : 16">
         <el-card shadow="never">
           <template #header><strong>{{pageLabel || "售后工单"}}（{{ tickets.length }}）</strong></template>
-          <el-table :data="tickets" size="small" border>
+          <el-table :data="pagedTickets" size="small" border>
             <el-table-column prop="id" label="工单ID" width="75" />
             <el-table-column label="关联成交单" width="135">
               <template #default="{ row }">{{ orderNoLabel(row.orderId) }}</template>
@@ -201,6 +204,7 @@ onMounted(async () => {
               </template>
             </el-table-column>
           </el-table>
+          <ReTablePager v-model:page="ticketPage" v-model:size="ticketSize" :total="ticketTotal" />
         </el-card>
       </el-col>
       <el-col v-if="!handle" :xs="24" :lg="8">
@@ -224,8 +228,8 @@ onMounted(async () => {
         </el-form-item>
         <el-form-item label="工单类型">
           <el-select v-model="ticketForm.ticketType" style="width: 100%">
-            <el-option label="权证与产证办理 DEED_TRANSFER" value="DEED_TRANSFER" />
-            <el-option label="投诉与维保处理 COMPLAINT" value="COMPLAINT" />
+            <el-option label="权证与产证办理" value="DEED_TRANSFER" />
+            <el-option label="投诉与维保处理" value="COMPLAINT" />
             <el-option label="签约交接" value="CONTRACT_HANDOVER"/>
             <el-option label="按揭跟进" value="MORTGAGE"/>
             <el-option label="交付验房" value="HANDOVER" />
@@ -245,9 +249,9 @@ onMounted(async () => {
         <el-form-item label="最新办证节点">
           <el-select v-model="advanceForm.deedStage" style="width: 100%">
             <el-option label="网签已备案" value="WEB_FILED"/><el-option label="按揭已放款" value="BANK_DISBURSED"/><el-option label="契税已缴" value="TAX_PAID" />
-            <el-option label="网签备件已交 DOCS_SUBMITTED" value="DOCS_SUBMITTED" />
-            <el-option label="不动产权证已出 DEED_ISSUED" value="DEED_ISSUED" />
-            <el-option label="完结归档 COMPLETED" value="COMPLETED" />
+            <el-option label="网签备件已交" value="DOCS_SUBMITTED" />
+            <el-option label="不动产权证已出" value="DEED_ISSUED" />
+            <el-option label="完结归档" value="COMPLETED" />
           </el-select>
         </el-form-item>
         <el-form-item label="工单状态">

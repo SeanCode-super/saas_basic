@@ -51,30 +51,113 @@ async function remove(p:ProjectPoi){
   try{await removePoi(id,p.id,p.revision);if(props.project.projectId===id)await reload();}catch(e:any){issue.value=e?.message || "删除失败";}finally{working.value=false;}
 }
 </script>
-<template><view class="nearby">
-  <view class="actions"><button v-for="l in projectLinks" :key="l.label" @click="openMapLink(l.url)">{{l.label}}</button><button v-if="panorama" @click="openMapLink(panorama)">项目全景</button><button v-if="hasReAction('unit') && !editor" class="primary" @click="edit()">新增周边点位</button></view>
-  <view v-if="editor" class="poi-editor"><text class="title">{{draft.id?'修改周边点位':'新增周边点位'}}</text>
-    <label>地点名称<input v-model="draft.name" maxlength="128" aria-label="地点名称" placeholder="填写设施或不利因素名称"/></label>
-    <picker :range="kinds.map(k=>poiKinds[k])" :value="kinds.indexOf(draft.kind)" @change="draft.kind=kinds[Number($event.detail.value)]"><view class="choice">类别　{{poiKinds[draft.kind] || draft.kind}}　›</view></picker>
-    <label>核验备注<input v-model="draft.note" aria-label="核验备注" maxlength="256" placeholder="选填，例如信息来源或勘查日期"/></label>
-    <label><switch :checked="draft.kind==='ADVERSE'||draft.adverse" :disabled="draft.kind==='ADVERSE'" @change="draft.adverse=$event.detail.value"/> 标记为不利因素</label>
-    <text>{{picked?'已选位置，可点地图调整':'请点地图选择实际位置'}}</text>
-    <ReLocationMap :center="mapCenter" :city="project.city" :zoom="mapCenter.lng===104?4:15" :selected-point="picked" picking @pick="picked=$event"/>
-    <text v-if="picked">{{picked.lng.toFixed(6)}}，{{picked.lat.toFixed(6)}}</text>
-    <text v-if="formIssue" role="alert">{{formIssue}}</text><view class="actions"><button :disabled="working" @click="editor=false">取消</button><button class="primary" :disabled="working" @click="save">保存点位</button></view>
+<template>
+  <view class="nb-root">
+    <view class="nb-top-bar">
+      <button v-for="l in projectLinks" :key="l.label" class="nb-nav-btn" @click="openMapLink(l.url)">{{ l.label }}</button>
+      <button v-if="panorama" class="nb-nav-btn" @click="openMapLink(panorama)">项目全景</button>
+      <button v-if="hasReAction('unit') && !editor" class="nb-nav-btn primary" @click="edit()">+ 新增点位</button>
+    </view>
+
+    <view v-if="editor" class="nb-editor">
+      <view class="nb-editor-head">
+        <text class="nb-editor-title">{{ draft.id ? "修改周边点位" : "新增周边点位" }}</text>
+        <button class="nb-close" @click="editor = false">收起</button>
+      </view>
+      <view class="nb-field">
+        <text class="nb-label">地点名称 *</text>
+        <input v-model="draft.name" class="nb-input" maxlength="128" placeholder="填写设施或不利因素名称" />
+      </view>
+      <picker :range="kinds.map(k => poiKinds[k])" :value="kinds.indexOf(draft.kind)" @change="draft.kind = kinds[Number($event.detail.value)]">
+        <view class="nb-picker">
+          <text>配套类别：{{ poiKinds[draft.kind] || draft.kind }}</text>
+          <text class="nb-arrow">›</text>
+        </view>
+      </picker>
+      <view class="nb-field">
+        <text class="nb-label">核验备注</text>
+        <input v-model="draft.note" class="nb-input" maxlength="256" placeholder="选填，例如信息来源或勘查日期" />
+      </view>
+      <view class="nb-switch-row">
+        <text class="nb-label">标记为不利因素</text>
+        <switch :checked="draft.kind === 'ADVERSE' || draft.adverse" :disabled="draft.kind === 'ADVERSE'" @change="draft.adverse = $event.detail.value" />
+      </view>
+      <text class="nb-hint">{{ picked ? `已选坐标：${picked.lng.toFixed(6)}, ${picked.lat.toFixed(6)}` : "请点选地图确认实际位置" }}</text>
+      <ReLocationMap :center="mapCenter" :city="project.city" :zoom="mapCenter.lng === 104 ? 4 : 15" :selected-point="picked" picking @pick="picked = $event" />
+      <text v-if="formIssue" class="nb-err" role="alert">{{ formIssue }}</text>
+      <view class="nb-footer">
+        <button class="nb-btn cancel" :disabled="working" @click="editor = false">取消</button>
+        <button class="nb-btn primary" :disabled="working" @click="save">保存点位</button>
+      </view>
+    </view>
+
+    <view v-if="loading" class="nb-empty">正在读取项目周边配套…</view>
+    <view v-else-if="issue" class="nb-empty" role="alert">
+      <text>{{ issue }}</text>
+      <button class="nb-nav-btn" style="margin-top: 8px" @click="reload">重新读取</button>
+    </view>
+    <view v-else-if="!ordered.length" class="nb-empty">本项目尚未登记周边配套或不利因素</view>
+
+    <template v-else>
+      <text class="nb-tip">直线距离仅供参考，实际通勤路线请点击导航查看</text>
+      <view v-for="p in ordered" :key="p.id" class="nb-card" :class="{ active: p.id === selected }">
+        <view class="nb-card-top">
+          <view class="nb-title-wrap">
+            <text class="nb-kind-pill" :class="{ adverse: p.adverseFlag || p.poiType === 'ADVERSE' }">
+              {{ poiKinds[p.poiType] || p.poiType }}
+            </text>
+            <text class="nb-name">{{ p.poiName }}</text>
+          </view>
+          <text class="nb-dist">{{ distanceLabel(p.distanceMeters) }}</text>
+        </view>
+        <text v-if="p.note" class="nb-note">{{ p.note }}</text>
+        <view class="nb-card-actions">
+          <button v-if="mapPoint(p.wgs84Lng, p.wgs84Lat)" class="nb-act soft" @click="emit('focus', p)">地图定位</button>
+          <button v-for="l in links(p.poiName, p)" :key="l.label" class="nb-act" @click="openMapLink(l.url)">{{ l.label }}</button>
+          <template v-if="hasReAction('unit')">
+            <button class="nb-act" @click="edit(p)">修改</button>
+            <button class="nb-act danger" :disabled="working" @click="remove(p)">删除</button>
+          </template>
+        </view>
+      </view>
+    </template>
   </view>
-  <text v-if="loading" class="note">正在读取项目周边…</text>
-  <view v-else-if="issue" class="note" role="alert">{{issue}}<button @click="reload">重新读取</button></view>
-  <text v-else-if="!ordered.length" class="note">本项目尚未登记周边配套或不利因素。</text>
-  <template v-else><text class="note">距离从项目位置直线测量，实际路线请查看导航。</text>
-  <view v-for="p in ordered" :key="p.id" class="poi" :class="{active:p.id===selected}">
-    <view class="poi-head"><text>{{p.poiName}}</text><text class="distance">{{distanceLabel(p.distanceMeters)}}</text></view>
-    <text class="note">{{poiKinds[p.poiType] || p.poiType}}<text v-if="p.adverseFlag && p.poiType!=='ADVERSE'"> · 不利因素</text></text>
-    <text v-if="p.note" class="note">{{p.note}}</text><view class="actions"><button v-if="mapPoint(p.wgs84Lng,p.wgs84Lat)" @click="emit('focus',p)">在地图上查看</button>
-    <button v-for="l in links(p.poiName,p)" :key="l.label" @click="openMapLink(l.url)">{{l.label}}</button>
-    <template v-if="hasReAction('unit')"><button @click="edit(p)">修改</button><button :disabled="working" @click="remove(p)">删除</button></template></view>
-  </view></template>
-</view></template>
+</template>
 <style scoped>
-.nearby{font-size:14px;color:var(--ios-text-primary)}.actions,.poi-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.poi-head{justify-content:space-between;font-weight:650}.distance,.note{font-size:13px;font-weight:400;color:var(--ios-text-secondary)}.note{display:block;margin:5px 0;line-height:1.5}.nearby button,.choice{display:inline-flex;align-items:center;justify-content:center;min-height:42px;margin:0;padding:4px 10px;border-radius:var(--ios-radius-sm);line-height:1.4;font-size:14px;color:var(--ios-primary-dark);background:#edf4ff}.nearby button::after{border:0}.nearby .primary{background:var(--ios-primary);color:white}.poi,.poi-editor{padding:8px 4px;border-bottom:1px solid var(--ios-glass-border-subtle)}.poi.active{border-left:3px solid var(--ios-primary);padding-left:8px}.poi-editor label,.title{display:block;margin:5px 0}.title{font-weight:650}.poi-editor input{box-sizing:border-box;width:100%;height:44px;border:1px solid var(--ios-glass-border-subtle);padding:0 10px;border-radius:var(--ios-radius-sm);background:var(--ios-glass-bg-elevated)}.poi-editor switch{vertical-align:middle}.poi-editor .choice{padding:4px 10px}
+.nb-root { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; color: #0f172a; }
+.nb-top-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.nb-nav-btn { margin: 0; height: 34px; padding: 0 12px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.nb-nav-btn.primary { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; }
+.nb-nav-btn::after, .nb-close::after, .nb-btn::after, .nb-act::after { border: none; }
+.nb-editor { background: #f8fbff; border: 1px solid #bfdbfe; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.nb-editor-head { display: flex; align-items: center; justify-content: space-between; }
+.nb-editor-title { font-size: 15px; font-weight: 700; color: #0f172a; }
+.nb-close { margin: 0; padding: 0 10px; height: 26px; border-radius: 999px; background: #e2e8f0; color: #475569; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+.nb-field { display: flex; flex-direction: column; gap: 4px; }
+.nb-label { font-size: 12px; color: #64748b; font-weight: 500; }
+.nb-input { width: 100%; height: 38px; min-height: 38px; line-height: 38px; padding: 0 10px; border-radius: 9px; background: #fff; border: 1px solid #cbd5e1; font-size: 13.5px; box-sizing: border-box; }
+.nb-picker { height: 38px; padding: 0 12px; border-radius: 9px; background: #fff; border: 1px solid #cbd5e1; display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #1d4ed8; font-weight: 500; }
+.nb-arrow { font-size: 16px; color: #94a3b8; }
+.nb-switch-row { display: flex; align-items: center; justify-content: space-between; }
+.nb-hint { font-size: 12px; color: #475569; }
+.nb-err { font-size: 12px; color: #dc2626; }
+.nb-footer { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; }
+.nb-btn { margin: 0; height: 38px; border-radius: 10px; font-size: 13.5px; font-weight: 600; display: flex; align-items: center; justify-content: center; line-height: 1; }
+.nb-btn.cancel { background: #e2e8f0; color: #334155; }
+.nb-btn.primary { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; }
+.nb-empty { text-align: center; padding: 24px 12px; color: #94a3b8; font-size: 13px; }
+.nb-tip { font-size: 11.5px; color: #64748b; }
+.nb-card { background: #fff; border: 1px solid #e7edf5; border-radius: 14px; padding: 13px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03); }
+.nb-card.active { border-color: #2563eb; background: #f8fbff; }
+.nb-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.nb-title-wrap { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+.nb-kind-pill { padding: 2px 8px; border-radius: 6px; background: #eff6ff; color: #1d4ed8; font-size: 11px; font-weight: 600; flex-shrink: 0; }
+.nb-kind-pill.adverse { background: #fee2e2; color: #b91c1c; }
+.nb-name { font-size: 14.5px; font-weight: 700; color: #0f172a; }
+.nb-dist { font-size: 12.5px; font-weight: 700; color: #2563eb; flex-shrink: 0; }
+.nb-note { display: block; margin-top: 6px; font-size: 12px; color: #64748b; line-height: 1.5; }
+.nb-card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #f1f5f9; }
+.nb-act { margin: 0; height: 28px; padding: 0 10px; border-radius: 8px; background: #f1f5f9; color: #334155; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.nb-act.soft { background: #eff6ff; color: #1d4ed8; }
+.nb-act.danger { background: #fef2f2; color: #dc2626; }
 </style>

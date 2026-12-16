@@ -144,8 +144,16 @@ function recordRoleAuditLog(action: string, summary: string, diffs: string[]) {
 }
 
 // Menu calculations
-const visibleMenus = computed(() => props.menus.filter((m) => m.menuType !== "BUTTON"));
+const visibleMenus = computed(() => props.menus.filter((m) => m.menuType !== "BUTTON" && m.status === "ENABLED"));
 const buttonMenus = computed(() => props.menus.filter((m) => m.menuType === "BUTTON"));
+const grantableMenuIdSet = computed(
+  () =>
+    new Set(
+      props.menus
+        .filter((m) => (m.menuType === "MENU" || m.menuType === "LINK") && m.status === "ENABLED")
+        .map((m) => m.id)
+    )
+);
 
 const actionsByMenuId = computed(() => {
   const map = new Map<number, IamMenuRow[]>();
@@ -176,19 +184,25 @@ interface MenuModuleGroup {
 const menuGroups = computed<MenuModuleGroup[]>(() => {
   const kw = searchMenuKeyword.value.trim().toLowerCase();
   const onlyGranted = showOnlyGranted.value;
-  const roots = visibleMenus.value.filter((m) => m.parentId === 0 || !m.parentId);
+  const roots = visibleMenus.value
+    .filter((m) => m.parentId === 0 || !m.parentId)
+    .sort((a, b) => a.sortNo - b.sortNo || a.id - b.id);
   const groups: MenuModuleGroup[] = [];
 
-  for (const root of roots) {
-    const pages: MenuModuleGroup["pages"] = [];
-    const directChildren = visibleMenus.value.filter((m) => m.parentId === root.id);
-
-    if (root.menuType === "DIRECTORY") {
-      for (const child of directChildren) {
+  const collectPages = (parentId: number, pathPrefix: string, pages: MenuModuleGroup["pages"]) => {
+    const children = visibleMenus.value
+      .filter((m) => m.parentId === parentId)
+      .sort((a, b) => a.sortNo - b.sortNo || a.id - b.id);
+    for (const child of children) {
+      if (child.menuType === "DIRECTORY") {
+        const nextPrefix = pathPrefix ? `${pathPrefix} / ${child.menuName}` : child.menuName;
+        collectPages(child.id, nextPrefix, pages);
+      } else if (child.menuType === "MENU" || child.menuType === "LINK") {
+        const displayName = pathPrefix ? `${pathPrefix} / ${child.menuName}` : child.menuName;
         const actions = actionsByMenuId.value.get(child.id) ?? [];
         const matchKw =
           !kw ||
-          child.menuName.toLowerCase().includes(kw) ||
+          displayName.toLowerCase().includes(kw) ||
           child.menuCode.toLowerCase().includes(kw) ||
           actions.some((a) => a.menuName.toLowerCase().includes(kw));
 
@@ -200,13 +214,21 @@ const menuGroups = computed<MenuModuleGroup[]>(() => {
         if (matchKw && matchGranted) {
           pages.push({
             id: child.id,
-            name: child.menuName,
+            name: displayName,
             code: child.menuCode,
             actions
           });
         }
       }
-    } else {
+    }
+  };
+
+  for (const root of roots) {
+    const pages: MenuModuleGroup["pages"] = [];
+
+    if (root.menuType === "DIRECTORY") {
+      collectPages(root.id, "", pages);
+    } else if (root.menuType === "MENU" || root.menuType === "LINK") {
       const actions = actionsByMenuId.value.get(root.id) ?? [];
       const matchKw =
         !kw ||
@@ -625,11 +647,12 @@ async function handleSaveAll() {
   try {
     const roleId = props.role.id;
 
-    // 1. Save Menu & Button Grants
+    // 1. Save Menu & Button Grants (only valid grantable MENU/LINK pages; backend auto-fills parent directories)
+    const validMenuIds = selectedMenuIds.value.filter((menuId) => grantableMenuIdSet.value.has(menuId));
     await replaceIamMenuSubjectGrants({
       subjectType: "ROLE",
       subjectValue: String(roleId),
-      grants: selectedMenuIds.value.map((menuId) => {
+      grants: validMenuIds.map((menuId) => {
         const availableActions = actionsByMenuId.value.get(menuId) ?? [];
         const actionCodes = availableActions
           .map((a) => a.menuCode)

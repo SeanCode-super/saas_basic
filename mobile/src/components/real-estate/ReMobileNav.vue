@@ -14,7 +14,7 @@ function directory() {
 </script>
 <template>
   <view class="ios-nav-bar estate-navbar">
-    <button class="ios-nav-back-pill estate-back"  :aria-label="backLabel || '返回'" @click="back"><AppIcon name="chevron-left" :size="17"/><text>{{backLabel || "返回"}}</text></button>
+    <button class="ios-nav-back-pill estate-back" aria-label="返回" @click="back"><AppIcon name="chevron-left" :size="17"/><text>返回</text></button>
     <text class="ios-nav-title">{{props.title}}</text>
     <button v-if="active!=='directory'" class="estate-all" @click="directory">全部业务</button>
     <view v-else aria-hidden="true"/>

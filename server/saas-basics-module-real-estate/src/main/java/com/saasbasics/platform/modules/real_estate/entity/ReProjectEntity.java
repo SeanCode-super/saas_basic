@@ -25,6 +25,8 @@ public class ReProjectEntity {
     private String businessHours;
     private String developerName;
     private String agencyName;
+    private String filingContactName;
+    private String filingContactPhone;
     private String propertyCompany;
     private String saleMode;
     private String saleStatus;
@@ -79,6 +81,10 @@ public class ReProjectEntity {
     public void setDeveloperName(String developerName) { this.developerName = developerName; }
     public String getAgencyName() { return agencyName; }
     public void setAgencyName(String agencyName) { this.agencyName = agencyName; }
+    public String getFilingContactName() { return filingContactName; }
+    public void setFilingContactName(String filingContactName) { this.filingContactName = filingContactName; }
+    public String getFilingContactPhone() { return filingContactPhone; }
+    public void setFilingContactPhone(String filingContactPhone) { this.filingContactPhone = filingContactPhone; }
     public String getPropertyCompany() { return propertyCompany; }
     public void setPropertyCompany(String propertyCompany) { this.propertyCompany = propertyCompany; }
     public String getSaleMode() { return saleMode; }

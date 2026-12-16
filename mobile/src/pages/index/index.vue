@@ -238,7 +238,8 @@ const hubTabs=computed(()=>[
 type HubApp={id:string;label:string;icon:string;tone:string;url:string};
 const shortcuts=[
   ["work/today","今日工作","clock","icon-blue"],
-  ["customers/opportunities","购房机会","users","icon-emerald"],
+  ["customers/opportunities","我的客户","users","icon-emerald"],
+  ["customers/dispatch","客资管理","users","icon-blue"],
   ["projects/list","在售项目","building","icon-amber"],
   ["visits/followups","跟进记录","chat","icon-indigo"],
   ["visits/schedule","带看排班","visit","icon-cyan"],
@@ -363,7 +364,7 @@ async function submitQuickAgree() {
 .mobile-workbench {
   min-height: 100vh;
   background-color: transparent;
-  padding: calc(14px + env(safe-area-inset-top)) 14px calc(96px + env(safe-area-inset-bottom));
+  padding: calc(14px + env(safe-area-inset-top)) 14px calc(144px + env(safe-area-inset-bottom));
   box-sizing: border-box;
 }
 

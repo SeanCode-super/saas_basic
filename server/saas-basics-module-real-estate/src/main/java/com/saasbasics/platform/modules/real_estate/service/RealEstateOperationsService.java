@@ -104,7 +104,16 @@ public class RealEstateOperationsService {
                 row.put("netContribution",received.subtract(money(row,"refunded")).subtract(money(row,"spent")).subtract(money(row,"commission")));
             }
         }
-        return new PageData(data.stream().limit(limit).toList(),data.size()>limit);
+        boolean more = data.size() > limit;
+        long total;
+        if (page == 1 && !more) {
+            total = data.size();
+        } else {
+            var allRows = operations.rows(handle,actor.tenantId(),actor.userId(),scope.departments(),scope.all(),
+                    RealEstateRoleAccess.managesOpportunities(actor),recordId,owner,projectId,0,5000);
+            total = allRows.size();
+        }
+        return new PageData(data.stream().limit(limit).toList(), more, total);
     }
     @Transactional
     public void setBudget(Budget budget) {

@@ -12,9 +12,13 @@ export interface WorkplaceRow {
 
 export interface TeamMember { id: number; label: string; deptId: number; deptName: string }
 
-export async function workPageRows(handle: string, params: {recordId?: number; owner?: number; projectId?: number; pageNo: number}) {
-  const res = await http.get<ApiResponse<{rows: WorkplaceRow[]; hasMore: boolean}>>(
-    "/real-estate/work-pages/" + handle, { params }
+export async function workPageRows(
+  handle: string,
+  params: { recordId?: number; owner?: number; projectId?: number; pageNo: number; size?: number }
+) {
+  const res = await http.get<ApiResponse<{ rows: WorkplaceRow[]; hasMore: boolean; total?: number }>>(
+    "/real-estate/work-pages/" + handle,
+    { params }
   );
   return res.data.data;
 }

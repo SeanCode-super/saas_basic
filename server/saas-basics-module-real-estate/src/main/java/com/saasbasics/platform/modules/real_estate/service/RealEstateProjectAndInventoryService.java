@@ -129,6 +129,8 @@ public class RealEstateProjectAndInventoryService {
         entity.setBusinessHours(req.businessHours());
         entity.setDeveloperName(req.developerName());
         entity.setAgencyName(req.agencyName());
+        entity.setFilingContactName(req.filingContactName() != null && !req.filingContactName().isBlank() ? req.filingContactName().trim() : null);
+        entity.setFilingContactPhone(req.filingContactPhone() != null && !req.filingContactPhone().isBlank() ? req.filingContactPhone().trim() : null);
         entity.setPropertyCompany(req.propertyCompany());
         entity.setSaleMode(saleMode);
         entity.setSaleStatus(saleStatus);
@@ -1071,7 +1073,8 @@ public class RealEstateProjectAndInventoryService {
                 p.getId(), p.getProjectCode(), p.getProjectName(), p.getRegisteredName(),
                 p.getCity(), p.getDistrict(), p.getAddress(), p.getSalesOfficeAddress(),
                 p.getLongitude(), p.getLatitude(), p.getCoordSystem(), p.getPanoramaUrl(),
-                p.getBusinessHours(), p.getDeveloperName(), p.getAgencyName(), p.getPropertyCompany(),
+                p.getBusinessHours(), p.getDeveloperName(), p.getAgencyName(),
+                p.getFilingContactName(), p.getFilingContactPhone(), p.getPropertyCompany(),
                 p.getSaleMode(), p.getSaleStatus(), freshness, p.getLastInventoryVerifiedAt(), stale,
                 p.getReceivingLegalEntity(), visibleContacts, faqs, bindings, p.getVersion(),
                 dossierService.dossier(p.getDossierJson()), dossierService.find(p.getTenantId(),p.getSandtableId()), inventory);

@@ -27,7 +27,7 @@ async function reload() {
 watch(()=>[props.recordId,props.revision,props.directoryPaths],reload,{immediate:true});
 onMounted(()=>uni.$on("re-workspace-role-change",reload));
 onUnmounted(()=>{generation++;uni.$off("re-workspace-role-change",reload);});
-const entries=computed(()=>state.rows.map(row=>({row,destination:reminderDestination(row.target,paths.value)})));
+const entries=computed(()=>state.rows.map(row=>({row,destination:reminderDestination(row.target,paths.value,row)})));
 function changeFilter(e:{detail:{value:boolean}}){state.unread=e.detail.value;void inbox.load(props.recordId,false,estateViewScope());}
 async function mark(row:Reminder){if(await inbox.markRead(row,props.recordId)){emit("read");uni.showToast({title:"已标为已读",icon:"success"});}}
 function open(link:ReminderDestination){

@@ -36,6 +36,7 @@ public class RealEstateV13CompletionService {
     @org.springframework.beans.factory.annotation.Autowired private RealEstateTierCommissionService tiers;
     @org.springframework.beans.factory.annotation.Autowired private RealEstateOperationsService financialAccess;
     @org.springframework.beans.factory.annotation.Autowired private com.saasbasics.platform.modules.real_estate.mapper.ReOrderMapper accountingOrders;
+    @org.springframework.beans.factory.annotation.Autowired(required = false) private com.saasbasics.platform.modules.real_estate.mapper.ReProjectFloorPlanMapper floorPlanMapper;
 
     private static final String DEFAULT_DISCLAIMER =
             "法定免责声明：房源面积、交付日期、周边配套及优惠政策以正式商品房买卖合同及政府规划公示为准，本页面仅作选房沟通参考，禁止截屏扩散。";
@@ -350,10 +351,27 @@ public class RealEstateV13CompletionService {
             ReOpportunityEntity opportunity = requireOpportunity(share.getTenantId(), share.getOpportunityId());
             for (ReUnitEntity u : availableFor(opportunity, unitIds)) {
                 ReProjectEntity p = projectMapper.selectById(u.getProjectId());
+                String fpImg = null;
+                String fpName = null;
+                if (floorPlanMapper != null && u.getProjectId() != null && u.getLayoutText() != null && !u.getLayoutText().isBlank()) {
+                    ReProjectFloorPlanEntity fp = floorPlanMapper.selectOne(new LambdaQueryWrapper<ReProjectFloorPlanEntity>()
+                            .select(ReProjectFloorPlanEntity::getId, ReProjectFloorPlanEntity::getLayoutName, ReProjectFloorPlanEntity::getImageUrl)
+                            .eq(ReProjectFloorPlanEntity::getTenantId, share.getTenantId())
+                            .eq(ReProjectFloorPlanEntity::getProjectId, u.getProjectId())
+                            .eq(ReProjectFloorPlanEntity::getRoomStructure, u.getLayoutText())
+                            .eq(ReProjectFloorPlanEntity::getDeleted, 0)
+                            .last("LIMIT 1"));
+                    if (fp != null) {
+                        fpImg = fp.getImageUrl();
+                        fpName = fp.getLayoutName();
+                    }
+                }
                 cards.add(new PublicShareUnitCard(
                         u.getId(), p != null ? p.getProjectName() : "", u.getUnitLabel(),
-                        u.getLayoutText(), u.getAreaSqm(), u.getTotalPrice(),shareMapper.approvedBenefits(share.getTenantId(),share.getOpportunityId(),u.getId(),u.getPriceVersion())
-                                .stream().map(q->RealEstateCustomerBenefits.label(objectMapper,q)).filter(label->!label.isEmpty()).distinct().toList()));
+                        u.getLayoutText(), u.getAreaSqm(), u.getTotalPrice(),
+                        shareMapper.approvedBenefits(share.getTenantId(), share.getOpportunityId(), u.getId(), u.getPriceVersion())
+                                .stream().map(q -> RealEstateCustomerBenefits.label(objectMapper, q)).filter(label -> !label.isEmpty()).distinct().toList(),
+                        fpImg, fpName));
             }
             String watermark = "天枢外客选房只读页 · 尾号" + share.getRecipientPhoneLast4() + " · 严禁外传";
             String author = RealEstateShareFeedback.deviceKey(share.getShareToken(),device);
@@ -842,16 +860,25 @@ public class RealEstateV13CompletionService {
         String title=n.getTitle(),body=n.getSanitizedBody();
         if(protectContent) {
             String event=n.getEventType();
-            if(event.startsWith("ESCALATED_")) title="下属有逾期未读事项";
-            else if(event.startsWith("RE_ASSIGNMENT_")) title="有新的客户待签收";
-            else if(event.startsWith("RE_UNIT_ALERT_")) title="带看或成交房号需要核对";
-            else title=switch(event) {
-                case "RE_OPPORTUNITY_CREATED" -> "购房机会已建档";
-                case "RE_POOL_CLAIMED" -> "客户认领已生效";
-                case "UNIT_PRICE_CHANGED" -> "关联房源价格有更新";
-                default -> "购房事项有更新";
-            };
-            body=null;
+            if ("PLAN_OVERDUE".equals(event) || "PLAN_DUE_TODAY".equals(event) || "VISIT_UPCOMING".equals(event)) {
+                // 本人待办计划与日程提醒保留明确标题，避免全部退化为模糊的「购房事项有更新」
+                if (title == null || title.isBlank()) {
+                    title = "PLAN_OVERDUE".equals(event) ? "待办计划已逾期"
+                            : "PLAN_DUE_TODAY".equals(event) ? "今日待办计划提醒" : "即将开始带看提醒";
+                }
+            } else {
+                if(event.startsWith("ESCALATED_")) title="下属有逾期未读事项";
+                else if(event.startsWith("RE_ASSIGNMENT_")) title="有新的客户待签收";
+                else if(event.startsWith("RE_UNIT_ALERT_")) title="带看或成交房号需要核对";
+                else title=switch(event) {
+                    case "RE_OPPORTUNITY_CREATED" -> "购房机会已建档";
+                    case "RE_POOL_CLAIMED" -> "客户认领已生效";
+                    case "UNIT_PRICE_CHANGED" -> "关联房源价格有更新";
+                    case "LEAD_DISPATCHED" -> "收到公司下发新客户";
+                    default -> "购房事项有更新";
+                };
+                body=null;
+            }
         }
         var sentAt=n.getQueuedEpoch()!=null ? java.time.Instant.ofEpochSecond(n.getQueuedEpoch())
                 : n.getCreatedAt().atZone(java.time.ZoneId.systemDefault()).toInstant();

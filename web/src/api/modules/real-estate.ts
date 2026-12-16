@@ -93,6 +93,8 @@ export interface ReOpportunitySummary {
   nextActionDueAt?: string;
   version: number;
   createdAt: string;
+  primaryCustomerName?: string;
+  primaryCustomerPhoneMasked?: string;
 }
 
 export interface ReFamilyMemberRow {
@@ -241,12 +243,24 @@ export async function findReDedupCandidates(mobile: string): Promise<ReDedupCand
 export interface RePoolCard {
   opportunityId: number;
   opportunityCode: string;
+  title?: string;
   stage: string;
   budgetBand: string;
   dropReason?: string;
   nextAction?: string;
   protectionUntil?: string;
   poolId?: number;
+  originChannel?: string;
+  originalSource?: string;
+  prevOwnerUserName?: string;
+  droppedAt?: string;
+  poolName?: string;
+  aiScore?: number;
+  aiTag?: string;
+  aiHook?: string;
+  claimableByMe?: boolean;
+  reclaimBlockedUntil?: string;
+  reclaimBlockReason?: string;
 }
 
 export interface ReVisitRow {
@@ -294,9 +308,9 @@ export interface ReAiRecapDraft {
   confirmedFollowUpId?: number;
 }
 
-export async function listRePoolOpportunities(poolId?: number, page = 1): Promise<RePoolCard[]> {
+export async function listRePoolOpportunities(poolId?: number, page = 1, size = 20): Promise<RePoolCard[]> {
   const res = await http.get<ApiResponse<RePoolCard[]>>("/real-estate/pools/opportunities", {
-    params: { poolId, page, size: 50 }
+    params: { poolId, page, size }
   });
   return res.data.data ?? [];
 }
@@ -391,6 +405,8 @@ export interface ReProjectRow {
   businessHours?: string;
   developerName?: string;
   agencyName?: string;
+  filingContactName?: string;
+  filingContactPhone?: string;
   propertyCompany?: string;
   saleMode: string;
   saleStatus: string;
@@ -926,6 +942,8 @@ export async function createOrUpdateReProject(payload: {
   propertyCompany?: string;
   developerName?: string;
   agencyName?: string;
+  filingContactName?: string;
+  filingContactPhone?: string;
   inventoryFreshnessHours?: number;
   contacts?: ReProjectRow["contacts"];
   projectCode: string;
@@ -1103,6 +1121,11 @@ export async function upsertReProjectUnits(
       filedPrice?: number;
       maxDiscountPct?: number;
       unitStatus?: string;
+      batchCode?: string;
+      phaseCode?: string;
+      productType?: string;
+      orientation?: string;
+      measurements?: Record<string, string | number | undefined>;
     }>;
   }
 ): Promise<any> {
@@ -1463,6 +1486,8 @@ export interface RePublicShareGuestView {
     areaSqm?: number;
     totalPrice: number;
     approvedBenefits?: string[];
+    floorPlanImageUrl?: string;
+    floorPlanName?: string;
   }>;
 }
 
@@ -2109,5 +2134,1055 @@ export async function getReSalesRankings(
   const res = await http.get<ApiResponse<ReSalesRankingsResponse>>("/real-estate/cockpit/rankings", {
     params: { periodType, month, deptId }
   });
+  return res.data.data;
+}
+
+// ==================== AI 精准赋能接口 ====================
+
+export interface ReAiExecutiveBrief {
+  periodMonth: string;
+  activeDeptName: string;
+  healthScore: number;
+  healthLevel: "EXCELLENT" | "STEADY" | "ALERT";
+  headline: string;
+  summary: string;
+  rootCauses: Array<{
+    title: string;
+    severity: "HIGH" | "MEDIUM" | "LOW" | string;
+    evidence: string;
+    impact: string;
+  }>;
+  actionPlan: Array<{
+    priority: string;
+    ownerRole: string;
+    action: string;
+    expectedLift: string;
+  }>;
+  aiSource: string;
+  modelId: string;
+  runNo: string;
+  generatedAt: string;
+}
+
+export interface ReAiDealCopilot {
+  opportunityId: number;
+  opportunityTitle: string;
+  winProbability: number;
+  temperature: "HOT" | "WARM" | "COOLING" | "AT_RISK" | string;
+  scoreDrivers: string[];
+  buyerResistances: Array<{
+    category: string;
+    signal: string;
+    severity: "HIGH" | "MEDIUM" | "LOW" | string;
+  }>;
+  objectionPlaybooks: Array<{
+    objection: string;
+    responseScript: string;
+    tacticalGoal: string;
+  }>;
+  wechatFollowUpCopy: string;
+  nextBestAction: string;
+  managerBrief: {
+    buyerProfile: string;
+    blindSpots: string[];
+    managerOpeningScript: string;
+    recommendedIntervention: string;
+  };
+  aiSource: string;
+  modelId: string;
+  runNo: string;
+  generatedAt: string;
+}
+
+export interface ReAiProjectMaterialResult {
+  projectId?: number | null;
+  projectName?: string | null;
+  projectSummary: string;
+  highlights: string[];
+  riskNotes: string[];
+  extractedFacts: Record<string, string>;
+  extractedBuildings: BuildingProfile[];
+  sandtable?: Sandtable | null;
+  recordSummary: string;
+  appliedToProject: boolean;
+  aiSource: string;
+  modelId: string;
+  runNo: string;
+  generatedAt: string;
+}
+
+export async function generateReExecutiveBrief(deptId?: number, month?: string): Promise<ReAiExecutiveBrief> {
+  const res = await http.post<ApiResponse<ReAiExecutiveBrief>>("/real-estate/ai/executive-brief", {
+    deptId,
+    month
+  });
+  return res.data.data;
+}
+
+export async function generateReDealCopilot(opportunityId: number): Promise<ReAiDealCopilot> {
+  const res = await http.post<ApiResponse<ReAiDealCopilot>>(`/real-estate/ai/opportunities/${opportunityId}/deal-copilot`);
+  return res.data.data;
+}
+
+export async function parseReProjectMaterials(params: {
+  projectId?: number;
+  rawText?: string;
+  planImage?: File | null;
+  autoApplyToProject?: boolean;
+}): Promise<ReAiProjectMaterialResult> {
+  const form = new FormData();
+  if (params.projectId != null) form.append("projectId", String(params.projectId));
+  if (params.rawText) form.append("rawText", params.rawText);
+  if (params.planImage) form.append("planImage", params.planImage);
+  form.append("autoApplyToProject", String(Boolean(params.autoApplyToProject)));
+  const res = await http.post<ApiResponse<ReAiProjectMaterialResult>>("/real-estate/ai/projects/parse-materials", form, {
+    headers: { "Content-Type": "multipart/form-data" }
+  });
+  return res.data.data;
+}
+
+// ==================== P1 & P2 AI 赋能接口 ====================
+
+export interface ReAiProposalUnit {
+  unitId: number;
+  projectName: string;
+  unitLabel: string;
+  layoutText: string;
+  areaSqm: string;
+  totalPrice: string;
+  unitPricePerSqm: string;
+  downPaymentAmount: string;
+  monthlyPayment: string;
+  pros: string;
+  attentionNote: string;
+}
+
+export interface ReAiProposalResult {
+  opportunityId: number;
+  opportunityTitle: string;
+  headline: string;
+  executivePitch: string;
+  downPaymentPct: number;
+  loanYears: number;
+  annualRatePct: number;
+  units: ReAiProposalUnit[];
+  wechatShareText: string;
+  aiSource: string;
+  modelId: string;
+  runNo: string;
+  generatedAt: string;
+}
+
+export interface ReAiAskDataResult {
+  question: string;
+  intentCategory: string;
+  answer: string;
+  columns: string[];
+  rows: Array<Record<string, any>>;
+  suggestedFollowUps: string[];
+  aiSource: string;
+  modelId: string;
+  runNo: string;
+  generatedAt: string;
+}
+
+export interface ReAiPublicAdvisorResult {
+  answer: string;
+  citedFacts: string[];
+  suggestedQuestions: string[];
+  aiSource: string;
+  generatedAt: string;
+}
+
+export interface ReAiComplianceViolation {
+  category: string;
+  severity: "HIGH" | "MEDIUM" | "LOW" | string;
+  matchedQuote: string;
+  legalRisk: string;
+  compliantRewrite: string;
+}
+
+export interface ReAiComplianceAuditResult {
+  riskScore: number;
+  riskLevel: "PASS" | "WARNING" | "BLOCK" | string;
+  summary: string;
+  violations: ReAiComplianceViolation[];
+  aiSource: string;
+  modelId: string;
+  runNo: string;
+  generatedAt: string;
+}
+
+export interface ReAiRoleplayResult {
+  persona: string;
+  personaLabel: string;
+  buyerReply: string;
+  coachScore: number;
+  coachFeedback: string;
+  goldScript: string;
+  nextHints: string[];
+  aiSource: string;
+  modelId: string;
+  generatedAt: string;
+}
+
+export async function generateReBuyerProposal(
+  opportunityId: number,
+  payload?: { unitIds?: number[]; downPaymentPct?: number; loanYears?: number; annualRatePct?: number }
+): Promise<ReAiProposalResult> {
+  const res = await http.post<ApiResponse<ReAiProposalResult>>(`/real-estate/ai/opportunities/${opportunityId}/proposal`, payload || {});
+  return res.data.data;
+}
+
+export async function askReBusinessData(payload: { question: string; deptId?: number; month?: string }): Promise<ReAiAskDataResult> {
+  const res = await http.post<ApiResponse<ReAiAskDataResult>>("/real-estate/ai/ask-data", payload);
+  return res.data.data;
+}
+
+export async function askPublicReAdvisor(token: string, phoneLast4: string, question: string): Promise<ReAiPublicAdvisorResult> {
+  const res = await http.post<ApiResponse<ReAiPublicAdvisorResult>>(`/public/real-estate/shares/${token}/ai-advisor`, {
+    phoneLast4,
+    question
+  });
+  return res.data.data;
+}
+
+export async function auditReCompliance(payload: { opportunityId?: number; speakerName?: string; transcript: string }): Promise<ReAiComplianceAuditResult> {
+  const res = await http.post<ApiResponse<ReAiComplianceAuditResult>>("/real-estate/ai/compliance-audit", payload);
+  return res.data.data;
+}
+
+export async function runReSalesRoleplay(payload: {
+  persona: string;
+  projectId?: number;
+  history?: Array<{ role: string; content: string }>;
+  userReply?: string;
+}): Promise<ReAiRoleplayResult> {
+  const res = await http.post<ApiResponse<ReAiRoleplayResult>>("/real-estate/ai/roleplay", payload);
+  return res.data.data;
+}
+
+// ============================================================
+// 任意层级穿透式管理（Fractal Subtree Governance）完整版 API
+// ============================================================
+
+export type ReSubtreePeriodType = "DAY" | "WEEK" | "MONTH" | "QUARTER" | "YEAR" | "CUSTOM";
+
+export interface ReSubtreePeriodKpis {
+  signedGmv: number;
+  signedOrders: number;
+  subscribedOrders: number;
+  cashReceived: number;
+  periodVisits: number;
+  newOpportunities: number;
+  followUpCount: number;
+  effectiveFollowUps: number;
+  activeOpportunities: number;
+  overdueOpportunities: number;
+  conversionPct: number;
+  targetAmount: number;
+  achievementPct: number;
+}
+
+export interface ReSubtreeTrendPoint {
+  bucket: string;
+  signedGmv: number;
+  signedOrders: number;
+  visitCount: number;
+  followUpCount: number;
+}
+
+export interface ReSubtreeDealRow {
+  orderId: number;
+  orderNo: string;
+  projectName: string;
+  unitLabel: string;
+  ownerName: string;
+  amount: number;
+  signedAt: string;
+}
+
+export interface ReSubtreePeriodComparison {
+  prevPeriodLabel: string;
+  prevSignedGmv: number;
+  gmvDeltaPct: number;
+  prevSignedOrders: number;
+  ordersDelta: number;
+  prevCashReceived: number;
+  cashDeltaPct: number;
+  prevVisits: number;
+  visitsDeltaPct: number;
+  prevFollowUps: number;
+  followUpsDeltaPct: number;
+}
+
+export interface ReSubtreePerformanceDossier {
+  targetType: "DEPT" | "USER";
+  targetId: number;
+  targetName: string;
+  deptName: string;
+  periodType: ReSubtreePeriodType;
+  periodLabel: string;
+  startDate: string;
+  endDate: string;
+  kpis: ReSubtreePeriodKpis;
+  comparison?: ReSubtreePeriodComparison;
+  trend: ReSubtreeTrendPoint[];
+  recentDeals: ReSubtreeDealRow[];
+}
+
+export interface ReSubtreeOpportunityRow {
+  id: number;
+  opportunityCode: string;
+  title: string;
+  ownerUserId: number;
+  ownerUserName: string;
+  deptName: string;
+  stage: string;
+  intentLevel: number;
+  budgetMin: number | null;
+  budgetMax: number | null;
+  nextActionDueAt: string | null;
+  overdue: boolean;
+  nextAction: string | null;
+}
+
+export interface ReSubtreeActivityRow {
+  id: number;
+  kind: "FOLLOW_UP" | "VISIT";
+  occurredAt: string;
+  operatorName: string;
+  opportunityTitle: string;
+  channel: string;
+  summary: string;
+  effective: boolean;
+  nextAction: string | null;
+}
+
+export interface ReSubtreePeerOption {
+  userId: number;
+  userName: string;
+  deptId: number | null;
+  deptName: string;
+}
+
+export interface ReSubtreeActionReceipt {
+  affectedCount: number;
+  message: string;
+}
+
+export async function getReSubtreeDossier(params: {
+  deptId?: number;
+  userId?: number;
+  periodType?: ReSubtreePeriodType;
+  startDate?: string;
+  endDate?: string;
+}): Promise<ReSubtreePerformanceDossier> {
+  const res = await http.get<ApiResponse<ReSubtreePerformanceDossier>>("/real-estate/governance/subtree/dossier", {
+    params
+  });
+  return res.data.data;
+}
+
+export async function listReSubtreeOpportunities(params: {
+  deptId?: number;
+  userId?: number;
+  overdueOnly?: boolean;
+}): Promise<ReSubtreeOpportunityRow[]> {
+  const res = await http.get<ApiResponse<ReSubtreeOpportunityRow[]>>("/real-estate/governance/subtree/opportunities", {
+    params
+  });
+  return res.data.data;
+}
+
+export async function listReSubtreeActivities(params: {
+  deptId?: number;
+  userId?: number;
+  periodType?: ReSubtreePeriodType;
+  startDate?: string;
+  endDate?: string;
+}): Promise<ReSubtreeActivityRow[]> {
+  const res = await http.get<ApiResponse<ReSubtreeActivityRow[]>>("/real-estate/governance/subtree/activities", {
+    params
+  });
+  return res.data.data;
+}
+
+export async function listReSubtreePeers(): Promise<ReSubtreePeerOption[]> {
+  const res = await http.get<ApiResponse<ReSubtreePeerOption[]>>("/real-estate/governance/subtree/peers");
+  return res.data.data;
+}
+
+export async function reassignReSubtreeOpportunities(payload: {
+  opportunityIds: number[];
+  targetUserId: number;
+  reason?: string;
+}): Promise<ReSubtreeActionReceipt> {
+  const res = await http.post<ApiResponse<ReSubtreeActionReceipt>>(
+    "/real-estate/governance/subtree/opportunities/reassign",
+    payload
+  );
+  return res.data.data;
+}
+
+export async function dropReSubtreeOpportunities(payload: {
+  opportunityIds: number[];
+  reason?: string;
+}): Promise<ReSubtreeActionReceipt> {
+  const res = await http.post<ApiResponse<ReSubtreeActionReceipt>>(
+    "/real-estate/governance/subtree/opportunities/drop-pool",
+    payload
+  );
+  return res.data.data;
+}
+
+export async function saveReSubtreePersonalTarget(payload: {
+  ownerUserId: number;
+  periodMonth: string;
+  signedAmount: number;
+  signedUnits?: number;
+  visitTarget?: number;
+}): Promise<ReSubtreeActionReceipt> {
+  const res = await http.put<ApiResponse<ReSubtreeActionReceipt>>(
+    "/real-estate/governance/subtree/personal-target",
+    payload
+  );
+  return res.data.data;
+}
+
+export async function transferReSubtreeUserDept(payload: {
+  userId: number;
+  targetDeptId: number;
+  reason?: string;
+}): Promise<ReSubtreeActionReceipt> {
+  const res = await http.post<ApiResponse<ReSubtreeActionReceipt>>(
+    "/real-estate/governance/subtree/users/transfer-dept",
+    payload
+  );
+  return res.data.data;
+}
+
+export async function delegateReSubtreeScope(payload: {
+  subjectType: "USER" | "DEPT";
+  subjectId: number;
+  projectIds?: number[];
+  legalEntities?: string[];
+  maxDiscountPct?: number | null;
+  subtreeAdminFlag: boolean;
+  remark?: string;
+}): Promise<ReSubtreeActionReceipt> {
+  const res = await http.put<ApiResponse<ReSubtreeActionReceipt>>(
+    "/real-estate/governance/subtree/delegate-scope",
+    payload
+  );
+  return res.data.data;
+}
+
+export async function createReSubtreeDepartment(payload: {
+  parentDeptId: number;
+  deptName: string;
+}): Promise<ReSubtreeActionReceipt> {
+  const res = await http.post<ApiResponse<ReSubtreeActionReceipt>>(
+    "/real-estate/governance/subtree/departments",
+    payload
+  );
+  return res.data.data;
+}
+
+export interface ReSubtreeApprovalItem {
+  itemType: "QUOTE" | "LEAVE" | "COOP";
+  itemId: number;
+  title: string;
+  applicantName: string;
+  deptName: string;
+  summary: string;
+  amount: number;
+  status: string;
+  createdAt: string;
+}
+
+export interface ReSubtreeOffboardReceipt {
+  reassignedOpportunities: number;
+  reassignedVisits: number;
+  reassignedPlans: number;
+  accountDisabled: boolean;
+  message: string;
+}
+
+export interface ReSubtreeReceiptRow {
+  id: number;
+  orderNo: string;
+  projectName: string;
+  ownerName: string;
+  receiptKind: string;
+  amount: number;
+  voucherNo: string;
+  receivedAt: string;
+}
+
+export interface ReSubtreeOverdueScheduleRow {
+  id: number;
+  orderNo: string;
+  projectName: string;
+  ownerName: string;
+  phaseKind: string;
+  dueAmount: number;
+  paidAmount: number;
+  unpaidAmount: number;
+  dueDate: string;
+  overdueDays: number;
+}
+
+export interface ReSubtreeCommissionRow {
+  id: number;
+  orderNo: string;
+  projectName: string;
+  beneficiaryName: string;
+  contributionRole: string;
+  ledgerType: string;
+  commissionAmount: number;
+  settlementMonth: string;
+  settlementStatus: string;
+  createdAt: string;
+}
+
+export interface ReSubtreeFinanceLedger {
+  confirmedCash: number;
+  overdueReceivable: number;
+  overdueScheduleCount: number;
+  accruedCommission: number;
+  paidCommission: number;
+  clawbackCommission: number;
+  receipts: ReSubtreeReceiptRow[];
+  overdueSchedules: ReSubtreeOverdueScheduleRow[];
+  commissions: ReSubtreeCommissionRow[];
+}
+
+export interface ReSubtreeRiskAuditEvent {
+  id: number;
+  actorUserName: string;
+  actionType: string;
+  actionLabel: string;
+  riskLevel: "HIGH" | "MEDIUM" | "INFO";
+  targetType: string;
+  targetId: string;
+  detailSummary: string;
+  createdAt: string;
+}
+
+export interface ReSubtreeRiskAudit {
+  totalEvents: number;
+  phoneRevealCount: number;
+  poolDropCount: number;
+  priceChangeCount: number;
+  highRiskCount: number;
+  events: ReSubtreeRiskAuditEvent[];
+}
+
+export async function listReSubtreeApprovals(params: {
+  deptId?: number;
+  userId?: number;
+}): Promise<ReSubtreeApprovalItem[]> {
+  const res = await http.get<ApiResponse<ReSubtreeApprovalItem[]>>("/real-estate/governance/subtree/approvals", {
+    params
+  });
+  return res.data.data;
+}
+
+export async function decideReSubtreeApproval(payload: {
+  itemType: "QUOTE" | "LEAVE" | "COOP";
+  itemId: number;
+  approved: boolean;
+  comment?: string;
+}): Promise<ReSubtreeActionReceipt> {
+  const res = await http.post<ApiResponse<ReSubtreeActionReceipt>>(
+    "/real-estate/governance/subtree/approvals/decide",
+    payload
+  );
+  return res.data.data;
+}
+
+export async function offboardReSubtreeUser(payload: {
+  userId: number;
+  successorUserId: number;
+  disableAccount: boolean;
+  reason?: string;
+}): Promise<ReSubtreeOffboardReceipt> {
+  const res = await http.post<ApiResponse<ReSubtreeOffboardReceipt>>(
+    "/real-estate/governance/subtree/users/offboard-handover",
+    payload
+  );
+  return res.data.data;
+}
+
+export async function getReSubtreeFinanceLedger(params: {
+  deptId?: number;
+  userId?: number;
+  periodType?: ReSubtreePeriodType;
+  startDate?: string;
+  endDate?: string;
+}): Promise<ReSubtreeFinanceLedger> {
+  const res = await http.get<ApiResponse<ReSubtreeFinanceLedger>>("/real-estate/governance/subtree/finance-ledger", {
+    params
+  });
+  return res.data.data;
+}
+
+export async function getReSubtreeRiskAudit(params: {
+  deptId?: number;
+  userId?: number;
+  periodType?: ReSubtreePeriodType;
+  startDate?: string;
+  endDate?: string;
+}): Promise<ReSubtreeRiskAudit> {
+  const res = await http.get<ApiResponse<ReSubtreeRiskAudit>>("/real-estate/governance/subtree/risk-audit", {
+    params
+  });
+  return res.data.data;
+}
+
+export interface ReOverduePlanItem {
+  id: number;
+  title: string;
+  opportunityId: number | null;
+  planDate: string;
+  overdueDays: number;
+  status: string;
+  planType: string;
+}
+
+export interface ReOverdueOppItem {
+  id: number;
+  opportunityCode: string;
+  title: string;
+  stage: string;
+  nextAction: string;
+  nextActionDueAt: string;
+  overdueHours: number;
+}
+
+export interface ReUpcomingVisitItem {
+  id: number;
+  opportunityId: number;
+  opportunityTitle: string;
+  projectCode: string;
+  scheduledStartAt: string;
+  minutesUntilStart: number;
+  status: string;
+}
+
+export interface ReWorkbenchActionCenter {
+  overduePlans: ReOverduePlanItem[];
+  overdueOpportunities: ReOverdueOppItem[];
+  upcomingVisits: ReUpcomingVisitItem[];
+  newlyGeneratedReminders: number;
+}
+
+export async function getReWorkbenchActionCenter(): Promise<ReWorkbenchActionCenter> {
+  const res = await http.get<ApiResponse<ReWorkbenchActionCenter>>("/real-estate/workbench/action-center");
+  return res.data.data;
+}
+
+export async function markAllReNotificationsRead(): Promise<void> {
+  await http.post("/real-estate/notifications/read-all");
+}
+
+export interface ReBusinessReminderItem {
+  id: string;
+  category: "RISK" | "POOL" | "FOLLOWUP" | "VISIT" | "APPROVAL" | "FINANCE";
+  title: string;
+  summary: string;
+  timeText: string;
+  routePath: string;
+  critical: boolean;
+  opportunityId?: number | null;
+}
+
+export interface ReMenuBadgesResponse {
+  badges: Record<string, number>;
+  items: ReBusinessReminderItem[];
+  totalCount: number;
+}
+
+export async function getReMenuBadges(): Promise<ReMenuBadgesResponse> {
+  const res = await http.get<ApiResponse<ReMenuBadgesResponse>>("/real-estate/workbench/menu-badges");
+  return res.data.data;
+}
+
+export interface ReLeadDispatchPayload {
+  targetUserId: number;
+  customerSalutation: string;
+  customerMobile?: string;
+  title?: string;
+  originalSource?: string;
+  budgetMin?: number;
+  budgetMax?: number;
+  nextAction?: string;
+  dispatchNote?: string;
+}
+
+export interface ReLeadDispatchReceipt {
+  opportunityId: number;
+  targetUserName: string;
+  message: string;
+}
+
+export interface ReLeadDispatchRow {
+  opportunityId: number;
+  title: string;
+  sourceChannel: string;
+  dispatchNote: string;
+  budgetMin?: number;
+  budgetMax?: number;
+  stage: string;
+  intentLevel: number;
+  nextAction: string;
+  nextActionDueAt: string;
+  overdue: boolean;
+  ownerUserId?: number;
+  ownerUserName: string;
+  ownerDeptName: string;
+  dispatcherUserId?: number;
+  dispatcherUserName: string;
+  dispatchedAt: string;
+  reassignCount: number;
+  followUpCount: number;
+  lastFollowUpAt: string;
+  lastFollowUpSummary: string;
+  visitCount: number;
+}
+
+export interface ReLeadDispatchLedgerResponse {
+  totalDispatched: number;
+  todayDispatched: number;
+  uncontactedCount: number;
+  activeFollowingCount: number;
+  overdueCount: number;
+  dealCount: number;
+  lostCount: number;
+  items: ReLeadDispatchRow[];
+}
+
+export interface ReLeadDispatchHistoryItem {
+  id: number;
+  dispatcherUserId?: number;
+  dispatcherUserName: string;
+  targetUserId?: number;
+  targetUserName: string;
+  targetDeptName: string;
+  sourceChannel: string;
+  dispatchNote: string;
+  dispatchType: "INITIAL" | "REASSIGN" | string;
+  dispatchedAt: string;
+}
+
+export async function listReLeadDispatchTargets(): Promise<ReSubtreePeerOption[]> {
+  const res = await http.get<ApiResponse<ReSubtreePeerOption[]>>("/real-estate/opportunities/dispatch-targets");
+  return res.data.data ?? [];
+}
+
+export async function getReLeadDispatchLedger(): Promise<ReLeadDispatchLedgerResponse> {
+  const res = await http.get<ApiResponse<ReLeadDispatchLedgerResponse>>("/real-estate/opportunities/dispatch-ledger");
+  return res.data.data;
+}
+
+export async function listReLeadDispatchHistory(opportunityId: number): Promise<ReLeadDispatchHistoryItem[]> {
+  const res = await http.get<ApiResponse<ReLeadDispatchHistoryItem[]>>(`/real-estate/opportunities/dispatch/${opportunityId}/history`);
+  return res.data.data ?? [];
+}
+
+export async function dispatchReCompanyLead(payload: ReLeadDispatchPayload): Promise<ReLeadDispatchReceipt> {
+  const res = await http.post<ApiResponse<ReLeadDispatchReceipt>>("/real-estate/opportunities/dispatch", payload);
+  return res.data.data;
+}
+
+export async function reassignReDispatchedLead(
+  opportunityId: number,
+  payload: { targetUserId: number; reason?: string }
+): Promise<ReLeadDispatchReceipt> {
+  const res = await http.post<ApiResponse<ReLeadDispatchReceipt>>(
+    `/real-estate/opportunities/dispatch/${opportunityId}/reassign`,
+    payload
+  );
+  return res.data.data;
+}
+
+export async function nudgeReDispatchedLead(
+  opportunityId: number,
+  message?: string
+): Promise<ReLeadDispatchReceipt> {
+  const res = await http.post<ApiResponse<ReLeadDispatchReceipt>>(
+    `/real-estate/opportunities/dispatch/${opportunityId}/nudge`,
+    { message }
+  );
+  return res.data.data;
+}
+
+export interface ReOpportunityTimelineEvent {
+  eventId: string;
+  eventType: "CREATE" | "DISPATCH" | "REASSIGN" | "VISIT" | "FOLLOWUP" | "ORDER" | string;
+  status: string;
+  statusLabel: string;
+  badgeType: "primary" | "success" | "warning" | "danger" | "info" | string;
+  title: string;
+  summary: string;
+  operatorName: string;
+  occurredAt: string;
+  projectName: string;
+  extraTag: string;
+}
+
+export async function getReOpportunityTimeline(opportunityId: number): Promise<ReOpportunityTimelineEvent[]> {
+  const res = await http.get<ApiResponse<ReOpportunityTimelineEvent[]>>(`/real-estate/opportunities/${opportunityId}/timeline`);
+  return res.data.data ?? [];
+}
+
+export interface ReProjectFilingRecord {
+  id: number;
+  opportunityId: number;
+  projectId: number;
+  projectName: string;
+  filingContactName: string;
+  filingContactPhone: string;
+  customerName: string;
+  customerPhoneMasked: string;
+  advisorUserId: number;
+  advisorName: string;
+  advisorPhone: string;
+  expectedVisitAt: string;
+  protectionDays: number;
+  expiresAt: string;
+  effectiveStatus: "ACTIVE" | "EXPIRING_SOON" | "EXPIRED" | "VISITED" | string;
+  statusLabel: string;
+  remainingHours: number;
+  countdownText: string;
+  filingText: string;
+  remark: string;
+  createdAt: string;
+}
+
+export async function listAllReFilings(params?: { keyword?: string; status?: string }): Promise<ReProjectFilingRecord[]> {
+  const res = await http.get<ApiResponse<ReProjectFilingRecord[]>>("/real-estate/filings/ledger", { params });
+  return res.data.data ?? [];
+}
+
+export async function listReOpportunityFilings(opportunityId: number): Promise<ReProjectFilingRecord[]> {
+  const res = await http.get<ApiResponse<ReProjectFilingRecord[]>>(`/real-estate/opportunities/${opportunityId}/filings`);
+  return res.data.data ?? [];
+}
+
+export async function createReOpportunityFiling(
+  opportunityId: number,
+  payload: {
+    projectId: number;
+    expectedVisitAt?: string;
+    protectionDays?: number;
+    remark?: string;
+  }
+): Promise<ReProjectFilingRecord> {
+  const res = await http.post<ApiResponse<ReProjectFilingRecord>>(
+    `/real-estate/opportunities/${opportunityId}/filings`,
+    payload
+  );
+  return res.data.data;
+}
+
+export async function renewReFiling(filingId: number, protectionDays?: number): Promise<ReProjectFilingRecord> {
+  const res = await http.post<ApiResponse<ReProjectFilingRecord>>(
+    `/real-estate/filings/${filingId}/renew`,
+    protectionDays ? { protectionDays } : {}
+  );
+  return res.data.data;
+}
+
+export async function markReFilingVisited(filingId: number): Promise<ReProjectFilingRecord> {
+  const res = await http.post<ApiResponse<ReProjectFilingRecord>>(`/real-estate/filings/${filingId}/mark-visited`, {});
+  return res.data.data;
+}
+
+// ==================== AI 识客建档 & 全链路促转化作战中心 ====================
+
+export interface ReAiLeadExtractResult {
+  customerSalutation: string;
+  customerMobile: string;
+  suggestedTitle: string;
+  originalSource: string;
+  budgetMin?: number;
+  budgetMax?: number;
+  bedrooms?: string;
+  minArea?: number;
+  maxArea?: number;
+  purpose?: string;
+  paymentMethod?: string;
+  intentLevel: number;
+  blockersText?: string;
+  suggestedNextAction: string;
+  matchedProjects: Array<{
+    projectId: number;
+    projectCode: string;
+    projectName: string;
+    district?: string;
+  }>;
+  familyMembers: Array<{
+    salutation: string;
+    preference: string;
+  }>;
+  icebreakerScript: string;
+  extractedTags: string[];
+  aiSource: string;
+  modelId: string;
+}
+
+export interface ReFunnelStageItem {
+  stageKey: string;
+  stageLabel: string;
+  count: number;
+  rateFromTop: number;
+  rateFromPrev: number;
+  benchmarkFromPrev: number;
+  bottleneck: boolean;
+  hint: string;
+}
+
+export interface ReChannelConversionStats {
+  channelKey: string;
+  channelLabel: string;
+  totalLeads: number;
+  contactedLeads: number;
+  filedLeads: number;
+  visitedLeads: number;
+  intentOrQuotedLeads: number;
+  signedOrders: number;
+  visitRate: number;
+  signRate: number;
+}
+
+export interface ReStalledLeadItem {
+  opportunityId: number;
+  opportunityCode: string;
+  title: string;
+  ownerUserId?: number;
+  ownerUserName: string;
+  originBadge: string;
+  acquisitionTag?: string;
+  stage: string;
+  intentLevel: number;
+  winScore: number;
+  bottleneckType: string;
+  bottleneckLabel: string;
+  stalledHours: number;
+  projectHint?: string;
+  diagnosis: string;
+  suggestedAction: string;
+  wechatBoostScript: string;
+}
+
+export interface ReConversionRadarResponse {
+  funnel: ReFunnelStageItem[];
+  channelComparison: ReChannelConversionStats[];
+  aiHeadline: string;
+  aiSummary: string;
+  prescriptions: string[];
+  stalledLeads: ReStalledLeadItem[];
+  bucketCounts: Record<string, number>;
+  aiSource: string;
+  generatedAt: string;
+}
+
+export async function extractReLeadFromChat(payload: {
+  rawText: string;
+  sourceHint?: string;
+}): Promise<ReAiLeadExtractResult> {
+  const res = await http.post<ApiResponse<ReAiLeadExtractResult>>("/real-estate/ai/extract-lead", payload);
+  return res.data.data;
+}
+
+export async function getReConversionRadar(sourceFilter = "ALL"): Promise<ReConversionRadarResponse> {
+  const res = await http.get<ApiResponse<ReConversionRadarResponse>>("/real-estate/ai/conversion-radar", {
+    params: { sourceFilter }
+  });
+  return res.data.data;
+}
+
+export async function nudgeReOpportunityConversion(
+  opportunityId: number,
+  payload?: { actionTitle?: string; customScript?: string }
+): Promise<{
+  opportunityId: number;
+  planId: number;
+  assignedTo: string;
+  nextAction: string;
+  dueAt: string;
+  wechatBoostScript: string;
+}> {
+  const res = await http.post<ApiResponse<any>>(
+    `/real-estate/ai/opportunities/${opportunityId}/conversion-nudge`,
+    payload || {}
+  );
+  return res.data.data;
+}
+
+// ==================== 服务端标准分页接口 ====================
+
+export interface ReOpportunityPagedResponse {
+  items: ReOpportunitySummary[];
+  total: number;
+  page: number;
+  size: number;
+  allCount: number;
+  companyCount: number;
+  selfCount: number;
+  overdueCount: number;
+}
+
+export async function listReOpportunitiesPaged(params: {
+  customerId?: number;
+  stage?: string;
+  resourceType?: string;
+  keyword?: string;
+  page?: number;
+  size?: number;
+}): Promise<ReOpportunityPagedResponse> {
+  const res = await http.get<ApiResponse<ReOpportunityPagedResponse>>("/real-estate/opportunities/paged", { params });
+  return res.data.data;
+}
+
+export interface ReFilingLedgerPagedResponse {
+  totalAll: number;
+  activeCount: number;
+  expiringCount: number;
+  expiredCount: number;
+  visitedCount: number;
+  total: number;
+  page: number;
+  size: number;
+  items: ReProjectFilingRecord[];
+}
+
+export async function listAllReFilingsPaged(params: {
+  keyword?: string;
+  status?: string;
+  projectId?: number;
+  page?: number;
+  size?: number;
+}): Promise<ReFilingLedgerPagedResponse> {
+  const res = await http.get<ApiResponse<ReFilingLedgerPagedResponse>>("/real-estate/filings/ledger/paged", { params });
+  return res.data.data;
+}
+
+export interface ReLeadDispatchPagedResponse extends ReLeadDispatchLedgerResponse {
+  total: number;
+  page: number;
+  size: number;
+}
+
+export async function getReLeadDispatchLedgerPaged(params: {
+  statusFilter?: string;
+  ownerUserId?: number;
+  keyword?: string;
+  page?: number;
+  size?: number;
+}): Promise<ReLeadDispatchPagedResponse> {
+  const res = await http.get<ApiResponse<ReLeadDispatchPagedResponse>>("/real-estate/opportunities/dispatch-ledger/paged", { params });
   return res.data.data;
 }

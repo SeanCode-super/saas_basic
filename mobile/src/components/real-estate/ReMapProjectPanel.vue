@@ -25,8 +25,9 @@ const profileFacts=computed(()=>{
   const d=details.value;
   if(!d)return [];
   const fixed=[["开发商",d.developerName],["物业公司",d.propertyCompany],["售楼处",d.salesOfficeAddress||props.project.salesOfficeAddress],["接待时间",d.businessHours],["备案名称",d.registeredName],["代理公司",d.agencyName]];
+  const rawFacts=d.dossier?.facts;
   const dossier=projectFieldGroups.flatMap(group=>group.fields.map(f=>{
-    const value=d.dossier?.facts?.[f.key];
+    const value=rawFacts && Object.prototype.hasOwnProperty.call(rawFacts,f.key) && typeof rawFacts[f.key]!=="function" ? rawFacts[f.key] : undefined;
     return [f.label,value!=null && String(value).trim()!==""?String(value)+(f.unit?" "+f.unit:""):""];
   }));
   return [...fixed,...dossier].filter(([,value])=>value!=null && String(value).trim()!=="");

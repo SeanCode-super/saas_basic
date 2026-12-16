@@ -305,6 +305,7 @@ uni-tabbar .uni-tabbar__icon img {
   width: 22px !important;
   height: 22px !important;
   object-fit: contain !important;
+  mix-blend-mode: multiply !important;
   transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
 }
 
@@ -338,8 +339,9 @@ uni-tabbar .uni-tabbar__item:active {
   transition: transform 0.06s ease !important;
 }
 
-/* Tab pages stay mounted while a business detail is open. */
-body:has(uni-page:not([style*="display: none"]) .modal-overlay) uni-tabbar {
+/* Tab pages stay mounted while a business detail or native modal is open. */
+body:has(uni-page:not([style*="display: none"]) .modal-overlay) uni-tabbar,
+body:has(uni-modal) uni-tabbar {
   visibility: hidden;
   pointer-events: none;
 }

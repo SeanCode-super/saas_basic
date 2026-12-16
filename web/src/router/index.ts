@@ -61,6 +61,25 @@ export const router = createRouter({
       }
     },
     {
+      path: "/public/re-floor-plan/:floorPlanId",
+      name: "public-re-floor-plan",
+      component: () => import("@/views/real_estate/PublicFloorPlanView.vue"),
+      meta: {
+        title: "精选户型鉴赏与预约看房",
+        public: true,
+        hidden: true
+      }
+    },
+    {
+      path: "/wecom-sidebar",
+      name: "re-wecom-sidebar",
+      component: () => import("@/views/real_estate/ReWecomSidebarView.vue"),
+      meta: {
+        title: "天枢 · 企微聊天侧边栏",
+        hidden: true
+      }
+    },
+    {
       path: "/",
       name: "console",
       component: ConsoleLayout,

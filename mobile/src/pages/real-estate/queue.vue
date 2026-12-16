@@ -3,7 +3,7 @@ import { estateReadState } from "../../utils/re-read-state";
 import { estateAccessDenied } from "../../utils/re-navigation";
 import { useEstatePageAccess } from "../../utils/re-page-access";
 import ReAccessNotice from "../../components/real-estate/ReAccessNotice.vue";
-import {computed, ref} from "vue";
+import {computed, onBeforeUnmount, onMounted, ref} from "vue";
 import {onLoad,onShow} from "@dcloudio/uni-app";
 import ReMobileFollowUpHistory from "../../components/real-estate/ReMobileFollowUpHistory.vue";
 import ReMobileOrderChange from "../../components/real-estate/ReMobileOrderChange.vue";
@@ -14,6 +14,9 @@ import ReMobileInbox from "../../components/real-estate/ReMobileInbox.vue";
 import ReMobileAccounting from "../../components/real-estate/ReMobileAccounting.vue";
 import ReMobileSmartMatch from "../../components/real-estate/ReMobileSmartMatch.vue";
 import ReMobileCockpit from "../../components/real-estate/ReMobileCockpit.vue";
+import ReMobileFilingCenter from "../../components/real-estate/ReMobileFilingCenter.vue";
+import ReMobileConversionRadar from "../../components/real-estate/ReMobileConversionRadar.vue";
+import ReMobileWorkphoneCenter from "../../components/real-estate/ReMobileWorkphoneCenter.vue";
 import ReMobileNav from "../../components/real-estate/ReMobileNav.vue";
 import ReInvitationReply from "../../components/real-estate/ReInvitationReply.vue";
 import {currentReUser,hasReAction,loadReDirectory,mobileWorkUrl,reDomains} from "../../utils/re-navigation";
@@ -24,7 +27,7 @@ const pageNo=ref(1),more=ref(false), opportunities=ref<WorkRow[]>([]), quotes=re
 const opp=ref<number>(), left=ref<number>(),right=ref<number>();
 const ownExpenses=ref<WorkRow[]>([]);
 const permitted=ref(false), directoryPaths=ref<string[]>([]);
-const special=computed(()=>["work/notifications","analytics/conversion","settings/policies","funds/reconciliation","matching/needs","matching/compare","matching/waitlist","analytics/rankings","analytics/group","analytics/targets","analytics/inventory","analytics/revenue"].includes(key.value));
+const special=computed(()=>["onsite/filings","visits/recordings","settings/integrations","work/notifications","analytics/conversion","settings/policies","funds/reconciliation","matching/needs","matching/compare","matching/waitlist","analytics/rankings","analytics/group","analytics/targets","analytics/inventory","analytics/revenue"].includes(key.value));
 const key=computed(()=>domain.value+"/"+leaf.value);
 const label=computed(()=>reDomains.find(d=>d.key===domain.value)?.pages.find(p=>p.key===leaf.value)?.label || "工作记录");
 const needsOpportunity=computed(()=>["visits/followups","matching/needs"].includes(key.value));
@@ -53,6 +56,22 @@ const quoteName=(id?:number)=>quoteOptions.value.find(x=>x.id===id)?.label || "�
 const queueState=estateReadState(), rowState=estateReadState(), rowsReady=rowState.ready;
 let generation=0;
 onLoad(params=>{domain.value=String(params?.domain || "");leaf.value=String(params?.page || "");record.value=Number(params?.recordId)||undefined;if(followUpPage.value)opp.value=Number(params?.opportunityId)||record.value;});
+function syncFromHash(){
+  if(typeof window==="undefined")return;
+  const hash=window.location.hash || "";
+  if(!hash.includes("/pages/real-estate/queue"))return;
+  const qIdx=hash.indexOf("?");
+  if(qIdx<0)return;
+  const sp=new URLSearchParams(hash.slice(qIdx+1));
+  const nextD=sp.get("domain") || "", nextP=sp.get("page") || "", nextR=Number(sp.get("recordId"))||undefined;
+  if(nextD && nextP && (nextD!==domain.value || nextP!==leaf.value || nextR!==record.value)){
+    domain.value=nextD;leaf.value=nextP;record.value=nextR;
+    if(followUpPage.value)opp.value=Number(sp.get("opportunityId"))||record.value;
+    void initialize();
+  }
+}
+onMounted(()=>{if(typeof window!=="undefined")window.addEventListener("hashchange",syncFromHash);});
+onBeforeUnmount(()=>{if(typeof window!=="undefined")window.removeEventListener("hashchange",syncFromHash);});
 const {state: estateAccess, check: retryAccess} = useEstatePageAccess("queue", initialize);
 async function initialize(){
   if(!domain.value)return;
@@ -123,7 +142,7 @@ const sourceRow=computed(()=>record.value?rows.value.find(r=>r.id===record.value
 </script>
 <template><ReAccessNotice v-if="estateAccess !== 'allowed'" :state="estateAccess" @retry="retryAccess"/>
   <view v-else class="estate-page work-page"><ReMobileNav active="queue" :title="label"/>
-  <ReMobileInbox v-if="permitted && key==='work/notifications'" :record-id="record" :directory-paths="directoryPaths"/><ReMobileAccounting v-else-if="permitted && key==='funds/reconciliation'"/><ReMobileSmartMatch v-else-if="permitted && ['matching/needs','matching/compare','matching/waitlist'].includes(key)" :mode="(leaf as any)"/><ReMobileCockpit v-else-if="permitted && ['analytics/rankings','analytics/group','analytics/targets','analytics/inventory','analytics/revenue'].includes(key)" :mode="key==='analytics/rankings'?'rankings':key==='analytics/inventory'?'inventory':key==='analytics/revenue'?'finance':'overview'"/><ReMobileReview v-else-if="permitted && special" :kind="key"/><template v-if="permitted && !special">
+  <ReMobileFilingCenter v-if="permitted && key==='onsite/filings'"/><ReMobileWorkphoneCenter v-else-if="permitted && ['visits/recordings','settings/integrations'].includes(key)" :initial-mode="key==='settings/integrations'?'integrations':'recordings'"/><ReMobileConversionRadar v-else-if="permitted && key==='analytics/conversion'"/><ReMobileInbox v-else-if="permitted && key==='work/notifications'" :record-id="record" :directory-paths="directoryPaths"/><ReMobileAccounting v-else-if="permitted && key==='funds/reconciliation'"/><ReMobileSmartMatch v-else-if="permitted && ['matching/needs','matching/compare','matching/waitlist'].includes(key)" :mode="(leaf as any)"/><ReMobileCockpit v-else-if="permitted && ['analytics/rankings','analytics/group','analytics/targets','analytics/inventory','analytics/revenue'].includes(key)" :mode="key==='analytics/rankings'?'rankings':key==='analytics/inventory'?'inventory':key==='analytics/revenue'?'finance':'overview'"/><ReMobileReview v-else-if="permitted && special" :kind="key"/><template v-if="permitted && !special">
   <ReMobileWorkForm :page-key="key" :selected="sourceRow" :directory-paths="directoryPaths" @saved="saved"/>
   <button v-if="record" @click="clearRecord">查看完整台账</button>
   <ReTradeChoice v-if="followUpPage" v-model="opp" label="客户" :options="historyOptions" remote :loading="customerSearchBusy" @search="searchHistoryCustomers"/>
@@ -145,5 +164,22 @@ const sourceRow=computed(()=>record.value?rows.value.find(r=>r.id===record.value
   <button v-if="more" :disabled="busy" @click="readPage(pageNo+1)">加载更多</button>
 </template><view v-if="!permitted && error" role="alert">{{error}}<button @click="initialize">重新读取</button></view></view></template>
 <style scoped>
-.heading{display:block;font-size:22px;font-weight:650;margin:16px 0}.choice,.message{display:block;padding:14px;background:#f3f5f7;color:#354455;border-radius:6px;margin-bottom:10px}.row-title,.field,.buttons{display:flex;align-items:baseline;gap:10px}.row-title,.field{justify-content:space-between}.row-title{font-weight:650;margin-bottom:8px}.work-row{padding:16px 0;border-bottom:1px solid #d8dee3}.state,.field{font-size:14px}.field{margin:5px 0}.field text:first-child,.state{color:#536477}.buttons{flex-wrap:wrap}.buttons button,.message button{margin:8px 0 0;font-size:15px;min-height:44px}.quotes{display:grid;gap:6px}
+.work-page{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+.heading{display:block;font-size:20px;font-weight:750;margin:14px 0;color:#0f172a}
+.choice{display:flex;align-items:center;justify-content:space-between;padding:0 12px;height:42px;background:#fff;border:1px solid #cbd5e1;color:#0f172a;border-radius:10px;margin-bottom:10px;font-size:14px}
+.message{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:24px 16px;background:rgba(255,255,255,.92);border:1px solid #e7edf5;color:#64748b;border-radius:16px;margin:10px 0;font-size:13.5px}
+.row-title,.field,.buttons{display:flex;align-items:center;gap:10px}
+.row-title,.field{justify-content:space-between}
+.row-title{font-weight:700;font-size:15px;color:#0f172a;margin-bottom:8px}
+.work-row{padding:14px;margin-bottom:10px;background:#fff;border:1px solid #e7edf5;border-radius:16px;box-shadow:0 4px 12px rgba(15,23,42,.03)}
+.expense-row{padding:8px 0;border-top:1px solid #f1f5f9}
+.state{padding:2px 8px;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-size:11.5px;font-weight:600;flex-shrink:0}
+.field{font-size:13px;padding:4px 0;border-bottom:1px solid #f8fafc}
+.field:last-of-type{border-bottom:none}
+.field text:first-child{color:#64748b;flex-shrink:0}
+.field text:last-child{color:#0f172a;font-weight:500;text-align:right;word-break:break-all}
+.buttons{flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid #f1f5f9}
+.buttons button,.message button{margin:0;height:36px;min-height:36px;padding:0 12px;border-radius:10px;font-size:13px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;line-height:1;background:#eff6ff;color:#1d4ed8}
+.buttons button::after,.message button::after{border:none}
+.quotes{display:grid;gap:8px;margin-bottom:10px}
 </style>

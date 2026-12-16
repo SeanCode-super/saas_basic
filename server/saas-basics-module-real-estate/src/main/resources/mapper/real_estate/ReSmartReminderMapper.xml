@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReSmartReminderMapper">
+
+  <select id="findUpcomingVisitsToRemind" resultType="java.util.LinkedHashMap">
+    SELECT v.id, v.tenant_id AS tenantId, COALESCE(v.host_user_id, v.owner_user_id) AS targetUserId,
+      v.opportunity_id AS opportunityId, COALESCE(o.title, CONCAT('商机#', v.opportunity_id)) AS oppTitle,
+      COALESCE(v.project_code, '案场') AS projectCode,
+      DATE_FORMAT(v.scheduled_start_at, '%H:%i') AS startTimeText
+    FROM biz_re_visit_appointment v
+    LEFT JOIN biz_re_opportunity o ON o.id = v.opportunity_id AND o.tenant_id = v.tenant_id
+    WHERE v.deleted = 0 AND v.status IN ('SCHEDULED', 'CONFIRMED')
+      AND v.scheduled_start_at BETWEEN NOW() AND DATE_ADD(NOW(), INTERVAL 30 MINUTE)
+      <if test="tenantId != null">AND v.tenant_id = #{tenantId}</if>
+      <if test="userId != null">AND (v.host_user_id = #{userId} OR v.owner_user_id = #{userId})</if>
+    LIMIT 200
+  </select>
+
+  <select id="findDuePlansToRemind" resultType="java.util.LinkedHashMap">
+    SELECT p.id, p.tenant_id AS tenantId, COALESCE(p.delegated_to_user_id, p.owner_user_id) AS targetUserId,
+      p.opportunity_id AS opportunityId, p.title, DATE_FORMAT(p.plan_date, '%Y-%m-%d') AS planDate,
+      CASE WHEN p.plan_date &lt; CURRENT_DATE THEN 1 ELSE 0 END AS isOverdue
+    FROM biz_re_work_plan p
+    WHERE p.deleted = 0 AND p.status IN ('TODO', 'IN_PROGRESS')
+      AND p.plan_date &lt;= CURRENT_DATE
+      <if test="tenantId != null">AND p.tenant_id = #{tenantId}</if>
+      <if test="userId != null">AND (p.owner_user_id = #{userId} OR p.delegated_to_user_id = #{userId})</if>
+    LIMIT 200
+  </select>
+
+  <select id="findOverdueOppsToRemind" resultType="java.util.LinkedHashMap">
+    SELECT o.id, o.tenant_id AS tenantId, o.owner_user_id AS targetUserId,
+      o.title, COALESCE(o.next_action, '请及时回访跟进') AS nextAction,
+      DATE_FORMAT(o.next_action_due_at, '%Y-%m-%d %H:%i') AS dueAtText
+    FROM biz_re_opportunity o
+    WHERE o.deleted = 0 AND o.in_pool = 0 AND o.stage NOT IN ('SIGNED', 'LOST')
+      AND o.next_action_due_at IS NOT NULL AND o.next_action_due_at &lt; NOW()
+      <if test="tenantId != null">AND o.tenant_id = #{tenantId}</if>
+      <if test="userId != null">AND o.owner_user_id = #{userId}</if>
+    LIMIT 200
+  </select>
+
+  <select id="listUserOverduePlans" resultType="java.util.LinkedHashMap">
+    SELECT p.id, p.title, p.opportunity_id AS opportunityId,
+      DATE_FORMAT(p.plan_date, '%Y-%m-%d') AS planDate,
+      DATEDIFF(CURRENT_DATE, p.plan_date) AS overdueDays,
+      p.status, p.task_type AS planType
+    FROM biz_re_work_plan p
+    WHERE p.tenant_id = #{tenantId} AND p.deleted = 0
+      AND p.status IN ('TODO', 'IN_PROGRESS')
+      AND p.plan_date &lt; CURRENT_DATE
+      AND (p.owner_user_id = #{userId} OR p.delegated_to_user_id = #{userId})
+    ORDER BY p.plan_date ASC
+    LIMIT 30
+  </select>
+
+  <select id="listUserOverdueOpportunities" resultType="java.util.LinkedHashMap">
+    SELECT o.id, o.opportunity_code AS opportunityCode, o.title, o.stage,
+      COALESCE(o.next_action, '回访客户推进意向') AS nextAction,
+      DATE_FORMAT(o.next_action_due_at, '%Y-%m-%d %H:%i') AS nextActionDueAt,
+      TIMESTAMPDIFF(HOUR, o.next_action_due_at, NOW()) AS overdueHours
+    FROM biz_re_opportunity o
+    WHERE o.tenant_id = #{tenantId} AND o.deleted = 0 AND o.in_pool = 0
+      AND o.stage NOT IN ('SIGNED', 'LOST')
+      AND o.owner_user_id = #{userId}
+      AND o.next_action_due_at IS NOT NULL AND o.next_action_due_at &lt; NOW()
+    ORDER BY o.next_action_due_at ASC
+    LIMIT 30
+  </select>
+
+  <select id="listUserUpcomingVisits" resultType="java.util.LinkedHashMap">
+    SELECT v.id, v.opportunity_id AS opportunityId,
+      COALESCE(o.title, CONCAT('商机#', v.opportunity_id)) AS opportunityTitle,
+      COALESCE(v.project_code, '待定项目') AS projectCode,
+      DATE_FORMAT(v.scheduled_start_at, '%Y-%m-%d %H:%i') AS scheduledStartAt,
+      TIMESTAMPDIFF(MINUTE, NOW(), v.scheduled_start_at) AS minutesUntilStart,
+      v.status
+    FROM biz_re_visit_appointment v
+    LEFT JOIN biz_re_opportunity o ON o.id = v.opportunity_id AND o.tenant_id = v.tenant_id
+    WHERE v.tenant_id = #{tenantId} AND v.deleted = 0
+      AND v.status IN ('SCHEDULED', 'CONFIRMED')
+      AND (v.host_user_id = #{userId} OR v.owner_user_id = #{userId})
+      AND v.scheduled_start_at BETWEEN NOW() AND DATE_ADD(NOW(), INTERVAL 24 HOUR)
+    ORDER BY v.scheduled_start_at ASC
+    LIMIT 15
+  </select>
+
+  <select id="countUserPendingAssignments" resultType="long">
+    SELECT COUNT(*)
+    FROM biz_re_opportunity_assignment
+    WHERE tenant_id = #{tenantId} AND to_user_id = #{userId} AND status = 'PENDING'
+  </select>
+
+  <select id="countPendingStoreOaItems" resultType="long">
+    SELECT COUNT(*)
+    FROM biz_re_store_oa_item
+    WHERE tenant_id = #{tenantId} AND status = 'PENDING' AND applicant_user_id != #{actorUserId}
+  </select>
+
+  <select id="countOverduePaymentSchedules" resultType="long">
+    SELECT COUNT(*)
+    FROM biz_re_payment_schedule s
+    JOIN biz_re_order ord ON ord.id = s.order_id AND ord.tenant_id = s.tenant_id
+    WHERE s.tenant_id = #{tenantId} AND s.due_date &lt; CURRENT_DATE AND s.paid_amount &lt; s.due_amount
+      AND ord.deleted = 0 AND ord.order_status IN ('SUBSCRIBED', 'SIGNED')
+      <choose>
+        <when test="userId != null">AND ord.owner_user_id = #{userId}</when>
+        <when test="!all">AND ord.owner_dept_id IN <foreach collection="depts" item="d" open="(" close=")" separator=",">#{d}</foreach></when>
+      </choose>
+  </select>
+
+  <select id="countUnreadBizNotifications" resultType="long">
+    SELECT COUNT(*)
+    FROM biz_re_notification_route
+    WHERE tenant_id = #{tenantId} AND target_user_id = #{userId} AND read_flag = 0
+  </select>
+
+  <update id="markPlanNotificationsRead">
+    UPDATE biz_re_notification_route
+    SET read_flag = 1
+    WHERE tenant_id = #{tenantId}
+      AND target_user_id = #{userId}
+      AND read_flag = 0
+      AND event_type IN ('PLAN_OVERDUE', 'PLAN_DUE_TODAY')
+      AND (
+        (#{opportunityId} IS NOT NULL AND opportunity_id = #{opportunityId})
+        OR (#{planTitle} IS NOT NULL AND #{planTitle} != '' AND title LIKE CONCAT('%', #{planTitle}, '%'))
+      )
+  </update>
+
+</mapper>

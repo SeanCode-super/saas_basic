@@ -10,6 +10,7 @@ const numberFields: {key:keyof BuildingProfile; label:string; min:number; max:nu
   {key:"unitCount",label:"单元数",min:1,max:100,step:1},{key:"elevators",label:"每单元电梯数",min:0,max:90,step:1},
   {key:"homesPerFloor",label:"每单元标准层户数",min:1,max:200,step:1},{key:"floorHeight",label:"标准层高（米）",min:0.1,max:30,step:0.1}
 ];
+function factVal(key:string):string{const facts=props.modelValue?.facts;if(!facts||!Object.prototype.hasOwnProperty.call(facts,key))return "";const v=facts[key];return v===undefined||v===null||typeof v==="function"?"":String(v);}
 function fact(key:string,value:string){emit("update:modelValue",{...props.modelValue,facts:{...props.modelValue.facts,[key]:value}});}
 function row(patch:Partial<BuildingProfile>){emit("update:modelValue",{...props.modelValue,buildings:props.modelValue.buildings.map((b,i)=>i===selected.value?{...b,...patch}:b)});}
 function add(){selected.value=props.modelValue.buildings.length;emit("update:modelValue",{...props.modelValue,buildings:[...props.modelValue.buildings,{code:""}]});}
@@ -23,17 +24,17 @@ const groupOpen=ref(["物业、水电与日常费用"]);
       <el-collapse-item v-for="group in projectFieldGroups" :key="group.label" :name="group.label" :title="group.label">
         <div class="dossier-grid">
           <template v-for="f in group.fields" :key="f.key">
-            <label v-if="editable || modelValue.facts[f.key]"><span>{{ f.label }}{{ f.unit ? '（'+f.unit+'）' : '' }}</span>
+            <label v-if="editable || factVal(f.key)"><span>{{ f.label }}{{ f.unit ? '（'+f.unit+'）' : '' }}</span>
               <template v-if="editable">
-                <el-select v-if="f.type==='select'" :model-value="modelValue.facts[f.key]" clearable placeholder="待补充" @update:model-value="fact(f.key,$event)"><el-option v-for="v in f.options" :key="v" :value="v" :label="v"/></el-select>
-                <el-date-picker v-else-if="f.type==='date'" :model-value="modelValue.facts[f.key]" type="date" value-format="YYYY-MM-DD" @update:model-value="fact(f.key,$event || '')"/>
-                <el-input v-else :model-value="modelValue.facts[f.key]" :type="['integer','number','percent'].includes(f.type)?'number':'text'" :min="0" :maxlength="1000" @update:model-value="fact(f.key,$event)"/>
+                <el-select v-if="f.type==='select'" :model-value="factVal(f.key)" clearable placeholder="待补充" @update:model-value="fact(f.key,$event)"><el-option v-for="v in f.options" :key="v" :value="v" :label="v"/></el-select>
+                <el-date-picker v-else-if="f.type==='date'" :model-value="factVal(f.key)" type="date" value-format="YYYY-MM-DD" @update:model-value="fact(f.key,$event || '')"/>
+                <el-input v-else :model-value="factVal(f.key)" :type="['integer','number','percent'].includes(f.type)?'number':'text'" :min="0" :maxlength="1000" @update:model-value="fact(f.key,$event)"/>
               </template>
-              <strong v-else>{{ modelValue.facts[f.key] }}</strong>
+              <strong v-else>{{ factVal(f.key) }}</strong>
             </label>
           </template>
         </div>
-        <span v-if="!editable && !group.fields.some(f=>modelValue.facts[f.key])">该组资料待补充</span>
+        <span v-if="!editable && !group.fields.some(f=>factVal(f.key))">该组资料待补充</span>
       </el-collapse-item>
     </el-collapse>
   </div>

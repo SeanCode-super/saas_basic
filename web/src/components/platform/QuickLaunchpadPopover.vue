@@ -15,6 +15,7 @@ import {
   Sunny
 } from "@element-plus/icons-vue";
 import { translate, type AppLocale } from "@/locales/messages";
+import { useAuthStore } from "@/stores/modules/auth";
 import { useLocaleStore } from "@/stores/modules/locale";
 import {
   useThemeStore,
@@ -60,6 +61,7 @@ watch(popoverVisible, async (open, _, onCleanup) => {
     if (active) installed.value = list;
   } catch { /* Built-in shortcuts remain usable when the directory is unavailable. */ }
 });
+const authStore = useAuthStore();
 const localeStore = useLocaleStore();
 const themeStore = useThemeStore();
 
@@ -69,14 +71,38 @@ const activePresetColor = computed(
   () => presetSwatches.find((item) => item.value === themeStore.preset)?.color ?? "#4f46e5"
 );
 
-const quickApps = computed(() => [
-  { key: "screen", label: t("launchpad.dataScreen"), icon: DataBoard, tone: "blue", event: "open-data-screen" as const },
-  { key: "download", label: t("launchpad.downloadCenter"), icon: Download, tone: "emerald", event: "open-download-center" as const },
-  { key: "monitor", label: t("launchpad.serverMonitor"), icon: Monitor, tone: "indigo", event: "open-server-monitor" as const },
-  { key: "webhook", label: t("launchpad.webhookCenter"), icon: Bell, tone: "amber", event: "open-webhook-center" as const },
-  { key: "apidoc", label: t("launchpad.apiDocs"), icon: Document, tone: "cyan", event: "open-api-docs" as const },
-  { key: "prefs", label: t("launchpad.preferences"), icon: Setting, tone: "slate", event: "open-settings" as const }
-]);
+const quickApps = computed(() => {
+  const list: Array<{
+    key: string;
+    label: string;
+    icon: any;
+    tone: string;
+    event:
+      | "open-data-screen"
+      | "open-download-center"
+      | "open-server-monitor"
+      | "open-webhook-center"
+      | "open-api-docs"
+      | "open-settings";
+  }> = [];
+  if (authStore.isSuperAdmin) {
+    list.push({ key: "screen", label: t("launchpad.dataScreen"), icon: DataBoard, tone: "blue", event: "open-data-screen" });
+  }
+  if (authStore.isSuperAdmin || authStore.hasPermission("file:object:query")) {
+    list.push({ key: "download", label: t("launchpad.downloadCenter"), icon: Download, tone: "emerald", event: "open-download-center" });
+  }
+  if (authStore.isSuperAdmin || authStore.hasPermission("system:monitor:query")) {
+    list.push({ key: "monitor", label: t("launchpad.serverMonitor"), icon: Monitor, tone: "indigo", event: "open-server-monitor" });
+  }
+  if (authStore.isSuperAdmin || authStore.hasPermission("integration:webhook:query")) {
+    list.push({ key: "webhook", label: t("launchpad.webhookCenter"), icon: Bell, tone: "amber", event: "open-webhook-center" });
+  }
+  if (authStore.isSuperAdmin) {
+    list.push({ key: "apidoc", label: t("launchpad.apiDocs"), icon: Document, tone: "cyan", event: "open-api-docs" });
+  }
+  list.push({ key: "prefs", label: t("launchpad.preferences"), icon: Setting, tone: "slate", event: "open-settings" });
+  return list;
+});
 
 function triggerAction(
   event:

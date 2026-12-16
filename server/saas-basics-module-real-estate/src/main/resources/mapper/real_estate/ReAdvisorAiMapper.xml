@@ -1,0 +1,237 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorAiMapper">
+
+    <select id="findOpportunityDetail" resultType="java.util.LinkedHashMap">
+        SELECT o.id, o.opportunity_code, o.title, o.family_id, o.owner_user_id, o.owner_user_name, o.dept_id,
+               o.stage, o.intent_level, o.intent_basis, o.purpose, o.payment_method,
+               o.budget_min, o.budget_max, o.down_payment_min, o.down_payment_max,
+               o.monthly_pay_min, o.monthly_pay_max, o.competing_projects_json,
+               o.blockers_text, o.next_action, o.next_action_due_at, o.protection_until,
+               COALESCE(NULLIF(fm.full_name, ''), NULLIF(fm.salutation, ''), o.title) AS customer_name,
+               COALESCE(fm.mobile_masked, '') AS phone_masked
+        FROM biz_re_opportunity o
+        LEFT JOIN biz_re_family_member fm
+               ON fm.family_id = o.family_id AND fm.tenant_id = o.tenant_id
+              AND fm.is_primary_contact = 1 AND fm.deleted = 0
+        WHERE o.tenant_id = #{tenantId} AND o.id = #{opportunityId} AND o.deleted = 0
+        LIMIT 1
+    </select>
+
+    <select id="listOpportunityPreferences" resultType="java.util.LinkedHashMap">
+        SELECT id, proposer_label, category, requirement_level, content
+        FROM biz_re_preference
+        WHERE tenant_id = #{tenantId} AND opportunity_id = #{opportunityId} AND deleted = 0
+        ORDER BY id DESC
+        LIMIT 30
+    </select>
+
+    <select id="listFamilyMembers" resultType="java.util.LinkedHashMap">
+        SELECT id, salutation, full_name, roles_json, is_resident, is_primary_contact
+        FROM biz_re_family_member
+        WHERE tenant_id = #{tenantId} AND family_id = #{familyId} AND deleted = 0
+        ORDER BY is_primary_contact DESC, id ASC
+    </select>
+
+    <select id="listScopedActiveOpportunities" resultType="java.util.LinkedHashMap">
+        SELECT o.id AS opportunity_id,
+               o.opportunity_code,
+               COALESCE(NULLIF(fm.full_name, ''), NULLIF(fm.salutation, ''), o.title) AS customer_name,
+               COALESCE(fm.mobile_masked, '') AS phone_masked,
+               o.owner_user_id,
+               COALESCE(o.owner_user_name, '') AS owner_user_name,
+               o.stage,
+               o.intent_level,
+               o.budget_min,
+               o.budget_max,
+               o.blockers_text,
+               o.next_action,
+               o.next_action_due_at,
+               o.protection_until,
+               o.created_at,
+               o.updated_at,
+               (SELECT COUNT(*) FROM biz_re_call_record c
+                 WHERE c.tenant_id = o.tenant_id AND c.opportunity_id = o.id AND c.deleted = 0) AS call_count,
+               (SELECT COUNT(*) FROM biz_re_wechat_message w
+                 WHERE w.tenant_id = o.tenant_id AND w.opportunity_id = o.id AND w.deleted = 0) AS wechat_count,
+               (SELECT MAX(w.sent_at) FROM biz_re_wechat_message w
+                 WHERE w.tenant_id = o.tenant_id AND w.opportunity_id = o.id AND w.deleted = 0) AS last_wechat_at,
+               (SELECT MAX(c.started_at) FROM biz_re_call_record c
+                 WHERE c.tenant_id = o.tenant_id AND c.opportunity_id = o.id AND c.deleted = 0) AS last_call_at,
+               (SELECT COUNT(*) FROM biz_re_ai_battle_card bc
+                 WHERE bc.tenant_id = o.tenant_id AND bc.opportunity_id = o.id) AS battle_card_count,
+               (SELECT s.synthesis_json FROM biz_re_customer_audio_synthesis s
+                 WHERE s.tenant_id = o.tenant_id AND s.opportunity_id = o.id LIMIT 1) AS synth_json
+        FROM biz_re_opportunity o
+        LEFT JOIN biz_re_family_member fm
+               ON fm.family_id = o.family_id AND fm.tenant_id = o.tenant_id
+              AND fm.is_primary_contact = 1 AND fm.deleted = 0
+        WHERE o.tenant_id = #{tenantId}
+          AND o.deleted = 0
+          AND o.in_pool = 0
+          AND o.stage NOT IN ('SIGNED', 'DEAL', 'LOST', 'CLOSED')
+        <if test="!scopeAll">
+            <choose>
+                <when test="deptIds != null and deptIds.size() > 0">
+                    AND (
+                        o.owner_user_id = #{viewerUserId}
+                        OR o.dept_id IN
+                        <foreach collection="deptIds" item="d" open="(" separator="," close=")">
+                            #{d}
+                        </foreach>
+                    )
+                </when>
+                <otherwise>
+                    AND o.owner_user_id = #{viewerUserId}
+                </otherwise>
+            </choose>
+        </if>
+        ORDER BY o.intent_level DESC, o.updated_at DESC
+        LIMIT 60
+    </select>
+
+    <select id="listAvailableUnitsForCustomer" resultType="java.util.LinkedHashMap">
+        SELECT u.id AS unit_id,
+               p.project_name,
+               u.unit_label,
+               COALESCE(u.layout_text, '') AS layout_text,
+               COALESCE(u.orientation, '南北通透') AS orientation,
+               u.area_sqm,
+               u.unit_price,
+               u.total_price,
+               u.floor_no,
+               u.building_code
+        FROM biz_re_unit u
+        JOIN biz_re_project p ON p.id = u.project_id AND p.tenant_id = u.tenant_id AND p.deleted = 0
+        WHERE u.tenant_id = #{tenantId}
+          AND u.deleted = 0
+          AND u.unit_status = 'AVAILABLE'
+          AND u.total_price IS NOT NULL
+          AND u.total_price &gt; 0
+        ORDER BY
+            CASE
+                WHEN #{budgetMax} IS NOT NULL AND u.total_price &lt;= #{budgetMax} * 1.15 THEN 0
+                ELSE 1
+            END ASC,
+            ABS(u.total_price - COALESCE(#{budgetMax}, #{budgetMin}, u.total_price)) ASC,
+            u.id ASC
+        LIMIT #{limit}
+    </select>
+
+    <update id="updateOpportunityFromAiSync">
+        UPDATE biz_re_opportunity
+        SET
+            <if test="budgetMin != null">budget_min = #{budgetMin},</if>
+            <if test="budgetMax != null">budget_max = #{budgetMax},</if>
+            <if test="downPaymentMax != null">down_payment_max = #{downPaymentMax},</if>
+            <if test="monthlyPayMax != null">monthly_pay_max = #{monthlyPayMax},</if>
+            <if test="paymentMethod != null and paymentMethod != ''">payment_method = #{paymentMethod},</if>
+            <if test="intentLevel != null">intent_level = #{intentLevel},</if>
+            <if test="intentBasis != null and intentBasis != ''">intent_basis = #{intentBasis},</if>
+            <if test="blockersText != null and blockersText != ''">blockers_text = #{blockersText},</if>
+            <if test="competingProjectsJson != null and competingProjectsJson != ''">competing_projects_json = #{competingProjectsJson},</if>
+            <if test="nextAction != null and nextAction != ''">next_action = #{nextAction},</if>
+            <if test="nextActionDueAt != null">next_action_due_at = #{nextActionDueAt},</if>
+            updated_by = #{operatorUserId},
+            updated_at = NOW()
+        WHERE tenant_id = #{tenantId} AND id = #{opportunityId} AND deleted = 0
+    </update>
+
+    <insert id="insertPreference">
+        INSERT INTO biz_re_preference
+            (tenant_id, opportunity_id, proposer_label, is_joint_requirement, category, requirement_level, source_kind, content, confirmed_joint, created_by, updated_by, deleted)
+        VALUES
+            (#{tenantId}, #{opportunityId}, COALESCE(#{proposerLabel}, '客户'), 0,
+             COALESCE(#{category}, 'OTHER'), COALESCE(#{requirementLevel}, 'PREFERRED'),
+             'DIRECT_QUOTE', COALESCE(#{content}, ''), 0, #{operatorUserId}, #{operatorUserId}, 0)
+    </insert>
+
+    <insert id="insertWorkPlan" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO biz_re_work_plan
+            (tenant_id, owner_user_id, opportunity_id, task_type, title, plan_date, scheduled_start_at, all_day, priority, remind_at, reminder_active, status, created_by, updated_by, deleted)
+        VALUES
+            (#{tenantId}, #{ownerUserId}, #{opportunityId}, COALESCE(#{taskType}, 'FOLLOW_UP'),
+             COALESCE(#{title}, '客户跟进'), #{planDate}, #{scheduledStartAt}, 0,
+             COALESCE(#{priority}, 'HIGH'), #{remindAt}, 1, 'TODO', #{operatorUserId}, #{operatorUserId}, 0)
+    </insert>
+
+    <insert id="insertFollowUp" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO biz_re_follow_up
+            (tenant_id, opportunity_id, occurred_at, recorded_at, operator_user_id, operator_user_name,
+             channel, effective_comm, quote_or_summary, interests_and_objections, next_action, next_due_at,
+             deferred, is_backfill, renews_protection, deleted)
+        VALUES
+            (#{tenantId}, #{opportunityId}, NOW(), NOW(), #{operatorUserId}, COALESCE(#{operatorUserName}, ''),
+             'AI_SYNC', 1, COALESCE(#{quoteOrSummary}, ''), COALESCE(#{interestsAndObjections}, ''),
+             COALESCE(#{nextAction}, ''), #{nextDueAt}, 0, 0, 1, 0)
+    </insert>
+
+    <insert id="insertCrmSyncLog">
+        INSERT INTO biz_re_ai_crm_sync_log
+            (tenant_id, opportunity_id, operator_user_id, updated_fields_json, preferences_added, work_plan_id, follow_up_id)
+        VALUES
+            (#{tenantId}, #{opportunityId}, #{operatorUserId}, COALESCE(#{updatedFieldsJson}, '[]'),
+             #{preferencesAdded}, #{workPlanId}, #{followUpId})
+    </insert>
+
+    <select id="findBattleCard" resultType="java.util.LinkedHashMap">
+        SELECT id, tenant_id, opportunity_id, source_call_count, source_wechat_count, ai_source, payload_json, analyzed_at
+        FROM biz_re_ai_battle_card
+        WHERE tenant_id = #{tenantId} AND opportunity_id = #{opportunityId}
+        LIMIT 1
+    </select>
+
+    <insert id="upsertBattleCard">
+        INSERT INTO biz_re_ai_battle_card
+            (tenant_id, opportunity_id, source_call_count, source_wechat_count, ai_source, payload_json, analyzed_at)
+        VALUES
+            (#{tenantId}, #{opportunityId}, #{sourceCallCount}, #{sourceWechatCount},
+             COALESCE(#{aiSource}, ''), COALESCE(#{payloadJson}, '{}'), #{analyzedAt})
+        ON DUPLICATE KEY UPDATE
+            source_call_count = VALUES(source_call_count),
+            source_wechat_count = VALUES(source_wechat_count),
+            ai_source = VALUES(ai_source),
+            payload_json = VALUES(payload_json),
+            analyzed_at = VALUES(analyzed_at),
+            updated_at = NOW()
+    </insert>
+
+    <insert id="insertCopilotLog" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO biz_re_ai_copilot_log
+            (tenant_id, user_id, opportunity_id, scene, customer_message, ai_source, response_json)
+        VALUES
+            (#{tenantId}, #{userId}, #{opportunityId}, COALESCE(#{scene}, 'WECHAT'),
+             COALESCE(#{customerMessage}, ''), COALESCE(#{aiSource}, ''), COALESCE(#{responseJson}, '{}'))
+    </insert>
+
+    <select id="findRoleplaySession" resultType="java.util.LinkedHashMap">
+        SELECT id, tenant_id, advisor_user_id, call_id, opportunity_id, persona_title, scenario_brief,
+               original_weak_quote, target_objection, round_no, latest_score, passed, ai_source, history_json
+        FROM biz_re_ai_roleplay_session
+        WHERE tenant_id = #{tenantId} AND id = #{sessionId}
+        LIMIT 1
+    </select>
+
+    <insert id="insertRoleplaySession" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO biz_re_ai_roleplay_session
+            (tenant_id, advisor_user_id, call_id, opportunity_id, persona_title, scenario_brief,
+             original_weak_quote, target_objection, round_no, latest_score, passed, ai_source, history_json)
+        VALUES
+            (#{tenantId}, #{advisorUserId}, #{callId}, #{opportunityId},
+             COALESCE(#{personaTitle}, ''), COALESCE(#{scenarioBrief}, ''),
+             COALESCE(#{originalWeakQuote}, ''), COALESCE(#{targetObjection}, ''),
+             #{roundNo}, #{latestScore}, #{passed}, COALESCE(#{aiSource}, ''), COALESCE(#{historyJson}, '[]'))
+    </insert>
+
+    <update id="updateRoleplaySession">
+        UPDATE biz_re_ai_roleplay_session
+        SET round_no = #{roundNo},
+            latest_score = #{latestScore},
+            passed = #{passed},
+            ai_source = COALESCE(#{aiSource}, ''),
+            history_json = COALESCE(#{historyJson}, '[]'),
+            updated_at = NOW()
+        WHERE tenant_id = #{tenantId} AND id = #{sessionId}
+    </update>
+
+</mapper>

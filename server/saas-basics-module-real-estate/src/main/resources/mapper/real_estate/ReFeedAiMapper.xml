@@ -1,0 +1,333 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReFeedAiMapper">
+
+    <select id="listChannelBudgets" resultType="map">
+        SELECT *
+        FROM biz_re_ad_channel_budget
+        WHERE tenant_id = #{tenantId}
+          AND budget_month = #{budgetMonth}
+          AND deleted = 0
+        ORDER BY monthly_spend DESC, id ASC
+    </select>
+
+    <insert id="upsertChannelBudget">
+        INSERT INTO biz_re_ad_channel_budget (
+            tenant_id, budget_month, channel_code, channel_name, platform_name,
+            monthly_spend, reported_leads, remark, updated_by
+        ) VALUES (
+            #{tenantId}, COALESCE(#{budgetMonth}, DATE_FORMAT(NOW(), '%Y-%m')),
+            COALESCE(#{channelCode}, ''), COALESCE(#{channelName}, ''), COALESCE(#{platformName}, '抖音巨量'),
+            COALESCE(#{monthlySpend}, 0), COALESCE(#{reportedLeads}, 0), COALESCE(#{remark}, ''), #{updatedBy}
+        )
+        ON DUPLICATE KEY UPDATE
+            channel_name = VALUES(channel_name),
+            platform_name = VALUES(platform_name),
+            monthly_spend = VALUES(monthly_spend),
+            reported_leads = VALUES(reported_leads),
+            remark = VALUES(remark),
+            updated_by = VALUES(updated_by),
+            updated_at = NOW()
+    </insert>
+
+    <select id="listOpportunitiesWithSignals" resultType="map">
+        SELECT o.id,
+               o.opportunity_code,
+               o.title,
+               o.stage,
+               o.intent_level,
+               o.owner_user_id,
+               o.owner_user_name,
+               o.origin_channel,
+               o.original_source,
+               o.source_type,
+               o.budget_min,
+               o.budget_max,
+               o.in_pool,
+               o.next_action,
+               o.created_at,
+               o.updated_at,
+               COALESCE(
+                   (SELECT fm.mobile_masked FROM biz_re_family_member fm
+                    WHERE fm.tenant_id = o.tenant_id AND fm.family_id = o.family_id AND fm.deleted = 0
+                    ORDER BY fm.is_primary_contact DESC, fm.id ASC LIMIT 1),
+                   ''
+               ) AS phone_masked,
+               (SELECT COUNT(*) FROM biz_re_visit_appointment va
+                WHERE va.tenant_id = o.tenant_id AND va.opportunity_id = o.id AND va.deleted = 0) AS visit_count,
+               (SELECT COUNT(*) FROM biz_re_visit_appointment va
+                WHERE va.tenant_id = o.tenant_id AND va.opportunity_id = o.id AND va.deleted = 0
+                  AND va.status IN ('COMPLETED', 'CHECKED_IN', 'VISITED')) AS completed_visit_count
+        FROM biz_re_opportunity o
+        WHERE o.tenant_id = #{tenantId}
+          AND o.deleted = 0
+          <choose>
+            <when test="scopeAll"/>
+            <when test="deptIds != null and deptIds.size() > 0">
+              AND (o.owner_user_id = #{viewerUserId} OR o.dept_id IN
+                <foreach collection="deptIds" item="did" open="(" separator="," close=")">#{did}</foreach>
+              )
+            </when>
+            <otherwise>
+              AND o.owner_user_id = #{viewerUserId}
+            </otherwise>
+          </choose>
+        ORDER BY o.updated_at DESC, o.id DESC
+        LIMIT 400
+    </select>
+
+    <select id="listRecentCallsForOpportunities" resultType="map">
+        SELECT c.id, c.opportunity_id, c.scene_type, c.project_name, c.advisor_user_id, c.advisor_name, c.connect_status,
+               c.duration_sec, c.valid_call, c.transcript_text, c.ai_summary, c.risk_flag, c.started_at
+        FROM biz_re_call_record c
+        WHERE c.tenant_id = #{tenantId}
+          AND c.deleted = 0
+          <choose>
+            <when test="scopeAll"/>
+            <when test="deptIds != null and deptIds.size() > 0">
+              AND (c.advisor_user_id = #{viewerUserId} OR EXISTS (
+                  SELECT 1 FROM iam_user su
+                  JOIN iam_employee se ON se.tenant_id = su.tenant_id AND se.id = su.employee_id AND se.deleted = 0
+                  WHERE su.tenant_id = c.tenant_id AND su.id = c.advisor_user_id AND su.deleted = 0
+                    AND se.dept_id IN
+                    <foreach collection="deptIds" item="did" open="(" separator="," close=")">#{did}</foreach>
+              ))
+            </when>
+            <otherwise>
+              AND c.advisor_user_id = #{viewerUserId}
+            </otherwise>
+          </choose>
+        ORDER BY c.started_at DESC, c.id DESC
+        LIMIT 800
+    </select>
+
+    <select id="listRecentWechatForOpportunities" resultType="map">
+        SELECT w.id, w.opportunity_id, w.advisor_user_id, w.advisor_name, w.sender_role,
+               w.msg_type, w.content_text, w.recalled, w.risk_flag, w.sent_at
+        FROM biz_re_wechat_message w
+        WHERE w.tenant_id = #{tenantId}
+          AND w.deleted = 0
+          <choose>
+            <when test="scopeAll"/>
+            <when test="deptIds != null and deptIds.size() > 0">
+              AND (w.advisor_user_id = #{viewerUserId} OR EXISTS (
+                  SELECT 1 FROM iam_user su
+                  JOIN iam_employee se ON se.tenant_id = su.tenant_id AND se.id = su.employee_id AND se.deleted = 0
+                  WHERE su.tenant_id = w.tenant_id AND su.id = w.advisor_user_id AND su.deleted = 0
+                    AND se.dept_id IN
+                    <foreach collection="deptIds" item="did" open="(" separator="," close=")">#{did}</foreach>
+              ))
+            </when>
+            <otherwise>
+              AND w.advisor_user_id = #{viewerUserId}
+            </otherwise>
+          </choose>
+        ORDER BY w.sent_at DESC, w.id DESC
+        LIMIT 1000
+    </select>
+
+    <select id="listRecentFollowupsForOpportunities" resultType="map">
+        SELECT f.id, f.opportunity_id, f.operator_user_id, f.channel, f.quote_or_summary, f.occurred_at
+        FROM biz_re_follow_up f
+        WHERE f.tenant_id = #{tenantId}
+          AND f.deleted = 0
+          <choose>
+            <when test="scopeAll"/>
+            <when test="deptIds != null and deptIds.size() > 0">
+              AND (f.operator_user_id = #{viewerUserId} OR EXISTS (
+                  SELECT 1 FROM iam_user su
+                  JOIN iam_employee se ON se.tenant_id = su.tenant_id AND se.id = su.employee_id AND se.deleted = 0
+                  WHERE su.tenant_id = f.tenant_id AND su.id = f.operator_user_id AND su.deleted = 0
+                    AND se.dept_id IN
+                    <foreach collection="deptIds" item="did" open="(" separator="," close=")">#{did}</foreach>
+              ))
+            </when>
+            <otherwise>
+              AND f.operator_user_id = #{viewerUserId}
+            </otherwise>
+          </choose>
+        ORDER BY f.occurred_at DESC, f.id DESC
+        LIMIT 800
+    </select>
+
+    <select id="listAdvisorHorseRaceMetrics" resultType="map">
+        SELECT u.id AS user_id,
+               COALESCE(NULLIF(u.nickname, ''), u.username) AS user_name,
+               COALESCE(dep.dept_name, '渠道销售组') AS dept_name,
+               (SELECT COUNT(*) FROM biz_re_call_record c
+                WHERE c.tenant_id = u.tenant_id AND c.deleted = 0 AND c.advisor_user_id = u.id) AS total_calls,
+               (SELECT COUNT(*) FROM biz_re_call_record c
+                WHERE c.tenant_id = u.tenant_id AND c.deleted = 0 AND c.advisor_user_id = u.id AND c.valid_call = 1) AS valid_calls,
+               (SELECT COALESCE(AVG(c.duration_sec), 0) FROM biz_re_call_record c
+                WHERE c.tenant_id = u.tenant_id AND c.deleted = 0 AND c.advisor_user_id = u.id AND c.connect_status = 'CONNECTED') AS avg_duration_sec,
+               (SELECT COUNT(*) FROM biz_re_opportunity o
+                WHERE o.tenant_id = u.tenant_id AND o.deleted = 0 AND o.in_pool = 0 AND o.owner_user_id = u.id) AS active_leads
+        FROM iam_user u
+        LEFT JOIN iam_employee emp ON emp.tenant_id = u.tenant_id AND emp.id = u.employee_id AND emp.deleted = 0
+        LEFT JOIN iam_department dep ON dep.tenant_id = u.tenant_id AND dep.id = emp.dept_id AND dep.deleted = 0
+        WHERE u.tenant_id = #{tenantId}
+          AND u.deleted = 0
+          AND u.status = 'ENABLED'
+        ORDER BY valid_calls DESC, avg_duration_sec DESC, active_leads ASC
+        LIMIT 30
+    </select>
+
+    <select id="findOpportunityBasic" resultType="map">
+        SELECT id, title, owner_user_id, owner_user_name, stage
+        FROM biz_re_opportunity
+        WHERE tenant_id = #{tenantId}
+          AND id = #{opportunityId}
+          AND deleted = 0
+        LIMIT 1
+    </select>
+
+    <select id="findUserBasic" resultType="map">
+        SELECT id, COALESCE(NULLIF(nickname, ''), username) AS user_name
+        FROM iam_user
+        WHERE tenant_id = #{tenantId}
+          AND id = #{userId}
+          AND deleted = 0
+        LIMIT 1
+    </select>
+
+    <update id="reassignOpportunityOwner">
+        UPDATE biz_re_opportunity
+        SET owner_user_id = #{newOwnerUserId},
+            owner_user_name = COALESCE(#{newOwnerUserName}, ''),
+            in_pool = 0,
+            updated_at = NOW()
+        WHERE tenant_id = #{tenantId}
+          AND id = #{opportunityId}
+          AND deleted = 0
+    </update>
+
+    <select id="findCallRecordById" resultType="map">
+        SELECT *
+        FROM biz_re_call_record
+        WHERE tenant_id = #{tenantId}
+          AND id = #{callId}
+          AND deleted = 0
+        LIMIT 1
+    </select>
+
+    <select id="listCallsByOpportunityAsc" resultType="map">
+        SELECT id, opportunity_id, scene_type, project_name, customer_name, customer_phone_masked,
+               advisor_user_id, advisor_name, connect_status, duration_sec, valid_call,
+               recording_url, transcript_text, ai_summary, risk_flag, started_at,
+               deep_analysis_status, deep_analysis_source, deep_analysis_hash, deep_analysis_json
+        FROM biz_re_call_record
+        WHERE tenant_id = #{tenantId}
+          AND opportunity_id = #{opportunityId}
+          AND deleted = 0
+        ORDER BY started_at ASC, id ASC
+        LIMIT 50
+    </select>
+
+    <select id="listWechatsByOpportunityAsc" resultType="map">
+        SELECT id, opportunity_id, source_channel, sender_role, msg_type, content_text,
+               recalled, risk_flag, risk_reason, advisor_name, customer_wechat_nick, sent_at
+        FROM biz_re_wechat_message
+        WHERE tenant_id = #{tenantId}
+          AND opportunity_id = #{opportunityId}
+          AND deleted = 0
+        ORDER BY sent_at ASC, id ASC
+        LIMIT 80
+    </select>
+
+    <update id="updateCallDeepAnalysis">
+        UPDATE biz_re_call_record
+        SET deep_analysis_status = COALESCE(#{status}, 'DONE'),
+            deep_analysis_source = COALESCE(#{source}, ''),
+            deep_analysis_hash = COALESCE(#{hash}, ''),
+            deep_analysis_json = #{analysisJson},
+            deep_analysis_at = NOW()
+        WHERE tenant_id = #{tenantId}
+          AND id = #{callId}
+    </update>
+
+    <select id="findCustomerAudioSynthesis" resultType="map">
+        SELECT id, tenant_id, opportunity_id, data_hash, ai_source,
+               total_audio_count, call_audio_count, visit_audio_count, negotiation_audio_count, wechat_msg_count,
+               synthesis_json, analyzed_at
+        FROM biz_re_customer_audio_synthesis
+        WHERE tenant_id = #{tenantId}
+          AND opportunity_id = #{opportunityId}
+        LIMIT 1
+    </select>
+
+    <insert id="upsertCustomerAudioSynthesis">
+        INSERT INTO biz_re_customer_audio_synthesis (
+            tenant_id, opportunity_id, data_hash, ai_source,
+            total_audio_count, call_audio_count, visit_audio_count, negotiation_audio_count, wechat_msg_count,
+            synthesis_json, analyzed_at
+        ) VALUES (
+            #{tenantId}, #{opportunityId}, COALESCE(#{dataHash}, ''), COALESCE(#{aiSource}, ''),
+            #{totalAudioCount}, #{callAudioCount}, #{visitAudioCount}, #{negotiationAudioCount}, #{wechatMsgCount},
+            #{synthesisJson}, NOW()
+        )
+        ON DUPLICATE KEY UPDATE
+            data_hash = VALUES(data_hash),
+            ai_source = VALUES(ai_source),
+            total_audio_count = VALUES(total_audio_count),
+            call_audio_count = VALUES(call_audio_count),
+            visit_audio_count = VALUES(visit_audio_count),
+            negotiation_audio_count = VALUES(negotiation_audio_count),
+            wechat_msg_count = VALUES(wechat_msg_count),
+            synthesis_json = VALUES(synthesis_json),
+            analyzed_at = NOW(),
+            updated_at = NOW()
+    </insert>
+
+    <select id="listCustomerAudioGroups" resultType="map">
+        SELECT o.id AS opportunity_id,
+               COALESCE(NULLIF(o.title, ''), CONCAT('客户#', o.id)) AS customer_name,
+               COALESCE(
+                   (SELECT fm.mobile_masked FROM biz_re_family_member fm
+                    WHERE fm.tenant_id = o.tenant_id AND fm.family_id = o.family_id AND fm.deleted = 0
+                    ORDER BY fm.is_primary_contact DESC, fm.id ASC LIMIT 1),
+                   ''
+               ) AS phone_masked,
+               COALESCE(NULLIF(o.owner_user_name, ''), '置业顾问') AS owner_user_name,
+               (SELECT COUNT(*) FROM biz_re_call_record c
+                WHERE c.tenant_id = o.tenant_id AND c.opportunity_id = o.id AND c.deleted = 0) AS total_audios,
+               (SELECT COUNT(*) FROM biz_re_call_record c
+                WHERE c.tenant_id = o.tenant_id AND c.opportunity_id = o.id AND c.deleted = 0 AND COALESCE(c.scene_type, 'CALL') = 'CALL') AS call_count,
+               (SELECT COUNT(*) FROM biz_re_call_record c
+                WHERE c.tenant_id = o.tenant_id AND c.opportunity_id = o.id AND c.deleted = 0 AND c.scene_type = 'VISIT_ONSITE') AS visit_onsite_count,
+               (SELECT COUNT(*) FROM biz_re_call_record c
+                WHERE c.tenant_id = o.tenant_id AND c.opportunity_id = o.id AND c.deleted = 0 AND c.scene_type = 'NEGOTIATION') AS negotiation_count,
+               (SELECT COUNT(*) FROM biz_re_wechat_message w
+                WHERE w.tenant_id = o.tenant_id AND w.opportunity_id = o.id AND w.deleted = 0) AS wechat_msg_count,
+               (SELECT COALESCE(SUM(c.duration_sec), 0) FROM biz_re_call_record c
+                WHERE c.tenant_id = o.tenant_id AND c.opportunity_id = o.id AND c.deleted = 0) AS total_duration_sec,
+               GREATEST(
+                   COALESCE((SELECT MAX(c.started_at) FROM biz_re_call_record c WHERE c.tenant_id = o.tenant_id AND c.opportunity_id = o.id AND c.deleted = 0), '1970-01-01'),
+                   COALESCE((SELECT MAX(w.sent_at) FROM biz_re_wechat_message w WHERE w.tenant_id = o.tenant_id AND w.opportunity_id = o.id AND w.deleted = 0), '1970-01-01')
+               ) AS latest_started_at,
+               COALESCE(s.ai_source, '') AS synthesis_ai_source
+        FROM biz_re_opportunity o
+        LEFT JOIN biz_re_customer_audio_synthesis s
+               ON s.tenant_id = o.tenant_id AND s.opportunity_id = o.id
+        WHERE o.tenant_id = #{tenantId}
+          AND o.deleted = 0
+          <choose>
+            <when test="scopeAll"/>
+            <when test="deptIds != null and deptIds.size() > 0">
+              AND (o.owner_user_id = #{viewerUserId} OR o.dept_id IN
+                <foreach collection="deptIds" item="did" open="(" separator="," close=")">#{did}</foreach>
+              )
+            </when>
+            <otherwise>
+              AND o.owner_user_id = #{viewerUserId}
+            </otherwise>
+          </choose>
+          AND (
+              EXISTS (SELECT 1 FROM biz_re_call_record c WHERE c.tenant_id = o.tenant_id AND c.opportunity_id = o.id AND c.deleted = 0)
+              OR EXISTS (SELECT 1 FROM biz_re_wechat_message w WHERE w.tenant_id = o.tenant_id AND w.opportunity_id = o.id AND w.deleted = 0)
+          )
+        ORDER BY latest_started_at DESC, total_audios DESC
+        LIMIT 100
+    </select>
+
+</mapper>

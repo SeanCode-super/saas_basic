@@ -5,9 +5,13 @@ import {entrySubmissionKey,originChannels,originLabel,type CandidateProject} fro
 import {readRecapFields} from "../../../../../shared/real-estate/recap";
 import ReMoneyInput from "../ReMoneyInput.vue";
 import RealEstateV13Panel from "../RealEstateV13Panel.vue";
-import { formatExactMoneyRange } from "@/utils/re-money";
 import ReFollowUpHistory from "../ReFollowUpHistory.vue";
 import ReVisitRecordingPanel from "../ReVisitRecordingPanel.vue";
+import ReAiDealCopilotDrawer from "../ReAiDealCopilotDrawer.vue";
+import ReAiProposalDialog from "../ReAiProposalDialog.vue";
+import ReAiLeadExtractDialog from "../ReAiLeadExtractDialog.vue";
+import ReTablePager from "../components/ReTablePager.vue";
+import ReProjectFilingDialog from "./ReProjectFilingDialog.vue";
 import {
   acceptReAssignment,
   addReFamilyMember,
@@ -24,9 +28,11 @@ import {
   findReDedupCandidates,
   generateReAiRecapDraft,
   getReOpportunityDetail,
+  getReOpportunityTimeline,
   listReContributions,
   listReMergeHistories,
   listReOpportunities,
+  listReOpportunitiesPaged,
   listReProjects,
   listRePendingAssignments,
   listRePoolOpportunities,
@@ -38,16 +44,22 @@ import {
   updateReOpportunity,
   updateReVisibility,
   type ReAiRecapDraft,
+  type ReAiLeadExtractResult,
   type ReDedupCandidate,
   type ReOpportunityCreateInput,
   type ReOpportunityDetail,
   type ReOpportunitySummary,
+  type ReOpportunityTimelineEvent,
   type RePoolCard
 } from "@/api/modules/real-estate";
 import { useRouter } from "vue-router";
 import { useAuthStore } from "@/stores/modules/auth";
 import { useReWorkPage } from "../useReWorkPage";
 import { useRealEstateStore } from "@/stores/modules/real-estate";
+import ReCustomerCommPanel from "../components/ReCustomerCommPanel.vue";
+import ReCustomerImportDialog from "../components/ReCustomerImportDialog.vue";
+import ReBatchHandoverDialog from "../components/ReBatchHandoverDialog.vue";
+import ReCustomerFullJourneyAiCard from "../components/ReCustomerFullJourneyAiCard.vue";
 
 const emit = defineEmits<{
   (e: "goMatch", oppId: number): void;
@@ -84,8 +96,68 @@ const mergeHistories = ref<any[]>([]);
 const latestRecommendation = ref<any>();
 
 const detailVisible = ref(false);
-const detailTab = ref<"profile" | "members" | "followups" | "dedup" | "situation">("profile");
+const filingDialogVisible = ref(false);
+const detailTab = ref<"profile" | "timeline" | "workphone" | "members" | "followups" | "dedup" | "situation">("profile");
+const timelineLoading = ref(false);
+const timelineEvents = ref<ReOpportunityTimelineEvent[]>([]);
+const timelineFilter = ref<"ALL" | "VISIT" | "FOLLOWUP" | "DISPATCH" | "ORDER">("ALL");
+const recordingCollapse = ref<string[]>([]);
+
+const filteredTimelineEvents = computed(() => {
+  if (timelineFilter.value === "ALL") return timelineEvents.value;
+  if (timelineFilter.value === "DISPATCH") {
+    return timelineEvents.value.filter((e) => ["CREATE", "DISPATCH", "REASSIGN"].includes(e.eventType));
+  }
+  return timelineEvents.value.filter((e) => e.eventType === timelineFilter.value);
+});
+
+async function loadTimeline(oppId: number) {
+  timelineLoading.value = true;
+  try {
+    timelineEvents.value = await getReOpportunityTimeline(oppId);
+  } catch {
+    timelineEvents.value = [];
+  } finally {
+    timelineLoading.value = false;
+  }
+}
+
+function timelineBadgeType(t?: string): "primary" | "success" | "warning" | "danger" | "info" {
+  if (t === "success" || t === "warning" || t === "danger" || t === "info") return t;
+  return "primary";
+}
+
+function requirementLevelLabel(level?: string): string {
+  switch (level) {
+    case "REQUIRED":
+      return "必须满足";
+    case "PREFERRED":
+      return "优先考虑";
+    case "EXCLUDED":
+      return "明确排除";
+    default:
+      return level || "-";
+  }
+}
+const aiCopilotVisible = ref(false);
+const aiCopilotOppId = ref<number | null>(null);
+const aiCopilotOppTitle = ref("");
+const aiProposalVisible = ref(false);
+const aiProposalOppId = ref<number | null>(null);
+const aiProposalOppTitle = ref("");
+function openAiCopilot(id: number, title?: string) {
+  aiCopilotOppId.value = id;
+  aiCopilotOppTitle.value = title || "";
+  aiCopilotVisible.value = true;
+}
+function openAiProposal(id: number, title?: string) {
+  aiProposalOppId.value = id;
+  aiProposalOppTitle.value = title || "";
+  aiProposalVisible.value = true;
+}
 const createVisible = ref(false);
+const customerImportVisible = ref(false);
+const batchHandoverVisible = ref(false);
 const familyOptions = ref<ReOpportunitySummary[]>([]);
 const existingFamilyId = ref<number>();
 
@@ -192,12 +264,115 @@ const followUpForm = reactive({
   deferReason: ""
 });
 
+// 符合人类操作习惯的渐进展开与一句话速记辅助
+const createExtraOpen = ref<string[]>([]);
+const followUpExtraOpen = ref<string[]>([]);
+const quickFollowUpText = ref("");
+const aiLeadExtractVisible = ref(false);
+
+function handleApplyAiLead(ext: ReAiLeadExtractResult) {
+  createForm.customerSalutation = ext.customerSalutation || "";
+  createForm.customerMobile = ext.customerMobile || "";
+  createForm.title = ext.suggestedTitle || "";
+  createForm.sourceType = "SELF_DEVELOPED";
+  createForm.originalSource = ext.originalSource || "微信私域自拓";
+  createForm.purpose = ext.purpose || undefined;
+  createForm.paymentMethod = ext.paymentMethod || undefined;
+  createForm.budgetMin = ext.budgetMin || undefined;
+  createForm.budgetMax = ext.budgetMax || undefined;
+  createForm.nextAction = ext.suggestedNextAction || "";
+  hardNeeds.bedrooms = ext.bedrooms || "";
+  hardNeeds.minArea = ext.minArea ? String(ext.minArea) : "";
+  hardNeeds.maxArea = ext.maxArea ? String(ext.maxArea) : "";
+  if (ext.familyMembers?.length) {
+    createMembers.value = ext.familyMembers.map((m) => ({
+      salutation: m.salutation,
+      preference: m.preference
+    }));
+  }
+  if (ext.matchedProjects?.length) {
+    chosenProjects.value = ext.matchedProjects.map((p) => ({
+      id: p.projectId,
+      projectCode: p.projectCode,
+      projectName: p.projectName
+    }));
+  }
+  primaryContactConsent.value = Boolean(ext.customerMobile);
+  createExtraOpen.value = ["budget", "needs"];
+  createVisible.value = true;
+  ElMessage.success("AI 提取信息已自动填入登记表，核对无误即可保存！");
+}
+
+const detailStageStep = computed(() => {
+  const st = detail.value?.stage || "NEW";
+  if (st === "SIGNED") return 5;
+  if (st === "SUBSCRIBED") return 4;
+  if (st === "NEGOTIATING" || st === "HOLDING" || st === "QUOTED") return 3;
+  if (st === "VISITED" || st === "VISIT_SCHEDULED") return 2;
+  if (st === "CONTACTED" || st === "FOLLOWING") return 1;
+  return 0;
+});
+
+function formatLocalIsoDateTime(d: Date) {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+}
+
+function setQuickFollowUpDue(kind: "tomorrow" | "3days" | "saturday" | "nextMonday") {
+  const now = new Date();
+  const target = new Date(now);
+  if (kind === "tomorrow") {
+    target.setDate(now.getDate() + 1);
+    target.setHours(10, 0, 0, 0);
+  } else if (kind === "3days") {
+    target.setDate(now.getDate() + 3);
+    target.setHours(10, 0, 0, 0);
+  } else if (kind === "saturday") {
+    const diff = (6 - now.getDay() + 7) % 7 || 7;
+    target.setDate(now.getDate() + diff);
+    target.setHours(14, 0, 0, 0);
+  } else {
+    const diff = (1 - now.getDay() + 7) % 7 || 7;
+    target.setDate(now.getDate() + diff);
+    target.setHours(10, 0, 0, 0);
+  }
+  followUpForm.nextDueAt = formatLocalIsoDateTime(target);
+}
+
+function applyQuickFollowUp() {
+  const raw = quickFollowUpText.value.trim();
+  if (!raw) return;
+  followUpForm.quoteOrSummary = raw;
+  if (/微信|发了|语音|朋友圈/.test(raw)) followUpForm.channel = "WECHAT";
+  else if (/案场|到访|面谈|现场|看房|复看/.test(raw)) followUpForm.channel = "IN_PERSON";
+  else followUpForm.channel = "PHONE";
+
+  followUpForm.effectiveComm = !/未接|挂断|关机|空号|拒接|没接/.test(raw);
+  const objectionMatch = raw.match(/(嫌|顾虑|担心|纠结|预算|首付|总价|楼层|朝向|学区|价格)[^，。,.！!]{0,18}/);
+  if (objectionMatch) {
+    followUpForm.interestsAndObjections = objectionMatch[0];
+  }
+  if (/明天/.test(raw)) setQuickFollowUpDue("tomorrow");
+  else if (/周六|周末/.test(raw)) setQuickFollowUpDue("saturday");
+  else if (/下周/.test(raw)) setQuickFollowUpDue("nextMonday");
+  else if (!followUpForm.nextDueAt) setQuickFollowUpDue("3days");
+
+  if (!followUpForm.nextAction) {
+    if (/复看|带看|看房/.test(raw)) followUpForm.nextAction = "安排客户复看并准备对比报价单";
+    else if (/报价|价格|总价|首付|贷款/.test(raw)) followUpForm.nextAction = "发送置业报价单与月供测算方案";
+    else followUpForm.nextAction = "按约定时间回访跟进客户决策进度";
+  }
+  ElMessage.success("已智能拆解并自动填充表单，核对后点击保存即可");
+}
+
 const assignForm = reactive({ toUserId: undefined as number | undefined, transferMode: "ASSIGN", reason: "" });
 const dropReason = ref("");
 const poolChoices = ref<PoolChoice[]>([]);
 const dropPool = ref<number>();
 const teamChoices = ref<ReTeamUser[]>([]);
-const poolPage = ref(1), poolTotal = ref(0);
+const poolPage = ref(1), poolSize = ref(20), poolTotal = ref(0);
+const oppPage = ref(1), oppSize = ref(20), oppTotal = ref(0);
+const oppCounts = reactive({ all: 0, company: 0, self: 0, overdue: 0 });
 const newPoolName = ref("");
 async function addStorePool() {
   if(!newPoolName.value.trim())return;
@@ -211,9 +386,13 @@ async function addStorePool() {
 const dropNotes = ref("");
 const delegate = ref<number>();
 const dropError = ref("");
+const dropTargetOpp = ref<{ id: number; title?: string; opportunityCode?: string } | null>(null);
+const DROP_REASON_PRESETS = ["客户暂缓购置", "预算/区域不符", "多次未接通", "主动释放公海"];
 import { demandHandover, type PoolChoice } from "../../../../../shared/real-estate/crm";
 
-async function openDrop() {
+async function openDrop(target?: { id: number; title?: string; opportunityCode?: string }) {
+  dropTargetOpp.value = target || (detail.value ? { id: detail.value.id, title: detail.value.title, opportunityCode: detail.value.opportunityCode } : null);
+  if (!dropTargetOpp.value) return;
   dropReason.value = dropNotes.value = dropError.value = "";
   delegate.value = dropPool.value = undefined;
   poolChoices.value = [];
@@ -222,7 +401,7 @@ async function openDrop() {
   void listReTeamUsers().then(rows=>{teamChoices.value=rows;}).catch(()=>{});
   try {
     poolChoices.value = await listDemandPools();
-    if (poolChoices.value.length === 1) dropPool.value = poolChoices.value[0].id;
+    if (poolChoices.value.length >= 1) dropPool.value = poolChoices.value[0].id;
     if (!poolChoices.value.length) dropError.value = "当前岗位没有可投送的公海，请联系门店管理员";
   } catch (error: any) { dropError.value = error.message || "无法读取目标公海"; }
 }
@@ -258,21 +437,31 @@ async function loadOpportunities() {
   loading.value = true;
   oppError.value = "";
   try {
-    const [oppRes, poolRes, pendingRes] = await Promise.all([
-      listReOpportunities({
+    const [pagedRes, poolRes, pendingRes] = await Promise.all([
+      listReOpportunitiesPaged({
         keyword: store.oppFilter.keyword.trim() || undefined,
         stage: store.oppFilter.stage || undefined,
-        page: 1,
-        size: 100
+        resourceType: resourceTab.value,
+        page: oppPage.value,
+        size: oppSize.value
       }),
-      (!handle.value || page.value==="pool") && auth.hasPermission("biz_real_estate:pool") ? listRePoolOpportunities(undefined,poolPage.value) : [],
-      (!handle.value || page.value==="pool") && auth.hasPermission("biz_real_estate:pool") ? listRePendingAssignments() : []
+      (!handle.value || page.value==="pool") && auth.hasPermission("biz_real_estate:pool")
+        ? listRePoolOpportunities(undefined, poolPage.value, poolSize.value)
+        : [],
+      (!handle.value || page.value==="pool") && auth.hasPermission("biz_real_estate:pool")
+        ? listRePendingAssignments()
+        : []
     ]);
-    rows.value = oppRes;
+    rows.value = pagedRes.items || [];
+    oppTotal.value = pagedRes.total ?? rows.value.length;
+    oppCounts.all = pagedRes.allCount ?? rows.value.length;
+    oppCounts.company = pagedRes.companyCount ?? 0;
+    oppCounts.self = pagedRes.selfCount ?? 0;
+    oppCounts.overdue = pagedRes.overdueCount ?? 0;
     poolRows.value = poolRes;
     if((!handle.value || page.value==="pool") && auth.hasPermission("biz_real_estate:pool"))poolTotal.value=await countPoolDemands();
     pendingAssignments.value = route?.query?.assignmentId ? pendingRes.filter(p=>p.id===Number(route.query.assignmentId)) : pendingRes;
-    store.opportunities = oppRes;
+    store.opportunities = rows.value;
   } catch (err: any) {
     oppError.value = err?.response?.data?.message || err?.message || "加载客户列表失败";
   } finally {
@@ -294,7 +483,7 @@ function syncEditForm(d: ReOpportunityDetail) {
 }
 
 let detailSequence = 0;
-async function openDetail(id: number, defaultTab: "profile" | "members" | "followups" | "dedup" | "situation" = "profile") {
+async function openDetail(id: number, defaultTab: "profile" | "timeline" | "workphone" | "members" | "followups" | "dedup" | "situation" = "profile") {
   const sequence = ++detailSequence;
   if (detail.value?.id !== id) {
     detail.value = null;
@@ -302,9 +491,12 @@ async function openDetail(id: number, defaultTab: "profile" | "members" | "follo
     aiDraft.value = null;
     aiTranscript.value = "";
     aiEditedSummary.value = "";
+    timelineEvents.value = [];
   }
   detailVisible.value = true;
   detailTab.value = defaultTab;
+  timelineFilter.value = "ALL";
+  void loadTimeline(id);
   store.selectedOpportunityId = id;
   revealedPhones.value = {};
   latestRecommendation.value = undefined;
@@ -557,25 +749,29 @@ async function submitAssign() {
 }
 
 async function submitDropToPool() {
-  if (!detail.value) return;
+  const targetId = dropTargetOpp.value?.id ?? detail.value?.id;
+  if (!targetId) return;
   if (saving.value) return;
   saving.value = true;
   try {
-    await dropReOpportunityToPool(detail.value.id, demandHandover(dropPool.value, dropReason.value, dropNotes.value, delegate.value));
+    await dropReOpportunityToPool(targetId, demandHandover(dropPool.value, dropReason.value, dropNotes.value, delegate.value));
   } catch (error: any) {
     dropError.value = error.response?.data?.message || error.message;
     return;
   } finally { saving.value = false; }
-  ElMessage.success("这条购房需求已转入公海");
+  ElMessage.success("客户已投入公海，团队成员可在提醒中心直接抢入");
   dropDialogVisible.value = false;
+  dropTargetOpp.value = null;
   detailVisible.value = false;
+  window.dispatchEvent(new CustomEvent("re-refresh-reminders"));
   await loadOpportunities();
 }
 
 async function claimFromPool(oppId: number) {
   try { await claimRePoolOpportunity(oppId); }
-  catch (error: any) { await loadOpportunities(); ElMessage.error(error.message || "认领失败，请刷新"); return; }
-  ElMessage.success("认领成功，已加入我的客户");
+  catch (error: any) { await loadOpportunities(); ElMessage.error(error?.response?.data?.message || error.message || "抢入失败，请刷新"); return; }
+  ElMessage.success("抢入成功！客户已划入您的「我的客户」");
+  window.dispatchEvent(new CustomEvent("re-refresh-reminders"));
   store.oppFilter.subView = "list";
   await loadOpportunities();
   await openDetail(oppId, "profile");
@@ -662,6 +858,110 @@ async function confirmAiRecap() {
   await openDetail(detail.value.id, "followups");
 }
 
+// ---------- 我的客户列表：资源归属分类与格式化 ----------
+type ResourceTab = "ALL" | "COMPANY" | "SELF" | "OVERDUE";
+const resourceTab = ref<ResourceTab>("ALL");
+
+function isCompanyResource(row: ReOpportunitySummary): boolean {
+  const st = (row.sourceType || "").toUpperCase();
+  const ch = (row.originChannel || "").toUpperCase();
+  const orig = row.originalSource || "";
+  return (
+    st === "COMPANY_ASSIGNED" ||
+    st.startsWith("COMPANY") ||
+    st === "MARKETING_LEAD" ||
+    ch === "COMPANY_ASSIGNED" ||
+    orig.includes("公司") ||
+    orig.includes("派单")
+  );
+}
+
+function isRowOverdue(row: ReOpportunitySummary): boolean {
+  if (!row.nextActionDueAt) return false;
+  if (["DEAL", "LOST"].includes(row.stage)) return false;
+  const due = new Date(row.nextActionDueAt.replace(" ", "T")).getTime();
+  return !Number.isNaN(due) && due < Date.now();
+}
+
+const allResourceCount = computed(() => oppCounts.all);
+const companyResourceCount = computed(() => oppCounts.company);
+const selfResourceCount = computed(() => oppCounts.self);
+const overdueResourceCount = computed(() => oppCounts.overdue);
+
+const filteredRows = computed(() => rows.value);
+
+function switchResourceTab(tab: ResourceTab) {
+  if (resourceTab.value === tab) return;
+  resourceTab.value = tab;
+  oppPage.value = 1;
+  void loadOpportunities();
+}
+
+function searchFromFirstPage() {
+  oppPage.value = 1;
+  void loadOpportunities();
+}
+
+function formatCompactBudget(min?: number, max?: number): string {
+  const fmt = (v: number) => {
+    if (v >= 10000) {
+      const wan = v / 10000;
+      return `${Number.isInteger(wan) ? wan : wan.toFixed(1)}万`;
+    }
+    return `¥${v.toLocaleString("zh-CN")}`;
+  };
+  if (min != null && max != null) return `${fmt(min)} ~ ${fmt(max)}`;
+  if (min != null) return `${fmt(min)}起`;
+  if (max != null) return `${fmt(max)}以内`;
+  return "待确认";
+}
+
+function formatShortTime(ts?: string): string {
+  if (!ts) return "-";
+  const cleaned = ts.replace("T", " ").trim();
+  return cleaned.length >= 16 ? cleaned.slice(5, 16) : cleaned;
+}
+
+function displayOwnerName(name?: string): string {
+  if (!name) return "-";
+  return name.toLowerCase() === "admin" ? "平台管理员" : name;
+}
+
+function resourceChannelSubtext(row: ReOpportunitySummary): string {
+  if (row.originalSource && row.originalSource !== "UNKNOWN" && row.originalSource !== row.originChannel) {
+    return row.originalSource;
+  }
+  return originLabel(row.originChannel);
+}
+
+function acquisitionBadge(row: { sourceType?: string }): { label: string; type: "warning" | "info" } | null {
+  const st = (row.sourceType || "").toUpperCase();
+  if (st === "POOL_CLAIMED") return { label: "公海抢入", type: "warning" };
+  if (st === "COLLEAGUE_TRANSFER") return { label: "同事转交", type: "info" };
+  return null;
+}
+
+function isPoolCardCompany(row: RePoolCard): boolean {
+  const ch = (row.originChannel || "").toUpperCase();
+  const orig = row.originalSource || "";
+  return ch.startsWith("COMPANY") || orig.includes("公司") || orig.includes("派单");
+}
+
+function stageTagType(stage?: string): "primary" | "success" | "warning" | "info" | "danger" {
+  switch (stage) {
+    case "DEAL":
+    case "SUBSCRIBED":
+      return "success";
+    case "NEGOTIATING":
+    case "QUOTED":
+      return "warning";
+    case "LOST":
+      return "info";
+    default:
+      return "primary";
+  }
+}
+
 onMounted(async () => {
   if(handle.value) store.oppFilter.subView=page.value==="pool" ? "pool":"list";
   await loadOpportunities();
@@ -693,24 +993,41 @@ onMounted(async () => {
   <section class="re-opp-page">
     <div class="re-top-bar">
       <div class="re-title-group">
-        <h2>{{pageLabel || "客户与公海"}}</h2>
+        <h2>{{ page === "opportunities" ? "我的客户" : (pageLabel || "我的客户") }}</h2>
         <el-radio-group v-if="!handle" v-model="store.oppFilter.subView" size="small">
-          <el-radio-button value="list">我的客户（{{ rows.length }}）</el-radio-button>
+          <el-radio-button value="list">我的客户（{{ allResourceCount }}）</el-radio-button>
           <el-radio-button value="pool">待接客户与公海（{{ currentPoolCount }}）</el-radio-button>
         </el-radio-group>
       </div>
       <div class="re-toolbar">
         <el-input
           v-model="store.oppFilter.keyword"
-          placeholder="搜索客户称呼/标题/手机号"
+          placeholder="搜索客户称呼/需求/手机号"
           clearable
           style="width: 220px"
-          @keyup.enter="loadOpportunities"
+          @keyup.enter="searchFromFirstPage"
+          @clear="searchFromFirstPage"
         />
-        <el-select v-model="store.oppFilter.stage" clearable placeholder="全部阶段" style="width: 135px" @change="loadOpportunities">
+        <el-select v-model="store.oppFilter.stage" clearable placeholder="全部阶段" style="width: 130px" @change="searchFromFirstPage">
           <el-option v-for="s in STAGE_OPTIONS" :key="s.value" :label="s.label" :value="s.value" />
         </el-select>
-        <el-button @click="loadOpportunities">查询</el-button>
+        <el-button @click="searchFromFirstPage">查询</el-button>
+        <el-button
+          v-if="(!handle || ['opportunities','families'].includes(page)) && auth.hasPermission('biz_real_estate:create')"
+          type="warning"
+          plain
+          @click="aiLeadExtractVisible = true"
+        >✨ AI 聊天识客</el-button>
+        <el-button
+          v-if="(!handle || ['opportunities','families'].includes(page)) && auth.hasPermission('biz_real_estate:create')"
+          @click="customerImportVisible = true"
+        >Excel 批量导入</el-button>
+        <el-button
+          v-if="(!handle || ['opportunities','families'].includes(page)) && auth.hasPermission('biz_real_estate:manage')"
+          plain
+          type="warning"
+          @click="batchHandoverVisible = true"
+        >离职一键交接</el-button>
         <el-button v-if="(!handle || ['opportunities','families'].includes(page)) && auth.hasPermission('biz_real_estate:create')" type="primary" @click="createVisible = true">登记客户</el-button>
       </div>
     </div>
@@ -718,42 +1035,118 @@ onMounted(async () => {
     <el-alert v-if="oppError" :title="oppError" type="error" :closable="false" style="margin-bottom: 12px" />
 
     <!-- 我的客户主列表 -->
-    <el-card v-if="store.oppFilter.subView === 'list'" shadow="never">
-      <el-table v-loading="loading" :data="rows" size="small" border @row-click="selectOpportunity">
-        <el-table-column prop="opportunityCode" label="编号" width="160" />
-        <el-table-column label="购房计划" min-width="200">
+    <el-card v-if="store.oppFilter.subView === 'list'" shadow="never" class="re-customer-list-card">
+      <div class="re-resource-filter-bar">
+        <div class="re-resource-pills">
+          <button type="button" class="re-pill" :class="{ active: resourceTab === 'ALL' }" @click="switchResourceTab('ALL')">
+            全部客户 <span class="re-pill-num">{{ allResourceCount }}</span>
+          </button>
+          <button type="button" class="re-pill is-company" :class="{ active: resourceTab === 'COMPANY' }" @click="switchResourceTab('COMPANY')">
+            公司资源 <span class="re-pill-num">{{ companyResourceCount }}</span>
+          </button>
+          <button type="button" class="re-pill is-self" :class="{ active: resourceTab === 'SELF' }" @click="switchResourceTab('SELF')">
+            自拓资源 <span class="re-pill-num">{{ selfResourceCount }}</span>
+          </button>
+          <button type="button" class="re-pill is-overdue" :class="{ active: resourceTab === 'OVERDUE' }" @click="switchResourceTab('OVERDUE')">
+            逾期未跟进 <span class="re-pill-num">{{ overdueResourceCount }}</span>
+          </button>
+        </div>
+        <span class="re-filter-hint">点击任意行进入客户档案与跟进记录</span>
+      </div>
+
+      <el-table v-loading="loading" :data="filteredRows" class="re-customer-table" @row-click="selectOpportunity">
+        <el-table-column label="客户与购房需求" min-width="255">
           <template #default="{ row }">
-            <div style="display: flex; align-items: center; gap: 6px">
-              <strong>{{ row.title }}</strong>
-              <el-tag v-if="row.summaryRestricted" size="small" type="warning">仅摘要</el-tag>
+            <div class="re-customer-identity">
+              <span class="re-customer-avatar">{{ (row.primaryCustomerName || row.title || "客").slice(0, 1) }}</span>
+              <span class="re-customer-name">{{ row.primaryCustomerName || "待补客户称呼" }}</span>
+              <span v-if="row.primaryCustomerPhoneMasked" class="re-customer-phone">{{ row.primaryCustomerPhoneMasked }}</span>
+              <el-tag v-if="row.summaryRestricted" size="small" type="warning" effect="plain">仅摘要</el-tag>
             </div>
-            <div class="re-muted">{{originLabel(row.originChannel)}}{{row.originalSource && row.originalSource!==row.originChannel && row.originalSource!=='UNKNOWN'?' · '+row.originalSource:''}} · 负责人：{{ row.ownerUserName || "-" }}</div>
+            <div class="re-cell-title">
+              <span class="re-title-text">{{ row.title }}</span>
+            </div>
+            <div class="re-cell-sub">
+              <span>负责人：{{ displayOwnerName(row.ownerUserName) }}</span>
+              <span class="re-dot">·</span>
+              <span>{{ isCompanyResource(row) ? "下发" : "建档" }} {{ formatShortTime(row.createdAt) }}</span>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="预算区间（元）" min-width="180">
-          <template #default="{ row }">{{ formatExactMoneyRange(row.budgetMin, row.budgetMax) }}</template>
-        </el-table-column>
-        <el-table-column label="阶段与意向" width="140">
+
+        <el-table-column label="资源归属" width="195">
           <template #default="{ row }">
-            <el-tag size="small" effect="plain">{{ stageLabel(row.stage) }}</el-tag>
-            <div class="re-muted" style="font-size: 12px">{{ "★".repeat(Math.max(1, Math.min(5, row.intentLevel || 3))) }}</div>
+            <div class="re-cell-stack">
+              <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+                <el-tag :type="isCompanyResource(row) ? 'primary' : 'success'" size="small" effect="light">
+                  {{ isCompanyResource(row) ? "公司资源" : "自拓资源" }}
+                </el-tag>
+                <el-tag v-if="acquisitionBadge(row)" :type="acquisitionBadge(row)!.type" size="small" effect="plain">
+                  {{ acquisitionBadge(row)!.label }}
+                </el-tag>
+              </div>
+              <span class="re-cell-sub-single">{{ resourceChannelSubtext(row) }}</span>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column prop="nextAction" label="下一步计划" min-width="170" />
-        <el-table-column label="工作流快捷操作" min-width="290" fixed="right">
+
+        <el-table-column label="预算区间" width="150">
           <template #default="{ row }">
-            <el-button size="small" link type="primary" @click.stop="openFromQueue(row.id)">{{handle ? pageLabel : "档案工作台"}}</el-button>
-            <el-button size="small" link type="primary" @click.stop="openDetail(row.id, 'followups')">记跟进/录音</el-button>
-            <el-button size="small" link type="success" @click.stop="emit('scheduleVisit', row.id)">约带看</el-button>
-            <el-button size="small" link type="warning" @click.stop="emit('goMatch', row.id)">选房</el-button>
+            <span class="re-budget-text">{{ formatCompactBudget(row.budgetMin, row.budgetMax) }}</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="当前进度与意向" width="150">
+          <template #default="{ row }">
+            <div class="re-cell-stack">
+              <el-tag size="small" :type="stageTagType(row.stage)" effect="plain">{{ stageLabel(row.stage) }}</el-tag>
+              <span class="re-stars">{{ "★".repeat(Math.max(1, Math.min(5, row.intentLevel || 3))) }}<span class="re-stars-empty">{{ "☆".repeat(5 - Math.max(1, Math.min(5, row.intentLevel || 3))) }}</span></span>
+            </div>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="下一步跟进与时间" min-width="210">
+          <template #default="{ row }">
+            <div class="re-next-action-text" :class="{ 'is-empty': !row.nextAction }">
+              {{ row.nextAction || "待安排下一步跟进" }}
+            </div>
+            <div v-if="row.nextActionDueAt" class="re-cell-sub">
+              <el-tag v-if="isRowOverdue(row)" size="small" type="danger" effect="dark" style="margin-right: 4px">已逾期</el-tag>
+              <span>截止 {{ formatShortTime(row.nextActionDueAt) }}</span>
+            </div>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="快捷操作" width="315" fixed="right">
+          <template #default="{ row }">
+            <div class="re-row-actions">
+              <el-button size="small" link type="primary" @click.stop="openFromQueue(row.id)">详情</el-button>
+              <el-button size="small" link type="info" @click.stop="openDetail(row.id, 'timeline')">全流程</el-button>
+              <el-button size="small" link type="primary" @click.stop="openDetail(row.id, 'followups')">记跟进</el-button>
+              <el-button size="small" link type="success" @click.stop="emit('scheduleVisit', row.id)">约带看</el-button>
+              <el-button size="small" link type="warning" @click.stop="emit('goMatch', row.id)">选房</el-button>
+              <el-button
+                v-if="!row.summaryRestricted && auth.hasPermission('biz_real_estate:pool')"
+                size="small"
+                link
+                type="danger"
+                @click.stop="openDrop(row)"
+              >投入公海</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
+      <ReTablePager
+        v-model:page="oppPage"
+        v-model:size="oppSize"
+        :total="oppTotal"
+        @change="loadOpportunities"
+      />
     </el-card>
 
     <!-- 待接派单 & 公海领取 -->
     <el-row v-else :gutter="14">
-      <el-col :xs="24" :lg="10">
+      <el-col :xs="24" :lg="9">
         <el-card shadow="never">
           <template #header><strong>待接收派单与交接（{{ pendingAssignments.length }}）</strong></template>
           <el-empty v-if="!pendingAssignments.length" description="暂无待确认接收的派单" />
@@ -769,130 +1162,322 @@ onMounted(async () => {
           </div>
         </el-card>
       </el-col>
-      <el-col :xs="24" :lg="14">
+      <el-col :xs="24" :lg="15">
         <el-card shadow="never">
-          <template #header><strong>待接购房需求（{{ poolTotal }} 条）</strong> <el-button link @click="router.push({path:'/crm/customer',query:{pool:'people'}})">待领客户</el-button></template>
-          <div v-if="auth.hasPermission('biz_real_estate:manage') || auth.hasPermission('biz_real_estate:team')" class="re-toolbar"><el-input v-model="newPoolName" placeholder="新公海名称"/><el-button :disabled="!newPoolName.trim()" @click="addStorePool">建立门店公海</el-button></div>
+          <template #header>
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+              <div>
+                <strong>公海待抢客户（{{ poolTotal }} 位）</strong>
+                <span class="re-muted" style="font-size:12px;margin-left:8px;">抢入即获 15 天保护期 · 主动释放本人冷却 3 天防刷</span>
+              </div>
+              <el-button v-if="auth.isSuperAdmin" link @click="router.push({path:'/crm/customer',query:{pool:'people'}})">CRM 待领客户</el-button>
+            </div>
+          </template>
+          <div v-if="auth.hasPermission('biz_real_estate:manage') || auth.hasPermission('biz_real_estate:governance')" class="re-toolbar" style="margin-bottom:10px;"><el-input v-model="newPoolName" placeholder="新公海名称" style="max-width:220px;"/><el-button :disabled="!newPoolName.trim()" @click="addStorePool">建立门店公海</el-button></div>
           <el-table :data="poolRows" size="small" border>
-            <el-table-column prop="opportunityCode" label="编号" width="150" />
-            <el-table-column prop="stage" label="阶段" width="100" />
-            <el-table-column prop="budgetBand" label="预算档" width="130" />
-            <el-table-column prop="dropReason" label="落海说明" min-width="150" />
-            <el-table-column label="操作" width="110">
+            <el-table-column label="客户 / 需求" min-width="180">
               <template #default="{ row }">
-                <el-button size="small" type="primary" link @click="claimFromPool(row.opportunityId)">认领跟进</el-button>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span style="font-weight:600;">{{ row.title || row.opportunityCode }}</span>
+                  <el-tag v-if="row.aiScore" :type="row.aiScore >= 80 ? 'danger' : 'warning'" size="small" effect="dark">
+                    {{ row.aiScore >= 80 ? "🔥 " : "" }}{{ row.aiTag || "AI潜力" }} {{ row.aiScore }}分
+                  </el-tag>
+                </div>
+                <div class="re-muted" style="font-size:12px;">{{ row.opportunityCode }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="原始来源" width="110">
+              <template #default="{ row }">
+                <el-tag :type="isPoolCardCompany(row) ? 'primary' : 'success'" size="small" effect="light">
+                  {{ isPoolCardCompany(row) ? "公司资源" : "自拓资源" }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="阶段 / 预算" width="140">
+              <template #default="{ row }">
+                <div>{{ stageLabel(row.stage) }}</div>
+                <div class="re-muted" style="font-size:12px;">{{ row.budgetBand || "预算面议" }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="落海原因 & AI 破冰建议" min-width="210">
+              <template #default="{ row }">
+                <div>{{ row.dropReason || "主动释放至公海" }}</div>
+                <div v-if="row.aiHook" style="font-size:12px;color:#2563eb;margin-top:2px;">💡 {{ row.aiHook }}</div>
+                <div class="re-muted" style="font-size:12px;">原负责：{{ displayOwnerName(row.prevOwnerUserName) }} · {{ formatShortTime(row.droppedAt) }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="128" fixed="right">
+              <template #default="{ row }">
+                <el-tooltip
+                  v-if="row.claimableByMe === false"
+                  :content="row.reclaimBlockReason || '您刚释放该客户，冷却期内暂不可回领，其他同事可直接抢入'"
+                  placement="top"
+                >
+                  <el-tag size="small" type="info" effect="plain">
+                    冷却至 {{ formatShortTime(row.reclaimBlockedUntil) }}
+                  </el-tag>
+                </el-tooltip>
+                <el-button v-else size="small" type="primary" @click="claimFromPool(row.opportunityId)">立即抢入</el-button>
               </template>
             </el-table-column>
           </el-table>
-          <el-pagination v-if="poolTotal>50" v-model:current-page="poolPage" :page-size="50" :total="poolTotal" layout="prev,pager,next" @current-change="loadOpportunities"/>
+          <ReTablePager
+            v-model:page="poolPage"
+            v-model:size="poolSize"
+            :total="poolTotal"
+            @change="loadOpportunities"
+          />
         </el-card>
       </el-col>
     </el-row>
 
     <!-- 客户闭环工作台抽屉 -->
+    <ReAiDealCopilotDrawer
+      v-model="aiCopilotVisible"
+      :opportunity-id="aiCopilotOppId"
+      :opportunity-title="aiCopilotOppTitle"
+    />
+    <ReAiProposalDialog
+      v-model="aiProposalVisible"
+      :opportunity-id="aiProposalOppId"
+      :opportunity-title="aiProposalOppTitle"
+    />
+    <ReAiLeadExtractDialog
+      v-model="aiLeadExtractVisible"
+      @apply="handleApplyAiLead"
+    />
+    <ReProjectFilingDialog
+      v-model="filingDialogVisible"
+      :opportunity-id="detail?.id"
+      :customer-name="detail?.familyMembers?.[0]?.salutation || detail?.title"
+      :customer-phone-masked="detail?.familyMembers?.[0]?.mobileMasked || ''"
+      :advisor-name="detail?.ownerUserName"
+      @updated="detail && loadTimeline(detail.id)"
+    />
     <el-drawer v-model="detailVisible" @closed="closeDetail" :title="`客户档案工作台 · ${detail?.title || ''}`" size="820px">
       <template v-if="detail">
         <el-alert v-if="detail.summaryRestricted" title="该档案启用了「仅摘要可见」，部分敏感明细已脱敏。" type="warning" :closable="false" style="margin-bottom: 12px" />
 
-        <div class="re-drawer-actions">
-          <el-button type="success" size="small" @click="emit('scheduleVisit', detail.id)">去约带看</el-button>
-          <el-button type="primary" size="small" @click="emit('goMatch', detail.id)">帮他选房</el-button>
-          <el-button type="warning" size="small" @click="emit('goTrade', detail.id)">发起报备/报价交易</el-button>
-          <el-button size="small" @click="assignDialogVisible = true">派单/转交</el-button>
-          <el-button v-if="detail.primaryCustomerId && !detail.summaryRestricted" size="small" @click="router.push({path:'/crm/customer',query:{customerId:detail.primaryCustomerId}})">查看 CRM 客户</el-button>
-          <el-button v-if="!detail.summaryRestricted && auth.hasPermission('biz_real_estate:pool')" size="small" type="danger" plain @click="openDrop">交出这条购房需求</el-button>
-          <el-button
-            v-if="!detail.summaryRestricted"
-            size="small"
-            plain
-            @click="handleToggleVisibility(detail.visibilityScope === 'SUMMARY_ONLY' ? 'PUBLIC' : 'SUMMARY_ONLY')"
-          >
-            {{ detail.visibilityScope === "SUMMARY_ONLY" ? "改为公开详情" : "设为仅摘要" }}
-          </el-button>
+        <!-- 客户推进全周期进度条（一眼看清所处阶段） -->
+        <div class="re-stage-bar">
+          <el-steps :active="detailStageStep" finish-status="success" simple>
+            <el-step title="新建客" />
+            <el-step title="跟进中" />
+            <el-step title="已带看" />
+            <el-step title="锁房报价" />
+            <el-step title="认购签约" />
+          </el-steps>
         </div>
 
-        <el-tabs v-model="detailTab">
-          <!-- Tab 1: 档案编辑与全周期维护 -->
-          <el-tab-pane label="档案与需求编辑" name="profile">
-            <section v-if="latestRecommendation && !detail.summaryRestricted" class="re-customer-match">
-              <strong>符合当前需求的房源</strong>
-              <p v-if="latestRecommendation.status !== 'ACTIVE'">{{ latestRecommendation.invalidReason || '房态或客户需求已更新。' }}</p>
-              <template v-else>
-                <p v-for="item in latestRecommendation.topRecommendations" :key="item.unit.id">
-                  {{ item.projectName }} · {{ item.unit.unitLabel }} · {{ item.unit.layoutText }} · {{ item.unit.totalPrice }} 元
-                  <small>{{ item.matchReason }} · 房态核验 {{ String(item.unit.lastVerifiedAt || '').replace('T',' ') }}</small>
-                </p>
-                <p v-if="!latestRecommendation.topRecommendations.length">当前没有匹配房源。</p>
-              </template>
-              <p v-for="q in latestRecommendation.followUpQuestions" :key="q">{{ q }}</p>
-              <el-button link type="primary" @click="emit('goMatch', detail.id)">打开选房工作台</el-button>
-            </section>
-            <el-form label-width="110px" size="small" style="max-width: 680px">
-              <el-form-item label="购房计划标题" required>
-                <el-input v-model="editForm.title" />
-              </el-form-item>
-              <el-row :gutter="12">
-                <el-col :span="12">
-                  <el-form-item label="所处阶段">
-                    <el-select v-model="editForm.stage" style="width: 100%">
-                      <el-option v-for="s in STAGE_OPTIONS" :key="s.value" :label="s.label" :value="s.value" />
-                    </el-select>
-                  </el-form-item>
-                </el-col>
-                <el-col :span="12">
-                  <el-form-item label="客户意向度">
-                    <el-rate v-model="editForm.intentLevel" :max="5" />
-                  </el-form-item>
-                </el-col>
-              </el-row>
-              <el-row :gutter="12">
-                <el-col :span="12">
-                  <el-form-item label="购房目的">
-                    <el-select v-model="editForm.purpose" style="width: 100%">
-                      <el-option label="首次自住刚需 SELF_USE" value="SELF_USE" />
-                      <el-option label="学区/改善置换 IMPROVE" value="IMPROVE" />
-                      <el-option label="资产配置/投资 INVEST" value="INVEST" />
-                    </el-select>
-                  </el-form-item>
-                </el-col>
-                <el-col :span="12">
-                  <el-form-item label="付款意向">
-                    <el-select v-model="editForm.paymentMethod" style="width: 100%">
-                      <el-option label="商业/组合按揭 MORTGAGE" value="MORTGAGE" />
-                      <el-option label="全款购置 FULL" value="FULL" />
-                      <el-option label="首付分期 INSTALLMENT" value="INSTALLMENT" />
-                    </el-select>
-                  </el-form-item>
-                </el-col>
-              </el-row>
-              <el-form-item label="预算区间(元)">
-                <div class="re-toolbar">
-                  <ReMoneyInput v-model="editForm.budgetMin" placeholder="最低预算" />
-                  <span>~</span>
-                  <ReMoneyInput v-model="editForm.budgetMax" placeholder="最高预算" />
-                </div>
-              </el-form-item>
-              <el-form-item label="卖旧买新依赖">
-                <div class="re-toolbar" style="width: 100%">
-                  <el-switch v-model="editForm.oldHomeSaleDependent" active-text="需先卖旧房筹款" />
-                  <el-input v-if="editForm.oldHomeSaleDependent" v-model="editForm.oldHomeNotes" placeholder="旧房小区/挂牌价及进展备注" style="flex: 1" />
-                </div>
-              </el-form-item>
-              <el-form-item label="下一步计划">
-                <el-input v-model="editForm.nextAction" placeholder="如：周六安排全家二看 12# 样板间" />
-              </el-form-item>
-              <el-form-item>
-                <el-button type="primary" :loading="saving" @click="saveDetailEdits">保存客户需求修改</el-button>
-              </el-form-item>
-            </el-form>
+        <!-- 清晰分层的单行主操作区：高频推进 + AI 赋能 + 更多管理收折 -->
+        <div class="re-drawer-actions">
+          <div class="re-toolbar">
+            <el-button
+              v-if="!detail.summaryRestricted && auth.hasPermission('biz_real_estate:followup')"
+              type="primary"
+              size="small"
+              @click="openFollowUpModal"
+            >
+              记跟进
+            </el-button>
+            <el-button
+              v-if="!detail.summaryRestricted && auth.hasPermission('biz_real_estate:followup')"
+              type="primary"
+              size="small"
+              plain
+              @click="filingDialogVisible = true"
+            >
+              一键报备
+            </el-button>
+            <el-button type="success" size="small" plain @click="emit('scheduleVisit', detail.id)">约带看</el-button>
+            <el-button type="primary" size="small" plain @click="emit('goMatch', detail.id)">帮选房</el-button>
+            <el-button type="warning" size="small" plain @click="emit('goTrade', detail.id)">报价/认购</el-button>
+            <el-button type="success" size="small" plain @click="detailTab = 'workphone'">微信/录音</el-button>
+            <el-button type="info" size="small" plain @click="detailTab = 'timeline'">全流程链路</el-button>
+            <el-button type="primary" link size="small" @click="openAiCopilot(detail.id, detail.title)">AI 副驾驶</el-button>
+            <el-button type="success" link size="small" @click="openAiProposal(detail.id, detail.title)">AI 方案</el-button>
+          </div>
+          <el-dropdown trigger="click">
+            <el-button size="small" plain>更多操作 ▾</el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item @click="assignDialogVisible = true">派单 / 转交同事</el-dropdown-item>
+                <el-dropdown-item
+                  v-if="detail.primaryCustomerId && !detail.summaryRestricted"
+                  @click="router.push({ path: '/crm/customer', query: { customerId: detail.primaryCustomerId } })"
+                >
+                  查看 CRM 客户档案
+                </el-dropdown-item>
+                <el-dropdown-item
+                  v-if="!detail.summaryRestricted"
+                  @click="handleToggleVisibility(detail.visibilityScope === 'SUMMARY_ONLY' ? 'PUBLIC' : 'SUMMARY_ONLY')"
+                >
+                  {{ detail.visibilityScope === "SUMMARY_ONLY" ? "改为公开详情" : "设为仅摘要可见" }}
+                </el-dropdown-item>
+                <el-dropdown-item
+                  v-if="!detail.summaryRestricted && auth.hasPermission('biz_real_estate:pool')"
+                  divided
+                  @click="openDrop()"
+                >
+                  <span style="color: #dc2626">投入公海</span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
 
-            <el-divider content-position="left">业绩贡献分拆链</el-divider>
-            <el-table :data="detailContributions" size="small" border>
-              <el-table-column prop="roleType" label="贡献角色" width="130" />
-              <el-table-column prop="userName" label="人员" width="120" />
-              <el-table-column prop="weightPct" label="参考权重%" width="100" />
-              <el-table-column prop="note" label="依据" min-width="180" />
-            </el-table>
+        <el-tabs v-model="detailTab" class="re-detail-tabs">
+          <!-- Tab 1: 档案编辑与全周期维护 -->
+          <el-tab-pane label="档案与需求" name="profile">
+            <div v-if="latestRecommendation && !detail.summaryRestricted" class="re-match-banner">
+              <div class="re-match-banner-left">
+                <div class="re-match-banner-title">智能匹配房源概览</div>
+                <div v-if="latestRecommendation.status !== 'ACTIVE'" class="re-match-banner-sub">
+                  {{ latestRecommendation.invalidReason || "房态或客户需求已更新，可重新匹配推荐房源。" }}
+                </div>
+                <div v-else-if="!latestRecommendation.topRecommendations.length" class="re-match-banner-sub">
+                  暂未命中匹配房源，可前往选房工作台调整条件或手动推荐。
+                </div>
+                <div v-else class="re-match-banner-list">
+                  <div v-for="item in latestRecommendation.topRecommendations.slice(0, 2)" :key="item.unit.id" class="re-match-banner-item">
+                    <strong>{{ item.projectName }} · {{ item.unit.unitLabel }}</strong>
+                    <span>{{ item.unit.layoutText }} · {{ formatCompactBudget(item.unit.totalPrice, undefined).replace("起", "") }}</span>
+                  </div>
+                </div>
+              </div>
+              <el-button size="small" type="primary" plain @click="emit('goMatch', detail.id)">打开选房工作台</el-button>
+            </div>
+
+            <el-card shadow="never" class="re-profile-form-card">
+              <el-form label-position="top" size="default">
+                <el-form-item label="购房需求标题" required>
+                  <el-input v-model="editForm.title" placeholder="如：海淀区学区改善三居" />
+                </el-form-item>
+                <el-row :gutter="14">
+                  <el-col :span="12">
+                    <el-form-item label="当前所处阶段">
+                      <el-select v-model="editForm.stage" style="width: 100%">
+                        <el-option v-for="s in STAGE_OPTIONS" :key="s.value" :label="s.label" :value="s.value" />
+                      </el-select>
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="12">
+                    <el-form-item label="客户意向度">
+                      <div class="re-rate-box"><el-rate v-model="editForm.intentLevel" :max="5" /></div>
+                    </el-form-item>
+                  </el-col>
+                </el-row>
+                <el-row :gutter="14">
+                  <el-col :span="12">
+                    <el-form-item label="购房目的">
+                      <el-select v-model="editForm.purpose" style="width: 100%">
+                        <el-option label="首次自住刚需" value="SELF_USE" />
+                        <el-option label="学区/改善置换" value="IMPROVE" />
+                        <el-option label="资产配置/投资" value="INVEST" />
+                      </el-select>
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="12">
+                    <el-form-item label="付款意向">
+                      <el-select v-model="editForm.paymentMethod" style="width: 100%">
+                        <el-option label="商业/组合按揭" value="MORTGAGE" />
+                        <el-option label="全款购置" value="FULL" />
+                        <el-option label="首付分期" value="INSTALLMENT" />
+                      </el-select>
+                    </el-form-item>
+                  </el-col>
+                </el-row>
+                <el-row :gutter="14">
+                  <el-col :span="12">
+                    <el-form-item label="最低预算（元）">
+                      <ReMoneyInput v-model="editForm.budgetMin" placeholder="最低预算" />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="12">
+                    <el-form-item label="最高预算（元）">
+                      <ReMoneyInput v-model="editForm.budgetMax" placeholder="最高预算" />
+                    </el-form-item>
+                  </el-col>
+                </el-row>
+                <el-form-item label="卖旧买新依赖">
+                  <div class="re-toolbar" style="width: 100%">
+                    <el-switch v-model="editForm.oldHomeSaleDependent" active-text="需先卖旧房筹款" />
+                    <el-input v-if="editForm.oldHomeSaleDependent" v-model="editForm.oldHomeNotes" placeholder="旧房小区/挂牌价及进展备注" style="flex: 1" />
+                  </div>
+                </el-form-item>
+                <el-form-item label="下一步跟进计划">
+                  <el-input v-model="editForm.nextAction" placeholder="如：周六安排全家二看 12# 样板间" />
+                </el-form-item>
+                <div class="re-form-footer-bar">
+                  <el-button type="primary" :loading="saving" @click="saveDetailEdits">保存客户需求修改</el-button>
+                </div>
+              </el-form>
+            </el-card>
+
+            <el-card v-if="detailContributions.length" shadow="never" class="re-contrib-card">
+              <template #header><strong>业绩贡献分拆链</strong></template>
+              <el-table :data="detailContributions" size="small" border>
+                <el-table-column prop="roleType" label="贡献角色" width="130" />
+                <el-table-column prop="userName" label="人员" width="120" />
+                <el-table-column prop="weightPct" label="参考权重%" width="100" />
+                <el-table-column prop="note" label="依据" min-width="180" />
+              </el-table>
+            </el-card>
+          </el-tab-pane>
+
+          <!-- Tab 2: 全流程链路（建档/下发/改派/跟进/带看含客户未到/认购签约 + AI全链路当前战况研判） -->
+          <el-tab-pane :label="`全流程链路 (${timelineEvents.length})`" name="timeline">
+            <ReCustomerFullJourneyAiCard v-if="detailVisible && detailTab === 'timeline' && !detail.summaryRestricted" :opportunity-id="detail.id" />
+            <div class="re-timeline-bar">
+              <div class="re-resource-pills">
+                <button type="button" class="re-pill" :class="{ active: timelineFilter === 'ALL' }" @click="timelineFilter = 'ALL'">
+                  全部 <span class="re-pill-num">{{ timelineEvents.length }}</span>
+                </button>
+                <button type="button" class="re-pill" :class="{ active: timelineFilter === 'VISIT' }" @click="timelineFilter = 'VISIT'">
+                  带看与到访 <span class="re-pill-num">{{ timelineEvents.filter((e) => e.eventType === "VISIT").length }}</span>
+                </button>
+                <button type="button" class="re-pill" :class="{ active: timelineFilter === 'FOLLOWUP' }" @click="timelineFilter = 'FOLLOWUP'">
+                  跟进记录 <span class="re-pill-num">{{ timelineEvents.filter((e) => e.eventType === "FOLLOWUP").length }}</span>
+                </button>
+                <button type="button" class="re-pill" :class="{ active: timelineFilter === 'DISPATCH' }" @click="timelineFilter = 'DISPATCH'">
+                  建档与下发 <span class="re-pill-num">{{ timelineEvents.filter((e) => ["CREATE", "DISPATCH", "REASSIGN"].includes(e.eventType)).length }}</span>
+                </button>
+                <button type="button" class="re-pill" :class="{ active: timelineFilter === 'ORDER' }" @click="timelineFilter = 'ORDER'">
+                  认购签约 <span class="re-pill-num">{{ timelineEvents.filter((e) => e.eventType === "ORDER").length }}</span>
+                </button>
+              </div>
+              <el-button size="small" :loading="timelineLoading" @click="loadTimeline(detail.id)">刷新链路</el-button>
+            </div>
+
+            <div v-loading="timelineLoading" class="re-timeline-wrap">
+              <el-empty v-if="!filteredTimelineEvents.length" description="该分类下暂无流转记录" :image-size="64" />
+              <el-timeline v-else>
+                <el-timeline-item
+                  v-for="ev in filteredTimelineEvents"
+                  :key="ev.eventId"
+                  :type="timelineBadgeType(ev.badgeType)"
+                  :timestamp="ev.occurredAt || '-'"
+                  placement="top"
+                >
+                  <div class="re-tl-card" :class="{ 'is-danger': ev.status === 'NO_SHOW' }">
+                    <div class="re-tl-head">
+                      <div class="re-tl-head-left">
+                        <el-tag size="small" :type="timelineBadgeType(ev.badgeType)" :effect="ev.status === 'NO_SHOW' ? 'dark' : 'light'">
+                          {{ ev.statusLabel }}
+                        </el-tag>
+                        <strong class="re-tl-title">{{ ev.title }}</strong>
+                      </div>
+                      <span class="re-tl-operator">经办：{{ ev.operatorName || "-" }}</span>
+                    </div>
+                    <div class="re-tl-summary">{{ ev.summary }}</div>
+                    <div v-if="ev.status === 'NO_SHOW'" class="re-tl-actions">
+                      <el-button size="small" type="warning" plain @click="emit('scheduleVisit', detail.id)">再约一次带看</el-button>
+                      <el-button size="small" type="primary" link @click="openFollowUpModal">补录未到原因跟进</el-button>
+                    </div>
+                  </div>
+                </el-timeline-item>
+              </el-timeline>
+            </div>
           </el-tab-pane>
 
           <!-- Tab 2: 家庭成员与共同诉求 -->
@@ -945,7 +1530,9 @@ onMounted(async () => {
             <el-table :data="detail.preferences || []" size="small" border style="margin-bottom: 10px">
               <el-table-column prop="proposerLabel" label="提出人" width="110" />
               <el-table-column prop="category" label="分类" width="90" />
-              <el-table-column prop="requirementLevel" label="刚性度" width="95" />
+              <el-table-column label="刚性度" width="95">
+                <template #default="{ row }">{{ requirementLevelLabel(row.requirementLevel) }}</template>
+              </el-table-column>
               <el-table-column prop="content" label="诉求内容" min-width="220" />
             </el-table>
             <div class="re-toolbar">
@@ -963,36 +1550,62 @@ onMounted(async () => {
             </div>
           </el-tab-pane>
 
-          <!-- Tab 3: 跟进历史 + 现场录音 + AI 复盘 -->
-          <el-tab-pane label="跟进与现场录音" name="followups">
-            <div class="re-toolbar" style="margin-bottom: 10px; justify-content: space-between">
-              <strong>跟进记录</strong>
-              <el-button v-if="!detail.summaryRestricted && auth.hasPermission('biz_real_estate:followup')" size="small" type="primary" @click="openFollowUpModal">记一次跟进</el-button>
-            </div>
-            <p v-if="detail.summaryRestricted">当前只可查看客户摘要</p>
-            <ReFollowUpHistory v-else-if="detailVisible && detailTab==='followups'" :key="detail.id" :opportunity-id="detail.id" :revision="detailRevision"/>
+          <!-- Tab 3: 跟进历史 + AI 复盘 + 现场录音（清爽纵向分层卡片） -->
+          <el-tab-pane label="跟进与复盘" name="followups">
+            <el-card shadow="never" class="re-section-card">
+              <template #header>
+                <div class="re-section-card-head">
+                  <strong>跟进记录</strong>
+                  <el-button v-if="!detail.summaryRestricted && auth.hasPermission('biz_real_estate:followup')" size="small" type="primary" @click="openFollowUpModal">记一次跟进</el-button>
+                </div>
+              </template>
+              <p v-if="detail.summaryRestricted" class="re-muted">当前只可查看客户摘要</p>
+              <ReFollowUpHistory v-else-if="detailVisible && detailTab==='followups'" :key="detail.id" :opportunity-id="detail.id" :revision="detailRevision"/>
+            </el-card>
 
-            <el-row v-if="!detail.summaryRestricted" :gutter="12">
-              <el-col :xs="24" :lg="16">
-                <ReVisitRecordingPanel v-if="detailVisible && detailTab === 'followups' && !detail.summaryRestricted"
+            <el-card v-if="!detail.summaryRestricted" shadow="never" class="re-section-card">
+              <template #header>
+                <div class="re-section-card-head">
+                  <strong>AI 口述复盘转入档</strong>
+                  <span class="re-muted" style="font-size: 12px">粘贴或口述带看复盘，一键提取核心需求与下一步计划</span>
+                </div>
+              </template>
+              <el-input v-model="aiTranscript" type="textarea" :rows="3" placeholder="输入带看后语音转写或通话口述内容..." style="margin-bottom: 10px" />
+              <el-button size="small" type="primary" @click="runAiRecap">生成 AI 复盘草稿</el-button>
+              <div v-if="aiDraft" class="re-ai-draft-box">
+                <p class="re-muted" style="margin: 0 0 8px">{{ ['rule-fallback', 'manual-review'].includes(aiDraft.modelId || '') ? "口述摘录，待人工核对" : "AI 模型整理，待人工核对" }}</p>
+                <el-form label-position="top" size="small">
+                  <el-form-item label="写入本次跟进的内容">
+                    <el-input v-model="aiEditedSummary" type="textarea" :rows="2" />
+                  </el-form-item>
+                  <el-form-item v-if="recapFields.preferences.length" label="勾选已核实的客户需求">
+                    <el-checkbox-group v-model="selectedNeeds">
+                      <el-checkbox v-for="q in recapFields.preferences" :key="q" :value="q">{{ q }}</el-checkbox>
+                    </el-checkbox-group>
+                  </el-form-item>
+                  <el-row :gutter="12">
+                    <el-col :span="12">
+                      <el-form-item label="已约定的下一步">
+                        <el-input v-model="recapNextAction" placeholder="没有约定可留空" />
+                      </el-form-item>
+                    </el-col>
+                    <el-col :span="12">
+                      <el-form-item label="下次联系时间">
+                        <el-date-picker v-model="recapDueAt" type="datetime" placeholder="时间未定可留空" format="YYYY-MM-DD HH:mm" value-format="YYYY-MM-DDTHH:mm:ss" style="width: 100%" />
+                      </el-form-item>
+                    </el-col>
+                  </el-row>
+                  <el-button size="small" type="success" @click="confirmAiRecap">核对写入正式跟进</el-button>
+                </el-form>
+              </div>
+            </el-card>
+
+            <el-collapse v-if="!detail.summaryRestricted" v-model="recordingCollapse" class="re-recording-collapse">
+              <el-collapse-item name="recordings" title="现场录音与带看手记（点击展开）">
+                <ReVisitRecordingPanel v-if="detailVisible && detailTab === 'followups' && recordingCollapse.includes('recordings')"
                   :key="detail.id" :opportunity-id="detail.id" @confirmed="openDetail(detail.id, 'followups')" />
-              </el-col>
-              <el-col :xs="24" :lg="8">
-                <el-card shadow="never">
-                  <template #header><strong>AI 口述复盘转入档</strong></template>
-                  <el-input v-model="aiTranscript" type="textarea" :rows="3" placeholder="输入带看后语音转写原话..." style="margin-bottom: 8px" />
-                  <el-button size="small" type="primary" @click="runAiRecap">生成 AI 复盘草稿</el-button>
-                  <div v-if="aiDraft" style="margin-top: 8px">
-                    <p>{{['rule-fallback','manual-review'].includes(aiDraft.modelId || '')?'口述摘录，待人工核对':'模型整理，待人工核对'}}</p><label>写入本次跟进的内容</label>
-                    <el-input v-model="aiEditedSummary" type="textarea" :rows="2" style="margin-bottom: 6px" />
-                    <div v-if="recapFields.preferences.length"><label>勾选已核实的客户需求</label><el-checkbox-group v-model="selectedNeeds"><el-checkbox v-for="q in recapFields.preferences" :key="q" :value="q">{{q}}</el-checkbox></el-checkbox-group></div>
-                    <label>已约定的下一步</label><el-input v-model="recapNextAction" placeholder="没有约定可留空"/>
-                    <label>下次联系时间</label><el-date-picker v-model="recapDueAt" type="datetime" placeholder="时间未定可留空" format="YYYY-MM-DD HH:mm" value-format="YYYY-MM-DDTHH:mm:ss" />
-                    <el-button size="small" type="success" @click="confirmAiRecap">核对写入正式跟进</el-button>
-                  </div>
-                </el-card>
-              </el-col>
-            </el-row>
+              </el-collapse-item>
+            </el-collapse>
           </el-tab-pane>
 
           <!-- Tab 4: 档案查重、合并与拆档 -->
@@ -1053,35 +1666,109 @@ onMounted(async () => {
               :ledgers="[]"
             />
           </el-tab-pane>
+
+          <!-- Tab 6: EC双推 / 定制工作手机 微信会话还原与通话录音质检 -->
+          <el-tab-pane label="微信与通话留痕" name="workphone">
+            <ReCustomerCommPanel
+              v-if="detailVisible && detailTab === 'workphone'"
+              :opportunity-id="detail.id"
+              :customer-name="detail.title"
+              @synced="loadTimeline(detail.id)"
+            />
+          </el-tab-pane>
         </el-tabs>
       </template>
     </el-drawer>
 
-    <!-- 新建客户弹窗 -->
-    <el-dialog v-model="createVisible" title="登记新购房客户（先填称呼与来源，细节可后补）" width="580px" align-center>
-      <el-form label-width="115px">
-        <el-form-item v-if="familyOptions.length>1" label="购房家庭" required>
-          <el-select v-model="existingFamilyId" placeholder="根据已有需求选择家庭"><el-option v-for="f in familyOptions" :key="f.familyId" :value="f.familyId!" :label="f.title+' · 家庭 '+f.familyId"/></el-select>
+    <!-- 新建客户弹窗：4 项核心首屏 + 选填折叠，5 秒极速建档 -->
+    <el-dialog v-model="createVisible" title="极速登记新客户（填核心 4 项即可，细节随时可补）" width="min(580px, 94vw)" align-center>
+      <el-form label-width="96px" size="default">
+        <el-form-item v-if="familyOptions.length > 1" label="购房家庭" required>
+          <el-select v-model="existingFamilyId" placeholder="根据已有需求选择家庭" style="width: 100%">
+            <el-option v-for="f in familyOptions" :key="f.familyId" :value="f.familyId!" :label="f.title + ' · 家庭 ' + f.familyId" />
+          </el-select>
         </el-form-item>
-        <el-form-item label="主客户称呼" required><el-input v-model="createForm.customerSalutation" placeholder="如：陈女士" /></el-form-item>
-        <el-form-item label="联系电话"><el-input v-model="createForm.customerMobile" placeholder="输入后系统自动加密并查重" /></el-form-item>
-        <el-form-item label="联系授权"><el-checkbox v-model="primaryContactConsent">主客户本人已口头同意联系与选房</el-checkbox></el-form-item>
-        <el-form-item label="购房计划标题"><el-input v-model="createForm.title" placeholder="选填，默认按客户称呼命名" /></el-form-item>
-        <el-form-item label="最初获客渠道"><el-select v-model="createForm.sourceType"><el-option v-for="c in originChannels" :key="c.value" :label="c.label" :value="c.value"/></el-select></el-form-item>
-        <el-form-item label="来源说明"><el-input v-model="createForm.originalSource" placeholder="选填，如公司分派的春季展会名单"/></el-form-item>
-        <el-form-item label="预算区间(元)">
-          <div class="re-toolbar">
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="客户称呼" required>
+              <el-input v-model="createForm.customerSalutation" placeholder="如：陈女士" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="联系电话">
+              <el-input v-model="createForm.customerMobile" placeholder="输入自动加密查重" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="获客渠道">
+              <el-select v-model="createForm.sourceType" style="width: 100%">
+                <el-option v-for="c in originChannels" :key="c.value" :label="c.label" :value="c.value" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="联系授权">
+              <el-checkbox v-model="primaryContactConsent">客户已同意联系选房</el-checkbox>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-form-item label="预算区间">
+          <div class="re-toolbar" style="width: 100%">
             <ReMoneyInput v-model="createForm.budgetMin" placeholder="最低(元)" />
             <span>~</span>
             <ReMoneyInput v-model="createForm.budgetMax" placeholder="最高(元)" />
           </div>
         </el-form-item>
-        <el-form-item label="客户确定的户型"><el-select v-model="hardNeeds.bedrooms" clearable placeholder="室数不限"><el-option v-for="n in 9" :key="n" :value="n+'室'" :label="n+'室'" /></el-select></el-form-item>
-        <el-form-item label="产品类型"><el-select v-model="hardNeeds.product" clearable placeholder="类型不限"><el-option v-for="t in ['住宅','公寓','别墅','商铺','写字楼','车位','储藏室']" :key="t" :value="t" /></el-select></el-form-item>
-        <el-form-item label="建筑面积（㎡）"><div class="re-toolbar"><el-input v-model="hardNeeds.minArea" type="number" min="1" placeholder="至少" /><el-input v-model="hardNeeds.maxArea" type="number" min="1" placeholder="至多" /></div></el-form-item>
-        <el-form-item label="意向楼盘"><el-select v-model="chosenProjects" multiple filterable remote value-key="projectCode" :remote-method="findProjects" placeholder="输入案名或项目编码搜索"><el-option v-for="p in projectChoices" :key="p.projectCode" :label="p.projectName+' · '+p.projectCode" :value="p"/></el-select></el-form-item>
-        <div v-for="(member,index) in createMembers" :key="index"><el-form-item label="家庭成员"><el-input v-model="member.salutation" placeholder="无电话可只填称谓，如：母亲"/></el-form-item><el-form-item label="成员专属诉求"><el-input v-model="member.preference" placeholder="如不希望西晒"/><el-button v-if="createMembers.length>1" link @click="createMembers.splice(index,1)">移除此成员</el-button></el-form-item></div>
-        <el-form-item><el-button @click="createMembers.push({salutation:'',preference:''})">再添一位家庭成员</el-button></el-form-item>
+
+        <el-collapse v-model="createExtraOpen" class="re-form-collapse">
+          <el-collapse-item name="more">
+            <template #title>
+              <span class="re-collapse-hint">补充购房需求、意向楼盘与家庭成员（选填，点击展开）</span>
+            </template>
+            <el-form-item label="计划标题"><el-input v-model="createForm.title" placeholder="选填，默认按客户称呼命名" /></el-form-item>
+            <el-form-item label="来源说明"><el-input v-model="createForm.originalSource" placeholder="选填，如春季展会名单" /></el-form-item>
+            <el-row :gutter="12">
+              <el-col :span="12">
+                <el-form-item label="意向户型">
+                  <el-select v-model="hardNeeds.bedrooms" clearable placeholder="室数不限" style="width: 100%">
+                    <el-option v-for="n in 9" :key="n" :value="n + '室'" :label="n + '室'" />
+                  </el-select>
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="产品类型">
+                  <el-select v-model="hardNeeds.product" clearable placeholder="类型不限" style="width: 100%">
+                    <el-option v-for="t in ['住宅', '公寓', '别墅', '商铺', '写字楼', '车位', '储藏室']" :key="t" :value="t" />
+                  </el-select>
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-form-item label="面积(㎡)">
+              <div class="re-toolbar">
+                <el-input v-model="hardNeeds.minArea" type="number" min="1" placeholder="至少" style="width: 120px" />
+                <span>~</span>
+                <el-input v-model="hardNeeds.maxArea" type="number" min="1" placeholder="至多" style="width: 120px" />
+              </div>
+            </el-form-item>
+            <el-form-item label="意向楼盘">
+              <el-select v-model="chosenProjects" multiple filterable remote value-key="projectCode" :remote-method="findProjects" placeholder="输入案名或编码搜索" style="width: 100%">
+                <el-option v-for="p in projectChoices" :key="p.projectCode" :label="p.projectName + ' · ' + p.projectCode" :value="p" />
+              </el-select>
+            </el-form-item>
+            <div v-for="(member, index) in createMembers" :key="index">
+              <el-form-item label="家庭成员"><el-input v-model="member.salutation" placeholder="如：配偶 / 母亲" /></el-form-item>
+              <el-form-item label="成员诉求">
+                <el-input v-model="member.preference" placeholder="如：不希望西晒" />
+                <el-button v-if="createMembers.length > 1" link type="danger" @click="createMembers.splice(index, 1)">移除</el-button>
+              </el-form-item>
+            </div>
+            <el-form-item>
+              <el-button size="small" plain @click="createMembers.push({ salutation: '', preference: '' })">+ 再添一位家庭成员</el-button>
+            </el-form-item>
+          </el-collapse-item>
+        </el-collapse>
       </el-form>
       <template #footer>
         <el-button @click="createVisible = false">取消</el-button>
@@ -1089,51 +1776,93 @@ onMounted(async () => {
       </template>
     </el-dialog>
 
-    <!-- 结构化记跟进弹窗 -->
-    <el-dialog v-model="followUpDialogVisible" title="登记联系跟进与下一步承诺" width="560px" align-center>
-      <el-form label-width="105px" size="small">
+    <!-- 记跟进弹窗：一句话速记智能填表 + 快捷时间芯片 + 低频项折叠 -->
+    <el-dialog v-model="followUpDialogVisible" title="记一次跟进（支持一句话速记）" width="min(580px, 94vw)" align-center>
+      <div class="re-quick-note-box">
+        <div class="re-quick-note-label">一句话速记（粘贴微信/口述内容，自动填渠道、异议与下次提醒）：</div>
+        <div class="re-quick-note-row">
+          <el-input
+            v-model="quickFollowUpText"
+            size="small"
+            placeholder="例：刚微信聊完，客户觉得1704总价略高，约周六带家人复看"
+            @keyup.enter="applyQuickFollowUp"
+          />
+          <el-button size="small" type="primary" plain @click="applyQuickFollowUp">智能填表</el-button>
+        </div>
+      </div>
+
+      <el-form label-width="92px" size="small">
         <el-row :gutter="12">
           <el-col :span="12">
             <el-form-item label="联系渠道">
-              <el-select v-model="followUpForm.channel" style="width: 100%">
-                <el-option label="电话" value="PHONE" />
-                <el-option label="微信" value="WECHAT" />
-                <el-option label="案场面谈" value="IN_PERSON" />
-              </el-select>
+              <el-radio-group v-model="followUpForm.channel" size="small">
+                <el-radio-button value="PHONE">电话</el-radio-button>
+                <el-radio-button value="WECHAT">微信</el-radio-button>
+                <el-radio-button value="IN_PERSON">面谈</el-radio-button>
+              </el-radio-group>
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="沟通有效性">
+            <el-form-item label="沟通结果">
               <el-switch v-model="followUpForm.effectiveComm" active-text="有效触达" inactive-text="未接/无效" />
             </el-form-item>
           </el-col>
         </el-row>
-        <el-row :gutter="12">
-          <el-col :span="12">
-            <el-form-item label="推进阶段">
-              <el-select v-model="followUpForm.stageAfter" clearable :disabled="['SUBSCRIBED','SIGNED'].includes(detail?.stage || '')" :placeholder="'维持当前阶段（' + stageLabel(detail?.stage) + '）'" style="width: 100%">
-                <el-option v-for="s in followUpStageOptions" :key="s.value" :label="s.label" :value="s.value" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="更新意向度">
-              <el-rate v-model="followUpForm.intentLevel" :max="5" />
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-form-item label="沟通结果" required><el-input v-model="followUpForm.quoteOrSummary" type="textarea" :rows="3" placeholder="记录客户核心反馈或拒绝原因" /></el-form-item>
-        <el-form-item label="关注点与异议"><el-input v-model="followUpForm.interestsAndObjections" placeholder="如：认可户型但顾虑首付时间" /></el-form-item>
-        <el-form-item label="是否暂缓">
-          <el-switch v-model="followUpForm.deferred" active-text="暂缓联系" />
+        <el-form-item label="跟进摘要" required>
+          <el-input v-model="followUpForm.quoteOrSummary" type="textarea" :rows="3" placeholder="记录客户核心反馈或下一步意向" />
         </el-form-item>
-        <el-form-item v-if="followUpForm.deferred" label="暂缓原因"><el-input v-model="followUpForm.deferReason" /></el-form-item>
-        <template v-else>
-          <el-form-item label="下次跟进内容"><el-input v-model="followUpForm.nextAction" placeholder="如：下周三发送两套贷款方案" /></el-form-item>
-          <el-form-item label="约定联系时间">
-            <el-date-picker v-model="followUpForm.nextDueAt" type="datetime" format="YYYY-MM-DD HH:mm" value-format="YYYY-MM-DDTHH:mm:ss" style="width: 100%" />
+        <template v-if="!followUpForm.deferred">
+          <el-form-item label="下次计划">
+            <el-input v-model="followUpForm.nextAction" placeholder="如：周六发对比报价单并约复看" />
+          </el-form-item>
+          <el-form-item label="提醒时间">
+            <div class="re-toolbar" style="width: 100%; margin-bottom: 6px">
+              <el-button size="small" plain @click="setQuickFollowUpDue('tomorrow')">明天上午</el-button>
+              <el-button size="small" plain @click="setQuickFollowUpDue('3days')">3天后</el-button>
+              <el-button size="small" plain @click="setQuickFollowUpDue('saturday')">本周六</el-button>
+              <el-button size="small" plain @click="setQuickFollowUpDue('nextMonday')">下周一</el-button>
+            </div>
+            <el-date-picker
+              v-model="followUpForm.nextDueAt"
+              type="datetime"
+              format="YYYY-MM-DD HH:mm"
+              value-format="YYYY-MM-DDTHH:mm:ss"
+              placeholder="或自定义提醒时间"
+              style="width: 100%"
+            />
           </el-form-item>
         </template>
+
+        <el-collapse v-model="followUpExtraOpen" class="re-form-collapse">
+          <el-collapse-item name="more">
+            <template #title>
+              <span class="re-collapse-hint">更新阶段、意向星级、客户异议或暂缓设置（选填）</span>
+            </template>
+            <el-row :gutter="12">
+              <el-col :span="12">
+                <el-form-item label="推进阶段">
+                  <el-select v-model="followUpForm.stageAfter" clearable :disabled="['SUBSCRIBED', 'SIGNED'].includes(detail?.stage || '')" :placeholder="'维持 ' + stageLabel(detail?.stage)" style="width: 100%">
+                    <el-option v-for="s in followUpStageOptions" :key="s.value" :label="s.label" :value="s.value" />
+                  </el-select>
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="意向星级">
+                  <el-rate v-model="followUpForm.intentLevel" :max="5" />
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-form-item label="异议/关注">
+              <el-input v-model="followUpForm.interestsAndObjections" placeholder="如：认可户型但顾虑首付时间" />
+            </el-form-item>
+            <el-form-item label="暂缓联系">
+              <el-switch v-model="followUpForm.deferred" active-text="暂缓跟进" />
+            </el-form-item>
+            <el-form-item v-if="followUpForm.deferred" label="暂缓原因">
+              <el-input v-model="followUpForm.deferReason" />
+            </el-form-item>
+          </el-collapse-item>
+        </el-collapse>
       </el-form>
       <template #footer>
         <el-button @click="followUpDialogVisible = false">取消</el-button>
@@ -1163,20 +1892,36 @@ onMounted(async () => {
       </template>
     </el-dialog>
 
-    <el-dialog v-model="dropDialogVisible" title="交出这条购房需求" width="440px" align-center>
-      <p>{{ detail?.title }} · {{ detail?.opportunityCode }}</p>
+    <el-dialog v-model="dropDialogVisible" title="将客户投入公海" width="460px" align-center>
+      <p style="margin-top:0;font-weight:600;">{{ dropTargetOpp?.title || detail?.title }} · {{ dropTargetOpp?.opportunityCode || detail?.opportunityCode }}</p>
+      <p class="re-muted" style="font-size:12px;margin-bottom:12px;">投入公海后，系统将实时提醒公海内可见成员，先抢先得并完整保留客户来源与流转链路。</p>
       <el-form label-position="top">
-        <el-form-item label="目标公海" required><el-select v-model="dropPool"><el-option v-for="p in poolChoices" :key="p.id" :value="p.id" :label="p.poolName"/></el-select></el-form-item>
-        <el-form-item label="交接原因" required><el-input v-model="dropReason" type="textarea"/></el-form-item>
-        <el-form-item label="待办事项（每行一项）"><el-input v-model="dropNotes" type="textarea"/></el-form-item>
-        <el-form-item label="预约接办人"><el-select v-model="delegate" clearable filterable placeholder="有未履约预约时请选择"><el-option v-for="u in teamChoices" :key="u.id" :value="u.id" :label="u.nickname || u.username"/></el-select></el-form-item>
+        <el-form-item label="目标公海" required><el-select v-model="dropPool" style="width:100%;"><el-option v-for="p in poolChoices" :key="p.id" :value="p.id" :label="p.poolName"/></el-select></el-form-item>
+        <el-form-item label="投入公海原因" required>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+            <el-tag
+              v-for="preset in DROP_REASON_PRESETS"
+              :key="preset"
+              size="small"
+              :effect="dropReason === preset ? 'dark' : 'plain'"
+              style="cursor:pointer;"
+              @click="dropReason = preset"
+            >{{ preset }}</el-tag>
+          </div>
+          <el-input v-model="dropReason" type="textarea" placeholder="请选择或输入释放原因（如：客户预算暂不匹配、长期未接通）"/>
+        </el-form-item>
+        <el-form-item label="交接待办（选填，每行一项）"><el-input v-model="dropNotes" type="textarea"/></el-form-item>
+        <el-form-item label="预约接办人（有未履约带看时需选）"><el-select v-model="delegate" clearable filterable placeholder="无未履约预约可留空" style="width:100%;"><el-option v-for="u in teamChoices" :key="u.id" :value="u.id" :label="u.nickname || u.username"/></el-select></el-form-item>
         <el-alert v-if="dropError" :title="dropError" type="warning" :closable="false"/>
       </el-form>
       <template #footer>
         <el-button @click="dropDialogVisible = false">取消</el-button>
-        <el-button type="danger" :loading="saving" :disabled="!dropPool || !dropReason.trim()" @click="submitDropToPool">确认交接</el-button>
+        <el-button type="danger" :loading="saving" :disabled="!dropPool || !dropReason.trim()" @click="submitDropToPool">确认投入公海</el-button>
       </template>
     </el-dialog>
+
+    <ReCustomerImportDialog v-model="customerImportVisible" @imported="loadOpportunities()" />
+    <ReBatchHandoverDialog v-model="batchHandoverVisible" :team-users="teamChoices" @done="loadOpportunities()" />
   </section>
 </template>
 
@@ -1206,9 +1951,236 @@ onMounted(async () => {
 }
 
 .re-drawer-actions {
+  justify-content: space-between;
   margin-bottom: 12px;
   padding-bottom: 10px;
   border-bottom: 1px solid #e2e8f0;
+}
+
+.re-stage-bar {
+  margin-bottom: 12px;
+}
+
+.re-stage-bar :deep(.el-step__title) {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.re-customer-identity {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+
+.re-customer-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.re-customer-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.re-customer-phone {
+  font-size: 12px;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+
+.re-match-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.re-match-banner-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.re-match-banner-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.re-match-banner-sub {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.re-match-banner-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.re-match-banner-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #334155;
+}
+
+.re-profile-form-card,
+.re-contrib-card,
+.re-section-card {
+  margin-bottom: 14px;
+  border-radius: 10px;
+}
+
+.re-profile-form-card :deep(.el-card__body),
+.re-section-card :deep(.el-card__body) {
+  padding: 14px 16px;
+}
+
+.re-rate-box {
+  display: flex;
+  align-items: center;
+  height: 32px;
+}
+
+.re-form-footer-bar {
+  padding-top: 6px;
+}
+
+.re-timeline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.re-timeline-wrap {
+  padding-top: 4px;
+}
+
+.re-tl-card {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+}
+
+.re-tl-card.is-danger {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.re-tl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.re-tl-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.re-tl-title {
+  font-size: 14px;
+  color: #0f172a;
+}
+
+.re-tl-operator {
+  font-size: 12px;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.re-tl-summary {
+  font-size: 13px;
+  color: #334155;
+  line-height: 1.5;
+}
+
+.re-tl-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #fca5a5;
+}
+
+.re-section-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.re-ai-draft-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.re-recording-collapse {
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.re-form-collapse {
+  margin-top: 8px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.re-collapse-hint {
+  font-size: 13px;
+  font-weight: 500;
+  color: #475569;
+}
+
+.re-quick-note-box {
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  border-radius: 8px;
+}
+
+.re-quick-note-label {
+  font-size: 12px;
+  color: #0369a1;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.re-quick-note-row {
+  display: flex;
+  gap: 8px;
 }
 
 .re-row-box {
@@ -1221,5 +2193,171 @@ onMounted(async () => {
 .re-muted {
   color: #64748b;
   font-size: 13px;
+}
+
+.re-customer-list-card :deep(.el-card__body) {
+  padding: 14px 16px 16px;
+}
+
+.re-resource-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.re-resource-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.re-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.re-pill:hover {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+}
+
+.re-pill.active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+
+.re-pill.is-company.active {
+  background: #2563eb;
+  border-color: #2563eb;
+}
+
+.re-pill.is-self.active {
+  background: #16a34a;
+  border-color: #16a34a;
+}
+
+.re-pill.is-overdue.active {
+  background: #dc2626;
+  border-color: #dc2626;
+}
+
+.re-pill-num {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.re-filter-hint {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.re-customer-table :deep(.el-table__row) {
+  cursor: pointer;
+}
+
+.re-cell-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.re-title-text {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.re-cell-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.re-dot {
+  color: #cbd5e1;
+}
+
+.re-cell-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.re-cell-sub-single {
+  font-size: 12px;
+  color: #64748b;
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.re-budget-text {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+.re-stars {
+  font-size: 12px;
+  color: #f59e0b;
+  letter-spacing: 1px;
+}
+
+.re-stars-empty {
+  color: #cbd5e1;
+}
+
+.re-next-action-text {
+  font-size: 13px;
+  color: #1e293b;
+  margin-bottom: 3px;
+}
+
+.re-next-action-text.is-empty {
+  color: #94a3b8;
+}
+
+.re-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.re-budget-inputs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.re-budget-inputs :deep(.el-input-number) {
+  flex: 1;
+}
+
+.re-budget-sep {
+  color: #94a3b8;
 }
 </style>

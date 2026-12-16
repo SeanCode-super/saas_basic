@@ -17,6 +17,7 @@
         {"key": "families", "label": "我的客户与家庭", "action": "query"},
         {"key": "opportunities", "label": "购房机会", "action": "query"},
         {"key": "pool", "label": "公海客户", "action": "pool"},
+        {"key": "dispatch", "label": "客资管理", "action": "lead_dispatch"},
         {"key": "assignments", "label": "派单与交接", "action": "assign"},
         {"key": "dedup", "label": "查重与归属记录", "action": "merge"}
       ]
@@ -28,7 +29,7 @@
         {"key": "invitations", "label": "邀约与回访", "action": "visit"},
         {"key": "schedule", "label": "带看排班", "action": "visit"},
         {"key": "records", "label": "到访与带看记录", "action": "visit"},
-        {"key": "recordings", "label": "录音与复盘", "action": "ai"}
+        {"key": "recordings", "label": "通话与微信留痕", "action": "query"}
       ]
     },
     {
@@ -142,7 +143,7 @@
         {"key": "policies", "label": "组织政策与项目规则", "action": "governance"},
         {"key": "privacy", "label": "资料授权与审计", "action": "governance"},
         {"key": "imports", "label": "存量迁入与对账", "action": "governance"},
-        {"key": "integrations", "label": "集成与同步异常", "action": "governance"},
+        {"key": "integrations", "label": "EC与工作机接入", "action": "manage"},
         {"key": "offline", "label": "离线冲突处理", "action": "governance"}
       ]
     }
@@ -165,6 +166,7 @@
     {"action": "phone", "name": "明文号码解密查看", "method": "POST", "path": "/api/real-estate/members/*/reveal-phone"},
     {"action": "merge", "name": "客户身份合并与拆回", "method": "POST", "path": "/api/real-estate/dedup/**"},
     {"action": "assign", "name": "派单与指定转交", "method": "POST", "path": "/api/real-estate/opportunities/*/assign"},
+    {"action": "lead_dispatch", "name": "客资下发与进度管理", "method": "POST", "path": "/api/real-estate/opportunities/dispatch/**"},
     {"action": "pool", "name": "公海认领与退海", "method": "POST", "path": "/api/real-estate/opportunities/*/claim"},
     {"action": "followup", "name": "跟进与个人工作计划", "method": "POST", "path": "/api/real-estate/follow-ups"},
     {"action": "visit", "name": "邀约带看与请假代班", "method": "POST", "path": "/api/real-estate/visits/**"},

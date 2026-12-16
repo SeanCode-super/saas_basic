@@ -19,6 +19,8 @@ import {tradeId,useReTradeNavigation} from "../useReTradeNavigation";
 import ReTradeSourceSelect from "../ReTradeSourceSelect.vue";
 import ReTradeRoomSelect from "../ReTradeRoomSelect.vue";
 import ReMoneyInput from "../ReMoneyInput.vue";
+import ReTablePager from "../components/ReTablePager.vue";
+import { useClientPagination } from "../components/useTablePagination";
 
 const emit = defineEmits<{
   (e: "goTrade"): void;
@@ -52,6 +54,9 @@ const loading = ref(false);
 
 const chips = ref<any[]>([]);
 const orphanDeals = ref<any[]>([]);
+const filteredChips = computed(() => chips.value.filter((r) => !batchFilter.value || r.batchCode === batchFilter.value));
+const { page: chipPage, size: chipSize, total: chipTotal, pagedRows: pagedChips } = useClientPagination(filteredChips, 20);
+const { page: orphanPage, size: orphanSize, total: orphanTotal, pagedRows: pagedOrphanDeals } = useClientPagination(orphanDeals, 20);
 
 
 function oppLabel(oppId?: number) {
@@ -241,7 +246,7 @@ onMounted(initData);
           <span v-if="published && page!=='registrations'">本批次顺位已发布</span>
           <el-button v-else-if="canLottery && page!=='registrations' && !recordId" :disabled="!batchFilter || !selectedProjectId" type="primary" @click="handlePublishLottery">发布摇号顺位</el-button>
         </div>
-        <el-table :data="chips.filter(r => !batchFilter || r.batchCode===batchFilter)" size="small" border>
+        <el-table :data="pagedChips" size="small" border>
           <template #empty><span>当前范围没有认筹记录。</span><el-button v-if="page==='opening' && allowed('onsite/registrations')" link type="primary" @click="source('onsite/registrations')">去登记认筹</el-button></template>
           <el-table-column prop="chipNo" label="筹号" width="110" />
           <el-table-column prop="batchCode" label="开盘批次" width="130" />
@@ -275,13 +280,14 @@ onMounted(initData);
             </template>
           </el-table-column>
         </el-table>
+        <ReTablePager v-model:page="chipPage" v-model:size="chipSize" :total="chipTotal" />
       </el-tab-pane>
 
       <el-tab-pane v-if="showClaims" :label="`外部无主成交认领台 (${orphanDeals.length})`" name="orphan">
         <div class="re-toolbar" style="margin-bottom: 10px">
           <el-button v-if="canEditUnit" type="primary" @click="openOrphanModal">导入无主外部成交</el-button>
         </div>
-        <el-table :data="orphanDeals" size="small" border>
+        <el-table :data="pagedOrphanDeals" size="small" border>
           <template #empty><span>当前没有外部成交记录。案场可按外部台账的原始成交编号登记。</span><el-button v-if="allowed('contracts/orders')" link type="primary" @click="source('contracts/orders')">查看平台成交单</el-button></template>
           <el-table-column prop="externalDealRef" label="外部成交编号" min-width="135" />
           <el-table-column prop="unitLabel" label="房号" width="110" />
@@ -304,6 +310,7 @@ onMounted(initData);
             </template>
           </el-table-column>
         </el-table>
+        <ReTablePager v-model:page="orphanPage" v-model:size="orphanSize" :total="orphanTotal" />
       </el-tab-pane>
     </el-tabs>
 

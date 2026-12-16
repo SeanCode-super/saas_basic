@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 580" width="800" height="580">
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#e2e8f0" stroke-width="0.6"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="580" fill="#f8fafc"/>
+  <rect x="24" y="24" width="752" height="532" fill="url(#grid)" rx="12" stroke="#e2e8f0" stroke-width="1.2"/>
+
+  <!-- Header Badge -->
+  <rect x="44" y="38" width="76" height="28" rx="6" fill="#0f172a"/>
+  <text x="82" y="57" text-anchor="middle" font-family="Inter,sans-serif" font-size="13" font-weight="700" fill="#ffffff">D1 户型</text>
+  <text x="132" y="56" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="17" font-weight="700" fill="#0f172a">4室2厅3卫 · 建面约162-198㎡</text>
+  <text x="132" y="75" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" fill="#64748b">双套房大平层 · 独立电梯厅 · 宽幕横厅</text>
+
+  <!-- North Compass -->
+  <g transform="translate(724, 62)">
+    <circle r="22" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+    <polygon points="0,-15 5,3 0,-1 -5,3" fill="#2563eb"/>
+    <polygon points="0,15 5,-3 0,1 -5,-3" fill="#cbd5e1"/>
+    <text x="0" y="-26" text-anchor="middle" font-family="Inter,sans-serif" font-size="11" font-weight="700" fill="#2563eb">N</text>
+  </g>
+
+  <!-- Dimension lines -->
+  <g stroke="#94a3b8" stroke-width="1.2">
+    <line x1="110" y1="106" x2="690" y2="106"/>
+    <line x1="110" y1="100" x2="110" y2="112"/>
+    <line x1="690" y1="100" x2="690" y2="112"/>
+    <line x1="86" y1="126" x2="86" y2="496"/>
+    <line x1="80" y1="126" x2="92" y2="126"/>
+    <line x1="80" y1="496" x2="92" y2="496"/>
+  </g>
+  <rect x="336" y="95" width="128" height="20" fill="#f8fafc"/>
+  <text x="400" y="109" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" font-weight="600" fill="#475569">南向面宽 14.8m</text>
+  <text x="68" y="315" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" font-weight="600" fill="#475569" transform="rotate(-90 68 315)">进深 12.4m</text>
+
+  <!-- Architectural Shell Outer Glow -->
+  <rect x="108" y="124" width="584" height="374" fill="#1e293b" rx="4"/>
+  
+    <g>
+      <rect x="114" y="130" width="168" height="132" fill="#eff6ff" stroke="#334155" stroke-width="4" rx="2"/>
+      <text x="198.0" y="190.0" text-anchor="middle" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="16" font-weight="600" fill="#1e293b">次套房（带独卫）</text>
+      <text x="198.0" y="211.0" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" fill="#64748b">15.8㎡</text>
+    </g>
+    <g>
+      <rect x="282" y="130" width="128" height="132" fill="#f1f5f9" stroke="#334155" stroke-width="4" rx="2"/>
+      <text x="346.0" y="190.0" text-anchor="middle" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="16" font-weight="600" fill="#1e293b">中厨+西岛台</text>
+      <text x="346.0" y="211.0" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" fill="#64748b">9.6㎡</text>
+    </g>
+    <g>
+      <rect x="410" y="130" width="146" height="132" fill="#fffbeb" stroke="#334155" stroke-width="4" rx="2"/>
+      <text x="483.0" y="190.0" text-anchor="middle" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="16" font-weight="600" fill="#1e293b">独立宴会餐厅</text>
+      <text x="483.0" y="211.0" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" fill="#64748b">16.5㎡</text>
+    </g>
+    <g>
+      <rect x="556" y="130" width="130" height="132" fill="#eff6ff" stroke="#334155" stroke-width="4" rx="2"/>
+      <text x="621.0" y="190.0" text-anchor="middle" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="16" font-weight="600" fill="#1e293b">静音书房/茶室</text>
+      <text x="621.0" y="211.0" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" fill="#64748b">11.2㎡</text>
+    </g>
+    <g>
+      <rect x="114" y="262" width="168" height="174" fill="#eff6ff" stroke="#334155" stroke-width="4" rx="2"/>
+      <text x="198.0" y="343.0" text-anchor="middle" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="16" font-weight="600" fill="#1e293b">南向套房二</text>
+      <text x="198.0" y="364.0" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" fill="#64748b">14.5㎡</text>
+    </g>
+    <g>
+      <rect x="282" y="262" width="232" height="174" fill="#fff7ed" stroke="#334155" stroke-width="4" rx="2"/>
+      <text x="398.0" y="343.0" text-anchor="middle" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="16" font-weight="600" fill="#1e293b">6.2m 宽幕大横厅</text>
+      <text x="398.0" y="364.0" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" fill="#64748b">34㎡ 社交场</text>
+    </g>
+    <g>
+      <rect x="514" y="262" width="172" height="114" fill="#eff6ff" stroke="#334155" stroke-width="4" rx="2"/>
+      <text x="600.0" y="313.0" text-anchor="middle" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="16" font-weight="600" fill="#1e293b">南向总统主套</text>
+      <text x="600.0" y="334.0" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" fill="#64748b">24㎡ 衣帽间</text>
+    </g>
+    <g>
+      <rect x="514" y="376" width="172" height="60" fill="#ecfeff" stroke="#334155" stroke-width="4" rx="2"/>
+      <text x="600.0" y="400.0" text-anchor="middle" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="16" font-weight="600" fill="#1e293b">双台盆浴缸主卫</text>
+      <text x="600.0" y="421.0" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" fill="#64748b">7.8㎡</text>
+    </g>
+    <g>
+      <rect x="114" y="436" width="400" height="56" fill="#ecfdf5" stroke="#334155" stroke-width="4" rx="2"/>
+      <text x="314.0" y="458.0" text-anchor="middle" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="16" font-weight="600" fill="#1e293b">9.2m 巨幕全景跑道阳台</text>
+      <text x="314.0" y="479.0" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" fill="#64748b">无遮挡城市/园林视野</text>
+    </g>
+    <g>
+      <rect x="514" y="436" width="172" height="56" fill="#f8fafc" stroke="#334155" stroke-width="4" rx="2"/>
+      <text x="600.0" y="458.0" text-anchor="middle" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="16" font-weight="600" fill="#1e293b">270° 转角飘窗</text>
+      <text x="600.0" y="479.0" text-anchor="middle" font-family="Inter,sans-serif" font-size="12" fill="#64748b">尊享景观</text>
+    </g>
+
+  <!-- South Balcony / Daylight Indicator -->
+  <line x1="120" y1="498" x2="680" y2="498" stroke="#38bdf8" stroke-width="5" stroke-dasharray="14,6"/>
+  <text x="400" y="534" text-anchor="middle" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="12.5" font-weight="600" fill="#0284c7">☀ 南向全景采光面 · 示意平面图（尺寸以合同测绘为准）</text>
+</svg>

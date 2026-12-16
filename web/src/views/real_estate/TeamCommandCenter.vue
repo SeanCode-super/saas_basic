@@ -6,13 +6,19 @@ import {
   createReTeamCoaching,
   getReCockpitOrgTree,
   getReCockpitOverview,
+  getReSubtreeDossier,
   saveReOrgTargets,
   type ReCockpitOverview,
   type ReOrgNodeItem,
-  type ReOrgTreeResponse
+  type ReOrgTreeResponse,
+  type ReSubtreePerformanceDossier,
+  type ReSubtreePeriodType
 } from "@/api/modules/real-estate";
 import { useAuthStore } from "@/stores/modules/auth";
 import { formatExactMoney } from "@/utils/re-money";
+import ReSubtreeManageDrawer from "./ReSubtreeManageDrawer.vue";
+import ReTablePager from "./components/ReTablePager.vue";
+import { useClientPagination } from "./components/useTablePagination";
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -25,7 +31,49 @@ const loading = ref(false);
 const orgTree = ref<ReOrgTreeResponse | null>(null);
 const selectedDeptId = ref<number | undefined>(undefined);
 const periodMonth = ref(new Date().toISOString().slice(0, 7));
+const periodType = ref<ReSubtreePeriodType>("MONTH");
+const customRange = ref<[string, string]>(["", ""]);
 const overview = ref<ReCockpitOverview | null>(null);
+const periodDossier = ref<ReSubtreePerformanceDossier | null>(null);
+const { page: childPage, size: childSize, total: childTotal, pagedRows: pagedChildNodes } = useClientPagination(() => overview.value?.childNodes || [], 10);
+const { page: memberPage, size: memberSize, total: memberTotal, pagedRows: pagedMembers } = useClientPagination(() => overview.value?.memberRankings || [], 20);
+
+const periodOptions: Array<{ label: string; value: ReSubtreePeriodType }> = [
+  { label: "今日", value: "DAY" },
+  { label: "本周", value: "WEEK" },
+  { label: "本月", value: "MONTH" },
+  { label: "本季", value: "QUARTER" },
+  { label: "本年", value: "YEAR" },
+  { label: "自定义", value: "CUSTOM" }
+];
+
+function formatDeltaBadge(val?: number | null) {
+  const n = Number(val ?? 0);
+  if (n > 0) return `↑ +${n}%`;
+  if (n < 0) return `↓ ${n}%`;
+  return "持平 0%";
+}
+
+function deltaBadgeClass(val?: number | null) {
+  const n = Number(val ?? 0);
+  if (n > 0) return "up";
+  if (n < 0) return "down";
+  return "flat";
+}
+
+function handlePeriodTypeChange(val: string | number | boolean | undefined) {
+  if (typeof val !== "string") return;
+  periodType.value = val as ReSubtreePeriodType;
+  if (periodType.value !== "CUSTOM") {
+    void loadTreeAndOverview();
+  }
+}
+
+function handleCustomRangeChange() {
+  if (customRange.value?.[0] && customRange.value?.[1]) {
+    void loadTreeAndOverview();
+  }
+}
 
 // 目标拆解弹窗
 const targetDialogVisible = ref(false);
@@ -43,6 +91,26 @@ const coachForm = reactive({
   title: "",
   dueDate: new Date(Date.now() + 86400_000).toISOString().slice(0, 10)
 });
+
+// 任意层级六维穿透管理抽屉（组织/员工）
+const manageDrawerVisible = ref(false);
+const manageTargetType = ref<"DEPT" | "USER">("DEPT");
+const manageTargetId = ref<number | undefined>(undefined);
+const manageTargetName = ref("");
+
+function openDeptManage(deptId?: number, deptName?: string) {
+  manageTargetType.value = "DEPT";
+  manageTargetId.value = deptId;
+  manageTargetName.value = deptName || overview.value?.activeDeptName || "管辖范围";
+  manageDrawerVisible.value = true;
+}
+
+function openUserManage(userId: number, userName: string) {
+  manageTargetType.value = "USER";
+  manageTargetId.value = userId;
+  manageTargetName.value = userName;
+  manageDrawerVisible.value = true;
+}
 
 interface TreeNode extends ReOrgNodeItem {
   children: TreeNode[];
@@ -82,12 +150,27 @@ const splitSumAmount = computed(() => targetRows.value.reduce((acc, r) => acc + 
 async function loadTreeAndOverview() {
   loading.value = true;
   try {
-    const [tree, ov] = await Promise.all([
+    const dossierParams: {
+      deptId?: number;
+      periodType: ReSubtreePeriodType;
+      startDate?: string;
+      endDate?: string;
+    } = {
+      deptId: selectedDeptId.value,
+      periodType: periodType.value
+    };
+    if (periodType.value === "CUSTOM" && customRange.value?.[0] && customRange.value?.[1]) {
+      dossierParams.startDate = customRange.value[0];
+      dossierParams.endDate = customRange.value[1];
+    }
+    const [tree, ov, ds] = await Promise.all([
       getReCockpitOrgTree(),
-      getReCockpitOverview(selectedDeptId.value, periodMonth.value)
+      getReCockpitOverview(selectedDeptId.value, periodMonth.value),
+      getReSubtreeDossier(dossierParams)
     ]);
     orgTree.value = tree;
     overview.value = ov;
+    periodDossier.value = ds;
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.message || e?.message || "加载组织指挥台失败");
   } finally {
@@ -199,63 +282,25 @@ onMounted(loadTreeAndOverview);
 
 <template>
   <section v-loading="loading" class="re-cmd-root">
-    <!-- 顶部指挥台操作条 -->
+    <!-- 顶部指挥台操作条（含可搜索组织下拉树 + 面包屑，彻底释放左侧版面） -->
     <div class="re-cmd-header">
-      <div>
-        <h2>动态组织指挥台 · {{ overview?.activeDeptName || "管辖范围" }}</h2>
-        <div class="re-breadcrumbs">
-          <el-button v-if="orgTree?.companyWide" link size="small" type="primary" @click="drillToDept(undefined)">全租户</el-button>
-          <template v-for="b in breadcrumbs" :key="b.id">
-            <span class="re-sep">/</span>
-            <el-button link size="small" type="primary" @click="drillToDept(b.id)">{{ b.deptName }}</el-button>
-          </template>
-        </div>
-      </div>
-      <div class="re-toolbar">
-        <el-date-picker
-          v-model="periodMonth"
-          type="month"
-          value-format="YYYY-MM"
-          :clearable="false"
-          style="width: 130px"
-        />
-        <el-button v-if="canTeam" type="primary" @click="openTargetDecompose">拆解下发月度目标</el-button>
-        <el-button v-if="canAnalytics" type="success" plain @click="openFullScreen">打开全屏经营大屏 ↗</el-button>
-        <el-button v-if="canGovernance" plain @click="jumpPage('settings/access')">角色与四维范围治理</el-button>
-        <el-button @click="loadTreeAndOverview">刷新</el-button>
-      </div>
-    </div>
-
-    <el-row :gutter="14">
-      <!-- 左侧：无限层级动态组织树 -->
-      <el-col :xs="24" :lg="5">
-        <el-card shadow="never" class="re-org-card">
-          <template #header>
-            <div class="re-card-header">
-              <strong>管辖组织架构树</strong>
-              <el-tag size="small" type="info">{{ orgTree?.nodes.length || 0 }} 节点</el-tag>
-            </div>
-          </template>
-          <div v-if="orgTree?.companyWide" style="margin-bottom: 8px">
-            <el-button
-              size="small"
-              :type="!selectedDeptId ? 'primary' : 'default'"
-              plain
-              style="width: 100%"
-              @click="drillToDept(undefined)"
-            >
-              全租户总览
-            </el-button>
-          </div>
-          <el-tree
+      <div class="re-header-left">
+        <div class="re-title-row">
+          <h2>组织指挥台</h2>
+          <el-tree-select
             v-if="nestedOrgTree.length"
+            :model-value="selectedDeptId"
             :data="nestedOrgTree"
             node-key="id"
-            default-expand-all
-            highlight-current
-            :current-node-key="selectedDeptId"
             :props="{ label: 'deptName', children: 'children' }"
-            @node-click="(node: TreeNode) => drillToDept(node.id)"
+            check-strictly
+            filterable
+            :clearable="Boolean(orgTree?.companyWide)"
+            default-expand-all
+            size="small"
+            placeholder="全部组织（搜索/切换）"
+            style="width: 240px"
+            @update:model-value="(val: number | undefined) => drillToDept(val || undefined)"
           >
             <template #default="{ data }">
               <span class="re-tree-node">
@@ -263,13 +308,54 @@ onMounted(loadTreeAndOverview);
                 <span class="re-muted">{{ data.memberCount }}人</span>
               </span>
             </template>
-          </el-tree>
-          <el-empty v-else :image-size="48" description="当前账号仅限本人数据范围" />
-        </el-card>
-      </el-col>
+          </el-tree-select>
+        </div>
+        <div v-if="breadcrumbs.length" class="re-breadcrumbs">
+          <el-button v-if="orgTree?.companyWide" link size="small" type="primary" @click="drillToDept(undefined)">全部组织</el-button>
+          <template v-for="b in breadcrumbs" :key="b.id">
+            <span class="re-sep">/</span>
+            <el-button link size="small" type="primary" @click="drillToDept(b.id)">{{ b.deptName }}</el-button>
+          </template>
+        </div>
+      </div>
+      <div class="re-toolbar">
+        <el-radio-group :model-value="periodType" size="small" @update:model-value="handlePeriodTypeChange">
+          <el-radio-button v-for="opt in periodOptions" :key="opt.value" :value="opt.value">
+            {{ opt.label }}
+          </el-radio-button>
+        </el-radio-group>
+        <el-date-picker
+          v-if="periodType === 'CUSTOM'"
+          v-model="customRange"
+          type="daterange"
+          size="small"
+          value-format="YYYY-MM-DD"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          style="width: 220px"
+          @change="handleCustomRangeChange"
+        />
+        <el-date-picker
+          v-else
+          v-model="periodMonth"
+          type="month"
+          size="small"
+          value-format="YYYY-MM"
+          :clearable="false"
+          style="width: 118px"
+        />
+        <el-button type="primary" size="small" @click="openDeptManage(selectedDeptId, overview?.activeDeptName)">
+          穿透管理
+        </el-button>
+        <el-button v-if="canTeam" type="primary" size="small" plain @click="openTargetDecompose">拆解目标</el-button>
+        <el-button v-if="canAnalytics" type="success" size="small" plain @click="openFullScreen">经营大屏 ↗</el-button>
+        <el-button v-if="canGovernance" size="small" plain @click="jumpPage('settings/access')">权限治理</el-button>
+        <el-button size="small" @click="loadTreeAndOverview">刷新</el-button>
+      </div>
+    </div>
 
-      <!-- 右侧：看（KPI + 漏斗 + 下级PK + 顾问四象限） + 调（待审批/异常直达） -->
-      <el-col :xs="24" :lg="19">
+    <!-- 100% 全宽指挥台主体：待办红点条 + KPI + 下级PK + 转化漏斗 + 成员四象限 -->
+    <div>
         <!-- 待处理管理动作红点条（调） -->
         <el-card v-if="overview" shadow="never" style="margin-bottom: 12px">
           <div class="re-action-strip">
@@ -295,36 +381,75 @@ onMounted(loadTreeAndOverview);
           </div>
         </el-card>
 
-        <!-- 核心 KPI 指标卡（看） -->
+        <!-- 核心 KPI 指标卡（看：已联动顶部多时段切换与环比增幅） -->
         <el-row v-if="overview" :gutter="10" style="margin-bottom: 12px">
           <el-col :xs="12" :sm="8" :md="4">
             <el-card shadow="never" class="re-kpi-card">
-              <div class="re-kpi-label">当月签约 GMV</div>
-              <div class="re-kpi-val primary">{{ formatExactMoney(overview.kpis.signedGmv) }}</div>
-              <div class="re-muted">签约 {{ overview.kpis.signedOrders }} 套 · 认购 {{ overview.kpis.subscribedOrders }}</div>
-            </el-card>
-          </el-col>
-          <el-col :xs="12" :sm="8" :md="4">
-            <el-card shadow="never" class="re-kpi-card">
-              <div class="re-kpi-label">月度目标达成</div>
-              <div class="re-kpi-val" :class="overview.kpis.achievementPct >= 80 ? 'success' : 'warning'">
-                {{ overview.kpis.achievementPct }}%
+              <div class="re-kpi-label re-kpi-head">
+                <span>{{ periodDossier?.periodLabel || "当月" }}签约 GMV</span>
+                <span
+                  v-if="periodDossier?.comparison"
+                  class="re-delta-pill"
+                  :class="deltaBadgeClass(periodDossier.comparison.gmvDeltaPct)"
+                >
+                  {{ formatDeltaBadge(periodDossier.comparison.gmvDeltaPct) }}
+                </span>
               </div>
-              <div class="re-muted">目标 {{ formatExactMoney(overview.kpis.targetSignedAmount) }}</div>
+              <div class="re-kpi-val primary">
+                {{ formatExactMoney(periodDossier ? periodDossier.kpis.signedGmv : overview.kpis.signedGmv) }}
+              </div>
+              <div class="re-muted">
+                签约 {{ periodDossier ? periodDossier.kpis.signedOrders : overview.kpis.signedOrders }} 套 · 认购
+                {{ periodDossier ? periodDossier.kpis.subscribedOrders : overview.kpis.subscribedOrders }}
+              </div>
             </el-card>
           </el-col>
           <el-col :xs="12" :sm="8" :md="4">
             <el-card shadow="never" class="re-kpi-card">
-              <div class="re-kpi-label">自销实收 / 代理费</div>
-              <div class="re-kpi-val">{{ formatExactMoney(overview.kpis.cashReceived + overview.kpis.agencyFeeReceived) }}</div>
+              <div class="re-kpi-label">目标达成率</div>
+              <div
+                class="re-kpi-val"
+                :class="(periodDossier ? periodDossier.kpis.achievementPct : overview.kpis.achievementPct) >= 80 ? 'success' : 'warning'"
+              >
+                {{ periodDossier ? periodDossier.kpis.achievementPct : overview.kpis.achievementPct }}%
+              </div>
+              <div class="re-muted">
+                目标 {{ formatExactMoney(periodDossier ? periodDossier.kpis.targetAmount : overview.kpis.targetSignedAmount) }}
+              </div>
+            </el-card>
+          </el-col>
+          <el-col :xs="12" :sm="8" :md="4">
+            <el-card shadow="never" class="re-kpi-card">
+              <div class="re-kpi-label re-kpi-head">
+                <span>时段实收回款</span>
+                <span
+                  v-if="periodDossier?.comparison"
+                  class="re-delta-pill"
+                  :class="deltaBadgeClass(periodDossier.comparison.cashDeltaPct)"
+                >
+                  {{ formatDeltaBadge(periodDossier.comparison.cashDeltaPct) }}
+                </span>
+              </div>
+              <div class="re-kpi-val">
+                {{ formatExactMoney(periodDossier ? periodDossier.kpis.cashReceived : overview.kpis.cashReceived + overview.kpis.agencyFeeReceived) }}
+              </div>
               <div class="re-muted">代理费 {{ formatExactMoney(overview.kpis.agencyFeeReceived) }}</div>
             </el-card>
           </el-col>
           <el-col :xs="12" :sm="8" :md="4">
             <el-card shadow="never" class="re-kpi-card">
-              <div class="re-kpi-label">当月带看量</div>
-              <div class="re-kpi-val">{{ overview.kpis.periodVisits }}</div>
-              <div class="re-muted">活跃客户 {{ overview.kpis.activeOpportunities }}</div>
+              <div class="re-kpi-label re-kpi-head">
+                <span>时段带看量</span>
+                <span
+                  v-if="periodDossier?.comparison"
+                  class="re-delta-pill"
+                  :class="deltaBadgeClass(periodDossier.comparison.visitsDeltaPct)"
+                >
+                  {{ formatDeltaBadge(periodDossier.comparison.visitsDeltaPct) }}
+                </span>
+              </div>
+              <div class="re-kpi-val">{{ periodDossier ? periodDossier.kpis.periodVisits : overview.kpis.periodVisits }}</div>
+              <div class="re-muted">活跃客户 {{ periodDossier ? periodDossier.kpis.activeOpportunities : overview.kpis.activeOpportunities }}</div>
             </el-card>
           </el-col>
           <el-col :xs="12" :sm="8" :md="4">
@@ -351,7 +476,7 @@ onMounted(loadTreeAndOverview);
               <el-button v-if="canTeam" size="small" link type="primary" @click="openTargetDecompose">调整各下级月度目标 →</el-button>
             </div>
           </template>
-          <el-table :data="overview.childNodes" size="small" border>
+          <el-table :data="pagedChildNodes" size="small" border>
             <el-table-column label="下级组织" min-width="150">
               <template #default="{ row }">
                 <el-button link type="primary" @click="drillToDept(row.deptId)">
@@ -381,7 +506,15 @@ onMounted(loadTreeAndOverview);
                 <el-progress :percentage="Math.min(100, Number(row.achievementPct || 0))" :stroke-width="10" />
               </template>
             </el-table-column>
+            <el-table-column label="穿透治理" width="115" fixed="right">
+              <template #default="{ row }">
+                <el-button size="small" link type="primary" @click="openDeptManage(row.deptId, row.deptName)">
+                  多时段与治理
+                </el-button>
+              </template>
+            </el-table-column>
           </el-table>
+          <ReTablePager v-model:page="childPage" v-model:size="childSize" :total="childTotal" hide-when-empty />
         </el-card>
 
         <!-- 6 阶段转化漏斗条 -->
@@ -404,8 +537,14 @@ onMounted(loadTreeAndOverview);
               <span class="re-muted">自动识别需陪访辅导与缺客源员工，点击右侧直接干预</span>
             </div>
           </template>
-          <el-table :data="overview.memberRankings" size="small" border>
-            <el-table-column prop="userName" label="员工" width="110" />
+          <el-table :data="pagedMembers" size="small" border>
+            <el-table-column label="员工" width="115">
+              <template #default="{ row }">
+                <el-button link type="primary" @click="openUserManage(row.userId, row.userName)">
+                  {{ row.userName }}
+                </el-button>
+              </template>
+            </el-table-column>
             <el-table-column prop="deptName" label="所属组织" min-width="120" />
             <el-table-column prop="activeOpportunities" label="活跃客" width="75" />
             <el-table-column label="逾期客" width="75">
@@ -432,15 +571,20 @@ onMounted(loadTreeAndOverview);
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column v-if="canTeam" label="管理干预" width="145" fixed="right">
+            <el-table-column label="穿透查看与干预" width="185" fixed="right">
               <template #default="{ row }">
-                <el-button size="small" link type="primary" @click="openCoach(row)">安排陪访/辅导</el-button>
+                <el-button size="small" link type="primary" @click="openUserManage(row.userId, row.userName)">
+                  穿透管理
+                </el-button>
+                <el-button v-if="canTeam" size="small" link type="warning" @click="openCoach(row)">
+                  安排陪访
+                </el-button>
               </template>
             </el-table-column>
           </el-table>
+          <ReTablePager v-model:page="memberPage" v-model:size="memberSize" :total="memberTotal" />
         </el-card>
-      </el-col>
-    </el-row>
+    </div>
 
     <!-- 多级目标批量拆解弹窗 -->
     <el-dialog v-model="targetDialogVisible" :title="`拆解下发 ${periodMonth} 组织目标`" width="680px">
@@ -493,6 +637,19 @@ onMounted(loadTreeAndOverview);
         <el-button type="primary" @click="submitCoach">下发到员工工作台</el-button>
       </template>
     </el-dialog>
+
+    <!-- 任意层级穿透管理抽屉（多时段/直批/商机/账本/勤奋度/风控/调岗交接/授权/组织新建） -->
+    <ReSubtreeManageDrawer
+      v-model="manageDrawerVisible"
+      :target-type="manageTargetType"
+      :target-id="manageTargetId"
+      :target-name="manageTargetName"
+      :org-nodes="orgTree?.nodes || []"
+      :default-period-month="periodMonth"
+      :initial-period-type="periodType"
+      :initial-custom-range="customRange"
+      @changed="loadTreeAndOverview"
+    />
   </section>
 </template>
 
@@ -517,7 +674,21 @@ onMounted(loadTreeAndOverview);
 }
 
 .re-cmd-header h2 {
-  margin: 0 0 4px;
+  margin: 0;
+  font-size: 18px;
+}
+
+.re-header-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.re-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .re-breadcrumbs {
@@ -547,6 +718,36 @@ onMounted(loadTreeAndOverview);
   font-size: 12px;
   color: #64748b;
   margin-bottom: 4px;
+}
+
+.re-kpi-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+}
+
+.re-delta-pill {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.re-delta-pill.up {
+  color: #15803d;
+  background: #dcfce7;
+}
+
+.re-delta-pill.down {
+  color: #b91c1c;
+  background: #fee2e2;
+}
+
+.re-delta-pill.flat {
+  color: #64748b;
+  background: #f1f5f9;
 }
 
 .re-kpi-val {

@@ -28,6 +28,8 @@ import { useRealEstateStore } from "@/stores/modules/real-estate";
 import { formatExactMoney } from "@/utils/re-money";
 import { useRePageAccess, useReWorkPage } from "../useReWorkPage";
 import ReBusinessQueue from "../ReBusinessQueue.vue";
+import ReTablePager from "../components/ReTablePager.vue";
+import { useClientPagination } from "../components/useTablePagination";
 import ReMoneyInput from "../ReMoneyInput.vue";
 import ReFinanceOrderPicker from "../ReFinanceOrderPicker.vue";
 
@@ -62,9 +64,14 @@ const ledgers = ref<ReCommissionLedgerRow[]>([]);
 const disputes = ref<any[]>([]);
 const deficits = ref<any[]>([]);
 const expenses = ref<any[]>([]);
+const { page: disputePage, size: disputeSize, total: disputeTotal, pagedRows: pagedDisputes } = useClientPagination(disputes, 20);
+const { page: deficitPage, size: deficitSize, total: deficitTotal, pagedRows: pagedDeficits } = useClientPagination(deficits, 20);
+const { page: expensePage, size: expenseSize, total: expenseTotal, pagedRows: pagedExpenses } = useClientPagination(expenses, 20);
 const orders = ref<ReOrderRow[]>([]);
 const adjustments=ref<ReCommissionLedgerRow[]>([]);
-const ledgerPageSize=50;
+const { page: ledgerPage, size: ledgerSize, total: ledgerTotal, pagedRows: pagedLedgers } = useClientPagination(ledgers, 20);
+const { page: adjustPage, size: adjustSize, total: adjustTotal, pagedRows: pagedAdjustments } = useClientPagination(adjustments, 20);
+const ledgerPageSize=200;
 const ledgerCursors=ref<Array<number|undefined>>([undefined]);
 const hasNextLedgerPage=ref(false);
 const exportRows=computed(()=>page.value==="adjustments"?adjustments.value:ledgers.value);
@@ -503,7 +510,7 @@ onMounted(initData);
 
       <el-card shadow="never" style="margin-bottom: 14px">
         <template #header><strong>我的佣金明细</strong></template>
-        <el-table v-loading="loading" :data="ledgers" empty-text="实收按方案计提后，这里会列出你的贡献角色、金额和账期。" size="small" border>
+        <el-table v-loading="loading" :data="pagedLedgers" empty-text="实收按方案计提后，这里会列出你的贡献角色、金额和账期。" size="small" border>
           <el-table-column prop="id" label="明细编号" width="90" />
           <el-table-column label="成交单" width="110"><template #default="{row}">
             <el-button v-if="canVisit('contracts/orders')" link type="primary" @click="router.push('/apps/real_estate/contracts/orders/'+row.orderId)">成交单 #{{row.orderId}}</el-button>
@@ -523,23 +530,25 @@ onMounted(initData);
             </template>
           </el-table-column>
         </el-table>
+        <ReTablePager v-model:page="ledgerPage" v-model:size="ledgerSize" :total="ledgerTotal" />
         <div v-if="ledgerCursors.length>1 || hasNextLedgerPage" class="ledger-pager">
-          <el-button :disabled="loading || ledgerCursors.length===1" @click="changeLedgerPage(false)">上一页</el-button>
-          <span>第 {{ ledgerCursors.length }} 页</span>
-          <el-button :disabled="loading || !hasNextLedgerPage" @click="changeLedgerPage(true)">下一页</el-button>
+          <el-button :disabled="loading || ledgerCursors.length===1" @click="changeLedgerPage(false)">上一批历史</el-button>
+          <span>第 {{ ledgerCursors.length }} 批</span>
+          <el-button :disabled="loading || !hasNextLedgerPage" @click="changeLedgerPage(true)">加载更早批次</el-button>
         </div>
       </el-card>
 
 
       <el-card shadow="never">
         <template #header><strong>我提交的异议复核记录</strong></template>
-        <el-table :data="disputes" size="small" empty-text="还没有佣金异议。顾问可以在自己的佣金明细上提出异议。" border>
+        <el-table :data="pagedDisputes" size="small" empty-text="还没有佣金异议。顾问可以在自己的佣金明细上提出异议。" border>
           <el-table-column prop="ledgerId" label="明细编号" width="90" />
           <el-table-column label="异议原因" min-width="170"><template #default="{row}">{{disputeReasons[row.reasonCode] || row.reasonCode}}</template></el-table-column>
           <el-table-column prop="detailText" label="异议说明" min-width="200" />
           <el-table-column label="处理状态" width="110"><template #default="{row}">{{disputeStates[row.disputeStatus] || row.disputeStatus}}</template></el-table-column>
           <el-table-column prop="financeReply" label="财务复核意见" min-width="200" />
         </el-table>
+        <ReTablePager v-model:page="disputePage" v-model:size="disputeSize" :total="disputeTotal" />
       </el-card>
     </template>
 
@@ -582,7 +591,7 @@ onMounted(initData);
         </el-tab-pane>
 
         <el-tab-pane v-if="showTab('disputes','commission_review')" :label="`待复核佣金异议 (${pendingDisputeCount})`" name="disputes">
-          <el-table :data="disputes" size="small" empty-text="还没有佣金异议。顾问可以在自己的佣金明细上提出异议。" border>
+          <el-table :data="pagedDisputes" size="small" empty-text="还没有佣金异议。顾问可以在自己的佣金明细上提出异议。" border>
             <el-table-column prop="id" label="异议编号" width="90" />
             <el-table-column prop="ledgerId" label="原明细编号" width="105" />
             <el-table-column label="异议原因" min-width="170"><template #default="{row}">{{disputeReasons[row.reasonCode] || row.reasonCode}}</template></el-table-column>
@@ -598,6 +607,7 @@ onMounted(initData);
               </template>
             </el-table-column>
           </el-table>
+          <ReTablePager v-model:page="disputePage" v-model:size="disputeSize" :total="disputeTotal" />
         </el-tab-pane>
 
         <el-tab-pane v-if="showTab('adjust','commission_adjust')" label="退房冲回与跨期调账" name="adjust">
@@ -653,7 +663,7 @@ onMounted(initData);
             </el-col>
           </el-row>
           <h3>冲回与调账记录</h3>
-          <el-table :data="adjustments" size="small" empty-text="退房冲回或跨期调整入账后，原单、金额和依据会列在这里。">
+          <el-table :data="pagedAdjustments" size="small" empty-text="退房冲回或跨期调整入账后，原单、金额和依据会列在这里。">
             <el-table-column prop="orderId" label="成交单编号"/>
             <el-table-column label="类型"><template #default="{row}">{{ ledgerLabel(row.ledgerType) }}</template></el-table-column>
             <el-table-column label="调整金额"><template #default="{row}">{{ ledgerMoney(row.commissionAmount,row.currency) }}</template></el-table-column>
@@ -663,10 +673,11 @@ onMounted(initData);
               <el-button link type="primary" @click="router.push('/apps/real_estate/commissions/payments/'+row.id)">查看明细</el-button>
             </template></el-table-column>
           </el-table>
+          <ReTablePager v-model:page="adjustPage" v-model:size="adjustSize" :total="adjustTotal" />
         <div v-if="ledgerCursors.length>1 || hasNextLedgerPage" class="ledger-pager">
-          <el-button :disabled="loading || ledgerCursors.length===1" @click="changeLedgerPage(false)">上一页</el-button>
-          <span>第 {{ ledgerCursors.length }} 页</span>
-          <el-button :disabled="loading || !hasNextLedgerPage" @click="changeLedgerPage(true)">下一页</el-button>
+          <el-button :disabled="loading || ledgerCursors.length===1" @click="changeLedgerPage(false)">上一批历史</el-button>
+          <span>第 {{ ledgerCursors.length }} 批</span>
+          <el-button :disabled="loading || !hasNextLedgerPage" @click="changeLedgerPage(true)">加载更早批次</el-button>
         </div>
         </el-tab-pane>
 
@@ -684,7 +695,7 @@ onMounted(initData);
             <el-form-item><el-button type="primary" @click="submitExpense">申报直接费用</el-button></el-form-item>
           </el-form>
           <ReBusinessQueue ref="budgetQueue" :project-id="selectedProjectId" v-if="permit('cash_review')" source="funds/expenses" heading="项目预算执行情况" embedded/>
-          <el-table :data="expenses" size="small" empty-text="暂无费用单。门店申报后，财务可以在这里核准入账。" border>
+          <el-table :data="pagedExpenses" size="small" empty-text="暂无费用单。门店申报后，财务可以在这里核准入账。" border>
             <el-table-column prop="expenseCategory" label="类别" width="140" />
             <el-table-column label="金额(元)" width="140">
               <template #default="{ row }">{{ formatExactMoney(row.amount) }}</template>
@@ -701,6 +712,7 @@ onMounted(initData);
               </template>
             </el-table-column>
           </el-table>
+          <ReTablePager v-model:page="expensePage" v-model:size="expenseSize" :total="expenseTotal" />
         </el-tab-pane>
 
         <el-tab-pane v-if="showTab('scheme','commission_rules')" label="佣金规则配置" name="scheme">
@@ -738,12 +750,13 @@ onMounted(initData);
 
     <el-card v-if="page==='disputes' || (viewMode==='MY_COMMISSIONS' && deficits.length)" shadow="never">
       <template #header><strong>退佣待抵扣明细</strong></template>
-      <el-table :data="deficits" size="small" empty-text="当前范围内暂无退佣欠款。已发佣金发生冲回后，可在此核对来源和待抵扣金额。">
+      <el-table :data="pagedDeficits" size="small" empty-text="当前范围内暂无退佣欠款。已发佣金发生冲回后，可在此核对来源和待抵扣金额。">
         <el-table-column v-if="viewMode!=='MY_COMMISSIONS'" prop="beneficiaryUserId" label="受益人编号"/>
         <el-table-column prop="orderId" label="原成交单编号"/><el-table-column prop="settlementMonth" label="账期"/>
         <el-table-column prop="triggerReason" label="产生原因"/><el-table-column prop="deficitAmount" label="退佣金额"/>
         <el-table-column prop="remainingDeficitAmount" label="待抵扣金额"/>
       </el-table>
+      <ReTablePager v-model:page="deficitPage" v-model:size="deficitSize" :total="deficitTotal" hide-when-empty />
     </el-card>
 
     <el-dialog v-model="receiptOpen" title="登记收款" width="min(590px, 95vw)" align-center

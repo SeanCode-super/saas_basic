@@ -167,7 +167,7 @@
       COALESCE((SELECT SUM(r.amount) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND r.receipt_kind='DEVELOPER_ESCROW' <include refid="orderScope"/>),0) developerEscrowCash,
       COALESCE((SELECT SUM(r.amount) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND r.receipt_kind='AGENCY_SERVICE_FEE' <include refid="orderScope"/>),0) agencyFeeCash,
       COALESCE((SELECT SUM(ABS(c.commission_amount)) FROM biz_re_commission_ledger c JOIN biz_re_order ord ON ord.id=c.order_id AND ord.tenant_id=c.tenant_id WHERE c.tenant_id=#{tenant} AND c.commission_amount &lt; 0 <include refid="orderScope"/>),0) totalClawback,
-      COALESCE((SELECT SUM(d.remaining_deficit) FROM biz_re_personal_deficit_ledger d WHERE d.tenant_id=#{tenant} AND d.status='OPEN'),0) pendingDeficit
+      COALESCE((SELECT SUM(d.remaining_deficit_amount) FROM biz_re_personal_deficit_ledger d WHERE d.tenant_id=#{tenant} AND d.status IN ('OPEN','PENDING_OFFSET')),0) pendingDeficit
   </select>
 
   <select id="queryAgingBuckets" resultType="java.util.LinkedHashMap">
@@ -198,7 +198,7 @@
 
   <select id="querySecuritySummary" resultType="java.util.LinkedHashMap">
     SELECT
-      (SELECT COUNT(*) FROM biz_re_audit_log WHERE tenant_id=#{tenant} AND action='REVEAL_PLAIN_PHONE' AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)) totalPhoneReveals30d,
+      (SELECT COUNT(*) FROM biz_re_audit_log WHERE tenant_id=#{tenant} AND action_type='REVEAL_PLAIN_PHONE' AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)) totalPhoneReveals30d,
       (SELECT COUNT(*) FROM biz_re_visit_recording WHERE tenant_id=#{tenant}) recordingConsentTotal,
       (SELECT COUNT(*) FROM biz_re_visit_recording WHERE tenant_id=#{tenant} AND consent_withdrawn=1) recordingWithdrawnCount,
       (SELECT COUNT(*) FROM biz_re_offline_draft_conflict WHERE tenant_id=#{tenant} AND resolution_status='CONFLICT_PENDING') pendingOfflineConflicts,
@@ -209,7 +209,7 @@
     SELECT a.actor_user_id userId, COALESCE(u.nickname, u.username, CONCAT('用户#',a.actor_user_id)) userName, COUNT(*) revealCount
     FROM biz_re_audit_log a
     LEFT JOIN iam_user u ON u.id=a.actor_user_id AND u.tenant_id=a.tenant_id
-    WHERE a.tenant_id=#{tenant} AND a.action='REVEAL_PLAIN_PHONE' AND a.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+    WHERE a.tenant_id=#{tenant} AND a.action_type='REVEAL_PLAIN_PHONE' AND a.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
     GROUP BY a.actor_user_id, userName
     ORDER BY revealCount DESC
     LIMIT 10

@@ -9,8 +9,9 @@ import { formatExactMoney } from "@/utils/re-money";
 import CityProjectInventory from "./CityProjectInventory.vue";
 import RePublishedBuildingModels from "./RePublishedBuildingModels.vue";
 import ReSandtable from "./ReSandtable.vue";
+import ReProjectFloorPlans from "./components/ReProjectFloorPlans.vue";
 
-type Tab = "facts" | "inventory" | "model" | "nearby";
+type Tab = "facts" | "floorplans" | "inventory" | "model" | "nearby";
 const props = defineProps<{
   project: ProjectDirectoryItem;
   canEdit: boolean;
@@ -30,6 +31,7 @@ const emit = defineEmits<{
 }>();
 const tabs = [
   { value: "facts", label: "项目资料" },
+  { value: "floorplans", label: "户型图" },
   { value: "inventory", label: "查看房源" },
   { value: "model", label: "3D 沙盘" },
   { value: "nearby", label: "周边配套" }
@@ -47,6 +49,8 @@ const buildings = computed(() => detail.value?.dossier?.buildings || []);
 const contacts = computed(() => (detail.value?.contacts || []).filter(p => p.name || p.contactName || p.phone || p.role || p.roleName));
 const summary = computed(() => [
   ["合作方式", projectSaleModeLabel(props.project.saleMode)],
+  ["报备人", detail.value?.filingContactName],
+  ["报备人联系方式", detail.value?.filingContactPhone],
   ["备案名称", detail.value?.registeredName],
   ["开发企业", detail.value?.developerName],
   ["物业公司", detail.value?.propertyCompany],
@@ -58,10 +62,16 @@ const summary = computed(() => [
   ["项目编号", props.project.projectCode]
 ].filter(([, value]) => value));
 const overviewKeys = new Set(["decoration", "expectedDelivery", "rightNature", "propertyFee"]);
+function ownFact(key: string): unknown {
+  const f = facts.value;
+  if (!f || !Object.prototype.hasOwnProperty.call(f, key)) return undefined;
+  const v = f[key];
+  return typeof v === "function" ? undefined : v;
+}
 const groups = computed(() => projectFieldGroups.map(group => ({
   title: group.label,
-  rows: group.fields.filter(field => !overviewKeys.has(field.key) && facts.value[field.key] != null && String(facts.value[field.key]).trim())
-    .map(field => ({ label: field.label, value: [facts.value[field.key], field.unit].filter(Boolean).join(" ") }))
+  rows: group.fields.filter(field => !overviewKeys.has(field.key) && ownFact(field.key) != null && String(ownFact(field.key)).trim())
+    .map(field => ({ label: field.label, value: [ownFact(field.key), field.unit].filter(Boolean).join(" ") }))
 })).filter(group => group.rows.length));
 const reception = computed(() => [
   ["售楼处", detail.value?.salesOfficeAddress],
@@ -103,8 +113,13 @@ function showBuilding(code: string, saleable = false) {
   void nextTick(() => body.value?.focus({ preventScroll: true }));
 }
 function openDetails() {
-  const page = props.tab === "model" ? "materials" : props.tab === "nearby" ? "facts" : props.tab;
+  const page = props.tab === "model" ? "materials" : props.tab === "nearby" ? "facts" : props.tab === "floorplans" ? "inventory" : props.tab;
   emit("open", page, page === "inventory" ? props.building : undefined);
+}
+function handleFloorPlanViewUnits(_roomStructure: string, buildingCode?: string) {
+  emit("building", buildingCode || "");
+  emit("saleable", true);
+  emit("tab", "inventory");
 }
 </script>
 
@@ -158,6 +173,14 @@ function openDetails() {
           <button v-if="canEdit && !projectHasMapPoint(project)" type="button" class="peek-link" @click="emit('edit', detail)">补录地图位置</button>
         </template>
       </template>
+      <ReProjectFloorPlans
+        v-if="tab === 'floorplans'"
+        :project-id="project.projectId"
+        :project-name="project.projectName"
+        :can-edit="canEdit"
+        compact
+        @view-units="handleFloorPlanViewUnits"
+      />
       <div v-if="tab==='inventory' && canEdit && detail" class="inventory-add"><button type="button" class="peek-link" @click="emit('addRoom', detail, building || undefined)">录入房号</button></div>
       <slot v-if="tab==='nearby'" name="nearby" :detail="detail"/>
       <CityProjectInventory ref="inventoryPanel" v-if="inventoryOpened" v-show="tab === 'inventory'" :project-id="project.projectId" :active="tab === 'inventory'"
@@ -166,8 +189,8 @@ function openDetails() {
         <ReSandtable :model-value="detail.sandtable" :buildings="buildings" @building="showBuilding($event, true)" />
         <RePublishedBuildingModels :bindings="detail.modelBindings" summary-only />
       </template>
-      <div v-if="tab !== 'inventory' && loading" class="peek-message" role="status">正在读取楼盘资料…</div>
-      <div v-if="tab !== 'inventory' && issue" class="peek-message" role="alert">{{ issue }} <button type="button" class="peek-link" @click="load">重新读取</button></div>
+      <div v-if="tab !== 'inventory' && tab !== 'floorplans' && loading" class="peek-message" role="status">正在读取楼盘资料…</div>
+      <div v-if="tab !== 'inventory' && tab !== 'floorplans' && issue" class="peek-message" role="alert">{{ issue }} <button type="button" class="peek-link" @click="load">重新读取</button></div>
     </div>
     <footer class="peek-foot">
       <button class="peek-detail action-primary" type="button" @click="openDetails">进入详情 <el-icon><ArrowRight /></el-icon></button>

@@ -95,18 +95,30 @@ async function save(){
   <ReTradeChoice label="购房机会" :model-value="opportunity" :options="customers" remote @search="findClients" @update:model-value="v=>opportunity=v"/>
   <ReTradeChoice label="在售项目" :model-value="project?.id" :options="schemes" remote @search="findProjects" @update:model-value="pickProject"/>
   <ReTradeChoice label="可售房号" :model-value="unitId" :options="rooms" remote :has-more="moreRooms" :loading="roomLoading" :disabled="!project" @search="q=>findRooms(q)" @more="findRooms(roomSearch,true)" @update:model-value="v=>unitId=v"/>
-  <view v-if="completed && !error" class="entry-hint">
-    <template v-if="!customers.length"><text>{{clientSearch?'没有符合搜索条件的购房机会。':'当前没有可用于报价的客户机会。'}}</text><button v-if="!clientSearch && directoryPaths?.includes('customers/opportunities')" @click="openPage('customers','opportunities')">打开客户建档</button></template>
-    <template v-if="!schemes.length"><text>{{projectSearch?'没有匹配的在售项目。':'当前没有可见的在售项目。'}}</text><button v-if="directoryPaths?.includes('projects/list')" @click="openPage('projects','list')">查看在售项目</button></template>
-    <text v-if="project && !roomLoading && !rooms.length">{{roomSearch?'没有匹配这个房号条件的可售房源。':'该项目当前没有可报价的房源。'}}</text>
+  <view v-if="completed && !error && (!customers.length || !schemes.length || (project && !roomLoading && !rooms.length))" class="qf-callout">
+    <view v-if="!customers.length" class="qf-callout-row">
+      <text class="qf-callout-text">{{clientSearch?'没有符合搜索条件的购房机会':'当前暂无可用于报价的客户机会'}}</text>
+      <button v-if="!clientSearch && directoryPaths?.includes('customers/opportunities')" class="qf-callout-btn" @click="openPage('customers','opportunities')">+ 去建档</button>
+    </view>
+    <view v-if="!schemes.length" class="qf-callout-row">
+      <text class="qf-callout-text">{{projectSearch?'没有匹配的在售项目':'当前暂无可见的在售项目'}}</text>
+      <button v-if="directoryPaths?.includes('projects/list')" class="qf-callout-btn" @click="openPage('projects','list')">查看项目</button>
+    </view>
+    <text v-if="project && !roomLoading && !rooms.length" class="qf-callout-text">{{roomSearch?'没有匹配该房号条件的可售房源':'该项目当前没有可报价的房源'}}</text>
   </view>
-  <text v-if="chosenUnit">当前售价 {{Number(chosenUnit.totalPrice).toLocaleString()}} {{chosenUnit.currency}} · 价格版本 {{chosenUnit.priceVersion}}</text>
+  <view v-if="chosenUnit" class="qf-price-banner">
+    <view>
+      <text class="qf-pb-label">挂牌售价（价格版本 v{{chosenUnit.priceVersion}}）</text>
+      <text class="qf-pb-val">¥{{Number(chosenUnit.totalPrice).toLocaleString()}}</text>
+    </view>
+    <text class="qf-pb-wan">{{(Number(chosenUnit.totalPrice)/10000).toFixed(2).replace(/\.00$/,'')}}万</text>
+  </view>
   <label>房款优惠（{{currencyLabel}}）<input v-model="discount" type="digit" aria-label="房款优惠" placeholder="0"/></label>
   <label>门店承担的成本（{{currencyLabel}}）<input v-model="storeSubsidy" type="digit" aria-label="门店承担的成本" placeholder="0"/></label>
   <label>给客户的车位补贴（{{currencyLabel}}）<input v-model="parkingAllowance" type="digit" aria-label="给客户的车位补贴" placeholder="0"/></label>
-  <view>优惠承担方 <radio-group @change="costBearer=$event.detail.value"><label><radio value="DEVELOPER" :checked="costBearer==='DEVELOPER'"/>开发商</label><label><radio value="STORE" :checked="costBearer==='STORE'"/>门店</label></radio-group></view>
-  <picker mode="date" :value="expiry" @change="expiry=$event.detail.value"><view>报价有效期　{{expiry || '7 天，可更改'}}　›</view></picker>
-  <text v-if="chosenUnit">客户实付房款 {{total.toLocaleString()}} {{chosenUnit.currency}}</text>
+  <view class="qf-radio-block"><text class="qf-radio-label">优惠承担方</text><radio-group @change="costBearer=$event.detail.value"><label><radio value="DEVELOPER" :checked="costBearer==='DEVELOPER'"/>开发商</label><label><radio value="STORE" :checked="costBearer==='STORE'"/>门店</label></radio-group></view>
+  <picker mode="date" :value="expiry" @change="expiry=$event.detail.value"><view class="qf-picker-row"><text>报价有效期</text><text class="qf-picker-val">{{expiry || '7 天，可更改'}} ›</text></view></picker>
+  <view v-if="chosenUnit" class="qf-payable-bar"><text class="qf-pay-label">客户实付房款</text><text class="qf-pay-val">¥{{total.toLocaleString()}}</text></view>
   <text v-if="error" class="trade-error" role="alert">{{error}}</text>
   <view class="trade-actions"><button :disabled="busy" @click="emit('cancel')">取消</button><button type="primary" :disabled="busy || !chosenUnit || !opportunity" @click="save">保存报价单</button></view>
 </view></template>

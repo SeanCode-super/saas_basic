@@ -28,12 +28,15 @@ import {
 } from "@/api/modules/real-estate";
 import { useAuthStore } from "@/stores/modules/auth";
 import { useReWorkPage } from "../useReWorkPage";
+import ReTablePager from "../components/ReTablePager.vue";
+import { useClientPagination } from "../components/useTablePagination";
 import { useRealEstateStore } from "@/stores/modules/real-estate";
 import { formatExactMoney } from "@/utils/re-money";
 import {tradeId,useReTradeNavigation} from "../useReTradeNavigation";
 import ReTradeSourceSelect from "../ReTradeSourceSelect.vue";
 import ReTradeRoomSelect from "../ReTradeRoomSelect.vue";
 import ReTradeQuotePicker from "../ReTradeQuotePicker.vue";
+import ReQuoteSheetDialog from "../ReQuoteSheetDialog.vue";
 import ReBuyerDocuments from "../ReBuyerDocuments.vue";
 import ReMoneyInput from "../ReMoneyInput.vue";
 
@@ -96,6 +99,10 @@ function applyOrderFilter(){orderFilter.value=orderInput.value.trim();void loadT
 const filings = ref<any[]>([]);
 const holds = ref<ReUnitHoldRow[]>([]);
 const quotes = ref<any[]>([]);
+
+const { page: ordersPage, size: ordersSize, total: ordersTotal, pagedRows: pagedOrders } = useClientPagination(orders, 20);
+const { page: holdsPage, size: holdsSize, total: holdsTotal, pagedRows: pagedHolds } = useClientPagination(holds, 20);
+const { page: quotesPage, size: quotesSize, total: quotesTotal, pagedRows: pagedQuotes } = useClientPagination(quotes, 20);
 
 
 function oppLabel(oppId?: number) {
@@ -441,6 +448,8 @@ function triggerQuoteFromHold(hold: ReUnitHoldRow) {
 
 // --- 4. 报价审批、双报价对比与结构化认购（无裸 JSON） ---
 const quoteDialogVisible = ref(false),savingQuote=ref(false);
+const quoteSheetVisible = ref(false);
+const currentTradeProject = computed(() => store.projects.find((p) => p.id === selectedProjectId.value) || null);
 const quoteForm = reactive({
   opportunityId: undefined as number | undefined,
   unitId: undefined as number | undefined,
@@ -597,7 +606,7 @@ onMounted(initData);
           <template v-if="!recordId"><el-input v-model="orderInput" clearable placeholder="按成交单号或开头查询" aria-label="搜索成交单号" style="width:230px" @keyup.enter="applyOrderFilter" @clear="applyOrderFilter"/><el-button @click="applyOrderFilter">查找成交单</el-button></template>
           <el-button v-if="showPage('orders') && canTrade" type="primary" @click="sourcesOpen=true">从报价发起认购</el-button>
         </div>
-        <el-table :data="orders" :default-expand-all="page==='buyers' && !!recordId" size="small" border row-key="id">
+        <el-table :data="pagedOrders" :default-expand-all="page==='buyers' && !!recordId" size="small" border row-key="id">
           <template #empty><span>{{recordId?'未找到当前可查看的成交单':'当前范围还没有成交单'}}</span>
             <el-button v-if="!showPage('orders') && allowed('contracts/orders')" link type="primary" @click="sourceRoute('contracts/orders')">去认购与签约</el-button>
           </template>
@@ -740,7 +749,8 @@ onMounted(initData);
             </template>
           </el-table-column>
         </el-table>
-        <div v-if="hasEarlier" class="re-toolbar"><el-button :loading="loadingEarlier" @click="loadEarlierOrders">加载更早成交单</el-button><span v-if="earlierError" role="alert">{{earlierError}}</span></div>
+        <ReTablePager v-model:page="ordersPage" v-model:size="ordersSize" :total="ordersTotal" />
+        <div v-if="hasEarlier" class="re-toolbar" style="margin-top:6px;"><el-button :loading="loadingEarlier" @click="loadEarlierOrders">加载更早成交单</el-button><span v-if="earlierError" role="alert">{{earlierError}}</span></div>
       </el-tab-pane>
 
       <!-- Tab 2: 报备与防撞单 -->
@@ -778,7 +788,7 @@ onMounted(initData);
         <div class="re-toolbar" style="margin-bottom: 10px">
           <el-button v-if="canTrade" type="primary" @click="openHoldModal">发起锁房申请</el-button>
         </div>
-        <el-table :data="holds" size="small" border>
+        <el-table :data="pagedHolds" size="small" border>
           <el-table-column prop="id" label="锁房单" width="80" />
           <el-table-column prop="unitId" label="房源 ID" width="90" />
           <el-table-column label="客户机会" min-width="180">
@@ -804,12 +814,14 @@ onMounted(initData);
             </template>
           </el-table-column>
         </el-table>
+        <ReTablePager v-model:page="holdsPage" v-model:size="holdsSize" :total="holdsTotal" />
       </el-tab-pane>
 
       <!-- Tab 4: 报价审批、双报价对比与转认购 -->
       <el-tab-pane v-if="showTab('quotes')" :label="`报价与双方案比价 (${quotes.length})`" name="quotes">
         <div class="re-toolbar" style="margin-bottom: 10px">
           <el-button v-if="canTrade" type="primary" @click="openQuoteModal">生成报价单</el-button>
+          <el-button type="success" plain @click="quoteSheetVisible = true">全成本置业计划书（含税费/车位/物业/水电）</el-button>
           <el-button :disabled="selectedQuoteRows.length !== 2" @click="runCompareQuotes">
             对比勾选的两份报价（{{ selectedQuoteRows.length }}/2）
           </el-button>
@@ -818,7 +830,7 @@ onMounted(initData);
           对比结论（#{{ compareResult.quoteIdA }} vs #{{ compareResult.quoteIdB }}）：
           实付差额 {{ formatExactMoney(compareResult.payableDiff) }} · 名义优惠 {{ formatExactMoney(compareResult.benefitValueA) }} / {{ formatExactMoney(compareResult.benefitValueB) }}，相差 {{ formatExactMoney(compareResult.benefitDifference) }} · {{ compareResult.recommendation }}
         </el-alert>
-        <el-table :data="quotes" size="small" border @selection-change="(rows: any[]) => (selectedQuoteRows = rows)">
+        <el-table :data="pagedQuotes" size="small" border @selection-change="(rows: any[]) => (selectedQuoteRows = rows)">
           <el-table-column type="selection" width="44" />
           <el-table-column prop="id" label="报价ID" width="75" />
           <el-table-column label="客户" min-width="160">
@@ -852,6 +864,7 @@ onMounted(initData);
             </template>
           </el-table-column>
         </el-table>
+        <ReTablePager v-model:page="quotesPage" v-model:size="quotesSize" :total="quotesTotal" />
       </el-tab-pane>
     </el-tabs>
 
@@ -1077,6 +1090,7 @@ onMounted(initData);
         <el-button type="primary"  :loading="subscribing" @click="confirmSubscribeOrder">生成认购单与分期计划</el-button>
       </template>
     </el-dialog>
+    <ReQuoteSheetDialog v-model="quoteSheetVisible" :project="currentTradeProject" />
   </section>
 </template>
 

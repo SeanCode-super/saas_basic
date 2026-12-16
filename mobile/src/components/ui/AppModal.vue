@@ -138,11 +138,11 @@ function handleConfirm() {
 }
 
 .modal-container {
-  background: rgba(255, 255, 255, 0.78);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(36px) saturate(210%);
   -webkit-backdrop-filter: blur(36px) saturate(210%);
-  border: 1px solid rgba(255, 255, 255, 0.95);
-  box-shadow: inset 0 1.5px 2px 0 rgba(255, 255, 255, 0.98), 0 25px 50px -12px rgba(12, 34, 56, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.98);
+  box-shadow: inset 0 1.5px 2px 0 rgba(255, 255, 255, 1), 0 25px 50px -12px rgba(12, 34, 56, 0.22);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -254,12 +254,20 @@ function handleConfirm() {
 .btn {
   flex: 1;
   height: 44px;
-  line-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.2;
   border-radius: 9999px;
   font-size: 14px;
   font-weight: 650;
   border: none;
+  margin: 0;
+  padding: 0 12px;
   transition: transform 0.15s ease;
+}
+.btn::after {
+  border: none;
 }
 
 .btn:active {

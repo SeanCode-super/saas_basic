@@ -43,13 +43,45 @@ public class ReSalesWorkbenchDtos {
     public record PoolOpportunityCardResponse(
             Long opportunityId,
             String opportunityCode,
+            String title,
             String stage,
             String budgetBand,
             String dropReason,
             String nextAction,
             LocalDateTime protectionUntil,
-            Long poolId
-    ) {}
+            Long poolId,
+            String originChannel,
+            String originalSource,
+            String prevOwnerUserName,
+            LocalDateTime droppedAt,
+            String poolName,
+            Integer aiScore,
+            String aiTag,
+            String aiHook,
+            Boolean claimableByMe,
+            LocalDateTime reclaimBlockedUntil,
+            String reclaimBlockReason
+    ) {
+        public PoolOpportunityCardResponse(
+                Long opportunityId, String opportunityCode, String title, String stage,
+                String budgetBand, String dropReason, String nextAction, LocalDateTime protectionUntil,
+                Long poolId, String originChannel, String originalSource, String prevOwnerUserName,
+                LocalDateTime droppedAt, String poolName) {
+            this(opportunityId, opportunityCode, title, stage, budgetBand, dropReason, nextAction,
+                    protectionUntil, poolId, originChannel, originalSource, prevOwnerUserName,
+                    droppedAt, poolName, null, null, null, true, null, null);
+        }
+
+        public PoolOpportunityCardResponse(
+                Long opportunityId, String opportunityCode, String title, String stage,
+                String budgetBand, String dropReason, String nextAction, LocalDateTime protectionUntil,
+                Long poolId, String originChannel, String originalSource, String prevOwnerUserName,
+                LocalDateTime droppedAt, String poolName, Integer aiScore, String aiTag, String aiHook) {
+            this(opportunityId, opportunityCode, title, stage, budgetBand, dropReason, nextAction,
+                    protectionUntil, poolId, originChannel, originalSource, prevOwnerUserName,
+                    droppedAt, poolName, aiScore, aiTag, aiHook, true, null, null);
+        }
+    }
 
     public record AssignmentResponse(
             Long id,

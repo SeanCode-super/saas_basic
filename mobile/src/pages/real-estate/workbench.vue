@@ -3,22 +3,29 @@
   <view v-else class="estate-page re-wb-page">
     <ReMobileNav active="workbench" title="销售日程"/>
     <view class="re-wb-header">
-      <view>
-        <text class="re-wb-title">{{agendaTitle}}</text>
+      <view style="min-width: 0; flex: 1">
+        <view style="display: flex; align-items: center; gap: 8px">
+          <text class="re-wb-title">{{agendaTitle}}</text>
+          <text v-if="agendaFilter" style="font-size: 12px; color: #2563eb; font-weight: 600" @click="agendaFilter='';loadAll()">查看全部 ›</text>
+        </view>
         <text class="re-wb-date">{{ activeDate }}{{ !agendaReady || loadError ? "" : " · 共 "+agendaItems.length+" 项日程" }}</text>
       </view>
       <view class="re-date-pills">
         <button class="re-pill-btn" :class="{ active: activeDate === todayStr }" @click="switchDate(todayStr)">今天</button>
         <button class="re-pill-btn" :class="{ active: activeDate === tomorrowStr }" @click="switchDate(tomorrowStr)">明天</button>
-        <picker mode="date" :value="activeDate" @change="switchDate($event.detail.value)"><view class="re-pill-btn">选日期</view></picker>
+        <picker mode="date" :value="activeDate" @change="switchDate($event.detail.value)"><view class="re-pill-btn" :class="{ active: activeDate !== todayStr && activeDate !== tomorrowStr }">选日期</view></picker>
       </view>
     </view>
-    <button v-if="agendaFilter" class="agenda-reset" @click="agendaFilter='';loadAll()">查看全部日程</button>
 
     <view class="re-quick-bar">
       <button v-if="hasReAction('visit')" class="re-btn re-btn-primary" @click="openSheet('visit')">+ 约带看</button>
+      <button v-if="hasReAction('create')" class="re-btn re-btn-secondary" @click="openQuickCreate">+ 极速录客</button>
       <button v-if="hasReAction('followup')" class="re-btn re-btn-secondary" @click="openSheet('followup')">记跟进</button>
+      <button v-if="hasReAction('query')" class="re-btn re-btn-secondary" @click="openProjectsCalc">查销控算价</button>
+      <button v-if="hasReAction('query')" class="re-btn re-btn-secondary" @click="openWorkphoneHub">通话与微信</button>
+      <button v-if="hasReAction('query')" class="re-btn re-btn-secondary" @click="openFeedAiHub">AI提转化</button>
       <button v-if="hasReAction('followup')" class="re-btn re-btn-secondary" @click="openSheet('plan')">加计划</button>
+      <button v-if="hasReAction('manage') || hasReAction('analytics')" class="re-btn re-btn-secondary" @click="openTeamManage">团队指挥台</button>
     </view>
 
     <view class="re-wb-tabs">
@@ -37,11 +44,14 @@
       <button class="re-mini-btn" @click="loadAll">重新加载</button>
     </view>
 
-    <!-- 1. 今日日程 + 待处理提醒 -->
+    <!-- 1. 今日日程 + AI 赚钱行动流 + 客户访客雷达 + 待处理提醒 -->
+    <ReMobileDailyActionsCard v-if="tab === 'today' && hasReAction('query')" />
+    <ReMobileVisitorRadar v-if="tab === 'today' && hasReAction('query')" />
     <view v-if="agendaBusy && !agendaReady" class="estate-load-hint re-card re-empty" role="status">正在读取日程…</view>
     <view v-if="tab === 'today' && agendaReady && !loadError">
-      <view v-if="agendaItems.length === 0" class="re-card re-empty-box">
-        <text class="re-card-title">{{activeDate===todayStr ? "今天" : activeDate}}还没有安排</text>
+      <view v-if="agendaItems.length === 0" class="re-card re-empty-box" style="text-align: center; padding: 28px 16px">
+        <text class="re-card-title" style="font-size: 15px; color: #334155">{{activeDate===todayStr ? "今天" : activeDate}}暂无日程安排</text>
+        <text class="re-meta" style="display: block; margin-top: 6px">可点击上方「+ 约带看」或「加计划」快速安排工作</text>
       </view>
 
       <view v-for="item in agendaItems" :key="item.key" class="re-card">
@@ -112,6 +122,27 @@
     <ReBuyerDocuments v-if="hasReAction('cashier') || hasReAction('cash_review') || hasReAction('service')"/>
       <ReMobileInbox :revision="inboxRevision"/>
 
+      <view v-if="poolCards.length > 0 && hasReAction('pool')" class="re-card" style="border-left: 6rpx solid #f59e0b; background: #fffbeb;">
+        <view style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8rpx;">
+          <text class="re-card-title" style="color:#92400e;">公海新客可抢（{{ poolCards.length }} 位）</text>
+          <button class="re-btn re-btn-secondary" style="padding:4rpx 14rpx;font-size:22rpx;" @click="tab = 'pool'">查看全部</button>
+        </view>
+        <view v-for="c in poolCards.slice(0, 3)" :key="'rem-' + c.opportunityId" class="re-notif-row" style="margin-top:8rpx;">
+          <view>
+            <text class="re-card-title" style="font-size:26rpx;">
+              {{ c.title || c.opportunityCode }}
+              <text v-if="c.aiScore" style="color:#dc2626;font-size:22rpx;margin-left:8rpx;">🔥{{ c.aiTag || 'AI高潜' }} {{ c.aiScore }}分</text>
+            </text>
+            <text class="re-meta" style="display:block;">
+              [{{ String(c.originChannel || '').toUpperCase().startsWith('COMPANY') || String(c.originalSource || '').includes('公司') ? '公司资源' : '自拓资源' }}]
+              {{ c.budgetBand ? ' · ' + c.budgetBand : '' }} · {{ c.dropReason || '主动释放公海' }}
+            </text>
+            <text v-if="c.aiHook" class="re-meta" style="display:block;color:#1d4ed8;">💡 {{ c.aiHook }}</text>
+          </view>
+          <button class="re-btn re-btn-primary" style="margin-top:6rpx;" @click="claim(c.opportunityId)">立即抢入</button>
+        </view>
+      </view>
+
       <view v-if="alerts.length > 0" class="re-card" style="border-left: 6rpx solid #dc2626">
         <text class="re-card-title">逾期待处理提醒（{{ alerts.length }}）</text>
         <text v-for="(a, idx) in alerts" :key="idx" class="re-meta">[{{ a.severity }}] {{ a.title }}</text>
@@ -120,11 +151,23 @@
 
     <!-- 2. 公海待接客户 -->
     <view v-if="tab === 'pool' && agendaReady && !loadError">
-      <view v-if="agendaReady && !loadError && poolCards.length === 0" class="re-empty">公海暂无待接购房需求</view>
+      <view v-if="agendaReady && !loadError && poolCards.length === 0" class="re-empty">公海暂无待抢购房需求</view>
       <view v-for="c in poolCards" :key="c.opportunityId" class="re-card">
-        <text class="re-card-title">{{ c.opportunityCode }} · {{ c.budgetBand }}</text>
-        <text class="re-meta">阶段：{{ opportunityStageLabel(c.stage) }} · 原因：{{ c.dropReason || "轮转待接" }}</text>
-        <button class="re-btn re-btn-primary" @click="claim(c.opportunityId)">领取跟进</button>
+        <view style="display:flex;align-items:center;justify-content:space-between;gap:8rpx;flex-wrap:wrap;">
+          <text class="re-card-title">{{ c.title || c.opportunityCode }}</text>
+          <view style="display:flex;gap:8rpx;align-items:center;">
+            <text v-if="c.aiScore" style="font-size:22rpx;padding:2rpx 10rpx;border-radius:999rpx;background:#fef2f2;color:#dc2626;font-weight:700;">
+              🔥 {{ c.aiTag || 'AI潜力' }} {{ c.aiScore }}分
+            </text>
+            <text class="re-meta" style="color:#2563eb;font-weight:600;">
+              {{ String(c.originChannel || '').toUpperCase().startsWith('COMPANY') || String(c.originalSource || '').includes('公司') ? '公司资源' : '自拓资源' }}
+            </text>
+          </view>
+        </view>
+        <text class="re-meta">阶段：{{ opportunityStageLabel(c.stage) }} · 预算：{{ c.budgetBand || '面议' }}</text>
+        <text class="re-meta">原负责：{{ c.prevOwnerUserName || '-' }} · 原因：{{ c.dropReason || "主动释放至公海" }}</text>
+        <text v-if="c.aiHook" class="re-meta" style="color:#1d4ed8;">💡 {{ c.aiHook }}</text>
+        <button class="re-btn re-btn-primary" @click="claim(c.opportunityId)">立即抢入</button>
       </view>
     </view>
 
@@ -320,8 +363,15 @@ import ReMobileInbox from "../../components/real-estate/ReMobileInbox.vue";
 import ReVisitRecording from "../../components/real-estate/ReVisitRecording.vue";
 import {hasReAction} from "../../utils/re-navigation";
 import ReBuyerDocuments from "../../components/real-estate/ReBuyerDocuments.vue";
+import ReMobileDailyActionsCard from "../../components/real-estate/ReMobileDailyActionsCard.vue";
+import ReMobileVisitorRadar from "../../components/real-estate/ReMobileVisitorRadar.vue";
 import ReMobileNav from "../../components/real-estate/ReMobileNav.vue";
 import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
+function openTeamManage() { uni.navigateTo({ url: "/pages/real-estate/team" }); }
+function openQuickCreate() { uni.navigateTo({ url: "/pages/real-estate/opportunities?intent=create" }); }
+function openProjectsCalc() { uni.navigateTo({ url: "/pages/real-estate/projects" }); }
+function openWorkphoneHub() { uni.navigateTo({ url: "/pages/real-estate/queue?domain=visits&page=recordings" }); }
+function openFeedAiHub() { uni.navigateTo({ url: "/pages/real-estate/queue?domain=analytics&page=conversion" }); }
 import {
   apiAcceptReAssignment,
   apiSyncFieldDraft,

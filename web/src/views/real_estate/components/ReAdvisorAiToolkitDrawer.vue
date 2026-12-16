@@ -1,0 +1,791 @@
+<script setup lang="ts">
+import { computed, reactive, ref, watch } from "vue";
+import { ElMessage } from "element-plus";
+import {
+  applyAdvisorCrmSync,
+  generateAdvisorProposalCard,
+  getAdvisorBattleCard,
+  previewAdvisorCrmSync,
+  runAdvisorCallRoleplay,
+  runAdvisorReplyCopilot,
+  runAdvisorReplyCopilotScreenshot,
+  type AdvisorProposalCardResponse,
+  type BattleCardResponse,
+  type CallRoleplayResponse,
+  type CrmSyncPreferenceCandidate,
+  type CrmSyncPreviewResponse,
+  type ReplyCopilotResponse
+} from "@/api/modules/real-estate-advisor-ai";
+import ReSalesPosterDialog, { type PosterPayload } from "./ReSalesPosterDialog.vue";
+import { getLatestOpportunityShare } from "@/api/modules/real-estate-commercial";
+import { useAuthStore } from "@/stores/modules/auth";
+
+export type AdvisorAiTab = "battle" | "reply" | "crm" | "proposal" | "roleplay";
+
+const props = defineProps<{
+  modelValue: boolean;
+  initialTab?: AdvisorAiTab;
+  opportunityId?: number;
+  callId?: number;
+  customerName?: string;
+}>();
+
+const emit = defineEmits<{
+  "update:modelValue": [val: boolean];
+  synced: [];
+}>();
+
+const authStore = useAuthStore();
+const activeTab = ref<AdvisorAiTab>(props.initialTab || "battle");
+const posterVisible = ref(false);
+const posterPayload = ref<PosterPayload | null>(null);
+
+async function openProposalPoster() {
+  if (!propData.value) return;
+  const topUnit = propData.value.units?.[0];
+  let publicUrl = "";
+  if (props.opportunityId) {
+    try {
+      const latest = await getLatestOpportunityShare(props.opportunityId);
+      if (latest?.shareToken) {
+        publicUrl = `${window.location.origin}/public/re-share/${latest.shareToken}`;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  if (!publicUrl) {
+    publicUrl = `${window.location.origin}/public/re-floor-plan/2${authStore.currentUser?.userId ? `?advisor=${authStore.currentUser.userId}` : ""}`;
+  }
+  posterPayload.value = {
+    kind: "PROPOSAL",
+    projectName: topUnit?.projectName || "专属置业精选方案",
+    headline: propData.value.headline || "一对一专属算价对比方案",
+    priceLabel: topUnit ? `参考总价 ${fmtWan(topUnit.totalPrice)} · 首付 ${fmtWan(topUnit.downPaymentAmount)}` : undefined,
+    metrics: topUnit
+      ? [
+          { label: "首推房号", value: topUnit.unitLabel },
+          { label: "户型面积", value: `${topUnit.layoutText || "-"} ${topUnit.areaSqm || ""}㎡` },
+          { label: "参考首付", value: fmtWan(topUnit.downPaymentAmount) },
+          { label: "参考月供", value: `¥${Number(topUnit.monthlyPayment || 0).toLocaleString()}` }
+        ]
+      : [
+          { label: "首付比例", value: `${propData.value.downPaymentPct}%` },
+          { label: "贷款年限", value: `${propData.value.loanYears}年` },
+          { label: "按揭利率", value: `${propData.value.annualRatePct}%` }
+        ],
+    highlights: (propData.value.competitorEdge || []).slice(0, 4),
+    pitchSummary: propData.value.tailoredPitch || propData.value.wechatShareText,
+    advisorName: propData.value.advisorName,
+    shareUrl: publicUrl
+  };
+  posterVisible.value = true;
+}
+
+const drawerTitle = computed(() => {
+  const who = props.customerName ? ` · ${props.customerName}` : "";
+  return `顾问 AI 实战副驾驶${who}`;
+});
+
+async function copyText(text: string, label = "内容") {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    ElMessage.success(`${label}已复制，可直接发送微信`);
+  } catch {
+    ElMessage.info(text);
+  }
+}
+
+function fmtWan(n?: number | null): string {
+  if (n == null || n <= 0) return "-";
+  if (n >= 10000) return `${(n / 10000).toFixed(1).replace(/\.0$/, "")}万`;
+  return `${Math.round(n)}元`;
+}
+
+// ==================== 1. 30 秒战前简报 ====================
+const battleLoading = ref(false);
+const battleData = ref<BattleCardResponse | null>(null);
+async function loadBattleCard(refresh = false) {
+  if (!props.opportunityId) return;
+  battleLoading.value = true;
+  try {
+    battleData.value = await getAdvisorBattleCard(props.opportunityId, refresh);
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || "加载30秒战前简报失败");
+  } finally {
+    battleLoading.value = false;
+  }
+}
+
+// ==================== 2. 事中·微信/谈单秒回外挂 ====================
+const replyLoading = ref(false);
+const replyMode = ref<"text" | "screenshot">("text");
+const replyScene = ref("WECHAT");
+const replyInput = ref("");
+const replyImageFile = ref<File | null>(null);
+const replyImagePreview = ref("");
+const replyData = ref<ReplyCopilotResponse | null>(null);
+
+const replyQuickSamples = [
+  "隔壁盘同面积便宜30万，你们凭啥这么贵？",
+  "我回家跟老婆商量下，这周末不一定有空去看房。",
+  "5号楼靠主路晚上会不会太吵？首付230万压力有点大。"
+];
+
+function onPickReplyImage(ev: Event) {
+  const input = ev.target as HTMLInputElement;
+  const f = input.files?.[0] || null;
+  replyImageFile.value = f;
+  if (replyImagePreview.value) {
+    URL.revokeObjectURL(replyImagePreview.value);
+    replyImagePreview.value = "";
+  }
+  if (f) replyImagePreview.value = URL.createObjectURL(f);
+}
+
+async function runReplyCopilot() {
+  replyLoading.value = true;
+  try {
+    if (replyMode.value === "screenshot") {
+      if (!replyImageFile.value) {
+        ElMessage.warning("请先上传客户发来的微信截图");
+        return;
+      }
+      const fd = new FormData();
+      fd.append("file", replyImageFile.value);
+      if (props.opportunityId) fd.append("opportunityId", String(props.opportunityId));
+      fd.append("scene", replyScene.value);
+      replyData.value = await runAdvisorReplyCopilotScreenshot(fd);
+    } else {
+      if (!replyInput.value.trim()) {
+        ElMessage.warning("请粘贴或输入客户刚刚发来的原话");
+        return;
+      }
+      replyData.value = await runAdvisorReplyCopilot({
+        opportunityId: props.opportunityId,
+        customerMessage: replyInput.value.trim(),
+        scene: replyScene.value
+      });
+    }
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || "生成秒回建议失败");
+  } finally {
+    replyLoading.value = false;
+  }
+}
+
+// ==================== 3. 事后·零打字一键回写 CRM ====================
+const crmLoading = ref(false);
+const crmApplying = ref(false);
+const crmPreview = ref<CrmSyncPreviewResponse | null>(null);
+const crmForm = reactive({
+  budgetMin: undefined as number | undefined,
+  budgetMax: undefined as number | undefined,
+  downPaymentMax: undefined as number | undefined,
+  monthlyPayMax: undefined as number | undefined,
+  paymentMethod: "MORTGAGE",
+  intentLevel: 4,
+  intentBasis: "",
+  blockersText: "",
+  nextAction: "",
+  nextActionDueAt: "",
+  createWorkPlan: true,
+  workPlanTitle: "",
+  workPlanDate: "",
+  workPlanTime: "",
+  workPlanPriority: "HIGH",
+  writeFollowUp: true,
+  followUpSummary: "",
+  preferences: [] as CrmSyncPreferenceCandidate[]
+});
+
+async function loadCrmSyncPreview() {
+  if (!props.opportunityId) return;
+  crmLoading.value = true;
+  try {
+    const res = await previewAdvisorCrmSync(props.opportunityId);
+    crmPreview.value = res;
+    crmForm.budgetMin = res.suggestedBudgetMin ?? res.currentBudgetMin;
+    crmForm.budgetMax = res.suggestedBudgetMax ?? res.currentBudgetMax;
+    crmForm.downPaymentMax = res.suggestedDownPaymentMax;
+    crmForm.monthlyPayMax = res.suggestedMonthlyPayMax;
+    crmForm.paymentMethod = res.suggestedPaymentMethod || "MORTGAGE";
+    crmForm.intentLevel = res.suggestedIntentLevel || 3;
+    crmForm.intentBasis = res.suggestedIntentBasis || "";
+    crmForm.blockersText = res.suggestedBlockersText || "";
+    crmForm.nextAction = res.suggestedNextAction || "";
+    crmForm.nextActionDueAt = res.suggestedNextActionDueAt || "";
+    crmForm.workPlanTitle = res.suggestedWorkPlan?.title || "";
+    crmForm.workPlanDate = res.suggestedWorkPlan?.planDate || "";
+    crmForm.workPlanTime = res.suggestedWorkPlan?.scheduledStartAt || "";
+    crmForm.workPlanPriority = res.suggestedWorkPlan?.priority || "HIGH";
+    crmForm.followUpSummary = res.suggestedFollowUpSummary || "";
+    crmForm.preferences = (res.newPreferences || []).map((p) => ({ ...p }));
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || "提取 CRM 自动回写建议失败");
+  } finally {
+    crmLoading.value = false;
+  }
+}
+
+async function submitCrmSync() {
+  if (!props.opportunityId) return;
+  crmApplying.value = true;
+  try {
+    const res = await applyAdvisorCrmSync(props.opportunityId, {
+      budgetMin: crmForm.budgetMin ?? null,
+      budgetMax: crmForm.budgetMax ?? null,
+      downPaymentMax: crmForm.downPaymentMax ?? null,
+      monthlyPayMax: crmForm.monthlyPayMax ?? null,
+      paymentMethod: crmForm.paymentMethod,
+      intentLevel: crmForm.intentLevel,
+      intentBasis: crmForm.intentBasis,
+      blockersText: crmForm.blockersText,
+      competingProjects: crmPreview.value?.suggestedCompetingProjects || [],
+      nextAction: crmForm.nextAction,
+      nextActionDueAt: crmForm.nextActionDueAt,
+      preferences: crmForm.preferences,
+      createWorkPlan: crmForm.createWorkPlan,
+      workPlan: {
+        title: crmForm.workPlanTitle,
+        taskType: crmPreview.value?.suggestedWorkPlan?.taskType || "FOLLOW_UP",
+        planDate: crmForm.workPlanDate,
+        scheduledStartAt: crmForm.workPlanTime,
+        priority: crmForm.workPlanPriority
+      },
+      writeFollowUp: crmForm.writeFollowUp,
+      followUpSummary: crmForm.followUpSummary
+    });
+    ElMessage.success(res.message);
+    emit("synced");
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || "回写 CRM 失败");
+  } finally {
+    crmApplying.value = false;
+  }
+}
+
+// ==================== 4. 专属算价对比方案卡 ====================
+const propLoading = ref(false);
+const propForm = reactive({
+  downPaymentPct: 20,
+  loanYears: 30,
+  annualRatePct: 3.15
+});
+const propData = ref<AdvisorProposalCardResponse | null>(null);
+
+async function loadProposalCard() {
+  if (!props.opportunityId) return;
+  propLoading.value = true;
+  try {
+    propData.value = await generateAdvisorProposalCard(props.opportunityId, { ...propForm });
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || "生成专属算价方案卡失败");
+  } finally {
+    propLoading.value = false;
+  }
+}
+
+// ==================== 5. 基于真实录音的 AI 刁钻客户对练 ====================
+const rpLoading = ref(false);
+const rpData = ref<CallRoleplayResponse | null>(null);
+const rpInput = ref("");
+
+async function startRealRoleplay() {
+  rpLoading.value = true;
+  rpData.value = null;
+  rpInput.value = "";
+  try {
+    rpData.value = await runAdvisorCallRoleplay({
+      callId: props.callId,
+      opportunityId: props.opportunityId
+    });
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || "启动真实客户对练失败");
+  } finally {
+    rpLoading.value = false;
+  }
+}
+
+async function sendRoleplayTurn() {
+  if (!rpInput.value.trim()) {
+    ElMessage.warning("请输入你的实战回击话术");
+    return;
+  }
+  rpLoading.value = true;
+  try {
+    rpData.value = await runAdvisorCallRoleplay({
+      sessionId: rpData.value?.sessionId,
+      callId: props.callId,
+      opportunityId: props.opportunityId,
+      advisorReply: rpInput.value.trim()
+    });
+    rpInput.value = "";
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || "对练评分失败");
+  } finally {
+    rpLoading.value = false;
+  }
+}
+
+function triggerTabLoad(tab: AdvisorAiTab) {
+  if (tab === "battle" && props.opportunityId && battleData.value?.opportunityId !== props.opportunityId) {
+    void loadBattleCard(false);
+  } else if (tab === "crm" && props.opportunityId && crmPreview.value?.opportunityId !== props.opportunityId) {
+    void loadCrmSyncPreview();
+  } else if (tab === "proposal" && props.opportunityId && propData.value?.opportunityId !== props.opportunityId) {
+    void loadProposalCard();
+  } else if (tab === "roleplay" && (!rpData.value || rpData.value.callId !== props.callId || rpData.value.opportunityId !== props.opportunityId)) {
+    void startRealRoleplay();
+  }
+}
+
+watch(
+  () => [props.modelValue, props.initialTab, props.opportunityId, props.callId] as const,
+  ([open, tab]) => {
+    if (!open) return;
+    const nextTab: AdvisorAiTab = tab || (props.opportunityId ? "battle" : "reply");
+    activeTab.value = nextTab;
+    triggerTabLoad(nextTab);
+  }
+);
+
+watch(activeTab, (t) => {
+  if (props.modelValue) triggerTabLoad(t);
+});
+</script>
+
+<template>
+  <el-drawer
+    :model-value="modelValue"
+    :title="drawerTitle"
+    size="760px"
+    append-to-body
+    @update:model-value="emit('update:modelValue', $event)"
+  >
+    <div class="tk-root">
+      <!-- 顶部极简 5 模式切换 -->
+      <el-segmented
+        v-model="activeTab"
+        :options="[
+          { label: '30秒战前卡', value: 'battle', disabled: !opportunityId },
+          { label: '秒回外挂', value: 'reply' },
+          { label: '零打字回写CRM', value: 'crm', disabled: !opportunityId },
+          { label: '算价方案卡', value: 'proposal', disabled: !opportunityId },
+          { label: '真实客户对练', value: 'roleplay' }
+        ]"
+      />
+
+      <!-- ==================== 1. 30 秒极速战前简报 ==================== -->
+      <div v-if="activeTab === 'battle'" v-loading="battleLoading" element-loading-text="正在生成30秒战前简报…" class="tk-pane">
+        <template v-if="battleData">
+          <div class="tk-summary">
+            <div>
+              <div class="tk-title">{{ battleData.oneLineStatus }}</div>
+              <div class="tk-sub">
+                {{ battleData.customerName }} {{ battleData.phoneMasked ? `(${battleData.phoneMasked})` : "" }}
+                · 引擎：{{ battleData.aiSource.startsWith("LLM:") ? battleData.aiSource.slice(4) : "规则引擎" }}
+              </div>
+            </div>
+            <div class="tk-right">
+              <div class="tk-win" :class="battleData.winProbabilityPct >= 75 ? 'ok' : battleData.winProbabilityPct >= 50 ? 'warn' : 'bad'">
+                {{ battleData.winProbabilityPct }}%
+              </div>
+              <el-button size="small" :loading="battleLoading" @click="loadBattleCard(true)">刷新</el-button>
+            </div>
+          </div>
+
+          <div class="tk-card">
+            <div class="tk-lbl">上回卡在哪里</div>
+            <div class="tk-txt">{{ battleData.lastStuckPoint }}</div>
+          </div>
+
+          <div class="tk-card">
+            <div class="tk-head">
+              <span class="tk-lbl" style="margin: 0">开口第一句话（接通/见面照念）</span>
+              <el-button size="small" type="primary" plain @click="copyText(battleData.openingHook, '开口破冰话术')">复制</el-button>
+            </div>
+            <div class="tk-quote">{{ battleData.openingHook }}</div>
+          </div>
+
+          <div v-if="battleData.decisionMakers?.length" class="tk-card">
+            <div class="tk-lbl">家庭决策人速览</div>
+            <div class="dm-grid">
+              <div v-for="(m, i) in battleData.decisionMakers" :key="i" class="dm-item">
+                <div class="tk-head">
+                  <strong>{{ m.roleName }}</strong>
+                  <span class="badge" :class="m.stance.includes('支持') ? 'ok' : m.stance.includes('卡点') ? 'bad' : 'warn'">{{ m.stance }}</span>
+                </div>
+                <div class="tk-mini"><span class="k">在意</span>{{ m.keyFocus }}</div>
+                <div class="tk-mini"><span class="k">最怕</span>{{ m.fearPoint }}</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="tk-card">
+              <div class="tk-lbl">今天必问 3 个推进问题</div>
+              <ol class="tk-list">
+                <li v-for="(q, i) in battleData.threeMustAskQuestions" :key="i">{{ q }}</li>
+              </ol>
+            </div>
+            <div class="tk-card">
+              <div class="tk-lbl">禁区红线（千万别提）</div>
+              <ul class="tk-list is-bad">
+                <li v-for="(r, i) in battleData.redLinesDoNotMention" :key="i">{{ r }}</li>
+              </ul>
+            </div>
+          </div>
+
+          <div v-if="battleData.recommendedUnits?.length" class="tk-card">
+            <div class="tk-lbl">今日主推匹配房源</div>
+            <div v-for="u in battleData.recommendedUnits" :key="u.unitId" class="unit-row">
+              <strong>{{ u.projectName }} {{ u.unitLabel }}</strong>
+              <span class="tk-sub">{{ u.layoutText }} · {{ u.areaSqm || "-" }}㎡ · 总价 {{ fmtWan(u.totalPrice) }}</span>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- ==================== 2. 事中·微信/谈单秒回外挂 ==================== -->
+      <div v-else-if="activeTab === 'reply'" v-loading="replyLoading" element-loading-text="AI 正在结合客户画像生成3版高情商回复…" class="tk-pane">
+        <div class="tk-card">
+          <div class="tk-head" style="margin-bottom: 10px">
+            <el-radio-group v-model="replyMode" size="small">
+              <el-radio-button value="text">粘贴客户原话</el-radio-button>
+              <el-radio-button value="screenshot">上传微信截图识图</el-radio-button>
+            </el-radio-group>
+            <el-select v-model="replyScene" size="small" style="width: 118px">
+              <el-option label="微信聊天" value="WECHAT" />
+              <el-option label="电话中" value="CALL" />
+              <el-option label="现场带看" value="ONSITE" />
+              <el-option label="坐下谈单" value="NEGOTIATION" />
+            </el-select>
+          </div>
+
+          <template v-if="replyMode === 'text'">
+            <el-input
+              v-model="replyInput"
+              type="textarea"
+              :rows="3"
+              placeholder="把客户刚发来的微信砍价、比竞品、嫌噪音或推脱原话贴在这里…"
+            />
+            <div class="sample-pills">
+              <el-button
+                v-for="(s, idx) in replyQuickSamples"
+                :key="idx"
+                size="small"
+                plain
+                @click="replyInput = s"
+              >
+                示例{{ idx + 1 }}
+              </el-button>
+              <el-button type="primary" size="small" style="margin-left: auto" :loading="replyLoading" @click="runReplyCopilot">
+                3秒生成3版回复
+              </el-button>
+            </div>
+          </template>
+          <template v-else>
+            <div class="tk-sub" style="margin-bottom: 8px">直接上传客户发来的微信截图，AI 自动识别左侧客户气泡并立刻生成 3 种风格回复。</div>
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/*" @change="onPickReplyImage" />
+              <el-button type="primary" size="small" :loading="replyLoading" @click="runReplyCopilot">识图并生成3版回复</el-button>
+            </div>
+            <img v-if="replyImagePreview" :src="replyImagePreview" alt="截图预览" class="img-preview" />
+          </template>
+        </div>
+
+        <template v-if="replyData">
+          <div class="tk-card">
+            <div class="tk-head">
+              <span class="tk-lbl" style="margin: 0">潜台词拆穿 & 雷区提醒</span>
+              <span class="tk-sub">{{ replyData.aiSource.startsWith("LLM:") ? replyData.aiSource.slice(4) : "规则引擎" }}</span>
+            </div>
+            <div class="tk-mini"><span class="k">潜台词</span>{{ replyData.customerSubtext }}</div>
+            <div class="tk-mini" style="margin-top: 6px; color: #b91c1c"><span class="k is-bad">千万别回</span>{{ replyData.doNotSay }}</div>
+          </div>
+
+          <div class="reply-stack">
+            <div v-for="opt in replyData.replies" :key="opt.styleKey" class="tk-card">
+              <div class="tk-head">
+                <div>
+                  <strong style="font-size: 13.5px">{{ opt.styleLabel }}</strong>
+                  <span class="tk-sub" style="margin-left: 8px">{{ opt.strategyTip }}</span>
+                </div>
+                <el-button size="small" type="primary" plain @click="copyText(opt.script, opt.styleLabel)">一键复制</el-button>
+              </div>
+              <div class="tk-quote">{{ opt.script }}</div>
+            </div>
+          </div>
+
+          <div v-if="replyData.competitorCounterCard?.length" class="tk-card">
+            <div class="tk-lbl">竞品反杀硬核抓手</div>
+            <ul class="tk-list">
+              <li v-for="(c, i) in replyData.competitorCounterCard" :key="i">{{ c }}</li>
+            </ul>
+          </div>
+        </template>
+      </div>
+
+      <!-- ==================== 3. 事后·零打字一键回写 CRM ==================== -->
+      <div v-else-if="activeTab === 'crm'" v-loading="crmLoading" element-loading-text="正在从录音与微信提炼CRM变更…" class="tk-pane">
+        <div class="tk-summary">
+          <div>
+            <div class="tk-title">零打字 · AI 自动提炼 CRM 档案变更</div>
+            <div class="tk-sub">
+              已扫描该客户最新通话/带看/谈单录音与微信记录 · 核对无误后一键同步，自动顺延私客保护期
+            </div>
+          </div>
+          <el-button size="small" :loading="crmLoading" @click="loadCrmSyncPreview">重新提取</el-button>
+        </div>
+
+        <div v-if="crmPreview" class="tk-card">
+          <el-form label-width="102px" size="small">
+            <el-row :gutter="10">
+              <el-col :span="12">
+                <el-form-item label="预算下限(元)">
+                  <el-input-number v-model="crmForm.budgetMin" :step="100000" style="width: 100%" />
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="预算上限(元)">
+                  <el-input-number v-model="crmForm.budgetMax" :step="100000" style="width: 100%" />
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="首付上限(元)">
+                  <el-input-number v-model="crmForm.downPaymentMax" :step="100000" style="width: 100%" />
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="月供上限(元)">
+                  <el-input-number v-model="crmForm.monthlyPayMax" :step="1000" style="width: 100%" />
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-form-item label="意向星级">
+              <el-rate v-model="crmForm.intentLevel" />
+              <span class="tk-sub" style="margin-left: 8px">{{ crmForm.intentBasis }}</span>
+            </el-form-item>
+            <el-form-item label="核心卡点">
+              <el-input v-model="crmForm.blockersText" />
+            </el-form-item>
+            <el-form-item label="下一步动作">
+              <el-input v-model="crmForm.nextAction" />
+            </el-form-item>
+            <el-form-item v-if="crmForm.preferences.length" label="新增客户偏好">
+              <div style="display: flex; flex-direction: column; gap: 6px; width: 100%">
+                <div v-for="(p, idx) in crmForm.preferences" :key="idx" class="pref-line">
+                  <el-tag size="small" effect="plain">{{ p.proposerLabel }}</el-tag>
+                  <span>{{ p.content }}</span>
+                  <el-button link type="danger" size="small" @click="crmForm.preferences.splice(idx, 1)">删</el-button>
+                </div>
+              </div>
+            </el-form-item>
+            <el-form-item label="自动建待办">
+              <div style="width: 100%; display: flex; flex-direction: column; gap: 6px">
+                <el-switch v-model="crmForm.createWorkPlan" active-text="同步写入我的今日/日程工作计划（带提前30分钟提醒）" />
+                <el-input v-if="crmForm.createWorkPlan" v-model="crmForm.workPlanTitle" placeholder="待办标题" />
+              </div>
+            </el-form-item>
+            <el-form-item label="自动写跟进">
+              <div style="width: 100%; display: flex; flex-direction: column; gap: 6px">
+                <el-switch v-model="crmForm.writeFollowUp" active-text="同步归档规范跟进记录并顺延保护期" />
+                <el-input v-if="crmForm.writeFollowUp" v-model="crmForm.followUpSummary" type="textarea" :rows="3" />
+              </div>
+            </el-form-item>
+          </el-form>
+          <div style="display: flex; justify-content: flex-end; margin-top: 8px">
+            <el-button type="primary" :loading="crmApplying" @click="submitCrmSync">一键回写 CRM 档案与待办</el-button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== 4. 客户专属《置业算价对比方案卡》 ==================== -->
+      <div v-else-if="activeTab === 'proposal'" v-loading="propLoading" element-loading-text="正在拉取在售销控并测算专属置业方案…" class="tk-pane">
+        <div class="prop-bar">
+          <span class="tk-mini">首付</span>
+          <el-select v-model="propForm.downPaymentPct" size="small" style="width: 82px">
+            <el-option :value="15" label="15%" />
+            <el-option :value="20" label="20%" />
+            <el-option :value="30" label="30%" />
+            <el-option :value="40" label="40%" />
+          </el-select>
+          <span class="tk-mini">年限</span>
+          <el-select v-model="propForm.loanYears" size="small" style="width: 82px">
+            <el-option :value="20" label="20年" />
+            <el-option :value="25" label="25年" />
+            <el-option :value="30" label="30年" />
+          </el-select>
+          <span class="tk-mini">利率%</span>
+          <el-input-number v-model="propForm.annualRatePct" :min="1.5" :max="6.5" :step="0.05" :precision="2" size="small" style="width: 98px" />
+          <el-button type="primary" size="small" :loading="propLoading" @click="loadProposalCard">重新测算</el-button>
+          <el-button v-if="propData" type="success" size="small" plain @click="copyText(propData.wechatShareText, '专属置业算价方案')">
+            复制发微信
+          </el-button>
+          <el-button v-if="propData" type="primary" size="small" plain @click="openProposalPoster">
+            生成微信算价海报
+          </el-button>
+        </div>
+
+        <template v-if="propData">
+          <div class="proposal-sheet">
+            <div class="ps-head">
+              <div class="ps-title">{{ propData.headline }}</div>
+              <div class="ps-meta">专属置业顾问：{{ propData.advisorName }} · 按揭口径：首付 {{ propData.downPaymentPct }}% / {{ propData.loanYears }} 年 / 利率 {{ propData.annualRatePct }}%</div>
+            </div>
+            <p class="tk-txt" style="margin: 10px 0">{{ propData.tailoredPitch }}</p>
+
+            <el-table v-if="propData.units?.length" :data="propData.units" size="small" border>
+              <el-table-column prop="projectName" label="项目" min-width="100" />
+              <el-table-column prop="unitLabel" label="房号" width="95" />
+              <el-table-column label="户型/面积" width="110">
+                <template #default="{ row }">{{ row.layoutText }} · {{ row.areaSqm || "-" }}㎡</template>
+              </el-table-column>
+              <el-table-column label="总价" width="88">
+                <template #default="{ row }"><strong>{{ fmtWan(row.totalPrice) }}</strong></template>
+              </el-table-column>
+              <el-table-column label="参考首付" width="90">
+                <template #default="{ row }">{{ fmtWan(row.downPaymentAmount) }}</template>
+              </el-table-column>
+              <el-table-column label="参考月供" width="95">
+                <template #default="{ row }"><strong>¥{{ Number(row.monthlyPayment || 0).toLocaleString() }}</strong></template>
+              </el-table-column>
+            </el-table>
+
+            <ul v-if="propData.competitorEdge?.length" class="tk-list" style="margin-top: 10px">
+              <li v-for="(e, i) in propData.competitorEdge" :key="i">{{ e }}</li>
+            </ul>
+          </div>
+
+          <div class="tk-card">
+            <div class="tk-head">
+              <span class="tk-lbl" style="margin: 0">微信转发排版全文</span>
+              <el-button size="small" type="primary" plain @click="copyText(propData.wechatShareText, '专属置业方案')">一键复制</el-button>
+            </div>
+            <pre class="share-pre">{{ propData.wechatShareText }}</pre>
+          </div>
+        </template>
+      </div>
+
+      <!-- ==================== 5. 基于真实录音的 AI 刁钻客户对练 ==================== -->
+      <div v-else v-loading="rpLoading" element-loading-text="AI 客户与销冠教练正在拆招评分…" class="tk-pane">
+        <template v-if="rpData">
+          <div class="tk-summary">
+            <div>
+              <div class="tk-title">{{ rpData.personaTitle }}</div>
+              <div class="tk-sub">{{ rpData.scenarioBrief }}</div>
+            </div>
+            <div class="tk-right">
+              <el-tag v-if="rpData.roundNo > 0" :type="rpData.passed ? 'success' : 'warning'" effect="dark">
+                {{ rpData.passed ? `已通关 · ${rpData.coachScore}分` : `第${rpData.roundNo}轮 · ${rpData.coachScore}分` }}
+              </el-tag>
+              <el-button size="small" @click="startRealRoleplay">重新开局</el-button>
+            </div>
+          </div>
+
+          <div v-if="rpData.originalWeakQuote" class="tk-card">
+            <div class="tk-mini"><span class="k is-bad">上次丢分点</span>{{ rpData.originalWeakQuote }}</div>
+          </div>
+
+          <div class="rp-stream">
+            <div v-for="(turn, idx) in rpData.history" :key="idx" class="rp-row" :class="turn.role === 'advisor' ? 'is-adv' : 'is-buyer'">
+              <div class="rp-who">
+                {{ turn.role === "buyer" ? "真实客户（AI 扮演）" : "我（置业顾问）" }}
+                <span v-if="turn.score != null" class="badge" :class="turn.score >= 80 ? 'ok' : 'warn'" style="margin-left: 6px">
+                  {{ turn.score }}分 · {{ turn.coachTip }}
+                </span>
+              </div>
+              <div class="rp-bubble">{{ turn.content }}</div>
+            </div>
+          </div>
+
+          <div class="tk-card">
+            <div class="tk-lbl">销冠教练实时点评 & 示范回击</div>
+            <div v-for="(g, i) in rpData.coachGoodPoints" :key="'g' + i" class="tk-mini"><span class="k">亮点</span>{{ g }}</div>
+            <div v-for="(gap, i) in rpData.coachGaps" :key="'b' + i" class="tk-mini" style="margin-top: 4px"><span class="k is-bad">缺口</span>{{ gap }}</div>
+            <div v-if="rpData.championCounterScript" class="tk-quote" style="margin-top: 8px">
+              <div class="tk-head" style="margin-bottom: 4px">
+                <strong style="font-size: 12px; color: #1d4ed8">销冠示范回击</strong>
+                <el-button size="small" link type="primary" @click="copyText(rpData.championCounterScript, '销冠示范回击')">复制</el-button>
+              </div>
+              {{ rpData.championCounterScript }}
+            </div>
+          </div>
+
+          <div class="rp-composer">
+            <el-input
+              v-model="rpInput"
+              type="textarea"
+              :rows="2"
+              placeholder="输入你的现场回击话术（≥80分即通关，Ctrl+Enter 发送）…"
+              @keydown.ctrl.enter="sendRoleplayTurn"
+            />
+            <el-button type="primary" :loading="rpLoading" @click="sendRoleplayTurn">发送回击并评分</el-button>
+          </div>
+        </template>
+      </div>
+    </div>
+    <ReSalesPosterDialog v-model="posterVisible" :payload="posterPayload" />
+  </el-drawer>
+</template>
+
+<style scoped>
+.tk-root { display: flex; flex-direction: column; gap: 14px; color: #0f172a; }
+.tk-pane { display: flex; flex-direction: column; gap: 12px; min-height: 240px; }
+.tk-summary {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 12px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; flex-wrap: wrap;
+}
+.tk-title { font-size: 15px; font-weight: 600; color: #0f172a; }
+.tk-sub { font-size: 12px; color: #64748b; margin-top: 2px; }
+.tk-right { display: flex; align-items: center; gap: 10px; }
+.tk-win { font-size: 22px; font-weight: 700; }
+.tk-win.ok { color: #16a34a; }
+.tk-win.warn { color: #d97706; }
+.tk-win.bad { color: #dc2626; }
+.tk-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; }
+.tk-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.tk-lbl { font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 8px; }
+.tk-txt { font-size: 13.5px; color: #1e293b; line-height: 1.65; }
+.tk-mini { font-size: 12.5px; color: #334155; line-height: 1.6; }
+.tk-quote {
+  background: #f8fafc; border-left: 3px solid #2563eb; padding: 10px 12px;
+  border-radius: 6px; font-size: 13px; color: #0f172a; line-height: 1.65;
+}
+.k {
+  display: inline-block; font-size: 11px; font-weight: 600; color: #475569;
+  background: #e2e8f0; padding: 0 6px; border-radius: 4px; margin-right: 6px;
+}
+.k.is-bad { background: #fee2e2; color: #b91c1c; }
+.badge { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; }
+.badge.ok { background: #dcfce7; color: #15803d; }
+.badge.warn { background: #fef3c7; color: #b45309; }
+.badge.bad { background: #fee2e2; color: #b91c1c; }
+.dm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.dm-item { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; }
+.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.tk-list { margin: 0; padding-left: 18px; font-size: 13px; color: #1e293b; line-height: 1.7; }
+.tk-list.is-bad li::marker { color: #dc2626; }
+.unit-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+.unit-row:last-child { border-bottom: none; }
+.sample-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.img-preview { margin-top: 8px; max-height: 180px; border-radius: 6px; border: 1px solid #e2e8f0; display: block; }
+.reply-stack { display: flex; flex-direction: column; gap: 10px; }
+.pref-line { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #1e293b; }
+.prop-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; }
+.proposal-sheet { background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px; }
+.ps-head { border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; }
+.ps-title { font-size: 16px; font-weight: 700; color: #0f172a; }
+.ps-meta { font-size: 12px; color: #64748b; margin-top: 4px; }
+.share-pre { margin: 0; white-space: pre-wrap; font-family: inherit; font-size: 13px; color: #1e293b; line-height: 1.65; background: #f8fafc; padding: 10px 12px; border-radius: 6px; }
+.rp-stream { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.rp-row { display: flex; flex-direction: column; max-width: 86%; }
+.rp-row.is-buyer { align-self: flex-start; }
+.rp-row.is-adv { align-self: flex-end; align-items: flex-end; }
+.rp-who { font-size: 11.5px; color: #64748b; margin-bottom: 3px; }
+.rp-bubble { padding: 9px 12px; border-radius: 8px; font-size: 13px; line-height: 1.55; background: #fff; border: 1px solid #e2e8f0; }
+.rp-row.is-adv .rp-bubble { background: #dcfce7; border-color: #bbf7d0; }
+.rp-composer { display: flex; gap: 8px; align-items: flex-end; }
+</style>

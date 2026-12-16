@@ -30,7 +30,7 @@ const keyword = ref<string>(saved?.keyword || "");
 const mode = ref<string>(saved?.mode || "");
 const pickedId = ref<number | undefined>(Number(saved ? saved.id : route?.query?.pin) || undefined);
 const restoredTab = saved?.tab || route?.query?.mapTab;
-function mapTab(value: unknown): "model"|"inventory"|"nearby"|"facts" {return value==="nearby"||value==="model"||value==="inventory"?value:"facts";}
+function mapTab(value: unknown): "model"|"inventory"|"nearby"|"facts"|"floorplans" {return value==="nearby"||value==="model"||value==="inventory"||value==="floorplans"?value:"facts";}
 const pickedTab=ref(mapTab(restoredTab));
 const pickedBuilding = ref(String(saved?.building || route?.query?.mapBuilding || ""));
 const pickedSaleable = ref(saved ? saved.saleable === true : route?.query?.mapSaleable === "1");
@@ -352,7 +352,7 @@ defineExpose({ reveal, refreshInventory });
         <span v-else-if="ready && filtered">没有匹配的在售项目 <button type="button" @click="resetFilters">清除筛选</button></span>
         <span v-else-if="ready">本市尚未登记在售项目</span>
         <button v-if="auth.hasPermission('biz_real_estate:governance')" type="button"
-          @click="router.push('/apps/real_estate/settings/integrations#sales-cities')">管理在售城市</button>
+          @click="router.push('/apps/real_estate/settings/policies')">渠道治理规则</button>
         <button type="button" class="finder-refresh" aria-label="刷新项目" title="刷新项目" @click="refresh"><el-icon><Refresh /></el-icon></button>
       </div>
       <div v-if="dataIssue || citiesIssue || configIssue" class="finder-issue" role="alert">

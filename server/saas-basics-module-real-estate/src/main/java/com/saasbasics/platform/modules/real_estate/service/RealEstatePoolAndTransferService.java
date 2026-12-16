@@ -13,6 +13,7 @@ import com.saasbasics.platform.modules.real_estate.mapper.*;
 import com.saasbasics.platform.outbox.PlatformOutboxService;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -33,7 +34,34 @@ public class RealEstatePoolAndTransferService {
     private final RealEstateSecurityService securityService;
     private final ObjectProvider<CurrentDepartmentResolver> departmentResolverProvider;
     private final ObjectProvider<PlatformOutboxService> outboxProvider;
+    private final ObjectProvider<RealEstateAiConversionService> aiConversionProvider;
     private final ObjectMapper objectMapper;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public RealEstatePoolAndTransferService(
+            RePoolConfigMapper poolConfigMapper,
+            ReOpportunityMapper opportunityMapper,
+            ReOpportunityAssignmentMapper assignmentMapper,
+            ReContributionEventMapper contributionMapper,
+            ReVisitAppointmentMapper visitMapper,
+            ReTenantConfigMapper tenantConfigMapper,
+            RealEstateSecurityService securityService,
+            ObjectProvider<CurrentDepartmentResolver> departmentResolverProvider,
+            ObjectProvider<PlatformOutboxService> outboxProvider,
+            ObjectProvider<RealEstateAiConversionService> aiConversionProvider,
+            ObjectMapper objectMapper) {
+        this.poolConfigMapper = poolConfigMapper;
+        this.opportunityMapper = opportunityMapper;
+        this.assignmentMapper = assignmentMapper;
+        this.contributionMapper = contributionMapper;
+        this.visitMapper = visitMapper;
+        this.tenantConfigMapper = tenantConfigMapper;
+        this.securityService = securityService;
+        this.departmentResolverProvider = departmentResolverProvider;
+        this.outboxProvider = outboxProvider;
+        this.aiConversionProvider = aiConversionProvider;
+        this.objectMapper = objectMapper;
+    }
 
     public RealEstatePoolAndTransferService(
             RePoolConfigMapper poolConfigMapper,
@@ -46,16 +74,8 @@ public class RealEstatePoolAndTransferService {
             ObjectProvider<CurrentDepartmentResolver> departmentResolverProvider,
             ObjectProvider<PlatformOutboxService> outboxProvider,
             ObjectMapper objectMapper) {
-        this.poolConfigMapper = poolConfigMapper;
-        this.opportunityMapper = opportunityMapper;
-        this.assignmentMapper = assignmentMapper;
-        this.contributionMapper = contributionMapper;
-        this.visitMapper = visitMapper;
-        this.tenantConfigMapper = tenantConfigMapper;
-        this.securityService = securityService;
-        this.departmentResolverProvider = departmentResolverProvider;
-        this.outboxProvider = outboxProvider;
-        this.objectMapper = objectMapper;
+        this(poolConfigMapper, opportunityMapper, assignmentMapper, contributionMapper, visitMapper,
+                tenantConfigMapper, securityService, departmentResolverProvider, outboxProvider, null, objectMapper);
     }
 
     @Transactional
@@ -115,10 +135,19 @@ public class RealEstatePoolAndTransferService {
     }
 
     public long countPoolOpportunities() {
+        AuthPrincipal actor = requirePrincipal();
         var pools = listPools().stream().map(RePoolConfigEntity::getId).toList();
-        return pools.isEmpty() ? 0 : opportunityMapper.selectCount(new LambdaQueryWrapper<ReOpportunityEntity>()
-                .eq(ReOpportunityEntity::getTenantId, requirePrincipal().tenantId()).eq(ReOpportunityEntity::getDeleted, 0)
-                .eq(ReOpportunityEntity::getInPool, 1).in(ReOpportunityEntity::getCurrentPoolId, pools));
+        if (pools.isEmpty()) return 0;
+        LocalDateTime now = LocalDateTime.now();
+        return opportunityMapper.selectCount(new LambdaQueryWrapper<ReOpportunityEntity>()
+                .eq(ReOpportunityEntity::getTenantId, actor.tenantId())
+                .eq(ReOpportunityEntity::getDeleted, 0)
+                .eq(ReOpportunityEntity::getInPool, 1)
+                .in(ReOpportunityEntity::getCurrentPoolId, pools)
+                .and(w -> w.isNull(ReOpportunityEntity::getExcludedReclaimUserId)
+                        .or().ne(ReOpportunityEntity::getExcludedReclaimUserId, actor.userId())
+                        .or().isNull(ReOpportunityEntity::getExcludedReclaimUntil)
+                        .or().le(ReOpportunityEntity::getExcludedReclaimUntil, now)));
     }
 
     public List<AssignmentResponse> listPendingAssignments() {
@@ -273,7 +302,7 @@ public class RealEstatePoolAndTransferService {
         Long targetPool = req.poolId();
         if (targetPool == null) {
             var choices = listPools();
-            if (choices.size() != 1) throw new BizException("POOL_REQUIRED", "请选择目标公海");
+            if (choices.isEmpty()) throw new BizException("POOL_REQUIRED", "当前岗位没有可用公海池，请联系管理员配置");
             targetPool = choices.getFirst().getId();
         }
         RePoolConfigEntity pool = poolConfigMapper.selectById(targetPool);
@@ -325,6 +354,13 @@ public class RealEstatePoolAndTransferService {
 
         securityService.recordAudit(tenantId, actor, "OPPORTUNITY_DROP_TO_POOL",
                 "RE_OPPORTUNITY", String.valueOf(opportunityId), "{\"poolId\":" + pool.getId() + "}");
+        enqueueOutbox(tenantId, "RE_POOL_DROPPED", opportunityId, Map.of(
+                "opportunityId", opportunityId, "poolId", pool.getId(), "droppedBy", actor.userId()));
+        RealEstateAiConversionService aiConv = aiConversionProvider != null ? aiConversionProvider.getIfAvailable() : null;
+        if (aiConv != null) {
+            aiConv.inspectTextForBypassRisk(tenantId, opportunityId, opp.getTitle(), actor.userId(),
+                    actor.username(), "投入公海说明", req.reason());
+        }
         return toAssignmentResponse(rec);
     }
 
@@ -334,7 +370,86 @@ public class RealEstatePoolAndTransferService {
         int safeSize = Math.min(Math.max(size, 1), 100);
         long offset = (long) (Math.max(page, 1) - 1) * safeSize;
         var pools = listPools().stream().map(RePoolConfigEntity::getId).filter(id -> poolId == null || id.equals(poolId)).toList();
-        return pools.isEmpty() ? List.of() : opportunityMapper.poolCards(tenantId, pools, offset, safeSize);
+        if (pools.isEmpty()) return List.of();
+        List<PoolOpportunityCardResponse> rawCards = opportunityMapper.poolCards(tenantId, pools, offset, safeSize);
+        if (rawCards.isEmpty()) return List.of();
+        Map<Long, ReOpportunityEntity> oppMap = new HashMap<>();
+        for (ReOpportunityEntity o : opportunityMapper.selectBatchIds(
+                rawCards.stream().map(PoolOpportunityCardResponse::opportunityId).toList())) {
+            if (o != null && tenantId.equals(o.getTenantId())) {
+                oppMap.put(o.getId(), o);
+            }
+        }
+        LocalDateTime now = LocalDateTime.now();
+        return rawCards.stream()
+                .map(c -> enrichPoolCardAi(c, oppMap.get(c.opportunityId()), actor.userId(), now))
+                .toList();
+    }
+
+    private String formatBudgetBandReadable(String raw) {
+        if (raw == null || raw.isBlank()) return "预算面议";
+        String cleaned = raw.replace("CNY", "").replace("RMB", "").trim();
+        if (cleaned.isEmpty()) return "预算面议";
+        String[] parts = cleaned.split("\\s+");
+        List<String> formatted = new ArrayList<>();
+        for (String p : parts) {
+            try {
+                java.math.BigDecimal v = new java.math.BigDecimal(p);
+                if (v.compareTo(java.math.BigDecimal.ZERO) > 0) {
+                    if (v.compareTo(java.math.BigDecimal.valueOf(10000)) >= 0) {
+                        formatted.add(v.divide(java.math.BigDecimal.valueOf(10000), 1, java.math.RoundingMode.HALF_UP)
+                                .stripTrailingZeros().toPlainString() + "万");
+                    } else {
+                        formatted.add(v.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString() + "元");
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+        if (formatted.isEmpty()) return "预算面议";
+        return formatted.size() == 1 ? formatted.get(0) : formatted.get(0) + " ~ " + formatted.get(1);
+    }
+
+    private PoolOpportunityCardResponse enrichPoolCardAi(
+            PoolOpportunityCardResponse c, ReOpportunityEntity opp, Long viewerUserId, LocalDateTime now) {
+        int score = 58;
+        String ch = c.originChannel() != null ? c.originChannel().toUpperCase(Locale.ROOT) : "";
+        String stg = c.stage() != null ? c.stage().toUpperCase(Locale.ROOT) : "";
+        String reason = c.dropReason() != null ? c.dropReason() : "";
+        boolean hasBudget = c.budgetBand() != null && !c.budgetBand().isBlank() && !c.budgetBand().trim().equals("CNY");
+        if (ch.startsWith("COMPANY")) score += 12;
+        if (hasBudget) score += 10;
+        if (Set.of("VISITING", "NEGOTIATING", "INTENT").contains(stg)) score += 15;
+        else if ("CONTACTED".equals(stg)) score += 6;
+        if (reason.contains("暂缓") || reason.contains("预算") || reason.contains("未接通")) score += 5;
+        score = Math.min(96, Math.max(40, score));
+
+        String tag = score >= 80 ? "AI高潜错杀" : (score >= 68 ? "预算明确可激活" : "常规轮转");
+        String hook;
+        if (Set.of("VISITING", "NEGOTIATING", "INTENT").contains(stg)) {
+            hook = "曾推进至「" + stg + "」阶段，建议抢入后直接发同板块特价房源与新算价单切入";
+        } else if (reason.contains("预算")) {
+            hook = "因预算差落海，建议用相邻板块低总价高得房率新盘重新匹配激活";
+        } else if (reason.contains("未接通")) {
+            hook = "原顾问电联未通，建议错峰晚 19:30 拨打并同步发送微信简版户型卡";
+        } else {
+            hook = "建议抢入后 30 分钟内发送渠道团购专享房源清单快速破冰";
+        }
+        boolean blocked = opp != null
+                && Objects.equals(opp.getExcludedReclaimUserId(), viewerUserId)
+                && opp.getExcludedReclaimUntil() != null
+                && opp.getExcludedReclaimUntil().isAfter(now);
+        LocalDateTime blockedUntil = blocked ? opp.getExcludedReclaimUntil() : null;
+        String blockReason = blocked
+                ? "您刚释放该客户，防刷冷却至 " + blockedUntil.format(DateTimeFormatter.ofPattern("MM-dd HH:mm")) + " 后可回领（其他同事可直接抢入）"
+                : null;
+
+        return new PoolOpportunityCardResponse(
+                c.opportunityId(), c.opportunityCode(), c.title(), c.stage(),
+                formatBudgetBandReadable(c.budgetBand()), c.dropReason(), c.nextAction(), c.protectionUntil(),
+                c.poolId(), c.originChannel(), c.originalSource(), c.prevOwnerUserName(),
+                c.droppedAt(), c.poolName(), score, tag, hook,
+                !blocked, blockedUntil, blockReason
+        );
     }
 
     private void syncBusinessOwner(Long tenantId, ReOpportunityEntity opp) {
@@ -368,13 +483,23 @@ public class RealEstatePoolAndTransferService {
         }
 
         LocalDateTime now = LocalDateTime.now();
+        if (Objects.equals(opp.getExcludedReclaimUserId(), actor.userId())
+                && opp.getExcludedReclaimUntil() != null
+                && opp.getExcludedReclaimUntil().isAfter(now)) {
+            throw new BizException(
+                    "POOL_RECLAIM_COOLDOWN",
+                    "您刚释放该客户，防刷冷却期内不可回领（"
+                            + opp.getExcludedReclaimUntil().format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
+                            + " 后可再次认领），其他同事可直接抢入");
+        }
         LocalDateTime protectionUntil = now.plusDays(protectDays);
         Long claimerDeptId = resolveDeptId(tenantId, actor.userId());
+        String claimerDisplayName = (actor.nickname() != null && !actor.nickname().isBlank()) ? actor.nickname() : actor.username();
 
         int affected = opportunityMapper.claimFromPoolAtomic(
-                tenantId, opportunityId, actor.userId(), actor.username(), claimerDeptId, protectionUntil, now);
+                tenantId, opportunityId, actor.userId(), claimerDisplayName, claimerDeptId, protectionUntil, now);
         if (affected == 0) {
-            throw new BizException("POOL_CLAIM_CONFLICT", "认领失败：机会已被他人抢先认领或当前人员受回领限制");
+            throw new BizException("POOL_CLAIM_CONFLICT", "手慢一步：该客户已被其他同事抢先认领");
         }
 
         syncBusinessOwner(tenantId, opp);
@@ -395,7 +520,7 @@ public class RealEstatePoolAndTransferService {
         claimRec.setUpdatedBy(actor.userId());
         assignmentMapper.insert(claimRec);
 
-        recordContribution(tenantId, opportunityId, actor.userId(), actor.username(),
+        recordContribution(tenantId, opportunityId, actor.userId(), claimerDisplayName,
                 claimerDeptId, "POOL_CLAIMER", "CLAIM", "CLAIM-" + claimRec.getId(), now);
         enqueueOutbox(tenantId, "RE_POOL_CLAIMED", opportunityId, Map.of(
                 "opportunityId", opportunityId, "claimerUserId", actor.userId(), "revision",opp.getVersion()+1));

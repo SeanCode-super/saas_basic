@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import { useRoute } from "vue-router";
 import { ElMessage } from "element-plus";
 import {
+  askPublicReAdvisor,
   submitPublicReShareFeedback,
   viewPublicReShare,
+  type ReAiPublicAdvisorResult,
   type RePublicShareGuestView
 } from "@/api/modules/real-estate";
+import { pingPublicShareRadar } from "@/api/modules/real-estate-commercial";
 import { familyShareNotes, summarizeShareReactions, type UnitReactionKind } from "@/utils/re-share-feedback";
 import { formatExactMoney } from "@/utils/re-money";
 
@@ -23,11 +26,67 @@ const reactionSummary = computed(() => summarizeShareReactions(shareData.value?.
 const loading = ref(false);
 const shareData = ref<RePublicShareGuestView | null>(null);
 const errorMsg = ref("");
+const aiQuestion = ref("");
+const aiAsking = ref(false);
+const aiAnswer = ref<ReAiPublicAdvisorResult | null>(null);
+const fpPreviewVisible = ref(false);
+const fpPreviewImage = ref("");
+const fpPreviewTitle = ref("");
+let stayTimer: ReturnType<typeof setInterval> | null = null;
+let staySeconds = 0;
 
-function toggleReaction(unitLabel: string, kind: UnitReactionKind) {
+function sendRadar(eventType: string, extra?: { unitId?: number; unitLabel?: string; floorPlanName?: string; staySeconds?: number; detailText?: string }) {
+  if (!token.value || !phoneLast4.value.trim()) return;
+  void pingPublicShareRadar(token.value, {
+    phoneLast4: phoneLast4.value.trim(),
+    eventType,
+    ...extra
+  }).catch(() => {});
+}
+
+function openFloorPlanPreview(row: RePublicShareGuestView["units"][number]) {
+  if (!row.floorPlanImageUrl) return;
+  fpPreviewImage.value = row.floorPlanImageUrl;
+  fpPreviewTitle.value = `${row.projectName} · ${row.unitLabel} · ${row.floorPlanName || row.layoutText || "户型图"}`;
+  fpPreviewVisible.value = true;
+  sendRadar("VIEW_FLOOR_PLAN", {
+    unitId: row.unitId,
+    unitLabel: row.unitLabel,
+    floorPlanName: row.floorPlanName || row.layoutText
+  });
+}
+
+onBeforeUnmount(() => {
+  if (stayTimer) {
+    clearInterval(stayTimer);
+    stayTimer = null;
+  }
+});
+
+async function askAdvisor(preset?: string) {
+  const q = (preset || aiQuestion.value).trim();
+  if (!q) return;
+  aiQuestion.value = q;
+  aiAsking.value = true;
+  try {
+    aiAnswer.value = await askPublicReAdvisor(token.value, phoneLast4.value.trim(), q);
+    sendRadar("ASK_AI", { detailText: q.slice(0, 80) });
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || "AI 置业顾问暂不可用");
+  } finally {
+    aiAsking.value = false;
+  }
+}
+
+function toggleReaction(unitLabel: string, kind: UnitReactionKind, unitId?: number) {
   const next = { ...reactions.value };
   if (next[unitLabel] === kind) delete next[unitLabel];
-  else next[unitLabel] = kind;
+  else {
+    next[unitLabel] = kind;
+    if (kind === "FAVORITE") {
+      sendRadar("FAVORITE_UNIT", { unitId, unitLabel });
+    }
+  }
   reactions.value = next;
 }
 
@@ -46,6 +105,18 @@ async function verifyAndLoad() {
     room.value = previous?.room || "";
     revisit.value = previous?.revisit || false;
     reactions.value = previous?.reactions ? { ...previous.reactions } : {};
+    const firstUnit = shareData.value.units?.[0];
+    sendRadar("OPEN_SHARE", { unitId: firstUnit?.unitId, unitLabel: firstUnit?.unitLabel });
+    if (stayTimer) clearInterval(stayTimer);
+    staySeconds = 0;
+    stayTimer = setInterval(() => {
+      staySeconds += 25;
+      sendRadar("DURATION_PING", {
+        unitId: firstUnit?.unitId,
+        unitLabel: firstUnit?.unitLabel,
+        staySeconds
+      });
+    }, 25000);
   } catch (err: any) {
     errorMsg.value = err?.response?.data?.message || err?.message || "链接已撤回或核验失败";
     shareData.value = null;
@@ -105,7 +176,32 @@ async function submitFeedback() {
         <el-table :data="shareData.units" size="small" border class="re-guest-desktop-table" style="margin-bottom: 16px">
           <el-table-column prop="projectName" label="项目" min-width="130" />
           <el-table-column prop="unitLabel" label="房号" width="120" />
-          <el-table-column prop="layoutText" label="户型" width="110" />
+          <el-table-column prop="layoutText" label="户型与户型图" width="160">
+            <template #default="{ row }">
+              <div style="display: flex; align-items: center; gap: 8px">
+                <img
+                  v-if="row.floorPlanImageUrl"
+                  :src="row.floorPlanImageUrl"
+                  alt="户型图"
+                  style="width: 44px; height: 34px; object-fit: contain; border: 1px solid #e2e8f0; border-radius: 4px; background: #f8fafc; cursor: zoom-in"
+                  @click="openFloorPlanPreview(row)"
+                />
+                <div>
+                  <div>{{ row.layoutText || "-" }}</div>
+                  <el-button
+                    v-if="row.floorPlanImageUrl"
+                    link
+                    type="primary"
+                    size="small"
+                    style="padding: 0; height: auto"
+                    @click="openFloorPlanPreview(row)"
+                  >
+                    看户型图
+                  </el-button>
+                </div>
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column prop="areaSqm" label="面积(㎡)" width="90" />
           <el-table-column label="有效优惠方案" min-width="150"><template #default="{ row }"><div v-for="label in row.approvedBenefits" :key="label">{{ label }}</div><span v-if="!row.approvedBenefits?.length">暂无</span></template></el-table-column>
           <el-table-column label="参考总价（元）" min-width="140">
@@ -134,6 +230,9 @@ async function submitFeedback() {
             </div>
             <div style="color: #64748b; font-size: 13px; margin-bottom: 8px">
               {{ row.layoutText || "-" }} · 面积 {{ row.areaSqm || "-" }} ㎡
+            </div>
+            <div v-if="row.floorPlanImageUrl" style="margin-bottom: 8px; cursor: zoom-in" @click="openFloorPlanPreview(row)">
+              <img :src="row.floorPlanImageUrl" alt="户型图" style="width: 100%; max-height: 180px; object-fit: contain; border-radius: 8px; border: 1px solid #e2e8f0; background: #f8fafc" />
             </div>
             <div v-for="label in row.approvedBenefits" :key="label">可选方案 · {{ label }}</div>
             <div style="display: flex; gap: 8px; margin-top: 8px; align-items: center">
@@ -177,8 +276,37 @@ async function submitFeedback() {
             <el-button type="success" :disabled="!likedNotes.trim() && !Object.keys(reactions).length" @click="submitFeedback">提交收藏与选房意见</el-button>
           </el-form-item>
         </el-form>
+
+        <!-- 7x24h AI 置业顾问（严控幻觉，仅基于授权分享房源回答） -->
+        <section class="re-guest-ai">
+          <h4>7×24h AI 置业顾问（严控幻觉 · 仅据实解答本方案房源）</h4>
+          <div class="re-guest-ai__chips">
+            <el-button
+              v-for="q in (aiAnswer?.suggestedQuestions || ['这套房首付和月供大概多少？', '几套方案里哪套总价门槛最低？', '能帮我约一下周末带家人复看吗？'])"
+              :key="q"
+              size="small"
+              plain
+              @click="askAdvisor(q)"
+            >
+              {{ q }}
+            </el-button>
+          </div>
+          <div class="re-guest-ai__row">
+            <el-input v-model="aiQuestion" placeholder="输入您关心的问题（如：首付月供、总价最低哪套）" @keyup.enter="askAdvisor()" />
+            <el-button type="primary" :loading="aiAsking" @click="askAdvisor()">咨询 AI 顾问</el-button>
+          </div>
+          <div v-if="aiAnswer" class="re-guest-ai__reply">
+            <p>{{ aiAnswer.answer }}</p>
+            <small v-if="aiAnswer.citedFacts?.length">核验依据：{{ aiAnswer.citedFacts.join(" | ") }}</small>
+          </div>
+        </section>
       </template>
     </el-card>
+    <el-dialog v-model="fpPreviewVisible" :title="fpPreviewTitle" width="760px" align-center>
+      <div style="text-align: center; background: #f8fafc; padding: 12px; border-radius: 10px">
+        <img v-if="fpPreviewImage" :src="fpPreviewImage" alt="高清户型图" style="max-width: 100%; max-height: 68vh; object-fit: contain" />
+      </div>
+    </el-dialog>
   </main>
 </template>
 
@@ -236,5 +364,51 @@ async function submitFeedback() {
   font-size: 12px;
   color: #94a3b8;
   margin-bottom: 8px;
+}
+
+.re-guest-ai {
+  margin-top: 18px;
+  padding: 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);
+  border: 1px solid #bfdbfe;
+}
+
+.re-guest-ai h4 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: #1e3a8a;
+}
+
+.re-guest-ai__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.re-guest-ai__row {
+  display: flex;
+  gap: 8px;
+}
+
+.re-guest-ai__reply {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #dbeafe;
+}
+
+.re-guest-ai__reply p {
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #0f172a;
+}
+
+.re-guest-ai__reply small {
+  font-size: 11px;
+  color: #64748b;
 }
 </style>

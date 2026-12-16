@@ -19,6 +19,7 @@ import {
   saveReModelBinding,
   upsertReInfoLayer,
   upsertReProjectUnits,
+  type ReAiProjectMaterialResult,
   type ReProjectRow,
   type ReTenantMapConfig,
   type ReUnitRow
@@ -31,10 +32,17 @@ import { useRoute, useRouter } from "vue-router";
 import { emptyDossier, inventoryStamp, measurementFields, roomDossierRows, roomVerificationChoices, saleableRoom, type Sandtable, type OpeningRoom, type ProjectContact, type UnitEffectiveInfo } from "../../../../../shared/real-estate/project";
 import RePriceReviews from "../RePriceReviews.vue";
 import ReProjectInventoryEntry from "../ReProjectInventoryEntry.vue";
+import ReRoomFields from "../ReRoomFields.vue";
+import ReBatchGenerateUnitsDialog from "../ReBatchGenerateUnitsDialog.vue";
+import ReQuoteSheetDialog from "../ReQuoteSheetDialog.vue";
 import ReProjectDossier from "../ReProjectDossier.vue";
 import ReSandtable from "../ReSandtable.vue";
+import ReAiProjectMaterialDialog from "../ReAiProjectMaterialDialog.vue";
 import RePublishedBuildingModels from "../RePublishedBuildingModels.vue";
 import ProjectCityOverview from "../ProjectCityOverview.vue";
+import ReProjectFloorPlans from "../components/ReProjectFloorPlans.vue";
+import ReTablePager from "../components/ReTablePager.vue";
+import { useClientPagination } from "../components/useTablePagination";
 import ReProjectLocationPicker, { type ProjectLocationValue } from "../ReProjectLocationPicker.vue";
 import { DEFAULT_PROJECT_CITY } from "../../../../../shared/real-estate/map-location";
 
@@ -58,13 +66,128 @@ const store = useRealEstateStore();
 const canEditUnit = computed(() => authStore.hasPermission("biz_real_estate:unit"));
 const canTrade = computed(() => authStore.hasPermission("biz_real_estate:trade"));
 
-const activeSubTab = ref<"units" | "layers" | "model3d">("units");
+const activeSubTab = ref<"units" | "floorplans" | "layers" | "model3d">("units");
 const savedOutsideFilter = ref<ReProjectRow>();
 const searchKeyword = ref(ledgerView.value ? String(route.query.ledgerKeyword || "") : "");
 const saleModeFilter = ref(ledgerView.value ? String(route.query.ledgerMode || "") : "");
 const includeInternalContacts = ref(true);
 
 const loadingProjects = ref(false);
+const aiMaterialVisible = ref(false);
+const aiMaterialProjectId = ref<number | null>(null);
+const aiMaterialProjectName = ref("");
+
+const editUnitVisible = ref(false);
+const batchGenVisible = ref(false);
+const quoteSheetVisible = ref(false);
+const quoteSheetUnit = ref<ReUnitRow | null>(null);
+function openQuoteSheet(unit: ReUnitRow) {
+  quoteSheetUnit.value = unit;
+  unitInspectorVisible.value = false;
+  quoteSheetVisible.value = true;
+}
+const editUnitSaving = ref(false);
+const editUnitTarget = ref<ReUnitRow | null>(null);
+const editUnitForm = ref<OpeningRoom & { filedPrice?: number }>({
+  buildingCode: "",
+  unitNo: "1",
+  roomNo: ""
+});
+
+function openEditUnitDialog(unit: ReUnitRow) {
+  editUnitTarget.value = unit;
+  editUnitForm.value = {
+    buildingCode: unit.buildingCode || "",
+    unitNo: unit.unitNo || "1",
+    roomNo: unit.roomNo || "",
+    floorNo: unit.floorNo,
+    totalPrice: unit.totalPrice != null ? Number(unit.totalPrice) : undefined,
+    filedPrice: unit.filedPrice != null ? Number(unit.filedPrice) : undefined,
+    layoutText: unit.layoutText || "",
+    areaSqm: unit.areaSqm != null ? Number(unit.areaSqm) : undefined,
+    unitStatus: unit.unitStatus || "AVAILABLE",
+    batchCode: unit.batchCode || "",
+    phaseCode: unit.phaseCode || "",
+    productType: unit.productType || "RESIDENTIAL",
+    orientation: unit.orientation || "",
+    measurements: unit.measurements ? { ...unit.measurements } : {}
+  };
+  unitInspectorVisible.value = false;
+  editUnitVisible.value = true;
+}
+
+async function submitEditUnit() {
+  if (!selectedProject.value || !editUnitTarget.value) return;
+  const f = editUnitForm.value;
+  if (!(Number(f.totalPrice) > 0)) {
+    ElMessage.warning("在售总价必须大于 0");
+    return;
+  }
+  editUnitSaving.value = true;
+  try {
+    await upsertReProjectUnits(selectedProject.value.id, {
+      previewOnly: false,
+      units: [
+        {
+          buildingCode: editUnitTarget.value.buildingCode,
+          unitNo: editUnitTarget.value.unitNo || "1",
+          roomNo: editUnitTarget.value.roomNo || editUnitTarget.value.unitLabel,
+          floorNo: f.floorNo,
+          layoutText: f.layoutText || undefined,
+          areaSqm: f.areaSqm,
+          totalPrice: Number(f.totalPrice),
+          filedPrice: f.filedPrice != null && Number(f.filedPrice) > 0 ? Number(f.filedPrice) : undefined,
+          unitStatus: f.unitStatus || editUnitTarget.value.unitStatus || "AVAILABLE",
+          batchCode: f.batchCode || undefined,
+          phaseCode: f.phaseCode || undefined,
+          productType: f.productType || "RESIDENTIAL",
+          orientation: f.orientation || undefined,
+          measurements: f.measurements
+        }
+      ]
+    });
+    ElMessage.success(`房源 ${editUnitTarget.value.unitLabel} 已更新`);
+    editUnitVisible.value = false;
+    await loadSelectedProjectDetails();
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || "保存房源修改失败");
+  } finally {
+    editUnitSaving.value = false;
+  }
+}
+
+function openAiMaterialDialog(proj?: ReProjectRow | null) {
+  aiMaterialProjectId.value = proj?.id ?? null;
+  aiMaterialProjectName.value = proj?.projectName ?? "";
+  aiMaterialVisible.value = true;
+}
+
+async function handleAiMaterialApplied(res: ReAiProjectMaterialResult) {
+  if (res.extractedFacts && Object.keys(res.extractedFacts).length) {
+    dossier.value = {
+      ...dossier.value,
+      facts: { ...dossier.value.facts, ...res.extractedFacts }
+    };
+  }
+  if (res.extractedBuildings?.length) {
+    const map = new Map(dossier.value.buildings.map((b) => [b.code.toLowerCase(), b]));
+    for (const b of res.extractedBuildings) {
+      if (!map.has(b.code.toLowerCase())) {
+        map.set(b.code.toLowerCase(), b);
+      }
+    }
+    dossier.value = { ...dossier.value, buildings: Array.from(map.values()) };
+  }
+  if (res.sandtable) {
+    model.value = res.sandtable;
+  }
+  if (res.appliedToProject) {
+    await loadProjects();
+    if (selectedProject.value) {
+      await loadSelectedProjectDetails();
+    }
+  }
+}
 const hasMoreProjects = ref(false);
 const listCursor = ref<number>();
 const projectLoadIssue = ref("");
@@ -79,8 +202,9 @@ const units = ref<ReUnitRow[]>([]);
 const buildingFilter = ref("");
 const roomSearch = ref("");
 const roomPage = ref(1);
-const roomPageSize = 120;
+const roomPageSize = ref(20);
 const infoLayers = ref<any[]>([]);
+const { page: layerPage, size: layerSize, total: layerTotal, pagedRows: pagedInfoLayers } = useClientPagination(infoLayers, 20);
 const effectiveInfo = ref<any | null>(null);
 const boundNodeUnits = ref<ReUnitRow[]>([]);
 const selectedNodeId = ref("");
@@ -105,6 +229,7 @@ const filteredProjects = computed(() => {
     );
   });
 });
+const { page: projectPage, size: projectPageSize, total: projectTotal, pagedRows: pagedProjects } = useClientPagination(filteredProjects, 12);
 
 const buildingOptions = computed(() => {
   const set = new Set<string>();
@@ -122,9 +247,9 @@ const filteredUnits = computed(() => units.value.filter(u=>
   (!saleOnly.value || saleableRoom(u,selectedProject.value || undefined)) &&
   (!checkOnly.value || u.externalConflictFlag || (u.unitStatus==="AVAILABLE" && !saleableRoom(u,selectedProject.value || undefined)))
 ));
-const roomPageItems = computed(()=>filteredUnits.value.slice((roomPage.value-1)*roomPageSize,roomPage.value*roomPageSize));
+const roomPageItems = computed(()=>filteredUnits.value.slice((roomPage.value-1)*roomPageSize.value,roomPage.value*roomPageSize.value));
 watch([roomSearch,buildingFilter,saleOnly,checkOnly,()=>selectedProject.value?.id],()=>{roomPage.value=1;});
-watch(()=>filteredUnits.value.length, length=>{roomPage.value=Math.min(roomPage.value,Math.max(1,Math.ceil(length/roomPageSize)));});
+watch([()=>filteredUnits.value.length, roomPageSize], ([length, pSize])=>{roomPage.value=Math.min(roomPage.value,Math.max(1,Math.ceil(length/Math.max(1,pSize))));});
 function mapReturnContext(): Record<string, string> {
   if (ledgerView.value || route.query?.fromLedger === "1") {
     const ledger: Record<string, string> = { fromLedger: "1" };
@@ -160,13 +285,27 @@ function switchTab(tab: string | number) {
     openNearby(selectedProject.value);
     return false;
   }
+  if (tab === "floorplans") {
+    activeSubTab.value = "floorplans";
+    return true;
+  }
   if (tab === activeSubTab.value) return true;
   if (!selectedProject.value || !router) return false;
   const leaf:Record<string,string>={model3d:"materials",units:"inventory",layers:"list"};
   const name=String(tab);
+  if (name === "units" && page.value === "inventory") {
+    activeSubTab.value = "units";
+    return true;
+  }
   if(leaf[name])void router.push({path:"/apps/real_estate/projects/"+leaf[name]+"/"+selectedProject.value.id,query:{...mapReturnContext(),...(name==="layers"?{tab:"facts"}:{})}});
   // The route guard can wait for the server. Keep the current pane until navigation commits.
   return false;
+}
+function handleFloorPlanJumpUnits(roomStructure: string, buildingCode?: string) {
+  roomSearch.value = roomStructure || "";
+  buildingFilter.value = buildingCode || "";
+  saleOnly.value = true;
+  activeSubTab.value = "units";
 }
 function backToProjectList(){
   if(!router)return;
@@ -192,7 +331,7 @@ function routeToProjectPage() {
   const id=Number(route.params.recordId);
   if(id>0)store.selectedProjectId=id;
   store.projectFilter.viewMode=leaf==="list" && !id?"LIST":"WORKSPACE";
-  activeSubTab.value=leaf==="materials"?"model3d":route.query?.tab==="facts"?"layers":"units";
+  activeSubTab.value=leaf==="materials"?"model3d":route.query?.tab==="facts"?"layers":route.query?.tab==="floorplans"?"floorplans":"units";
   checkOnly.value=leaf==="checks";saleOnly.value=route.query?.saleable==="1";
   buildingFilter.value=String(route.query?.building || "");
 }
@@ -233,6 +372,21 @@ const unitMatrixGroups = computed<MatrixBuildingGroup[]>(() => {
 
 const inspectedUnit = ref<ReUnitRow | null>(null);
 const unitInspectorVisible = ref(false);
+const inspectorExtraOpen = ref<string[]>([]);
+const inspectedUnitPrice = computed(() => {
+  const u = inspectedUnit.value;
+  if (!u || !u.totalPrice || !u.areaSqm || Number(u.areaSqm) <= 0) return null;
+  return Math.round(Number(u.totalPrice) / Number(u.areaSqm));
+});
+const inspectedUnitStatusTag = computed(() => {
+  const u = inspectedUnit.value;
+  if (!u) return "info" as const;
+  const st = visibleStatus(u);
+  if (st === "FOR_SALE") return "success" as const;
+  if (st === "HELD" || st === "SUBSCRIBED") return "warning" as const;
+  if (st === "SIGNED") return "danger" as const;
+  return "info" as const;
+});
 const roomInfo = ref<UnitEffectiveInfo>();
 const roomInfoError = ref("");
 let roomRead = 0;
@@ -434,13 +588,29 @@ const dossier = ref(emptyDossier());
 const model = ref<Sandtable|null>(null);
 const rooms = ref<OpeningRoom[]>([]);
 const contacts = ref<ProjectContact[]>([]);
-const extra = reactive({registeredName:"",developerName:"",agencyName:"",propertyCompany:"",businessHours:""});
+const extra = reactive({
+  registeredName: "",
+  developerName: "",
+  agencyName: "",
+  filingContactName: "",
+  filingContactPhone: "",
+  propertyCompany: "",
+  businessHours: ""
+});
 function resetRegistration(p?:ReProjectRow){
   editing.value=p || null;editTab.value="address";rooms.value=[];
   dossier.value=p?.dossier?JSON.parse(JSON.stringify(p.dossier)):emptyDossier();
   model.value=p?.sandtable?JSON.parse(JSON.stringify(p.sandtable)):null;
   contacts.value=(p?.contacts || []).map(c=>({...c}));
-  Object.assign(extra,{registeredName:p?.registeredName||"",developerName:p?.developerName||"",agencyName:p?.agencyName||"",propertyCompany:p?.propertyCompany||"",businessHours:p?.businessHours||""});
+  Object.assign(extra,{
+    registeredName: p?.registeredName || "",
+    developerName: p?.developerName || "",
+    agencyName: p?.agencyName || "",
+    filingContactName: p?.filingContactName || "",
+    filingContactPhone: p?.filingContactPhone || "",
+    propertyCompany: p?.propertyCompany || "",
+    businessHours: p?.businessHours || ""
+  });
 }
 const projectForm = reactive({
   projectCode: "",
@@ -942,8 +1112,9 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
       </template>
     </el-alert>
     <!-- 项目总览列表 -->
-    <el-row v-if="store.projectFilter.viewMode === 'LIST' || !selectedProject" :gutter="12" style="margin-bottom: 14px" v-loading="loadingProjects">
-      <el-col v-for="proj in filteredProjects" :key="proj.id" :xs="24" :md="12" :lg="8" style="margin-bottom: 10px">
+    <template v-if="store.projectFilter.viewMode === 'LIST' || !selectedProject">
+    <el-row :gutter="12" style="margin-bottom: 14px" v-loading="loadingProjects">
+      <el-col v-for="proj in pagedProjects" :key="proj.id" :xs="24" :md="12" :lg="8" style="margin-bottom: 10px">
         <el-card
           shadow="hover"
           :class="['re-project-card', { active: selectedProject?.id === proj.id }]"
@@ -965,6 +1136,9 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
           <div class="re-muted">
             <span>案场：{{ proj.salesOfficeAddress || "-" }}</span>
           </div>
+          <div v-if="proj.filingContactName || proj.filingContactPhone" class="re-muted">
+            <span>报备人：{{ proj.filingContactName || "-" }}{{ proj.filingContactPhone ? `（${proj.filingContactPhone}）` : "" }}</span>
+          </div>
           <div class="ledger-actions" @click.stop>
             <el-button link type="primary" @click="enterProjectWorkspace(proj.id)">查看房源</el-button>
             <template v-if="canEditUnit">
@@ -982,8 +1156,9 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
         </el-empty>
       </el-col>
     </el-row>
-
-    <el-button v-if="hasMoreProjects && store.projectFilter.viewMode === 'LIST'" :loading="loadingProjects" @click="loadMoreProjects">加载更多楼盘</el-button>
+    <ReTablePager v-model:page="projectPage" v-model:size="projectPageSize" :total="projectTotal" :page-sizes="[12, 24, 48, 96]" />
+    <el-button v-if="hasMoreProjects && store.projectFilter.viewMode === 'LIST'" :loading="loadingProjects" style="margin-top: 8px" @click="loadMoreProjects">加载更多楼盘</el-button>
+    </template>
 
     <el-card v-if="selectedProject && store.projectFilter.viewMode === 'WORKSPACE'" shadow="never">
       <template #header>
@@ -993,12 +1168,16 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
             <el-select :model-value="store.selectedProjectId" @change="switchProject" size="small" style="width: 190px">
               <el-option v-for="p in projects" :key="p.id" :label="p.projectName" :value="p.id" />
             </el-select>
+            <span v-if="!['pricing', 'checks'].includes(page) && (selectedProject.filingContactName || selectedProject.filingContactPhone)" class="re-muted">
+              报备人：{{ selectedProject.filingContactName || "-" }}{{ selectedProject.filingContactPhone ? `（${selectedProject.filingContactPhone}）` : "" }}
+            </span>
             <span v-if="!['pricing', 'checks'].includes(page) && selectedProject.contacts?.length" class="re-muted">
               案场联系：{{ selectedProject.contacts.map((c) => `${c.name || c.contactName || ""}(${c.phone || c.role || ""})`).join(" / ") }}
             </span>
           </div>
           <div class="re-toolbar">
-            <el-button v-if="canEditUnit && !['pricing', 'checks'].includes(page)" size="small" @click="openEditProjectModal(selectedProject)">编辑位置与资料</el-button>
+            <el-button v-if="canEditUnit && !['inventory', 'pricing', 'checks'].includes(page)" size="small" type="primary" plain @click="openAiMaterialDialog(selectedProject)">AI 资料整理与 3D 沙盘</el-button>
+            <el-button v-if="canEditUnit && !['inventory', 'pricing', 'checks'].includes(page)" size="small" @click="openEditProjectModal(selectedProject)">编辑位置与资料</el-button>
             <el-button v-if="page === 'inventory' || !page" size="small" type="primary" plain @click="emit('goMatch', store.selectedOpportunityId)">去帮客户选房</el-button>
             <el-button v-if="canTrade && (page === 'inventory' || !page)" size="small" @click="emit('goQuote', store.selectedOpportunityId, selectedProject.id)">发起报价</el-button>
           </div>
@@ -1008,13 +1187,14 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
       <el-tabs :model-value="activeSubTab" :before-leave="switchTab" :class="{ 're-single-tab': ['pricing', 'checks'].includes(page) }">
         <!-- Tab 1: 房源销控与 Excel 批量导入（可视化销控矩阵 + 表格） -->
         <el-tab-pane label="房源销控" name="units">
-          <RePriceReviews v-if="canEditUnit && selectedProject && String(route?.params.page)==='pricing'" :project-id="selectedProject.id" @changed="loadSelectedProjectDetails()"/>
-          <div class="re-toolbar" style="margin-bottom: 10px; justify-content: space-between">
+          <RePriceReviews v-if="canEditUnit && selectedProject && page === 'pricing'" :project-id="selectedProject.id" @changed="loadSelectedProjectDetails()"/>
+          <div class="re-toolbar re-units-toolbar">
             <div class="re-toolbar">
-              <el-radio-group v-model="store.projectFilter.unitViewMode" size="small">
+              <el-radio-group v-if="page !== 'pricing'" v-model="store.projectFilter.unitViewMode" size="small">
                 <el-radio-button value="MATRIX">销控矩阵图</el-radio-button>
                 <el-radio-button value="TABLE">明细表格</el-radio-button>
               </el-radio-group>
+              <strong v-else style="font-size: 14px">一房一价台账与调价维护</strong>
               <el-select v-model="buildingFilter" placeholder="全部楼栋" clearable size="small" style="width: 130px">
                 <el-option v-for="b in buildingOptions" :key="b" :label="b" :value="b" />
               </el-select>
@@ -1023,9 +1203,12 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
             </div>
             <div class="re-toolbar">
               <template v-if="canEditUnit && !checkOnly && !linkedRoom">
-                <el-button size="small" type="primary" @click="openEntry('room',selectedProject,buildingFilter)">录入房号</el-button>
-                <el-button size="small" @click="openEntry('building',selectedProject)">新增楼栋</el-button>
-                <el-button size="small" @click="openImportDrawer">Excel/CSV 批量导入</el-button>
+                <el-button v-if="page !== 'pricing'" size="small" type="primary" @click="openEntry('room',selectedProject,buildingFilter)">录入房号</el-button>
+                <el-button v-if="page !== 'pricing'" size="small" type="primary" plain @click="batchGenVisible = true">整栋批量生成</el-button>
+                <el-button v-if="page !== 'pricing'" size="small" @click="openEntry('building',selectedProject)">新增楼栋</el-button>
+                <el-button size="small" :type="page === 'pricing' ? 'primary' : 'default'" @click="openImportDrawer">
+                  {{ page === 'pricing' ? 'Excel/CSV 批量调价导入' : 'Excel/CSV 批量导入' }}
+                </el-button>
               </template>
               <el-button size="small" @click="loadSelectedProjectDetails()">刷新房源</el-button>
             </div>
@@ -1036,7 +1219,7 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
             <el-button v-if="!checkOnly && !linkedRoom && (buildingFilter || roomSearch || saleOnly)" @click="clearRoomFilters">清除房源筛选</el-button>
             <el-button v-else-if="canEditUnit && !checkOnly && !linkedRoom && !units.length" type="primary" @click="openEntry('room',selectedProject)">录入第一套房</el-button>
           </el-empty>
-          <div v-else-if="store.projectFilter.unitViewMode === 'MATRIX'" v-loading="loadingUnits">
+          <div v-else-if="page !== 'pricing' && store.projectFilter.unitViewMode === 'MATRIX'" v-loading="loadingUnits">
             <div class="re-matrix-legend">
               <span><i class="dot dot-avail" /> 可售</span>
               <span><i class="dot dot-lock" /> 已锁或待确认</span>
@@ -1075,13 +1258,33 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
             <el-table-column label="表价（精确到元）" min-width="145">
               <template #default="{ row }">{{ formatExactMoney(row.totalPrice) }}</template>
             </el-table-column>
+            <el-table-column v-if="page === 'pricing'" label="备案价" min-width="135">
+              <template #default="{ row }">{{ row.filedPrice ? formatExactMoney(row.filedPrice) : "未填" }}</template>
+            </el-table-column>
             <el-table-column label="状态" width="130">
               <template #default="{ row }">
                 <el-tag size="small" :type="unitStatusTag(visibleStatus(row))">{{ unitStatusText(visibleStatus(row)) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" min-width="250" fixed="right">
+            <el-table-column label="操作" min-width="290" fixed="right">
               <template #default="{ row }">
+                <el-button
+                  v-if="canEditUnit"
+                  size="small"
+                  link
+                  type="primary"
+                  @click="openEditUnitDialog(row)"
+                >
+                  编辑
+                </el-button>
+                <el-button
+                  size="small"
+                  link
+                  type="success"
+                  @click="openQuoteSheet(row)"
+                >
+                  报价单
+                </el-button>
                 <el-button
                   v-if="saleableRoom(row,selectedProject || undefined)"
                   size="small"
@@ -1116,7 +1319,18 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
               </template>
             </el-table-column>
           </el-table>
-          <el-pagination v-if="filteredUnits.length > roomPageSize" v-model:current-page="roomPage" :page-size="roomPageSize" :total="filteredUnits.length" layout="prev, pager, next" />
+          <ReTablePager v-model:page="roomPage" v-model:size="roomPageSize" :total="filteredUnits.length" />
+        </el-tab-pane>
+
+        <!-- Tab 1.5: 户型图库与讲盘 -->
+        <el-tab-pane label="户型图库与讲盘" name="floorplans">
+          <ReProjectFloorPlans
+            v-if="selectedProject"
+            :project-id="selectedProject.id"
+            :project-name="selectedProject.projectName"
+            :can-edit="canEditUnit"
+            @view-units="handleFloorPlanJumpUnits"
+          />
         </el-tab-pane>
 
         <!-- Tab 2: 分层交付/装修/产权口径 -->
@@ -1125,6 +1339,14 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
             <el-button type="primary" @click="openEditProjectModal(selectedProject);editTab='facts'">维护楼盘资料</el-button>
             <el-button @click="openEntry('building',selectedProject)">新增楼栋</el-button>
           </div>
+          <el-descriptions :column="3" border size="small" style="margin: 10px 0 14px">
+            <el-descriptions-item label="报备人">{{ selectedProject.filingContactName || "-" }}</el-descriptions-item>
+            <el-descriptions-item label="报备人联系方式">{{ selectedProject.filingContactPhone || "-" }}</el-descriptions-item>
+            <el-descriptions-item label="合作方式">{{ saleModeLabel(selectedProject.saleMode) }}</el-descriptions-item>
+            <el-descriptions-item label="项目地址">{{ selectedProject.address || "-" }}</el-descriptions-item>
+            <el-descriptions-item label="售楼处地址">{{ selectedProject.salesOfficeAddress || "-" }}</el-descriptions-item>
+            <el-descriptions-item label="开发企业">{{ selectedProject.developerName || "-" }}</el-descriptions-item>
+          </el-descriptions>
           <ReProjectDossier v-if="selectedProject.dossier" :model-value="selectedProject.dossier" mode="facts"/>
           <ReProjectDossier v-if="selectedProject.dossier" :model-value="selectedProject.dossier" mode="buildings"/>
           <div class="re-toolbar" style="margin-bottom: 12px; justify-content: space-between">
@@ -1143,7 +1365,7 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
             <el-descriptions-item label="产权土地">{{ effectiveInfo.propertyRight?.landUsage || "-" }} / {{ effectiveInfo.propertyRight?.rightNature || "-" }}</el-descriptions-item>
           </el-descriptions>
 
-          <el-table :data="infoLayers" size="small" border>
+          <el-table :data="pagedInfoLayers" size="small" border>
             <el-table-column prop="scopeLevel" label="层级" width="100" />
             <el-table-column prop="scopeRefCode" label="对象编码" width="110" />
             <el-table-column prop="infoCategory" label="类别" width="130" />
@@ -1155,6 +1377,7 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
             <el-table-column prop="verifyStatus" label="核验状态" width="110" />
             <el-table-column prop="sourceRef" label="来源" min-width="140" />
           </el-table>
+          <ReTablePager v-model:page="layerPage" v-model:size="layerSize" :total="layerTotal" />
         </el-tab-pane>
 
         <!-- Tab 3: 3D 沙盘节点绑定 -->
@@ -1266,6 +1489,18 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
           </el-col>
         </el-row>
         <el-row :gutter="12">
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="报备人">
+              <el-input v-model="extra.filingContactName" placeholder="请输入项目报备对接人姓名" />
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="报备人联系方式">
+              <el-input v-model="extra.filingContactPhone" placeholder="请输入报备人手机号或电话" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="12">
           <el-col v-for="(name,key) in {registeredName:'备案名称',developerName:'开发企业',agencyName:'代理单位',propertyCompany:'物业公司',businessHours:'接待时间'}" :key="key" :sm="12"><el-form-item :label="name"><el-input v-model="extra[key]"/></el-form-item></el-col>
           <el-col :sm="12"><el-form-item label="项目销售状态"><el-select v-model="projectForm.saleStatus"><el-option v-for="(name,key) in {PRE_SALE:'待售',ON_SALE:'在售',PAUSED:'停售',SOLD_OUT:'售罄'}" :key="key" :label="name" :value="key"/></el-select></el-form-item></el-col>
         </el-row>
@@ -1278,14 +1513,29 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
       </el-form></el-tab-pane>
       <el-tab-pane label="楼盘资料" name="facts"><ReProjectDossier v-model="dossier" editable mode="facts"/></el-tab-pane>
       <el-tab-pane label="楼栋与在售房号" name="buildings"><ReProjectDossier v-model="dossier" v-model:rooms="rooms" editable :creating="!editing" mode="buildings"/></el-tab-pane>
+      <el-tab-pane v-if="editing" label="户型图维护" name="floorplans" lazy>
+        <ReProjectFloorPlans
+          :project-id="editing.id"
+          :project-name="editing.projectName"
+          :can-edit="canEditUnit"
+        />
+      </el-tab-pane>
       <el-tab-pane label="图片建沙盘" name="sandtable" lazy><ReSandtable v-model="model" editable :buildings="dossier.buildings"/></el-tab-pane>
       </el-tabs>
       <template #footer>
+        <el-button type="primary" plain @click="openAiMaterialDialog(editing ? selectedProject : null)">AI 资料整理与 3D 沙盘</el-button>
         <el-button @click="projectDialogVisible = false">取消</el-button>
         <el-button v-if="ledgerView && !editing" :disabled="saving" @click="submitProject(true)">保存并录房号</el-button>
         <el-button type="primary" :loading="saving" @click="submitProject()">保存项目</el-button>
       </template>
     </el-dialog>
+
+    <ReAiProjectMaterialDialog
+      v-model="aiMaterialVisible"
+      :project-id="aiMaterialProjectId"
+      :project-name="aiMaterialProjectName"
+      @applied="handleAiMaterialApplied"
+    />
 
     <!-- 选定客户约带看/锁房弹窗 -->
     <el-dialog v-model="actionOppDialogVisible" :title="actionMode === 'HOLD' ? '申请锁房' : '为选定客户约带看'" width="480px" align-center>
@@ -1364,18 +1614,18 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
       <el-form label-width="105px">
         <el-form-item label="适用层级">
           <el-select v-model="layerForm.scopeLevel" style="width: 100%">
-            <el-option label="项目级 PROJECT" value="PROJECT" />
-            <el-option label="期区级 PHASE" value="PHASE" />
-            <el-option label="楼栋级 BUILDING" value="BUILDING" />
-            <el-option label="房号级 UNIT" value="UNIT" />
+            <el-option label="项目级" value="PROJECT" />
+            <el-option label="期区级" value="PHASE" />
+            <el-option label="楼栋级" value="BUILDING" />
+            <el-option label="房号级" value="UNIT" />
           </el-select>
         </el-form-item>
         <el-form-item v-if="layerForm.scopeLevel !== 'PROJECT'" label="适用对象"><el-select v-model="layerForm.scopeRefCode" filterable allow-create default-first-option placeholder="选择已录入对象，或填写分期或楼栋编号"><el-option v-for="code in scopeChoices" :key="code" :value="code"/></el-select></el-form-item>
         <el-form-item label="口径类别">
           <el-select v-model="layerForm.infoCategory" style="width: 100%">
-            <el-option label="交付周期与状态 DELIVERY" value="DELIVERY" />
-            <el-option label="装修标准 DECORATION" value="DECORATION" />
-            <el-option label="产权与土地性质 PROPERTY_RIGHT" value="PROPERTY_RIGHT" />
+            <el-option label="交付周期与状态" value="DELIVERY" />
+            <el-option label="装修标准" value="DECORATION" />
+            <el-option label="产权与土地性质" value="PROPERTY_RIGHT" />
           </el-select>
         </el-form-item>
         <el-form-item v-if="layerForm.infoCategory === 'DELIVERY'" label="交付状态"><el-input v-model="layerForm.deliveryStatus" /></el-form-item>
@@ -1420,63 +1670,182 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
         <el-button type="primary" :loading="verifying" :disabled="!verificationStatus || !verificationEvidence.trim()" @click="submitVerification">提交核验</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="unitInspectorVisible" :title="`房源销控卡片 · ${inspectedUnit?.unitLabel || ''}`" width="520px" align-center>
+    <el-dialog
+      v-model="unitInspectorVisible"
+      :title="`房源销控卡片 · ${inspectedUnit?.unitLabel || ''}`"
+      width="min(620px, 94vw)"
+      align-center
+    >
       <template v-if="inspectedUnit">
-        <el-descriptions :column="2" border size="small" style="margin-bottom: 14px">
-          <el-descriptions-item label="项目">{{ selectedProject?.projectName }}</el-descriptions-item>
-          <el-descriptions-item label="楼栋 / 房号">{{ inspectedUnit.buildingCode }} · {{ inspectedUnit.unitLabel }}</el-descriptions-item>
-          <el-descriptions-item label="户型 / 面积">{{ inspectedUnit.layoutText || "-" }} / {{ inspectedUnit.areaSqm || "-" }}㎡</el-descriptions-item>
-          <el-descriptions-item v-for="f in measurementFields" :key="f.key" :label="f.label">{{ inspectedUnit.measurements?.[f.key] ?? '待核' }}</el-descriptions-item>
-          <el-descriptions-item label="当前房态">{{ unitStatusText(visibleStatus(inspectedUnit)) }}</el-descriptions-item>
-          <el-descriptions-item label="表价（精确到元）">{{ formatExactMoney(inspectedUnit.totalPrice) }}</el-descriptions-item>
-          <el-descriptions-item label="备案价">{{ formatExactMoney(inspectedUnit.filedPrice) }}</el-descriptions-item>
-        </el-descriptions>
-        <h4>本房交付约定与产权</h4>
-        <p v-if="roomInfoError" role="alert">{{ roomInfoError }} <el-button link @click="openUnitInspector(inspectedUnit)">重试</el-button></p>
-        <el-descriptions v-else-if="roomInfo" :column="1" size="small">
-          <el-descriptions-item v-for="item in roomDossierRows(selectedProject?.dossier,roomInfo)" :key="item.label" :label="item.label">{{ item.value }} <small>{{ item.source }}</small></el-descriptions-item>
-          <el-descriptions-item v-for="c in selectedProject?.contacts || []" :key="c.role+'-'+c.name" :label="c.role || '项目联系'">{{ c.name }} {{ c.phone }}</el-descriptions-item>
-        </el-descriptions>
-        <p v-else>正在读取交付资料…</p>
-        <div class="re-toolbar" style="justify-content: flex-end">
-          <el-button v-if="canEditUnit && ['CONFLICT','TO_VERIFY'].includes(visibleStatus(inspectedUnit))" type="primary" @click="openVerification(inspectedUnit)">核验房态</el-button>
-          <el-button
-            v-if="saleableRoom(inspectedUnit, selectedProject || undefined)"
-            type="primary"
-            @click="triggerUnitVisitDirect(inspectedUnit)"
-          >
-            约带看此房
-          </el-button>
-          <el-button
-            v-if="canTrade && (saleableRoom(inspectedUnit, selectedProject || undefined))"
-            type="success"
-            @click="triggerUnitQuote(inspectedUnit)"
-          >
-            发起报价认购
-          </el-button>
-          <el-button
-            v-if="canTrade && (saleableRoom(inspectedUnit, selectedProject || undefined))"
-            type="warning"
-            plain
-            @click="
-              unitInspectorVisible = false;
-              triggerUnitCustomerAction(inspectedUnit, 'HOLD');
-            "
-          >
-            申请锁房
-          </el-button>
-          <el-button
-            v-if="canEditUnit && (saleableRoom(inspectedUnit, selectedProject || undefined) || inspectedUnit.unitStatus === 'OFF_SHELF')"
-            @click="
-              unitInspectorVisible = false;
-              handleToggleOffShelf(inspectedUnit);
-            "
-          >
-            {{ inspectedUnit.unitStatus === "OFF_SHELF" ? "恢复开售" : "停售下架" }}
-          </el-button>
+        <!-- 顶部核心价格与属性 Hero 卡（一眼看清总价/单价/户型/房态） -->
+        <div class="re-unit-hero">
+          <div class="re-unit-hero-left">
+            <div class="re-unit-hero-title">
+              <strong>{{ selectedProject?.projectName }} · {{ inspectedUnit.buildingCode }}栋 {{ inspectedUnit.unitLabel }}</strong>
+              <el-tag :type="inspectedUnitStatusTag" size="small" effect="dark">
+                {{ unitStatusText(visibleStatus(inspectedUnit)) }}
+              </el-tag>
+            </div>
+            <div class="re-unit-hero-meta">
+              <span>户型：{{ inspectedUnit.layoutText || "未填" }}</span>
+              <span>·</span>
+              <span>建面：{{ inspectedUnit.areaSqm ? `${inspectedUnit.areaSqm}㎡` : "未填" }}</span>
+              <template v-if="inspectedUnit.floorNo">
+                <span>·</span>
+                <span>{{ inspectedUnit.floorNo }}层</span>
+              </template>
+              <template v-if="inspectedUnit.orientation">
+                <span>·</span>
+                <span>{{ inspectedUnit.orientation }}</span>
+              </template>
+            </div>
+          </div>
+          <div class="re-unit-hero-price">
+            <div class="re-unit-hero-total">{{ formatExactMoney(inspectedUnit.totalPrice) }}</div>
+            <div class="re-unit-hero-sub">
+              <span v-if="inspectedUnitPrice">约 ¥{{ inspectedUnitPrice.toLocaleString() }}/㎡</span>
+              <span v-if="inspectedUnit.filedPrice"> · 备案价 {{ formatExactMoney(inspectedUnit.filedPrice) }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 折叠收纳次级实测参数与交付产权（避免满屏“待核”干扰视线） -->
+        <el-collapse v-model="inspectorExtraOpen" class="re-unit-collapse">
+          <el-collapse-item name="extra">
+            <template #title>
+              <span class="re-collapse-title">更多建筑实测、交付约定与产权档案（按需展开）</span>
+            </template>
+            <el-descriptions :column="2" border size="small" style="margin-bottom: 10px">
+              <el-descriptions-item v-for="f in measurementFields" :key="f.key" :label="f.label">
+                {{ inspectedUnit.measurements?.[f.key] ?? "待核" }}
+              </el-descriptions-item>
+            </el-descriptions>
+            <p v-if="roomInfoError" role="alert" style="margin: 6px 0; color: #dc2626; font-size: 12px">
+              {{ roomInfoError }}
+              <el-button link type="primary" size="small" @click="openUnitInspector(inspectedUnit)">重试</el-button>
+            </p>
+            <el-descriptions v-else-if="roomInfo" :column="2" border size="small">
+              <el-descriptions-item
+                v-for="item in roomDossierRows(selectedProject?.dossier, roomInfo)"
+                :key="item.label"
+                :label="item.label"
+              >
+                {{ item.value }}
+                <small v-if="item.source" style="color: #94a3b8; margin-left: 4px">{{ item.source }}</small>
+              </el-descriptions-item>
+              <el-descriptions-item
+                v-for="c in selectedProject?.contacts || []"
+                :key="c.role + '-' + c.name"
+                :label="c.role || '项目联系'"
+              >
+                {{ c.name }} {{ c.phone }}
+              </el-descriptions-item>
+            </el-descriptions>
+            <p v-else style="color: #94a3b8; font-size: 12px; margin: 6px 0">正在读取交付资料…</p>
+          </el-collapse-item>
+        </el-collapse>
+
+        <!-- 底部清晰分区：左侧管理维护，右侧按「算价→带看→锁房→认购」主流程单行对齐 -->
+        <div class="re-unit-footer">
+          <div class="re-unit-footer-left">
+            <el-button v-if="canEditUnit" size="small" plain @click="openEditUnitDialog(inspectedUnit)">编辑房源</el-button>
+            <el-button
+              v-if="canEditUnit && ['CONFLICT', 'TO_VERIFY'].includes(visibleStatus(inspectedUnit))"
+              size="small"
+              type="primary"
+              plain
+              @click="openVerification(inspectedUnit)"
+            >
+              核验房态
+            </el-button>
+            <el-button
+              v-if="canEditUnit && (saleableRoom(inspectedUnit, selectedProject || undefined) || inspectedUnit.unitStatus === 'OFF_SHELF')"
+              size="small"
+              link
+              type="info"
+              @click="
+                unitInspectorVisible = false;
+                handleToggleOffShelf(inspectedUnit);
+              "
+            >
+              {{ inspectedUnit.unitStatus === "OFF_SHELF" ? "恢复开售" : "停售下架" }}
+            </el-button>
+          </div>
+          <div class="re-unit-footer-right">
+            <el-button size="small" type="success" plain @click="openQuoteSheet(inspectedUnit)">算价报价单</el-button>
+            <el-button
+              v-if="saleableRoom(inspectedUnit, selectedProject || undefined)"
+              size="small"
+              type="primary"
+              plain
+              @click="triggerUnitVisitDirect(inspectedUnit)"
+            >
+              约带看
+            </el-button>
+            <el-button
+              v-if="canTrade && saleableRoom(inspectedUnit, selectedProject || undefined)"
+              size="small"
+              type="warning"
+              plain
+              @click="
+                unitInspectorVisible = false;
+                triggerUnitCustomerAction(inspectedUnit, 'HOLD');
+              "
+            >
+              申请锁房
+            </el-button>
+            <el-button
+              v-if="canTrade && saleableRoom(inspectedUnit, selectedProject || undefined)"
+              size="small"
+              type="primary"
+              @click="triggerUnitQuote(inspectedUnit)"
+            >
+              发起认购
+            </el-button>
+          </div>
         </div>
       </template>
     </el-dialog>
+
+    <!-- 编辑单套房源弹窗（复用 ReRoomFields，与录入房号 100% 字段对齐） -->
+    <el-dialog v-model="editUnitVisible" :title="`编辑房源 · ${editUnitTarget?.unitLabel || ''}`" width="min(720px, 96vw)" align-center destroy-on-close>
+      <el-alert
+        type="info"
+        :closable="false"
+        :title="`所属项目：${selectedProject?.projectName || ''} · 房源 ${editUnitTarget?.unitLabel || ''}（楼栋/单元/房号为唯一键保持不变，其余全部参数与实测面积均可编辑）`"
+        style="margin-bottom: 14px"
+      />
+      <form @submit.prevent="submitEditUnit">
+        <ReRoomFields v-model="editUnitForm" :buildings="buildingOptions" lock-identity />
+        <el-row :gutter="12" style="margin-top: 14px">
+          <el-col :sm="12">
+            <label style="display: grid; gap: 5px; font-size: 13px">
+              <span>备案价（元，可选）</span>
+              <el-input-number v-model="editUnitForm.filedPrice" :min="0.01" :precision="2" :controls="false" style="width: 100%" placeholder="填写政府备案价" />
+            </label>
+          </el-col>
+        </el-row>
+        <button type="submit" hidden />
+      </form>
+      <template #footer>
+        <el-button :disabled="editUnitSaving" @click="editUnitVisible = false">取消</el-button>
+        <el-button type="primary" :loading="editUnitSaving" @click="submitEditUnit">保存房源修改</el-button>
+      </template>
+    </el-dialog>
+    <ReBatchGenerateUnitsDialog
+      v-if="selectedProject"
+      v-model="batchGenVisible"
+      :project-id="selectedProject.id"
+      :project-name="selectedProject.projectName"
+      :buildings="buildingOptions"
+      :default-building="buildingFilter"
+      @generated="loadSelectedProjectDetails()"
+    />
+    <ReQuoteSheetDialog
+      v-model="quoteSheetVisible"
+      :project="selectedProject"
+      :unit="quoteSheetUnit"
+    />
   </section>
 </template>
 
@@ -1679,5 +2048,91 @@ onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;pr
 
 .re-single-tab :deep(.el-tabs__header) {
   display: none;
+}
+
+.re-single-tab :deep(.el-tabs__content) {
+  padding-top: 6px;
+}
+
+.re-units-toolbar {
+  margin-top: 8px;
+  margin-bottom: 14px;
+  justify-content: space-between;
+}
+
+.re-unit-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+}
+
+.re-unit-hero-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  color: #0f172a;
+  margin-bottom: 6px;
+}
+
+.re-unit-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: #475569;
+}
+
+.re-unit-hero-price {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.re-unit-hero-total {
+  font-size: 19px;
+  font-weight: 700;
+  color: #1d4ed8;
+  line-height: 1.25;
+}
+
+.re-unit-hero-sub {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 3px;
+}
+
+.re-unit-collapse {
+  margin-bottom: 16px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.re-collapse-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.re-unit-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.re-unit-footer-left,
+.re-unit-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 </style>

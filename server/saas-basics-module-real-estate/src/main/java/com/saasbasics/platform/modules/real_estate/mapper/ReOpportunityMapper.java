@@ -23,6 +23,32 @@ public interface ReOpportunityMapper extends BaseMapper<ReOpportunityEntity> {
     );
 
     @com.saasbasics.platform.common.auth.DataScope(resource = "real_estate:opportunity", tableAlias = "o", orgColumn = "dept_id", unitColumn = "dept_id", userColumn = "owner_user_id")
+    List<ReOpportunityEntity> searchOpportunitiesPaged(
+            @Param("tenantId") Long tenantId,
+            @Param("viewerUserId") Long viewerUserId,
+            @Param("managerView") boolean managerView,
+            @Param("stage") String stage,
+            @Param("resourceType") String resourceType,
+            @Param("keyword") String keyword,
+            @Param("mobileHashes") List<String> mobileHashes,
+            @Param("offset") int offset,
+            @Param("limit") int limit,
+            @Param("customerId") Long customerId
+    );
+
+    @com.saasbasics.platform.common.auth.DataScope(resource = "real_estate:opportunity", tableAlias = "o", orgColumn = "dept_id", unitColumn = "dept_id", userColumn = "owner_user_id")
+    long countOpportunitiesPaged(
+            @Param("tenantId") Long tenantId,
+            @Param("viewerUserId") Long viewerUserId,
+            @Param("managerView") boolean managerView,
+            @Param("stage") String stage,
+            @Param("resourceType") String resourceType,
+            @Param("keyword") String keyword,
+            @Param("mobileHashes") List<String> mobileHashes,
+            @Param("customerId") Long customerId
+    );
+
+    @com.saasbasics.platform.common.auth.DataScope(resource = "real_estate:opportunity", tableAlias = "o", orgColumn = "dept_id", unitColumn = "dept_id", userColumn = "owner_user_id")
     int countVisibleForManager(@Param("tenantId") Long tenantId, @Param("id") Long id);
 
     int countSignedFamilyOrders(@Param("tenantId") Long tenantId,@Param("familyId") Long familyId);

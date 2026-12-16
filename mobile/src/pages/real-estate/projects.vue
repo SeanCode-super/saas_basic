@@ -56,16 +56,26 @@
       <text v-if="mapPoint(newProj.longitude,newProj.latitude)" class="map-tip" style="margin-bottom: 8px">
         已选坐标：{{ newProj.longitude }}, {{ newProj.latitude }} ({{ newProj.coordSystem }})
       </text>
-      <label v-for="(label,key) in {registeredName:'备案名称',developerName:'开发商',agencyName:'代理单位',propertyCompany:'物业公司',businessHours:'接待时间',receivingLegalEntity:'收款主体'}" :key="key">{{label}}<input v-model="other[key]" class="buyer-input"/></label>
-      <picker :range="['自营项目','代理项目']" @change="newProj.saleMode=Number($event.detail.value)?'AGENCY':'SELF_MANAGED'"><view class="buyer-input">合作方式　{{newProj.saleMode==='AGENCY'?'代理项目':'自营项目'}}　›</view></picker>
-      <picker :range="Object.values(projectStages)" @change="newProj.saleStatus=Object.keys(projectStages)[Number($event.detail.value)]"><view class="buyer-input">销售状态　{{projectStages[newProj.saleStatus]}}　›</view></picker>
-      <view v-for="(c,i) in draftContacts" :key="i"><input v-model="c.name" placeholder="联系人"/><input v-model="c.role" placeholder="职责"/><input v-model="c.phone" placeholder="联系方式"/><label><switch :checked="c.internalOnly!==false" @change="c.internalOnly=$event.detail.value"/>仅内部可见</label><button size="mini" @click="draftContacts.splice(i,1)">移除联系人</button></view>
-      <button size="mini" @click="draftContacts.push({internalOnly:true})">添加内部联系人</button>
+      <label v-for="(label,key) in {filingContactName:'报备人',filingContactPhone:'报备人联系方式',registeredName:'备案名称',developerName:'开发商',agencyName:'代理单位',propertyCompany:'物业公司',businessHours:'接待时间',receivingLegalEntity:'收款主体'}" :key="key" class="location-label">{{label}}<input v-model="other[key]" class="buyer-input"/></label>
+      <picker :range="['自营项目','代理项目']" @change="newProj.saleMode=Number($event.detail.value)?'AGENCY':'SELF_MANAGED'"><view class="sheet-picker-bar"><text>合作方式：{{newProj.saleMode==='AGENCY'?'代理项目':'自营项目'}}</text><text class="sheet-arrow">›</text></view></picker>
+      <picker :range="Object.values(projectStages)" @change="newProj.saleStatus=Object.keys(projectStages)[Number($event.detail.value)]"><view class="sheet-picker-bar"><text>销售状态：{{projectStages[newProj.saleStatus]}}</text><text class="sheet-arrow">›</text></view></picker>
+      <view v-for="(c,i) in draftContacts" :key="i" class="contact-draft-card">
+        <view class="contact-draft-grid">
+          <input v-model="c.name" class="buyer-input" placeholder="联系人姓名"/>
+          <input v-model="c.role" class="buyer-input" placeholder="职责"/>
+        </view>
+        <input v-model="c.phone" class="buyer-input" placeholder="联系方式"/>
+        <view class="contact-draft-foot">
+          <label class="contact-switch"><switch :checked="c.internalOnly!==false" @change="c.internalOnly=$event.detail.value"/><text>仅内部可见</text></label>
+          <button class="contact-del-btn" @click="draftContacts.splice(i,1)">移除</button>
+        </view>
+      </view>
+      <button class="sheet-add-btn" @click="draftContacts.push({internalOnly:true})">+ 添加内部联系人</button>
       <ReMobileProjectDossier v-model="draftDossier" :rooms="editing?undefined:draftRooms" editable @update:rooms="draftRooms=$event" />
       <ReMobileModelEditor v-model="draftModel" :buildings="draftDossier.buildings"/>
-      <view style="display: flex; gap: 8px">
-        <button size="mini" style="flex: 1" @click="closeProjectSheet">取消</button>
-        <button size="mini" class="project-primary" type="primary" style="flex: 1"  :loading="savingProject" :disabled="savingProject" @click="submitNewProject">保存项目</button>
+      <view class="sheet-footer-bar">
+        <button class="u-btn outline" @click="closeProjectSheet">取消</button>
+        <button class="u-btn primary" :loading="savingProject" :disabled="savingProject" @click="submitNewProject">保存项目</button>
       </view>
     </view>
 
@@ -79,7 +89,7 @@
 
     <template v-if="!showCreateSheet && routeIntent!=='create'">
     <view v-if="projectLeaf==='list' && !(detailView)" class="project-search"><input v-model="projectSearch" confirm-type="search" placeholder="按项目、城市或区域搜索" @confirm="searchProjects"/><button size="mini" @click="searchProjects">搜索</button></view>
-    <scroll-view v-if="!(detailView)" scroll-x class="proj-tabs">
+    <scroll-view v-if="!(detailView)" scroll-x :show-scrollbar="false" class="proj-tabs">
       <view
         v-for="p in projects"
         :key="p.id"
@@ -95,22 +105,49 @@
     <button v-if="moreProjects && projectLeaf==='list'" size="mini" @click="loadMore">更多项目</button>
     <text v-if="!activeProject && !projects.length" class="unit-meta">{{ projectSearch ? "没有符合当前筛选条件的项目" : "当前可查看范围内尚未登记项目" }}</text>
     <button v-if="!projects.length && projectSearch" size="mini" @click="projectSearch='';searchProjects()">清除筛选</button>
-    <view v-if="activeProject" class="re-sheet-card">
-      <text class="title">{{ activeProject.projectName }}</text>
-      <button v-if="!snapshotOnly && hasReAction('unit')" size="mini" @click="editProject">编辑楼盘资料</button>
+    <view v-if="activeProject" class="proj-hero-card">
+      <view class="proj-hero-head">
+        <view class="proj-hero-title-wrap">
+          <text class="proj-hero-name">{{ activeProject.projectName }}</text>
+          <text class="proj-status-pill">{{ activeProject.saleMode === "AGENCY" ? "代理在售" : "自营在售" }}</text>
+        </view>
+        <button v-if="!snapshotOnly && hasReAction('unit')" class="proj-edit-btn" @click="editProject">编辑资料</button>
+      </view>
+
+      <view class="proj-meta-box">
+        <view v-if="activeProject.filingContactName || activeProject.filingContactPhone" class="proj-meta-row">
+          <text class="proj-meta-key">报备对接</text>
+          <text class="proj-meta-val strong">{{ activeProject.filingContactName || '-' }}{{ activeProject.filingContactPhone ? ` · ${activeProject.filingContactPhone}` : '' }}</text>
+        </view>
+        <view class="proj-meta-row">
+          <text class="proj-meta-key">物业接待</text>
+          <text class="proj-meta-val">{{activeProject.propertyCompany || '物业公司待补'}} · {{activeProject.businessHours || '接待时间待补'}}</text>
+        </view>
+        <view v-for="c in activeProject.contacts || []" :key="c.name" class="proj-meta-row">
+          <text class="proj-meta-key">{{c.role}}</text>
+          <text class="proj-meta-val">{{c.name}} · {{c.phone}}</text>
+        </view>
+        <template v-if="fromCityMap && projectLeaf==='list'">
+          <view v-if="activeProject.address || activeProject.district" class="proj-meta-row">
+            <text class="proj-meta-key">项目位置</text>
+            <text class="proj-meta-val">{{[activeProject.city,activeProject.district,activeProject.address].filter(Boolean).join(' · ')}}</text>
+          </view>
+          <view v-if="activeProject.developerName" class="proj-meta-row">
+            <text class="proj-meta-key">开发企业</text>
+            <text class="proj-meta-val">{{activeProject.developerName}}</text>
+          </view>
+          <view v-if="activeProject.salesOfficeAddress" class="proj-meta-row">
+            <text class="proj-meta-key">售楼处址</text>
+            <text class="proj-meta-val">{{activeProject.salesOfficeAddress}}</text>
+          </view>
+        </template>
+      </view>
+
       <ReProjectLedgerEntry v-if="!snapshotOnly && !matchMode" :key="activeProject.id" :project="activeProject" @saved="refreshLedgerEntry"/>
-      <text class="unit-meta">{{activeProject.propertyCompany || '物业公司待补'}} · {{activeProject.businessHours || '接待时间待补'}}</text>
-      <text v-for="c in activeProject.contacts || []" :key="c.name" class="unit-meta">{{c.role}}　{{c.name}}　{{c.phone}}</text>
-      <template v-if="fromCityMap && projectLeaf==='list'">
-        <text class="unit-meta">{{[activeProject.city,activeProject.district,activeProject.address].filter(Boolean).join(' · ')}}</text>
-        <text v-if="activeProject.developerName" class="unit-meta">开发商　{{activeProject.developerName}}</text>
-        <text v-if="activeProject.salesOfficeAddress" class="unit-meta">售楼处　{{activeProject.salesOfficeAddress}}</text>
-      </template>
       <ReMobileProjectDossier v-if="activeProject.dossier && projectLeaf==='list'" :model-value="activeProject.dossier"/>
       <ReMobileModel v-if="activeProject.sandtable && projectLeaf==='materials'" :key="activeProject.id" :model="activeProject.sandtable" :buildings="activeProject.dossier?.buildings" @building="showBuildingRooms"/>
-      <text v-else-if="projectLeaf==='materials'" class="unit-meta">本项目尚未发布 3D 沙盘</text>
-      <button v-if="projectLeaf==='inventory' || !fromCityMap" size="mini" @click="onlySale=!onlySale">{{onlySale?'查看全部房态':'仅看当前可售'}} · {{availableRooms.length}} 套可售</button>
-      <button v-if="building" size="mini" @click="building=''">{{building}} · 显示全部楼栋</button>
+      <text v-else-if="projectLeaf==='materials'" class="unit-meta" style="margin-top:10px">本项目尚未发布 3D 沙盘</text>
+      <button v-if="building" class="proj-filter-chip" style="margin-top:10px" @click="building=''">当前楼栋：{{building}} · 点击显示全部</button>
     </view>
     <view v-if="matchMode && !snapshotOnly" class="ai-box">
       <button size="mini" class="project-primary" type="primary" @click="runAiMatch">AI 智能选房推荐</button>
@@ -132,31 +169,64 @@
       </view>
     </view>
 
+    <ReMobileFloorPlans
+      v-if="activeProject && !matchMode && projectLeaf !== 'materials' && !snapshotOnly"
+      :project-id="activeProject.id"
+      :project-name="activeProject.projectName"
+      @filter-layout="(layout) => { roomSearch = layout; onlySale = true; if (detailView && projectLeaf === 'list') openMode('inventory'); }"
+    />
+
     <view v-if="!matchMode && projectLeaf!=='materials' && !(detailView && projectLeaf==='list')" class="unit-list">
       <text v-if="fromCityMap && projectLeaf==='inventory' && projectListReady && !units.length" class="unit-meta">本项目尚未登记房号。</text>
       <view v-if="linkedRoom && selectedProjectId===routeProject"><text class="unit-meta">{{linkedRoomIssue || "当前显示提醒关联的房号"}}</text><button size="mini" @click="openAllProjectRooms">查看本项目全部房号</button></view>
-      <input v-else-if="units.length" v-model="roomSearch" class="buyer-input" placeholder="查房号、楼栋或户型" />
+      <view v-else-if="units.length" class="room-toolbar">
+        <input v-model="roomSearch" class="room-search-input" placeholder="查房号、楼栋或户型" />
+        <button v-if="projectLeaf==='inventory' || !fromCityMap" class="room-sale-toggle" :class="{ active: onlySale }" @click="onlySale=!onlySale">
+          {{ onlySale ? `仅看可售(${availableRooms.length})` : `全部房源(${units.length})` }}
+        </button>
+      </view>
       <view v-for="u in displayedRooms.slice(0,roomLimit)" :key="u.id" class="unit-card">
         <view class="unit-top">
-          <text class="unit-label">{{ u.unitLabel }}（{{ u.layoutText || "住宅" }}）</text>
-          <text v-if="u.externalConflictFlag" class="unit-status conflict">外部冲突</text>
-          <text v-else-if="u.unitStatus==='AVAILABLE' && !saleableRoom(u,activeProject)" class="unit-status stale">待复核</text>
-          <text v-else class="unit-status" :class="{saleable:u.unitStatus==='AVAILABLE'}">{{formatField(u.unitStatus)}}</text>
-        </view>
-        <text class="unit-meta">{{ u.areaSqm == null ? '建筑面积待补' : `建筑面积 ${u.areaSqm} ㎡` }} · 总价{{ formatExactMoney(u.totalPrice) }}</text>
-        <text v-if="u.measurements?.interiorArea != null" class="unit-meta">套内 {{u.measurements.interiorArea}} ㎡ · 公摊 {{u.measurements.sharedArea ?? "待核"}} ㎡</text>
-        <text v-if="u.measurements?.clearHeight" class="unit-meta">室内净高 {{u.measurements.clearHeight}} 米</text>
-        <text v-if="u.measurements?.registryNo || u.measurements?.titleRestriction" class="unit-meta">{{u.measurements.registryNo}}　{{u.measurements.titleRestriction}}</text>
-        <text v-if="u.externalConflictFlag" class="conflict-warn">外联冲突：{{ u.conflictNote || "暂停认购" }}</text>
-        <button size="mini" @click="readRoom(u)">{{ inspectedRoomId === u.id ? "收起资料" : "查看交付与产权" }}</button>
-        <view v-if="inspectedRoomId === u.id">
-          <text v-if="roomDetailsIssue" class="conflict-warn">{{ roomDetailsIssue }}</text>
-          <view v-else-if="roomDetails" v-for="item in roomDossierRows(activeProject?.dossier,roomDetails)" :key="item.label">
-            <text class="unit-meta">{{ item.label }}　{{ item.value }}　{{ item.source }}</text>
+          <view class="unit-title-group">
+            <text class="unit-code">{{ u.unitLabel }}</text>
+            <text class="unit-layout-pill">{{ u.layoutText || "住宅" }}</text>
           </view>
-          <text v-else>正在读取交付资料…</text>
+          <text v-if="u.externalConflictFlag" class="unit-status-pill conflict">外部冲突</text>
+          <text v-else-if="u.unitStatus==='AVAILABLE' && !saleableRoom(u,activeProject)" class="unit-status-pill stale">待复核</text>
+          <text v-else class="unit-status-pill" :class="{saleable:u.unitStatus==='AVAILABLE'}">{{formatField(u.unitStatus)}}</text>
         </view>
-        <button v-if="!snapshotOnly && hasReAction('unit') && (u.externalConflictFlag || (u.unitStatus==='AVAILABLE' && !saleableRoom(u,activeProject)))" size="mini" @click="startVerification(u)">核验房态</button>
+
+        <view class="unit-price-row">
+          <view class="unit-price-main">
+            <text class="unit-price-num">{{ u.totalPrice ? (Number(u.totalPrice) / 10000).toFixed(2).replace(/\.00$/, "") : "-" }}</text>
+            <text v-if="u.totalPrice" class="unit-price-unit">万</text>
+          </view>
+          <view class="unit-specs-pills">
+            <text class="unit-spec-chip">{{ u.areaSqm == null ? "面积待补" : `建面 ${u.areaSqm}㎡` }}</text>
+            <text v-if="u.totalPrice && u.areaSqm" class="unit-spec-chip">约 {{ Math.round(Number(u.totalPrice) / Number(u.areaSqm)).toLocaleString() }}元/㎡</text>
+          </view>
+        </view>
+
+        <view v-if="u.measurements?.interiorArea != null || u.measurements?.clearHeight || u.measurements?.registryNo || u.measurements?.titleRestriction" class="unit-extra-meta">
+          <text v-if="u.measurements?.interiorArea != null" class="unit-sub-meta">套内 {{u.measurements.interiorArea}} ㎡ · 公摊 {{u.measurements.sharedArea ?? "待核"}} ㎡</text>
+          <text v-if="u.measurements?.clearHeight" class="unit-sub-meta">层高 {{u.measurements.clearHeight}} 米</text>
+          <text v-if="u.measurements?.registryNo || u.measurements?.titleRestriction" class="unit-sub-meta">{{u.measurements.registryNo}} {{u.measurements.titleRestriction}}</text>
+        </view>
+        <text v-if="u.externalConflictFlag" class="conflict-warn">外联冲突：{{ u.conflictNote || "暂停认购" }}</text>
+
+        <view class="unit-dossier-toggle" @click="readRoom(u)">
+          <text class="unit-dossier-link">{{ inspectedRoomId === u.id ? "收起交付与产权详情 ▴" : "查看交付与产权详情 ▾" }}</text>
+        </view>
+        <view v-if="inspectedRoomId === u.id" class="unit-dossier-box">
+          <text v-if="roomDetailsIssue" class="conflict-warn">{{ roomDetailsIssue }}</text>
+          <view v-else-if="roomDetails" v-for="item in roomDossierRows(activeProject?.dossier,roomDetails)" :key="item.label" class="unit-dossier-row">
+            <text class="ud-key">{{ item.label }}</text>
+            <text class="ud-val">{{ item.value }}</text>
+          </view>
+          <text v-else class="unit-sub-meta">正在读取交付资料…</text>
+        </view>
+
+        <button v-if="!snapshotOnly && hasReAction('unit') && (u.externalConflictFlag || (u.unitStatus==='AVAILABLE' && !saleableRoom(u,activeProject)))" class="unit-verify-btn" @click="startVerification(u)">核验房态</button>
         <view v-if="!snapshotOnly && verificationRoom?.id === u.id" class="verification-form">
           <text>案场核实的房态</text>
           <radio-group @change="verificationStatus = $event.detail.value">
@@ -168,21 +238,33 @@
           <button size="mini" @click="verificationRoom=undefined">取消</button>
           <button size="mini" class="project-primary" type="primary" :disabled="verifying || !verificationStatus || !verificationEvidence.trim()" @click="submitVerification">提交核验</button>
         </view>
-        <view v-if="!snapshotOnly && hasReAction('trade') && saleableRoom(u,activeProject)" style="display: flex; gap: 12rpx">
-          <button size="mini" type="default" @click="handleHold(u.id)">发起锁房</button>
-          <button size="mini" class="project-primary" type="primary" @click="openQuote(u.id)">为此房报价</button>
+
+        <view class="unit-action-bar">
+          <button class="u-btn outline" @click="openQuoteSheet(u)">算价报价单</button>
+          <template v-if="!snapshotOnly && hasReAction('trade') && saleableRoom(u,activeProject)">
+            <button class="u-btn soft" @click="handleHold(u.id)">发起锁房</button>
+            <button class="u-btn primary" @click="openQuote(u.id)">为此房报价</button>
+          </template>
         </view>
       </view>
-      <button v-if="displayedRooms.length>roomLimit" @click="roomLimit+=50">更多房号（已显示 {{ roomLimit }} / {{ displayedRooms.length }} 套）</button>
+      <button v-if="displayedRooms.length>roomLimit" class="more-rooms-btn" @click="roomLimit+=50">加载更多房号（已显示 {{ roomLimit }} / {{ displayedRooms.length }} 套）</button>
     </view>
     </template>
     </template>
+    <ReMobileQuoteSheet
+      v-model:visible="quoteSheetVisible"
+      :project-name="activeProject?.projectName"
+      :unit-label="quoteSheetUnit?.unitLabel"
+      :area-sqm="quoteSheetUnit?.areaSqm"
+      :total-price="quoteSheetUnit?.totalPrice"
+    />
   </view>
 </template>
 
 <script setup lang="ts">
 import { useEstatePageAccess } from "../../utils/re-page-access";
 import ReAccessNotice from "../../components/real-estate/ReAccessNotice.vue";
+import ReMobileQuoteSheet from "../../components/real-estate/ReMobileQuoteSheet.vue";
 import { resolveActiveReUserIdentity, loadReOfflineSnapshot, saveOfflineRoomList, isOfflineNetworkError } from "../../utils/re-offline-cache";
 import {operationId} from "../../api/industry";
 import {formatField} from "../../utils/re-queues";
@@ -199,6 +281,7 @@ import ReMobileModel from "../../components/real-estate/ReMobileModel.vue";
 import ReProjectLedgerEntry from "../../components/real-estate/ReProjectLedgerEntry.vue";
 import ReMobileModelEditor from "../../components/real-estate/ReMobileModelEditor.vue";
 import ReMobileProjectDossier from "../../components/real-estate/ReMobileProjectDossier.vue";
+import ReMobileFloorPlans from "../../components/real-estate/ReMobileFloorPlans.vue";
 import ReMobileNav from "../../components/real-estate/ReMobileNav.vue";
 import ReCityProjectMap from "../../components/real-estate/ReCityProjectMap.vue";
 // #ifdef H5 || APP-PLUS
@@ -255,6 +338,13 @@ const inspectedRoomId = ref<number>();
 const roomDetails = ref<UnitEffectiveInfo>();
 const roomDetailsIssue = ref("");
 let roomRead = 0;
+const quoteSheetVisible = ref(false);
+const quoteSheetUnit = ref<any>(null);
+function openQuoteSheet(u: any) {
+  quoteSheetUnit.value = u;
+  quoteSheetVisible.value = true;
+}
+
 async function readRoom(unit: {id:number; projectId:number; phaseCode?:string; buildingCode:string; unitLabel:string}) {
   const generation = ++roomRead;
   inspectedRoomId.value = inspectedRoomId.value === unit.id ? undefined : unit.id;
@@ -461,7 +551,7 @@ watch(()=>newProj.city,()=>{
 },{flush:"sync"});
 
 const draftDossier=ref(emptyDossier()), draftModel=ref<Sandtable|null>(null),draftRooms=ref<OpeningRoom[]>([]),draftContacts=ref<ProjectContact[]>([]);
-const other=reactive({registeredName:"",developerName:"",agencyName:"",propertyCompany:"",businessHours:"",receivingLegalEntity:""}),savingProject=ref(false);
+const other=reactive({filingContactName:"",filingContactPhone:"",registeredName:"",developerName:"",agencyName:"",propertyCompany:"",businessHours:"",receivingLegalEntity:""}),savingProject=ref(false);
 const onlySale=ref(false),building=ref(""),routeProject=ref<number>(),linkedRoom=ref<number>();
 const linkedRoomIssue=ref("");
 let focusedOpenedFor:number|undefined;
@@ -531,7 +621,7 @@ function openNewProjectSheet(initialCity?:unknown) {
   resetDraftLocation();
   editing.value=undefined;
   draftDossier.value=emptyDossier();draftModel.value=null;draftRooms.value=[];draftContacts.value=[];
-  Object.assign(other,{registeredName:"",developerName:"",agencyName:"",propertyCompany:"",businessHours:"",receivingLegalEntity:""});
+  Object.assign(other,{filingContactName:"",filingContactPhone:"",registeredName:"",developerName:"",agencyName:"",propertyCompany:"",businessHours:"",receivingLegalEntity:""});
   Object.assign(newProj, {
     saleMode:"SELF_MANAGED",saleStatus:"ON_SALE",projectCode: `PRJ-${operationId().slice(0,12).toUpperCase()}`,
     projectName: "",
@@ -905,4 +995,68 @@ onBeforeUnmount(()=>{++supplementaryGeneration;resetDraftLocation();stopRefresh(
 .community-choice::after,.map-credit::after{border:0}
 .map-credit{display:inline-block;margin:0;padding:5px 8px;min-height:44px;line-height:34px;background:transparent;color:var(--ios-primary-dark);font-size:13px;text-decoration:underline}
 .project-pin-picker{margin:10px 0;padding:8px 0}
+
+/* 高定房产项目卡片与房源卡片升级 */
+.proj-hero-card{background:linear-gradient(180deg,#ffffff 0%,#f8fbff 100%);border:1px solid #e2e8f0;border-radius:16px;padding:15px;margin-bottom:12px;box-shadow:0 6px 18px rgba(15,23,42,.04)}
+.proj-hero-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.proj-hero-title-wrap{display:flex;align-items:center;gap:8px;min-width:0;flex:1;flex-wrap:wrap}
+.proj-hero-name{font-size:19px;font-weight:750;color:#0f172a;letter-spacing:-.2px}
+.proj-status-pill{padding:3px 9px;border-radius:999px;background:#ecfdf5;color:#047857;font-size:11px;font-weight:600}
+.proj-edit-btn{margin:0;padding:0 11px;height:30px;border-radius:999px;background:#f1f5f9;color:#334155;font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.proj-edit-btn::after,.room-sale-toggle::after,.u-btn::after,.proj-filter-chip::after,.unit-verify-btn::after,.more-rooms-btn::after{border:none}
+.proj-meta-box{background:#f8fafc;border:1px solid #eef2f7;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.proj-meta-row{display:flex;align-items:flex-start;gap:10px;font-size:12.5px;line-height:1.45}
+.proj-meta-key{color:#64748b;width:54px;flex-shrink:0}
+.proj-meta-val{color:#334155;flex:1;word-break:break-all}
+.proj-meta-val.strong{color:#0f172a;font-weight:600}
+.proj-filter-chip{margin:0;padding:0 12px;height:30px;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
+
+.room-toolbar{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.room-search-input{flex:1;height:40px;min-height:40px;line-height:40px;padding:0 12px;border-radius:12px;background:#fff;border:1px solid #e2e8f0;font-size:13.5px;color:#0f172a;box-sizing:border-box}
+.room-sale-toggle{margin:0;padding:0 12px;height:40px;border-radius:12px;background:#fff;border:1px solid #e2e8f0;color:#475569;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.room-sale-toggle.active{background:#eff6ff;border-color:#bfdbfe;color:#1d4ed8}
+
+.unit-card{background:#fff;border:1px solid #e7edf5;border-radius:16px;padding:15px;margin-bottom:12px;box-shadow:0 4px 14px rgba(15,23,42,.035)}
+.unit-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.unit-title-group{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.unit-code{font-size:16.5px;font-weight:750;color:#0f172a}
+.unit-layout-pill{padding:2px 8px;border-radius:6px;background:#f1f5f9;color:#475569;font-size:11.5px;font-weight:600}
+.unit-status-pill{padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:650;background:#f1f5f9;color:#475569;flex-shrink:0}
+.unit-status-pill.saleable{background:#ecfdf5;color:#047857}
+.unit-status-pill.stale{background:#fef3c7;color:#b45309}
+.unit-status-pill.conflict{background:#fee2e2;color:#b91c1c}
+
+.unit-price-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:linear-gradient(135deg,#f8fbff 0%,#f1f5f9 100%);margin-bottom:8px}
+.unit-price-main{display:flex;align-items:baseline;gap:2px}
+.unit-price-num{font-size:22px;font-weight:800;color:#dc2626;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.unit-price-unit{font-size:12.5px;font-weight:700;color:#dc2626}
+.unit-specs-pills{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.unit-spec-chip{font-size:12px;color:#334155;font-weight:500;background:#fff;padding:3px 8px;border-radius:6px;border:1px solid #e2e8f0}
+
+.unit-extra-meta{display:flex;flex-wrap:wrap;gap:6px 12px;margin-bottom:6px}
+.unit-sub-meta{font-size:12px;color:#64748b}
+.unit-dossier-toggle{padding:4px 0 8px;display:inline-flex;align-items:center}
+.unit-dossier-link{font-size:12.5px;color:#2563eb;font-weight:550}
+.unit-dossier-box{background:#f8fafc;border-radius:10px;padding:10px 12px;margin-bottom:10px;display:flex;flex-direction:column;gap:5px}
+.unit-dossier-row{display:flex;justify-content:space-between;gap:10px;font-size:12px}
+.ud-key{color:#64748b}
+.ud-val{color:#1e293b;font-weight:500;text-align:right}
+.unit-verify-btn{margin:0 0 8px;height:32px;padding:0 12px;border-radius:8px;background:#fef3c7;color:#b45309;font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
+
+.unit-action-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding-top:10px;border-top:1px solid #f1f5f9}
+.u-btn{margin:0;height:36px;border-radius:10px;font-size:12.5px;font-weight:600;display:flex;align-items:center;justify-content:center;line-height:1}
+.u-btn.outline{background:#f8fafc;border:1px solid #cbd5e1;color:#334155}
+.u-btn.soft{background:#eff6ff;color:#1d4ed8}
+.u-btn.primary{background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;box-shadow:0 3px 10px rgba(37,99,235,.22)}
+.more-rooms-btn{width:100%;height:42px;border-radius:12px;background:#fff;border:1px solid #e2e8f0;color:#1d4ed8;font-size:13.5px;font-weight:600;display:flex;align-items:center;justify-content:center;margin:4px 0 20px}
+.sheet-picker-bar{height:42px;padding:0 12px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1;display:flex;align-items:center;justify-content:space-between;font-size:13.5px;color:#0f172a;font-weight:500;margin-top:8px}
+.sheet-arrow{font-size:16px;color:#94a3b8}
+.contact-draft-card{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px;margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.contact-draft-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.contact-draft-foot{display:flex;align-items:center;justify-content:space-between}
+.contact-switch{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#475569}
+.contact-del-btn{margin:0;padding:0 10px;height:28px;border-radius:8px;background:#fee2e2;color:#b91c1c;font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
+.sheet-add-btn{margin:10px 0 0;width:100%;height:38px;border-radius:10px;background:#eff6ff;color:#1d4ed8;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.sheet-footer-bar{display:grid;grid-template-columns:1fr 1.6fr;gap:10px;margin-top:16px;padding-top:12px;border-top:1px solid #f1f5f9}
+.contact-del-btn::after,.sheet-add-btn::after{border:none}
 </style>

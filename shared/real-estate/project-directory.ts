@@ -75,7 +75,10 @@ export function parseSalesCityNames(text: string): string[] {
 }
 
 export function displayProjectCity(city: string) {
-  return cityKey(city) === "秦皇岛" ? "秦皇岛市" : city.trim();
+  const key = cityKey(city);
+  if (key === "北京") return "北京市";
+  if (key === "秦皇岛") return "秦皇岛市";
+  return city.trim();
 }
 
 export function projectHasMapPoint(project: ProjectDirectoryItem) {

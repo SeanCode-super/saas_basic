@@ -8,6 +8,8 @@ import {
   type ReSalesRankingsResponse
 } from "@/api/modules/real-estate";
 import { formatExactMoney } from "@/utils/re-money";
+import ReTablePager from "./components/ReTablePager.vue";
+import { useClientPagination } from "./components/useTablePagination";
 
 const loading = ref(false);
 const activeTab = ref<"personal" | "team" | "project">("personal");
@@ -27,6 +29,9 @@ const sortedPersonal = computed(() => {
 });
 
 const top3Personal = computed(() => sortedPersonal.value.slice(0, 3));
+const { page: persPage, size: persSize, total: persTotal, pagedRows: pagedPersonal } = useClientPagination(sortedPersonal, 20);
+const { page: teamPage, size: teamSize, total: teamTotal, pagedRows: pagedTeams } = useClientPagination(() => data.value?.teamRankings || [], 20);
+const { page: projPage, size: projSize, total: projTotal, pagedRows: pagedProjects } = useClientPagination(() => data.value?.projectRankings || [], 20);
 
 async function loadRankings() {
   loading.value = true;
@@ -105,7 +110,7 @@ onMounted(loadRankings);
           </el-radio-group>
         </div>
 
-        <el-table :data="sortedPersonal" size="small" border>
+        <el-table :data="pagedPersonal" size="small" border>
           <el-table-column prop="displayRank" label="排名" width="68" align="center">
             <template #default="{ row }">
               <el-tag v-if="row.displayRank <= 3" :type="row.displayRank === 1 ? 'danger' : row.displayRank === 2 ? 'warning' : 'success'" size="small">
@@ -133,11 +138,12 @@ onMounted(loadRankings);
             </template>
           </el-table-column>
         </el-table>
+        <ReTablePager v-model:page="persPage" v-model:size="persSize" :total="persTotal" />
       </el-tab-pane>
 
       <!-- 2. 团队 / 门店业绩排行 -->
       <el-tab-pane :label="`团队 / 门店排行 (${data?.teamRankings?.length || 0})`" name="team">
-        <el-table :data="data?.teamRankings || []" size="small" border>
+        <el-table :data="pagedTeams" size="small" border>
           <el-table-column prop="rank" label="排名" width="68" align="center" />
           <el-table-column prop="deptName" label="组织 / 门店名称" min-width="160" />
           <el-table-column prop="memberCount" label="人数" width="75" />
@@ -155,11 +161,12 @@ onMounted(loadRankings);
             </template>
           </el-table-column>
         </el-table>
+        <ReTablePager v-model:page="teamPage" v-model:size="teamSize" :total="teamTotal" />
       </el-tab-pane>
 
       <!-- 3. 热销楼盘排行 -->
       <el-tab-pane :label="`热销楼盘排行 (${data?.projectRankings?.length || 0})`" name="project">
-        <el-table :data="data?.projectRankings || []" size="small" border>
+        <el-table :data="pagedProjects" size="small" border>
           <el-table-column prop="rank" label="排名" width="68" align="center" />
           <el-table-column prop="projectName" label="楼盘名称" min-width="170" />
           <el-table-column prop="city" label="城市" width="95" />
@@ -173,6 +180,7 @@ onMounted(loadRankings);
             </template>
           </el-table-column>
         </el-table>
+        <ReTablePager v-model:page="projPage" v-model:size="projSize" :total="projTotal" />
       </el-tab-pane>
     </el-tabs>
   </section>

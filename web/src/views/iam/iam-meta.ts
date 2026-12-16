@@ -98,6 +98,7 @@ const IAM_SECTION_PERMISSION_MAP: Partial<Record<IamSection, string>> = {
 
 const ROLE_TYPE_LABELS: Record<string, string> = {
   PLATFORM: "平台角色",
+  BUSINESS: "业务角色",
   TENANT: "租户角色",
   SYSTEM: "系统角色",
   CUSTOM: "自定义角色"
@@ -105,8 +106,12 @@ const ROLE_TYPE_LABELS: Record<string, string> = {
 
 const DATA_SCOPE_LABELS: Record<string, string> = {
   ALL: "全部数据",
-  DEPARTMENT: "本部门",
+  TENANT: "全部数据",
+  DEPARTMENT: "仅本部门",
+  DEPT_ONLY: "仅本部门",
   DEPARTMENT_AND_CHILDREN: "本部门及子部门",
+  DEPT_AND_CHILDREN: "本部门及子部门",
+  SELF_AND_SUBORDINATES: "本人及直属下级",
   SELF: "仅本人",
   CUSTOM: "自定义范围"
 };

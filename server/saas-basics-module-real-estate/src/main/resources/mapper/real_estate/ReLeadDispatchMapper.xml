@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReLeadDispatchMapper">
+
+  <insert id="insertDispatchRecord">
+    INSERT INTO biz_re_lead_dispatch_record (
+      tenant_id, opportunity_id, dispatcher_user_id, dispatcher_user_name,
+      target_user_id, target_user_name, target_dept_id, target_dept_name,
+      source_channel, dispatch_note, dispatch_type, dispatched_at, created_at
+    ) VALUES (
+      #{tenantId}, #{opportunityId}, #{dispatcherUserId}, #{dispatcherUserName},
+      #{targetUserId}, #{targetUserName}, #{targetDeptId}, #{targetDeptName},
+      #{sourceChannel}, #{dispatchNote}, #{dispatchType}, #{dispatchedAt}, NOW()
+    )
+  </insert>
+
+  <select id="listDispatchedLeads" resultType="java.util.LinkedHashMap">
+    SELECT
+      o.id AS opportunityId,
+      o.title AS title,
+      o.source_type AS sourceType,
+      COALESCE(latest.source_channel, o.original_source, '公司资源下发') AS sourceChannel,
+      COALESCE(latest.dispatch_note, '') AS dispatchNote,
+      o.budget_min AS budgetMin,
+      o.budget_max AS budgetMax,
+      o.stage AS stage,
+      COALESCE(o.intent_level, 3) AS intentLevel,
+      o.next_action AS nextAction,
+      o.next_action_due_at AS nextActionDueAt,
+      o.owner_user_id AS ownerUserId,
+      COALESCE(NULLIF(owner_u.nickname, ''), NULLIF(o.owner_user_name, ''), owner_u.username, '-') AS ownerUserName,
+      COALESCE(dept.dept_name, latest.target_dept_name, '未分配部门') AS ownerDeptName,
+      COALESCE(latest.dispatcher_user_id, o.created_by) AS dispatcherUserId,
+      COALESCE(NULLIF(latest.dispatcher_user_name, ''), NULLIF(creator_u.nickname, ''), creator_u.username, '平台管理员') AS dispatcherUserName,
+      COALESCE(latest.dispatched_at, o.created_at) AS dispatchedAt,
+      COALESCE(hist.reassignCount, 0) AS reassignCount,
+      COALESCE(fu.followUpCount, 0) AS followUpCount,
+      fu.lastFollowUpAt AS lastFollowUpAt,
+      COALESCE(fu.lastFollowUpSummary, '') AS lastFollowUpSummary,
+      COALESCE(va.visitCount, 0) AS visitCount,
+      o.created_at AS createdAt
+    FROM biz_re_opportunity o
+    LEFT JOIN (
+      SELECT r1.*
+      FROM biz_re_lead_dispatch_record r1
+      INNER JOIN (
+        SELECT opportunity_id, MAX(id) AS max_id
+        FROM biz_re_lead_dispatch_record
+        WHERE tenant_id = #{tenantId}
+        GROUP BY opportunity_id
+      ) r2 ON r1.id = r2.max_id
+    ) latest ON latest.opportunity_id = o.id
+    LEFT JOIN (
+      SELECT opportunity_id, SUM(CASE WHEN dispatch_type = 'REASSIGN' THEN 1 ELSE 0 END) AS reassignCount
+      FROM biz_re_lead_dispatch_record
+      WHERE tenant_id = #{tenantId}
+      GROUP BY opportunity_id
+    ) hist ON hist.opportunity_id = o.id
+    LEFT JOIN iam_user owner_u ON owner_u.id = o.owner_user_id AND owner_u.tenant_id = o.tenant_id
+    LEFT JOIN iam_department dept ON dept.id = o.dept_id AND dept.tenant_id = o.tenant_id
+    LEFT JOIN iam_user creator_u ON creator_u.id = o.created_by AND creator_u.tenant_id = o.tenant_id
+    LEFT JOIN (
+      SELECT f.opportunity_id,
+        COUNT(*) AS followUpCount,
+        MAX(COALESCE(f.occurred_at, f.created_at)) AS lastFollowUpAt,
+        SUBSTRING_INDEX(
+          GROUP_CONCAT(f.quote_or_summary ORDER BY COALESCE(f.occurred_at, f.created_at) DESC SEPARATOR '|||'),
+          '|||', 1
+        ) AS lastFollowUpSummary
+      FROM biz_re_follow_up f
+      WHERE f.tenant_id = #{tenantId} AND f.deleted = 0
+      GROUP BY f.opportunity_id
+    ) fu ON fu.opportunity_id = o.id
+    LEFT JOIN (
+      SELECT v.opportunity_id, COUNT(*) AS visitCount
+      FROM biz_re_visit_appointment v
+      WHERE v.tenant_id = #{tenantId} AND v.deleted = 0 AND v.status != 'CANCELLED'
+      GROUP BY v.opportunity_id
+    ) va ON va.opportunity_id = o.id
+    WHERE o.tenant_id = #{tenantId}
+      AND o.deleted = 0
+      AND (
+        o.source_type = 'COMPANY_ASSIGNED'
+        OR o.source_type LIKE 'COMPANY%'
+        OR latest.id IS NOT NULL
+      )
+    ORDER BY COALESCE(latest.dispatched_at, o.created_at) DESC
+    LIMIT 200
+  </select>
+
+  <select id="listDispatchHistory" resultType="java.util.LinkedHashMap">
+    SELECT
+      r.id,
+      r.dispatcher_user_id AS dispatcherUserId,
+      r.dispatcher_user_name AS dispatcherUserName,
+      r.target_user_id AS targetUserId,
+      r.target_user_name AS targetUserName,
+      COALESCE(r.target_dept_name, '未分配部门') AS targetDeptName,
+      COALESCE(r.source_channel, '') AS sourceChannel,
+      COALESCE(r.dispatch_note, '') AS dispatchNote,
+      r.dispatch_type AS dispatchType,
+      r.dispatched_at AS dispatchedAt
+    FROM biz_re_lead_dispatch_record r
+    WHERE r.tenant_id = #{tenantId} AND r.opportunity_id = #{opportunityId}
+    ORDER BY r.dispatched_at DESC, r.id DESC
+  </select>
+
+  <select id="findOpportunityBasic" resultType="java.util.LinkedHashMap">
+    SELECT
+      o.id,
+      o.title,
+      o.stage,
+      o.source_type AS sourceType,
+      o.origin_channel AS originChannel,
+      o.in_pool AS inPool,
+      o.created_at AS createdAt,
+      o.owner_user_id AS ownerUserId,
+      COALESCE(NULLIF(u.nickname, ''), NULLIF(o.owner_user_name, ''), u.username, '-') AS ownerUserName,
+      COALESCE(NULLIF(cu.nickname, ''), cu.username, '平台管理员') AS creatorUserName,
+      COALESCE(o.original_source, '顾问自拓') AS originalSource
+    FROM biz_re_opportunity o
+    LEFT JOIN iam_user u ON u.id = o.owner_user_id AND u.tenant_id = o.tenant_id
+    LEFT JOIN iam_user cu ON cu.id = o.created_by AND cu.tenant_id = o.tenant_id
+    WHERE o.tenant_id = #{tenantId} AND o.id = #{opportunityId} AND o.deleted = 0
+    LIMIT 1
+  </select>
+
+  <select id="listOpportunityAssignments" resultType="java.util.LinkedHashMap">
+    SELECT
+      a.id,
+      a.action_type AS actionType,
+      a.status,
+      a.reason,
+      a.protection_until AS protectionUntil,
+      COALESCE(a.responded_at, a.created_at) AS eventTime,
+      COALESCE(pc.pool_name, '公共客资池') AS poolName,
+      COALESCE(NULLIF(fu.nickname, ''), fu.username, '-') AS fromUserName,
+      COALESCE(NULLIF(tu.nickname, ''), tu.username, '-') AS toUserName,
+      COALESCE(NULLIF(cu.nickname, ''), cu.username, '-') AS operatorName
+    FROM biz_re_opportunity_assignment a
+    LEFT JOIN biz_re_pool_config pc ON pc.id = a.pool_id AND pc.tenant_id = a.tenant_id
+    LEFT JOIN iam_user fu ON fu.id = a.from_user_id AND fu.tenant_id = a.tenant_id
+    LEFT JOIN iam_user tu ON tu.id = a.to_user_id AND tu.tenant_id = a.tenant_id
+    LEFT JOIN iam_user cu ON cu.id = a.created_by AND cu.tenant_id = a.tenant_id
+    WHERE a.tenant_id = #{tenantId} AND a.opportunity_id = #{opportunityId}
+    ORDER BY COALESCE(a.responded_at, a.created_at) DESC, a.id DESC
+    LIMIT 60
+  </select>
+
+  <select id="listOpportunityVisits" resultType="java.util.LinkedHashMap">
+    SELECT
+      v.id,
+      v.project_code AS projectCode,
+      COALESCE(NULLIF(p.project_name, ''), v.project_code, '未指定楼盘') AS projectName,
+      v.visit_mode AS visitMode,
+      v.status,
+      v.scheduled_start_at AS scheduledStartAt,
+      v.scheduled_end_at AS scheduledEndAt,
+      v.actual_start_at AS actualStartAt,
+      v.reschedule_reason AS rescheduleReason,
+      v.next_promise AS nextPromise,
+      COALESCE(NULLIF(u.nickname, ''), NULLIF(v.owner_user_name, ''), u.username, '-') AS operatorName,
+      COALESCE(v.updated_at, v.created_at) AS eventTime
+    FROM biz_re_visit_appointment v
+    LEFT JOIN biz_re_project p ON p.tenant_id = v.tenant_id AND p.project_code = v.project_code AND p.deleted = 0
+    LEFT JOIN iam_user u ON u.id = COALESCE(v.host_user_id, v.owner_user_id) AND u.tenant_id = v.tenant_id
+    WHERE v.tenant_id = #{tenantId} AND v.opportunity_id = #{opportunityId} AND v.deleted = 0
+    ORDER BY COALESCE(v.scheduled_start_at, v.created_at) DESC
+    LIMIT 50
+  </select>
+
+  <select id="listOpportunityFollowUps" resultType="java.util.LinkedHashMap">
+    SELECT
+      f.id,
+      f.channel,
+      f.quote_or_summary AS summary,
+      f.stage_before AS stageBefore,
+      f.stage_after AS stageAfter,
+      f.next_action AS nextAction,
+      COALESCE(NULLIF(u.nickname, ''), NULLIF(f.operator_user_name, ''), u.username, '-') AS operatorName,
+      COALESCE(f.occurred_at, f.created_at) AS eventTime
+    FROM biz_re_follow_up f
+    LEFT JOIN iam_user u ON u.id = f.operator_user_id AND u.tenant_id = f.tenant_id
+    WHERE f.tenant_id = #{tenantId} AND f.opportunity_id = #{opportunityId} AND f.deleted = 0
+    ORDER BY COALESCE(f.occurred_at, f.created_at) DESC
+    LIMIT 60
+  </select>
+
+  <select id="listOpportunityOrders" resultType="java.util.LinkedHashMap">
+    SELECT
+      ord.id,
+      ord.order_no AS orderNo,
+      ord.order_status AS orderStatus,
+      ord.agreed_total_price AS agreedTotalPrice,
+      COALESCE(p.project_name, '') AS projectName,
+      COALESCE(un.unit_label, '') AS unitLabel,
+      COALESCE(NULLIF(u.nickname, ''), u.username, '-') AS operatorName,
+      COALESCE(ord.signed_at, ord.subscribed_at, ord.created_at) AS eventTime
+    FROM biz_re_order ord
+    LEFT JOIN biz_re_project p ON p.id = ord.project_id AND p.tenant_id = ord.tenant_id
+    LEFT JOIN biz_re_unit un ON un.id = ord.unit_id AND un.tenant_id = ord.tenant_id
+    LEFT JOIN iam_user u ON u.id = ord.owner_user_id AND u.tenant_id = ord.tenant_id
+    WHERE ord.tenant_id = #{tenantId} AND ord.opportunity_id = #{opportunityId} AND ord.deleted = 0
+    ORDER BY COALESCE(ord.signed_at, ord.subscribed_at, ord.created_at) DESC
+    LIMIT 20
+  </select>
+
+</mapper>

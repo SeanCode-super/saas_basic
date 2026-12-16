@@ -25,5 +25,39 @@ public interface AiGatewayFacade {
             long latencyMs
     ) {}
 
+    record AudioTranscriptionCommand(
+            byte[] audioBytes,
+            String format,
+            String sceneHint
+    ) {}
+
+    record AudioTranscriptionOutput(
+            boolean success,
+            String modelId,
+            String transcript,
+            String errorMessage
+    ) {}
+
+    record VisionExtractionCommand(
+            byte[] imageBytes,
+            String mimeType,
+            String prompt
+    ) {}
+
+    record VisionExtractionOutput(
+            boolean success,
+            String modelId,
+            String content,
+            String errorMessage
+    ) {}
+
     ChatCompletionOutput complete(ChatCompletionCommand command);
+
+    default AudioTranscriptionOutput transcribeAudio(AudioTranscriptionCommand command) {
+        return new AudioTranscriptionOutput(false, "", "", "当前网关未启用音频转写能力");
+    }
+
+    default VisionExtractionOutput extractFromImage(VisionExtractionCommand command) {
+        return new VisionExtractionOutput(false, "", "", "当前网关未启用视觉识图能力");
+    }
 }

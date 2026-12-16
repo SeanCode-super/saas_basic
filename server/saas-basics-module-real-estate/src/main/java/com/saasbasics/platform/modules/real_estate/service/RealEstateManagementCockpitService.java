@@ -67,14 +67,26 @@ public class RealEstateManagementCockpitService {
         var scope = operations.scope(a);
         Long ownDept = departments.resolveDepartmentId(a.tenantId(), a.userId());
         List<Map<String, Object>> raw = mapper.listVisibleDepartments(a.tenantId(), scope.all(), scope.departments());
+        Map<Long, Integer> directCounts = new HashMap<>();
+        Map<Long, List<Long>> childrenMap = new HashMap<>();
+        for (Map<String, Object> r : raw) {
+            Long id = asLong(r.get("id"));
+            Long pid = asLong(r.get("parentId"));
+            directCounts.put(id, asInt(r.get("memberCount")));
+            childrenMap.computeIfAbsent(pid, k -> new ArrayList<>()).add(id);
+        }
+        Map<Long, Integer> subtreeCounts = new HashMap<>();
         List<OrgNodeItem> nodes = raw.stream()
-                .map(r -> new OrgNodeItem(
-                        asLong(r.get("id")),
-                        asLong(r.get("parentId")),
-                        String.valueOf(r.getOrDefault("deptName", "")),
-                        asInt(r.get("memberCount")),
-                        asInt(r.get("childCount"))
-                ))
+                .map(r -> {
+                    Long id = asLong(r.get("id"));
+                    return new OrgNodeItem(
+                            id,
+                            asLong(r.get("parentId")),
+                            String.valueOf(r.getOrDefault("deptName", "")),
+                            computeSubtreeHeadcount(id, directCounts, childrenMap, subtreeCounts, new HashSet<>()),
+                            asInt(r.get("childCount"))
+                    );
+                })
                 .toList();
         Set<Long> visibleIds = new HashSet<>();
         for (OrgNodeItem n : nodes) visibleIds.add(n.id());
@@ -83,6 +95,25 @@ public class RealEstateManagementCockpitService {
                 .map(OrgNodeItem::id)
                 .toList();
         return new OrgTreeResponse(scope.all(), ownDept, roots, nodes);
+    }
+
+    private int computeSubtreeHeadcount(
+            Long id,
+            Map<Long, Integer> directCounts,
+            Map<Long, List<Long>> childrenMap,
+            Map<Long, Integer> memo,
+            Set<Long> visiting) {
+        if (id == null) return 0;
+        Integer cached = memo.get(id);
+        if (cached != null) return cached;
+        if (!visiting.add(id)) return 0;
+        int total = directCounts.getOrDefault(id, 0);
+        for (Long childId : childrenMap.getOrDefault(id, List.of())) {
+            total += computeSubtreeHeadcount(childId, directCounts, childrenMap, memo, visiting);
+        }
+        visiting.remove(id);
+        memo.put(id, total);
+        return total;
     }
 
     public CockpitOverviewResponse overview(Long requestedDeptId, String rawMonth) {
@@ -97,7 +128,7 @@ public class RealEstateManagementCockpitService {
         boolean queryAll = scope.all() && requestedDeptId == null;
         List<Long> effectiveDepts;
         Long activeDeptId = requestedDeptId;
-        String activeDeptName = "全租户经营总览";
+        String activeDeptName = "集团经营总览";
 
         if (requestedDeptId != null) {
             if (!scope.all() && !nodeMap.containsKey(requestedDeptId)) {
@@ -451,7 +482,7 @@ public class RealEstateManagementCockpitService {
 
         boolean queryAll = scope.all() && requestedDeptId == null;
         List<Long> effectiveDepts;
-        String activeDeptName = "全租户排行";
+        String activeDeptName = "集团龙虎榜";
         if (requestedDeptId != null) {
             if (!scope.all() && !nodeMap.containsKey(requestedDeptId)) {
                 throw new BizException("FORBIDDEN", "无权查看管辖范围外的销售排行");

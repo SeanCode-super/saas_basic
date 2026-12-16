@@ -12,6 +12,7 @@ import {
   completeReWorkPlan,
   createReVisitInvitation,
   getReCockpitOverview,
+  getReWorkbenchActionCenter,
   listReShareGrants,
   createReWorkPlan,
   listReLeaveDelegations,
@@ -29,12 +30,15 @@ import {
   submitReLeaveDelegation,
   type ReCockpitOverview,
   type ReVisitRow,
+  type ReWorkbenchActionCenter,
   type ReWorkPlanRow
 } from "@/api/modules/real-estate";
 import { formatExactMoney } from "@/utils/re-money";
 import { useAuthStore } from "@/stores/modules/auth";
 import { localDay } from "@/utils/re-local-date";
 import ReReminderInbox from "../ReReminderInbox.vue";
+import ReVisitorRadarCard from "../components/ReVisitorRadarCard.vue";
+import ReAdvisorAiWorkbenchCard from "../components/ReAdvisorAiWorkbenchCard.vue";
 import { useReWorkPage } from "../useReWorkPage";
 import { useRealEstateStore } from "@/stores/modules/real-estate";
 
@@ -49,7 +53,10 @@ const store = useRealEstateStore();
 const {page,pageLabel,handle,recordId,route}=useReWorkPage();
 const showAgenda=computed(()=>!handle.value || ["today","calendar","schedule","tasks"].includes(page.value));
 const hasManagementCapability = computed(
-  () => authStore.hasPermission("biz_real_estate:team") || authStore.hasPermission("biz_real_estate:analytics")
+  () =>
+    authStore.hasPermission("biz_real_estate:manage") ||
+    authStore.hasPermission("biz_real_estate:analytics") ||
+    authStore.hasPermission("biz_real_estate:governance")
 );
 const canOpenScreen = computed(() => authStore.hasPermission("biz_real_estate:analytics"));
 const cockpitBrief = ref<ReCockpitOverview | null>(null);
@@ -222,21 +229,52 @@ function visitStatusTagType(status?: string) {
   return "primary";
 }
 
+const actionCenter = ref<ReWorkbenchActionCenter | null>(null);
+const reminderRevision = ref(0);
+const visitAutoPlan = reactive({
+  enabled: true,
+  planDate: localDay(new Date(Date.now() + 2 * 86400_000))
+});
+
+function notifyBadgesRefresh() {
+  reminderRevision.value += 1;
+  window.dispatchEvent(new CustomEvent("re-refresh-reminders"));
+}
+
+async function handleCompleteOverduePlan(planId: number) {
+  await completeReWorkPlan(planId);
+  ElMessage.success("逾期计划已完成");
+  await loadAgenda();
+  notifyBadgesRefresh();
+}
+
+async function handleCarryOverToTomorrow(planId: number) {
+  await carryOverReWorkPlan(planId, tomorrowStr, "今日工作台顺延至明日处理");
+  ElMessage.success(`已顺延至明日 (${tomorrowStr})`);
+  await loadAgenda();
+  notifyBadgesRefresh();
+}
+
 async function loadAgenda() {
   loading.value = true;
   scheduleError.value = "";
   try {
     const scope = store.workbenchFilter.viewScope === "TEAM" && canViewTeam.value ? "TEAM" : "MY";
-    const [visits, plans, assigns, leaves] = await Promise.all([
+    const [visits, plans, assigns, leaves, ac] = await Promise.all([
       listReVisitRange(rangeWindow.value.start, rangeWindow.value.end, scope),
       listReWorkPlans(rangeWindow.value.start, rangeWindow.value.end),
       listRePendingAssignments(),
-      listReLeaveDelegations()
+      listReLeaveDelegations(),
+      getReWorkbenchActionCenter().catch(() => null)
     ]);
     visitRows.value = visits;
     planRows.value = plans;
     pendingAssignments.value = assigns;
     delegations.value = leaves;
+    actionCenter.value = ac;
+    if (ac && ac.newlyGeneratedReminders > 0) {
+      reminderRevision.value += 1;
+    }
   } catch (err: any) {
     scheduleError.value = err?.response?.data?.message || err?.message || "日程加载失败";
   } finally {
@@ -377,7 +415,19 @@ async function submitCompleteVisit() {
       roomDecisions:completeVisitForm.outcome==="COMPLETED"?roomsReviewed.value.filter(p=>p.decision):[],
       cancelOrNoShowReason: completeVisitForm.cancelOrNoShowReason.trim() || undefined
     });
-    ElMessage.success("带看结果已登记");
+    if (completeVisitForm.outcome === "COMPLETED" && visitAutoPlan.enabled) {
+      const nextTitle = completeVisitForm.nextPromise.trim() || `带看后回访逼定 · ${completeVisitForm.opportunityTitle}`;
+      await createReWorkPlan({
+        planDate: visitAutoPlan.planDate || localDay(new Date(Date.now() + 2 * 86400_000)),
+        title: nextTitle,
+        taskType: "FOLLOW_UP"
+      }).catch(() => undefined);
+    }
+    ElMessage.success(
+      completeVisitForm.outcome === "COMPLETED" && visitAutoPlan.enabled
+        ? "带看结果已登记，并自动生成下次跟进计划与提醒"
+        : "带看结果已登记"
+    );
     completeVisitDialogVisible.value = false;
     await loadAgenda();
   } catch (err: any) {
@@ -459,6 +509,7 @@ async function submitPlan() {
     planDialogVisible.value = false;
     store.workbenchFilter.activeDate = planForm.planDate;
     await loadAgenda();
+    notifyBadgesRefresh();
     ElMessage.success("个人计划已添加");
   } catch (err: any) {
     ElMessage.error(err?.response?.data?.message || err?.message || "创建失败");
@@ -471,18 +522,21 @@ async function handleCompletePlan(planId: number) {
   await completeReWorkPlan(planId, "已完成");
   ElMessage.success("已完成，误操作可点撤销");
   await loadAgenda();
+  notifyBadgesRefresh();
 }
 
 async function handleReopenPlan(planId: number) {
   await reopenReWorkPlan(planId);
   ElMessage.info("已恢复为待办状态");
   await loadAgenda();
+  notifyBadgesRefresh();
 }
 
 async function handleCarryOverTomorrow(plan: ReWorkPlanRow) {
   await carryOverReWorkPlan(plan.id, tomorrowStr, "顺延至明日办理");
   ElMessage.success("已顺延至明天");
   await loadAgenda();
+  notifyBadgesRefresh();
 }
 
 const approverChoices = reactive<Record<number, number>>({});
@@ -528,6 +582,7 @@ async function handleAssignment(assignmentId: number, accept: boolean) {
     else await rejectReAssignment(assignmentId, "当前负荷已满退回");
     ElMessage.success(accept ? "已接收分派客户" : "已退回分派");
     await Promise.all([loadAgenda(), store.ensureOpportunities(true)]);
+    notifyBadgesRefresh();
   } catch (err: any) {
     ElMessage.error(err?.response?.data?.message || err?.message || "处理派单失败");
   }
@@ -588,11 +643,13 @@ onMounted(async () => {
           </el-tag>
         </div>
         <div class="re-toolbar">
-          <el-button size="small" type="primary" plain @click="openCommandCenter">进入动态组织指挥台 →</el-button>
-          <el-button v-if="canOpenScreen" size="small" type="success" plain @click="openExecutiveScreen">全屏经营大屏 ↗</el-button>
+          <el-button size="small" type="primary" plain @click="openCommandCenter">组织指挥台</el-button>
+          <el-button v-if="canOpenScreen" size="small" type="success" plain @click="openExecutiveScreen">经营大屏</el-button>
         </div>
       </div>
     </el-card>
+    <!-- 销售顾问 AI 赚钱行动流 + 秒回外挂 + 战前卡 + 实战对练 -->
+    <ReAdvisorAiWorkbenchCard v-if="!handle || page === 'today'" @open-customer="(id) => emit('openCustomer', id)" />
     <div class="re-wb-topbar">
       <div v-if="showAgenda" class="re-toolbar">
         <el-radio-group v-if="canViewTeam" v-model="store.workbenchFilter.viewScope" size="small" @change="loadAgenda">
@@ -627,12 +684,69 @@ onMounted(async () => {
         />
       </div>
       <div class="re-toolbar">
-        <el-button v-if="showAgenda && page!=='tasks'" type="primary" @click="openVisitModal()">约带看</el-button>
-        <el-button v-if="!handle || page==='today'" @click="openFollowUpModal()">记跟进</el-button>
-        <el-button v-if="showAgenda && page!=='schedule'" @click="openPlanModal">加个人计划</el-button>
-        <el-button v-if="showLeave" @click="openLeaveModal">请假代班</el-button>
+        <el-button v-if="!handle || page === 'today'" type="primary" @click="router.push('/apps/real_estate/customers/opportunities')">
+          + 极速录客
+        </el-button>
+        <el-button v-if="!handle || page === 'today'" type="primary" plain @click="openFollowUpModal()">记跟进</el-button>
+        <el-button v-if="!handle || page === 'today'" type="success" plain @click="router.push('/apps/real_estate/projects/inventory')">
+          查销控算价
+        </el-button>
+        <el-button v-if="showAgenda && page !== 'tasks'" plain @click="openVisitModal()">约带看</el-button>
+        <el-button v-if="showAgenda && page !== 'schedule'" plain @click="openPlanModal">加计划</el-button>
+        <el-button v-if="showLeave" plain @click="openLeaveModal">请假代班</el-button>
       </div>
     </div>
+
+    <!-- 历史逾期计划 & 逾期客户跟进 & 即将开始带看（自动置顶预警，杜绝计划“人间蒸发”） -->
+    <el-card
+      v-if="
+        (!handle || page === 'today') &&
+        actionCenter &&
+        (actionCenter.overduePlans.length > 0 || actionCenter.overdueOpportunities.length > 0 || actionCenter.upcomingVisits.length > 0)
+      "
+      shadow="never"
+      class="re-overdue-card"
+      style="margin-bottom: 12px"
+    >
+      <template #header>
+        <div class="re-card-header">
+          <strong style="color: #b91c1c">
+            需立即处理预警（逾期计划 {{ actionCenter.overduePlans.length }} · 逾期跟进 {{ actionCenter.overdueOpportunities.length }} · 临近带看 {{ actionCenter.upcomingVisits.length }}）
+          </strong>
+          <span class="re-muted">系统每分钟自动扫描并推送至右侧「智能提醒中心」</span>
+        </div>
+      </template>
+      <div v-for="up in actionCenter.upcomingVisits" :key="'up-' + up.id" class="re-overdue-row">
+        <div>
+          <el-tag type="warning" size="small" effect="dark" style="margin-right: 6px">临近带看</el-tag>
+          <strong>{{ up.opportunityTitle }}</strong>
+          <span class="re-muted" style="margin-left: 8px">{{ up.projectCode }} · {{ up.scheduledStartAt }}（{{ up.minutesUntilStart }} 分钟后）</span>
+        </div>
+        <el-button size="small" type="primary" link @click="emit('openCustomer', up.opportunityId)">查看客户</el-button>
+      </div>
+      <div v-for="op in actionCenter.overduePlans" :key="'op-' + op.id" class="re-overdue-row">
+        <div>
+          <el-tag type="danger" size="small" style="margin-right: 6px">逾期 {{ op.overdueDays }} 天</el-tag>
+          <strong>{{ op.title }}</strong>
+          <span class="re-muted" style="margin-left: 8px">原定 {{ op.planDate }}</span>
+        </div>
+        <div class="re-toolbar">
+          <el-button size="small" type="success" link @click="handleCompleteOverduePlan(op.id)">完成</el-button>
+          <el-button size="small" type="primary" link @click="handleCarryOverToTomorrow(op.id)">顺延至明日</el-button>
+        </div>
+      </div>
+      <div v-for="oo in actionCenter.overdueOpportunities" :key="'oo-' + oo.id" class="re-overdue-row">
+        <div>
+          <el-tag type="danger" size="small" effect="dark" style="margin-right: 6px">逾期跟进</el-tag>
+          <strong>{{ oo.title }}</strong>
+          <span class="re-muted" style="margin-left: 8px">计划：{{ oo.nextAction }}（已超 {{ oo.overdueHours }} 小时）</span>
+        </div>
+        <div class="re-toolbar">
+          <el-button size="small" type="primary" link @click="openFollowUpModal(oo.id)">立即记跟进</el-button>
+          <el-button size="small" link @click="emit('openCustomer', oo.id)">打开档案</el-button>
+        </div>
+      </div>
+    </el-card>
 
     <el-alert v-if="(!handle || page==='today') && (displayedAssignments.length > 0 || requestedAssignment)" type="info" :closable="false" style="margin-bottom: 12px">
       <template #title>
@@ -735,7 +849,8 @@ onMounted(async () => {
       </el-col>
 
       <el-col v-if="showReminders || showLeave" :xs="24" :lg="showAgenda ? 9 : 24">
-        <ReReminderInbox v-if="showReminders" :record-id="page==='notifications' ? recordId : undefined"/>
+        <ReVisitorRadarCard v-if="showReminders && page !== 'notifications'" :limit="4" />
+        <ReReminderInbox v-if="showReminders" :record-id="page==='notifications' ? recordId : undefined" :revision="reminderRevision" />
         <el-alert v-if="!handle && notifError" :title="notifError" type="error" :closable="false"><el-button link @click="loadRemindersAndConflicts">重新读取</el-button></el-alert>
 
         <el-card v-if="showLeave && (handle || delegations.length > 0)" shadow="never" style="margin-bottom: 12px">
@@ -863,6 +978,20 @@ onMounted(async () => {
         <el-form-item label="下一步承诺">
           <el-input v-model="completeVisitForm.nextPromise" placeholder="如：周三前发对比清单与算价" />
         </el-form-item>
+        <el-form-item v-if="completeVisitForm.outcome === 'COMPLETED'" label="自动跟进计划">
+          <div class="re-toolbar">
+            <el-switch v-model="visitAutoPlan.enabled" active-text="自动生成下次跟进计划与提醒" />
+            <el-date-picker
+              v-if="visitAutoPlan.enabled"
+              v-model="visitAutoPlan.planDate"
+              type="date"
+              size="small"
+              value-format="YYYY-MM-DD"
+              :clearable="false"
+              style="width: 140px"
+            />
+          </div>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="completeVisitDialogVisible = false">取消</el-button>
@@ -980,6 +1109,17 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.re-wb-root {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.re-wb-root :deep(.el-row) {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
 .re-wb-topbar {
   display: flex;
   justify-content: space-between;
@@ -1096,5 +1236,26 @@ onMounted(async () => {
   font-size: 12px;
   color: #64748b;
 }
+
+.re-overdue-card {
+  border-color: #fecaca;
+  background: #fffafb;
+}
+
+.re-overdue-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px dashed #fee2e2;
+}
+
+.re-overdue-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
 .plan-time-modes,.plan-time-modes label{display:flex;align-items:center;gap:8px}.plan-time-modes{gap:16px;flex-wrap:wrap}.plan-time-modes label{min-height:36px;cursor:pointer}.plan-time-modes input{accent-color:var(--el-color-primary)}.plan-clock{min-height:38px;border:1px solid var(--el-border-color);border-radius:4px;padding:0 10px;background:var(--el-bg-color);color:var(--el-text-color-primary);font:inherit}.plan-optional{margin-left:8px;color:var(--el-text-color-secondary)}.plan-time-error{color:var(--el-color-danger);margin:0 0 12px}
 </style>

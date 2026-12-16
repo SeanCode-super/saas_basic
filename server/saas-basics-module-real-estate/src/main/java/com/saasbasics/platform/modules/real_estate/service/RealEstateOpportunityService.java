@@ -141,7 +141,8 @@ public class RealEstateOpportunityService {
         crmBusiness.setWinRate(20);
         crmBusiness.setOwnerUserId(userId);
         crmBusiness.setDeptId(deptId);
-        crmBusiness.setOwnerUserName(actor.username());
+        String ownerDisplayName = (actor.nickname() != null && !actor.nickname().isBlank()) ? actor.nickname() : actor.username();
+        crmBusiness.setOwnerUserName(ownerDisplayName);
         crmBusiness.setRemark("由天枢房产销售机会联动创建");
         crmBusiness.setCreatedAt(now);
         crmBusiness.setCreatedBy(userId);
@@ -159,7 +160,7 @@ public class RealEstateOpportunityService {
         opp.setPrimaryCustomerId(crmCustomer.getId());
         opp.setFamilyId(family.getId());
         opp.setOwnerUserId(userId);
-        opp.setOwnerUserName(actor.username());
+        opp.setOwnerUserName(ownerDisplayName);
         opp.setDeptId(deptId);
         opp.setSourceType(sourceType);
         opp.setOriginChannel(Set.of("SELF_DEVELOPED","COMPANY_ASSIGNED","REFERRAL").contains(sourceType) ? sourceType : null);
@@ -318,6 +319,81 @@ public class RealEstateOpportunityService {
         return response;
     }
 
+    public record OpportunityPagedResponse(
+            List<ReOpportunitySummaryResponse> items,
+            long total,
+            int page,
+            int size,
+            long allCount,
+            long companyCount,
+            long selfCount,
+            long overdueCount
+    ) {}
+
+    public OpportunityPagedResponse listOpportunitiesPaged(
+            String stage, String resourceType, String keyword, Integer page, Integer size, Long customerId) {
+        AuthPrincipal actor = requirePrincipal();
+        Long tenantId = actor.tenantId();
+        boolean managerView = securityService.isManagerViewer(actor);
+
+        int safeSize = (size == null || size < 1) ? 20 : Math.min(size, 100);
+        int safePage = (page == null || page < 1) ? 1 : page;
+        int offset = (safePage - 1) * safeSize;
+
+        String cleanStage = stage != null && !stage.isBlank() ? stage.trim() : null;
+        String cleanRes = resourceType != null && !resourceType.isBlank() ? resourceType.trim().toUpperCase(Locale.ROOT) : "ALL";
+        String cleanKeyword = keyword != null && !keyword.isBlank() ? keyword.trim() : null;
+        List<String> mobileHashes = List.of();
+        if (cleanKeyword != null && cleanKeyword.replaceAll("[^0-9]", "").length() >= 7) {
+            mobileHashes = securityService.phoneLookupIndexes(tenantId, cleanKeyword);
+        }
+
+        long allCount = opportunityMapper.countOpportunitiesPaged(
+                tenantId, actor.userId(), managerView, cleanStage, "ALL", cleanKeyword, mobileHashes, customerId);
+        long companyCount = opportunityMapper.countOpportunitiesPaged(
+                tenantId, actor.userId(), managerView, cleanStage, "COMPANY", cleanKeyword, mobileHashes, customerId);
+        long selfCount = Math.max(0L, allCount - companyCount);
+        long overdueCount = opportunityMapper.countOpportunitiesPaged(
+                tenantId, actor.userId(), managerView, cleanStage, "OVERDUE", cleanKeyword, mobileHashes, customerId);
+
+        long total = switch (cleanRes) {
+            case "COMPANY" -> companyCount;
+            case "SELF" -> selfCount;
+            case "OVERDUE" -> overdueCount;
+            default -> allCount;
+        };
+
+        List<ReOpportunityEntity> rows = opportunityMapper.searchOpportunitiesPaged(
+                tenantId, actor.userId(), managerView, cleanStage, cleanRes,
+                cleanKeyword, mobileHashes, offset, safeSize, customerId);
+
+        Map<Long, ReFamilyMemberEntity> primaryByFamily = new LinkedHashMap<>();
+        List<Long> familyIds = rows.stream()
+                .map(ReOpportunityEntity::getFamilyId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (!familyIds.isEmpty()) {
+            List<ReFamilyMemberEntity> members = familyMemberMapper.selectList(
+                    new LambdaQueryWrapper<ReFamilyMemberEntity>()
+                            .eq(ReFamilyMemberEntity::getTenantId, tenantId)
+                            .in(ReFamilyMemberEntity::getFamilyId, familyIds)
+                            .eq(ReFamilyMemberEntity::getDeleted, 0)
+                            .orderByDesc(ReFamilyMemberEntity::getIsPrimaryContact)
+                            .orderByAsc(ReFamilyMemberEntity::getId));
+            for (ReFamilyMemberEntity m : members) {
+                primaryByFamily.putIfAbsent(m.getFamilyId(), m);
+            }
+        }
+
+        List<ReOpportunitySummaryResponse> summaries = rows.stream()
+                .map(opp -> toSummaryResponse(opp, actor.userId(), primaryByFamily.get(opp.getFamilyId())))
+                .toList();
+
+        return new OpportunityPagedResponse(
+                summaries, total, safePage, safeSize, allCount, companyCount, selfCount, overdueCount);
+    }
+
     public List<ReOpportunitySummaryResponse> listOpportunities(String stage, String keyword, Integer page, Integer size) {
         return listOpportunities(stage, keyword, page, size, null);
     }
@@ -342,8 +418,27 @@ public class RealEstateOpportunityService {
                 stage != null && !stage.isBlank() ? stage.trim() : null,
                 cleanKeyword, mobileHashes, offset, safeSize, customerId);
 
+        Map<Long, ReFamilyMemberEntity> primaryByFamily = new LinkedHashMap<>();
+        List<Long> familyIds = rows.stream()
+                .map(ReOpportunityEntity::getFamilyId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (!familyIds.isEmpty()) {
+            List<ReFamilyMemberEntity> members = familyMemberMapper.selectList(
+                    new LambdaQueryWrapper<ReFamilyMemberEntity>()
+                            .eq(ReFamilyMemberEntity::getTenantId, tenantId)
+                            .in(ReFamilyMemberEntity::getFamilyId, familyIds)
+                            .eq(ReFamilyMemberEntity::getDeleted, 0)
+                            .orderByDesc(ReFamilyMemberEntity::getIsPrimaryContact)
+                            .orderByAsc(ReFamilyMemberEntity::getId));
+            for (ReFamilyMemberEntity m : members) {
+                primaryByFamily.putIfAbsent(m.getFamilyId(), m);
+            }
+        }
+
         return rows.stream()
-                .map(opp -> toSummaryResponse(opp, actor.userId()))
+                .map(opp -> toSummaryResponse(opp, actor.userId(), primaryByFamily.get(opp.getFamilyId())))
                 .toList();
     }
 
@@ -889,8 +984,18 @@ public class RealEstateOpportunityService {
         return opp;
     }
 
-    private ReOpportunitySummaryResponse toSummaryResponse(ReOpportunityEntity opp, Long viewerUserId) {
+    private ReOpportunitySummaryResponse toSummaryResponse(ReOpportunityEntity opp, Long viewerUserId, ReFamilyMemberEntity primary) {
         boolean restricted = securityService.isSummaryRestrictedFor(opp, viewerUserId);
+        String primaryName = null;
+        String primaryPhone = null;
+        if (!restricted && primary != null) {
+            if (primary.getSalutation() != null && !primary.getSalutation().isBlank()) {
+                primaryName = primary.getSalutation().trim();
+            } else if (primary.getFullName() != null && !primary.getFullName().isBlank()) {
+                primaryName = primary.getFullName().trim();
+            }
+            primaryPhone = primary.getMobileMasked();
+        }
         return new ReOpportunitySummaryResponse(
                 opp.getId(),
                 opp.getOpportunityCode(),
@@ -913,7 +1018,9 @@ public class RealEstateOpportunityService {
                 restricted ? "[仅共享摘要]" : opp.getNextAction(),
                 opp.getNextActionDueAt(),
                 opp.getVersion(),
-                opp.getCreatedAt()
+                opp.getCreatedAt(),
+                primaryName,
+                primaryPhone
         );
     }
 
