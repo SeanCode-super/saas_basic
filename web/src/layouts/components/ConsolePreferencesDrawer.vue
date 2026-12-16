@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { Check, RefreshRight } from "@element-plus/icons-vue";
-import { useThemeStore } from "@/stores/modules/theme";
+import { useThemeStore, type ThemePreset } from "@/stores/modules/theme";
+
+const presetOptions: Array<{ value: ThemePreset; label: string; color: string }> = [
+  { value: "standard", label: "商务蓝", color: "#1677ff" },
+  { value: "graphite", label: "极简石墨", color: "#334155" },
+  { value: "sage", label: "青黛护眼", color: "#0f766e" },
+  { value: "warm", label: "暖纸护眼", color: "#7c5338" },
+  { value: "navy", label: "深海藏蓝", color: "#1e3a8a" }
+];
 
 const props = defineProps<{
   visible: boolean;
@@ -153,22 +161,24 @@ const themeStore = useThemeStore();
             </el-radio-group>
           </div>
 
-          <div class="layout-toggle-row">
+          <div class="layout-toggle-row layout-toggle-row--stacked">
             <div class="toggle-meta">
               <span class="toggle-title">品牌主题配色</span>
-              <span class="toggle-desc">默认推荐干净沉稳的商务蓝白，也支持曜石、松石、钛金与极光蓝</span>
+              <span class="toggle-desc">按人因视觉精选：商务蓝、极简石墨、青黛护眼、暖纸护眼与深海藏蓝</span>
             </div>
-            <el-radio-group
-              :model-value="themeStore.preset"
-              size="small"
-              @update:model-value="themeStore.setPreset($event === 'obsidian' || $event === 'emerald' || $event === 'titanium' || $event === 'cobalt' ? $event : 'standard')"
-            >
-              <el-radio-button value="standard">商务蓝</el-radio-button>
-              <el-radio-button value="obsidian">曜石</el-radio-button>
-              <el-radio-button value="emerald">松石</el-radio-button>
-              <el-radio-button value="titanium">钛金</el-radio-button>
-              <el-radio-button value="cobalt">极光</el-radio-button>
-            </el-radio-group>
+            <div class="preset-chip-grid">
+              <button
+                v-for="item in presetOptions"
+                :key="item.value"
+                type="button"
+                class="preset-chip"
+                :class="{ 'is-active': themeStore.preset === item.value }"
+                @click="themeStore.setPreset(item.value)"
+              >
+                <span class="preset-chip__dot" :style="{ backgroundColor: item.color }" />
+                <span>{{ item.label }}</span>
+              </button>
+            </div>
           </div>
 
           <div class="layout-toggle-row">

@@ -27,10 +27,10 @@ type LayoutMode = "mix" | "side" | "top";
 
 const presetSwatches: Array<{ value: ThemePreset; color: string; labelKey: string }> = [
   { value: "standard", color: "#1677ff", labelKey: "launchpad.presetStandard" },
-  { value: "obsidian", color: "#4f46e5", labelKey: "launchpad.presetObsidian" },
-  { value: "emerald", color: "#0f766e", labelKey: "launchpad.presetEmerald" },
-  { value: "titanium", color: "#d97706", labelKey: "launchpad.presetTitanium" },
-  { value: "cobalt", color: "#2563eb", labelKey: "launchpad.presetCobalt" }
+  { value: "graphite", color: "#334155", labelKey: "launchpad.presetGraphite" },
+  { value: "sage", color: "#0f766e", labelKey: "launchpad.presetSage" },
+  { value: "warm", color: "#7c5338", labelKey: "launchpad.presetWarm" },
+  { value: "navy", color: "#1e3a8a", labelKey: "launchpad.presetNavy" }
 ];
 
 defineProps<{
@@ -266,18 +266,20 @@ function selectLayout(mode: LayoutMode) {
           </div>
         </div>
 
-        <div class="control-row">
+        <div class="control-row control-row--stacked">
           <span class="control-label">
             <el-icon><Operation /></el-icon>
             {{ t("launchpad.preset") }}
           </span>
-          <div class="segmented-group">
+          <div class="segmented-group segmented-group--preset">
             <button
               v-for="item in presetSwatches"
               :key="item.value"
               type="button"
               class="seg-btn seg-btn--swatch"
               :class="{ 'is-active': themeStore.preset === item.value }"
+              :title="t(item.labelKey)"
+              :aria-label="t(item.labelKey)"
               @click="selectPreset(item.value)"
             >
               <span class="swatch-dot" :style="{ backgroundColor: item.color }" />
@@ -452,6 +454,12 @@ function selectLayout(mode: LayoutMode) {
   gap: 10px;
 }
 
+.control-row--stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
 .control-label {
   display: inline-flex;
   align-items: center;
@@ -470,6 +478,14 @@ function selectLayout(mode: LayoutMode) {
   border: 1px solid var(--sb-border-subtle, #e2e8f0);
 }
 
+.segmented-group--preset {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
 .seg-btn {
   padding: 4px 9px;
   border: 0;
@@ -483,7 +499,7 @@ function selectLayout(mode: LayoutMode) {
   transition: all 140ms ease;
 
   &.is-active {
-    background: var(--sb-primary-color, #4f46e5);
+    background: var(--sb-cta-bg, #1677ff);
     color: #ffffff;
     font-weight: 600;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.20);
@@ -493,7 +509,9 @@ function selectLayout(mode: LayoutMode) {
 .seg-btn--swatch {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
+  padding: 5px 6px;
 }
 
 .swatch-dot {

@@ -1076,12 +1076,12 @@ onMounted(() => {
   }
 
   &--highlight {
-    background: rgba(239, 246, 255, 0.96);
-    border-color: #93c5fd;
-    color: #1d4ed8;
+    background: var(--sb-badge-primary-bg, rgba(230, 244, 255, 0.96));
+    border-color: var(--sb-badge-primary-border, #91caff);
+    color: var(--sb-badge-primary-text, #0958d9);
 
     &:hover {
-      background: #dbeafe;
+      background: var(--sb-primary-weak, rgba(22, 119, 255, 0.14));
     }
   }
 }
@@ -1261,15 +1261,16 @@ onMounted(() => {
   }
 
   &--primary {
-    background: #0284c7;
-    border-color: #0284c7;
+    background: var(--sb-cta-bg, #1677ff);
+    border-color: var(--sb-cta-bg, #1677ff);
     color: #ffffff;
-    box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
+    box-shadow: 0 4px 14px var(--sb-primary-border, rgba(22, 119, 255, 0.28));
 
     &:hover {
-      background: #0369a1;
+      background: var(--sb-cta-hover, #0958d9);
+      border-color: var(--sb-cta-hover, #0958d9);
       color: #ffffff;
-      box-shadow: 0 6px 18px rgba(2, 132, 199, 0.45);
+      box-shadow: 0 6px 18px var(--sb-primary-border, rgba(22, 119, 255, 0.36));
     }
   }
 }
@@ -1296,7 +1297,7 @@ onMounted(() => {
 
   &__icon {
     font-size: 16px;
-    color: #0284c7;
+    color: var(--sb-primary-color, #1677ff);
   }
 
   &__title {
@@ -1324,9 +1325,9 @@ onMounted(() => {
   background: #f1f5f9;
 
   &.is-active {
-    background: #0284c7;
+    background: var(--sb-cta-bg, #1677ff);
     color: #ffffff;
-    box-shadow: 0 2px 6px rgba(2, 132, 199, 0.35);
+    box-shadow: 0 2px 6px var(--sb-primary-border, rgba(22, 119, 255, 0.3));
   }
 }
 
