@@ -3,12 +3,12 @@ import { defineStore } from "pinia";
 
 export type ThemeMode = "light" | "dark" | "system";
 export type TableDensity = "comfortable" | "compact";
-export type ThemePreset = "obsidian" | "emerald" | "titanium" | "cobalt";
+export type ThemePreset = "standard" | "graphite" | "sage" | "warm" | "navy";
 export type SurfaceStyle = "matte" | "glass";
 
 const THEME_STORAGE_KEY = "sb-theme-mode";
 const DENSITY_STORAGE_KEY = "sb-table-density";
-const PRESET_STORAGE_KEY = "sb-theme-preset-v2";
+const PRESET_STORAGE_KEY = "sb-theme-preset-v3";
 const SURFACE_STORAGE_KEY = "sb-surface-style-v3";
 
 function readInitialThemeMode(): ThemeMode {
@@ -32,13 +32,19 @@ function readInitialTableDensity(): TableDensity {
 
 function readInitialPreset(): ThemePreset {
   if (typeof window === "undefined") {
-    return "cobalt";
+    return "standard";
   }
   const stored = localStorage.getItem(PRESET_STORAGE_KEY);
-  if (stored === "obsidian" || stored === "emerald" || stored === "titanium" || stored === "cobalt") {
+  if (
+    stored === "standard" ||
+    stored === "graphite" ||
+    stored === "sage" ||
+    stored === "warm" ||
+    stored === "navy"
+  ) {
     return stored;
   }
-  return "cobalt";
+  return "standard";
 }
 
 function readInitialSurface(): SurfaceStyle {

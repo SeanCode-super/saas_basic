@@ -178,7 +178,7 @@ const uid = useId();
   letter-spacing: 0.02em;
   line-height: 1;
   white-space: nowrap;
-  color: #0f172a;
+  color: var(--sb-text-primary, #0f172a);
 }
 
 .theme--dark .brand-name-zh {

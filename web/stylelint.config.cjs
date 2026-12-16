@@ -16,6 +16,7 @@ module.exports = {
     "declaration-empty-line-before": null,
     "keyframes-name-pattern": null,
     "declaration-block-no-redundant-longhand-properties": null,
-    "no-duplicate-selectors": null
+    "no-duplicate-selectors": null,
+    "selector-pseudo-class-no-unknown": [true, { ignorePseudoClasses: ["deep", "global", "slotted"] }]
   }
 };

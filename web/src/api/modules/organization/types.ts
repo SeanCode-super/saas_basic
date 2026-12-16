@@ -1,8 +1,11 @@
+export type OrgLifecycleStatus = "DRAFT" | "ACTIVE" | "INACTIVE" | "ARCHIVED";
+
 export interface OrganizationRow {
   publicId: string;
   organizationCode: string;
   displayName: string;
-  status: string;
+  description?: string;
+  status: OrgLifecycleStatus | string;
   validFrom: string;
   validTo?: string;
   remark?: string;
@@ -12,6 +15,7 @@ export interface OrganizationRow {
 export interface OrganizationCreatePayload {
   organizationCode: string;
   displayName: string;
+  description?: string;
   validFrom: string;
   validTo?: string;
   remark?: string;
@@ -20,10 +24,30 @@ export interface OrganizationCreatePayload {
 export interface OrganizationUpdatePayload {
   organizationCode: string;
   displayName: string;
+  description?: string;
   validFrom: string;
   validTo?: string;
   remark?: string;
   expectedVersion: number;
+}
+
+export interface OrgLifecycleTransitionPayload {
+  targetStatus: OrgLifecycleStatus;
+  expectedVersion: number;
+}
+
+export interface OrgLegacyMigrationSummary {
+  userBindingsCreated: number;
+  userBindingsAlreadyPresent: number;
+  dualReadMatches: number;
+  dualReadMismatches: number;
+  organizationReport?: {
+    runId?: string;
+    mode?: string;
+    status?: string;
+    processedCount?: number;
+    issueCount?: number;
+  };
 }
 
 export interface OrgUnitRow {

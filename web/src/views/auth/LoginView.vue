@@ -81,17 +81,17 @@ interface PresetPalette {
 
 const presetOptions: PresetPalette[] = [
   {
-    value: "cobalt",
-    label: "经典企业蓝",
-    color: "#2563eb",
-    rgb: "37, 99, 235",
-    btnMid: "#1d4ed8",
-    secondary: "#0284c7",
-    secondaryRgb: "2, 132, 199"
+    value: "standard",
+    label: "商务蓝（默认）",
+    color: "#1677ff",
+    rgb: "22, 119, 255",
+    btnMid: "#0958d9",
+    secondary: "#38bdf8",
+    secondaryRgb: "56, 189, 248"
   },
   {
-    value: "obsidian",
-    label: "沉稳石墨灰",
+    value: "graphite",
+    label: "极简石墨",
     color: "#334155",
     rgb: "51, 65, 85",
     btnMid: "#1e293b",
@@ -99,22 +99,31 @@ const presetOptions: PresetPalette[] = [
     secondaryRgb: "100, 116, 139"
   },
   {
-    value: "emerald",
-    label: "清雅松墨绿",
-    color: "#047857",
-    rgb: "4, 120, 87",
-    btnMid: "#065f46",
-    secondary: "#0f766e",
-    secondaryRgb: "15, 118, 110"
+    value: "sage",
+    label: "青黛护眼",
+    color: "#0f766e",
+    rgb: "15, 118, 110",
+    btnMid: "#115e59",
+    secondary: "#14b8a6",
+    secondaryRgb: "20, 184, 166"
   },
   {
-    value: "titanium",
-    label: "暖灰商务棕",
-    color: "#9a5b13",
-    rgb: "154, 91, 19",
-    btnMid: "#78350f",
-    secondary: "#78716c",
-    secondaryRgb: "120, 113, 108"
+    value: "warm",
+    label: "暖纸护眼",
+    color: "#7c5338",
+    rgb: "124, 83, 56",
+    btnMid: "#65412a",
+    secondary: "#b08968",
+    secondaryRgb: "176, 137, 104"
+  },
+  {
+    value: "navy",
+    label: "深海藏蓝",
+    color: "#1e3a8a",
+    rgb: "30, 58, 138",
+    btnMid: "#172e6e",
+    secondary: "#3b82f6",
+    secondaryRgb: "59, 130, 246"
   }
 ];
 

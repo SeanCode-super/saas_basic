@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
-import { Plus, Suitcase, User } from "@element-plus/icons-vue";
+import { computed, onMounted, ref } from "vue";
+import { OfficeBuilding, Plus, Suitcase, User } from "@element-plus/icons-vue";
 import BaseRefreshButton from "@/components/base/BaseRefreshButton.vue";
 import ControlSurface from "@/components/platform/ControlSurface.vue";
 import ModuleWorkbench from "@/components/platform/ModuleWorkbench.vue";
@@ -15,6 +15,9 @@ import {
 import { localizeEmployeeStatus } from "@/views/iam/iam-meta";
 import IamOrganizationSection from "@/views/iam/sections/IamOrganizationSection.vue";
 import IamEditorDialogs from "@/views/iam/IamEditorDialogs.vue";
+import StandardOrganizationWorkbench from "./components/StandardOrganizationWorkbench.vue";
+
+const activeOrgView = ref<"classic" | "standard">("classic");
 
 const authStore = useAuthStore();
 const currentTenantId = computed(() => authStore.currentUser?.tenantId ?? 0);
@@ -124,36 +127,49 @@ onMounted(() => {
     <ModuleWorkbench
       eyebrow="组织与成员中心"
       title="组织架构与人岗编制总览"
-      description="统一维护公司、部门、岗位及人员账号绑定关系。"
+      description="支持经典单树快速运维与集团多法人（公司主体 + 下属部门树）双层标准组织模型。"
       :summary="orgSummary"
     >
-      <IamOrganizationSection
-        mode="all"
-        :department-columns="departmentColumns"
-        :position-columns="positionColumns"
-        :employee-columns="employeeColumns"
-        :departments="departments"
-        :positions="positions"
-        :employees="employees"
-        :loading="loading"
-        :localize-employee-status="localizeEmployeeStatus"
-        :open-department-create="editors.openDepartmentCreate"
-        :open-department-edit="editors.openDepartmentEdit"
-        :toggle-department="editors.toggleDepartment"
-        :batch-enable-departments="editors.batchEnableDepartments"
-        :batch-disable-departments="editors.batchDisableDepartments"
-        :open-position-create="editors.openPositionCreate"
-        :open-position-edit="editors.openPositionEdit"
-        :toggle-position="editors.togglePosition"
-        :batch-enable-positions="editors.batchEnablePositions"
-        :batch-disable-positions="editors.batchDisablePositions"
-        :open-employee-create="editors.openEmployeeCreate"
-        :open-employee-edit="editors.openEmployeeEdit"
-        :open-employee-transfer="editors.openEmployeeTransfer"
-        :toggle-employee="editors.toggleEmployee"
-        :batch-enable-employees="editors.batchEnableEmployees"
-        :batch-disable-employees="editors.batchDisableEmployees"
-      />
+      <el-tabs v-model="activeOrgView" class="org-view-tabs">
+        <el-tab-pane label="组织树与员工入职（日常维护）" name="classic">
+          <IamOrganizationSection
+            mode="all"
+            :department-columns="departmentColumns"
+            :position-columns="positionColumns"
+            :employee-columns="employeeColumns"
+            :departments="departments"
+            :positions="positions"
+            :employees="employees"
+            :loading="loading"
+            :localize-employee-status="localizeEmployeeStatus"
+            :open-department-create="editors.openDepartmentCreate"
+            :open-department-edit="editors.openDepartmentEdit"
+            :toggle-department="editors.toggleDepartment"
+            :batch-enable-departments="editors.batchEnableDepartments"
+            :batch-disable-departments="editors.batchDisableDepartments"
+            :open-position-create="editors.openPositionCreate"
+            :open-position-edit="editors.openPositionEdit"
+            :toggle-position="editors.togglePosition"
+            :batch-enable-positions="editors.batchEnablePositions"
+            :batch-disable-positions="editors.batchDisablePositions"
+            :open-employee-create="editors.openEmployeeCreate"
+            :open-employee-edit="editors.openEmployeeEdit"
+            :open-employee-transfer="editors.openEmployeeTransfer"
+            :toggle-employee="editors.toggleEmployee"
+            :batch-enable-employees="editors.batchEnableEmployees"
+            :batch-disable-employees="editors.batchDisableEmployees"
+          />
+        </el-tab-pane>
+        <el-tab-pane name="standard">
+          <template #label>
+            <span style="display: inline-flex; align-items: center; gap: 6px">
+              <el-icon><OfficeBuilding /></el-icon>
+              <span>集团多法人与标准部门（公司 / 部门双层）</span>
+            </span>
+          </template>
+          <StandardOrganizationWorkbench v-if="activeOrgView === 'standard'" />
+        </el-tab-pane>
+      </el-tabs>
     </ModuleWorkbench>
 
     <!-- 弹窗统一挂载 -->
@@ -201,3 +217,24 @@ onMounted(() => {
     />
   </ControlSurface>
 </template>
+
+<style scoped lang="scss">
+.org-view-tabs {
+  :deep(.el-tabs__header) {
+    padding: 4px 16px 0;
+    margin-bottom: 14px;
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    border-radius: 12px;
+  }
+
+  :deep(.el-tabs__item) {
+    font-weight: 600;
+    color: #334155;
+
+    &.is-active {
+      color: #2563eb;
+    }
+  }
+}
+</style>
