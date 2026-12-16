@@ -15,6 +15,7 @@ export interface AppMeta {
 
 export const APP_CLUSTER_LABELS: Record<AppMeta["cluster"], string> = {
   overview: "首页工作台",
+  real_estate: "房产业务",
   business: "日常业务",
   foundation: "组织与管理",
   runtime: "文件与集成",
@@ -249,7 +250,7 @@ export const APP_TAXONOMY: Record<string, AppMeta> = {
   },
   real_estate: {
     title: "房地产销售平台",
-    cluster: "runtime",
+    cluster: "real_estate",
     badge: "房产",
     summary: "新房自销、代理案场与门店联卖全链路平台。",
     description: "涵盖我的工作、客户档案、在售项目、选房分享、交易进度、财务与佣金及售后经营。",
@@ -267,7 +268,7 @@ export const APP_TAXONOMY: Record<string, AppMeta> = {
   },
   ext_real_estate: {
     title: "房地产销售平台",
-    cluster: "runtime",
+    cluster: "real_estate",
     badge: "房产",
     summary: "新房自销、代理案场与门店联卖全链路平台。",
     description: "涵盖我的工作、客户档案、在售项目、选房分享、交易进度、财务与佣金及售后经营。",
@@ -286,12 +287,15 @@ export const APP_TAXONOMY: Record<string, AppMeta> = {
 };
 
 export function resolveAppMeta(code?: string, fallbackTitle?: string, metaJson?: string): AppMeta {
+  const inferredCluster = code && (code.startsWith("ext_re_") || code.startsWith("re_") || code === "real_estate" || code === "ext_real_estate")
+    ? "real_estate"
+    : "foundation";
   const base = (code ? APP_TAXONOMY[code] : undefined) ?? {
     title: fallbackTitle ?? code ?? "应用",
-    cluster: "foundation",
-    badge: "应用",
-    summary: "未定义应用说明。",
-    description: "该应用尚未补充平台信息架构说明。",
+    cluster: inferredCluster,
+    badge: inferredCluster === "real_estate" ? "房产" : "应用",
+    summary: "",
+    description: "",
     sections: {}
   };
   if (metaJson) {

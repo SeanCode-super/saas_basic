@@ -25,23 +25,32 @@
   .domain-segmented-bar {
     display: inline-flex;
     align-items: center;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
     background: #f1f5f9;
     padding: 3px;
     border-radius: 8px;
-    gap: 3px;
+    gap: 2px;
     border: 1px solid #e2e8f0;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
 
     .domain-seg-btn {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 6px 14px;
+      gap: 5px;
+      padding: 5px 10px;
       border-radius: 6px;
       border: none;
       background: transparent;
       color: #475569;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
       cursor: pointer;
       transition: all 0.2s ease;
 
@@ -168,6 +177,18 @@
       background: #f0fdf4;
       color: #166534;
       border-color: #bbf7d0;
+    }
+
+    &.domain-subtle--real_estate {
+      background: #eef2ff;
+      color: #3730a3;
+      border-color: #c7d2fe;
+    }
+
+    &.domain-subtle--business {
+      background: #ecfeff;
+      color: #0e7490;
+      border-color: #a5f3fc;
     }
 
     &.domain-subtle--foundation {

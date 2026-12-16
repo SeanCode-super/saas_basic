@@ -73,6 +73,14 @@ const DOMAIN_META_LIST: DomainMeta[] = [
     tagType: "success"
   },
   {
+    key: "real_estate",
+    label: "房产业务",
+    icon: "OfficeBuilding",
+    desc: "经营决策、团队管理、客户跟进、项目房源、案场交易与资金佣金",
+    tagType: "primary",
+    customStyle: { color: "#1d4ed8", background: "#eff6ff", borderColor: "#bfdbfe" }
+  },
+  {
     key: "business",
     label: "日常业务",
     icon: "Briefcase",
@@ -206,8 +214,17 @@ function resolveRowDomainKey(row: IamMenuRow): string {
     }
   }
 
-  const meta = resolveAppMeta(rootRow.menuCode, rootRow.menuName);
-  return meta?.cluster || "foundation";
+  if (
+    rootRow.routePath?.startsWith("/apps/real_estate") ||
+    rootRow.menuCode?.startsWith("ext_re_") ||
+    rootRow.menuCode === "ext_real_estate" ||
+    rootRow.menuCode === "real_estate"
+  ) {
+    return "real_estate";
+  }
+
+  const meta = resolveAppMeta(rootRow.menuCode, rootRow.menuName, rootRow.metaJson);
+  return DOMAIN_META_MAP.has(meta?.cluster) ? meta.cluster : "foundation";
 }
 
 function resolveRowDomain(row: IamMenuRow): DomainMeta {
@@ -308,25 +325,25 @@ interface ColumnConfig {
 }
 
 const ALL_COLUMNS: ColumnConfig[] = [
-  { key: "icon", label: "图标", defaultVisible: true, desc: "菜单前置图标" },
   { key: "domain", label: "所属主域", defaultVisible: true, desc: "系统治理所属主域" },
   { key: "menuType", label: "类型", defaultVisible: true, desc: "目录 / 页面 / 按钮" },
-  { key: "navPosition", label: "显示位置", defaultVisible: true, desc: "顶部导航 / 左侧菜单快捷配置" },
-  { key: "routeOrPermi", label: "路由 / 权限标识", defaultVisible: true, desc: "前端访问路由或安全鉴权标识" },
-  { key: "componentPath", label: "Vue 组件", defaultVisible: false, desc: "前端页面源码组件路径" },
-  { key: "visible", label: "导航状态", defaultVisible: true, desc: "是否在侧边栏/顶栏直接呈现" },
+  { key: "routeOrPermi", label: "路由路径", defaultVisible: true, desc: "前端访问路由或权限标识" },
   { key: "status", label: "启用状态", defaultVisible: true, desc: "资源全局启用或停用" },
-  { key: "sortNo", label: "排序", defaultVisible: true, desc: "同级展示序号" }
+  { key: "sortNo", label: "排序", defaultVisible: true, desc: "同级展示序号" },
+  { key: "navPosition", label: "显示位置", defaultVisible: false, desc: "顶部导航 / 左侧菜单配置" },
+  { key: "visible", label: "导航可见", defaultVisible: false, desc: "是否在导航栏显示" },
+  { key: "icon", label: "独立图标列", defaultVisible: false, desc: "单独展示图标列" },
+  { key: "componentPath", label: "Vue 组件", defaultVisible: false, desc: "前端页面源码组件路径" }
 ];
 
 const columnVisibility = reactive<Record<MenuColumnKey, boolean>>({
-  icon: true,
+  icon: false,
   domain: true,
   menuType: true,
-  navPosition: true,
+  navPosition: false,
   routeOrPermi: true,
   componentPath: false,
-  visible: true,
+  visible: false,
   status: true,
   sortNo: true
 });
@@ -336,17 +353,17 @@ const currentViewPreset = ref<"business" | "developer" | "custom">("business");
 function applyViewPreset(preset: "business" | "developer") {
   currentViewPreset.value = preset;
   if (preset === "business") {
-    columnVisibility.icon = true;
+    columnVisibility.icon = false;
     columnVisibility.domain = true;
     columnVisibility.menuType = true;
-    columnVisibility.navPosition = true;
+    columnVisibility.navPosition = false;
     columnVisibility.routeOrPermi = true;
     columnVisibility.componentPath = false;
-    columnVisibility.visible = true;
+    columnVisibility.visible = false;
     columnVisibility.status = true;
     columnVisibility.sortNo = true;
   } else if (preset === "developer") {
-    columnVisibility.icon = true;
+    columnVisibility.icon = false;
     columnVisibility.domain = true;
     columnVisibility.menuType = true;
     columnVisibility.navPosition = true;
@@ -374,19 +391,14 @@ const menuStats = computed(() => {
   const enabledCount = props.menus.filter((m) => m.status === "ENABLED").length;
   const activeRate = total > 0 ? Math.round((enabledCount / total) * 100) : 100;
 
-  const domainCounts: Record<string, number> = {
-    overview: 0,
-    foundation: 0,
-    runtime: 0,
-    engineering: 0,
-    assurance: 0
-  };
+  const domainCounts: Record<string, number> = {};
+  for (const d of DOMAIN_META_LIST) {
+    domainCounts[d.key] = 0;
+  }
   const rootMenus = props.menus.filter((m) => !m.parentId || m.parentId === 0);
   for (const root of rootMenus) {
     const dKey = resolveRowDomainKey(root);
-    if (domainCounts[dKey] !== undefined) {
-      domainCounts[dKey]++;
-    }
+    domainCounts[dKey] = (domainCounts[dKey] ?? 0) + 1;
   }
 
   return { total, directories, pages, buttons, activeRate, domainCounts, totalRoots: rootMenus.length };
@@ -1023,47 +1035,64 @@ function resolveMenuTypeTag(type: string) {
               <div class="toolbar-left">
                 <el-input
                   v-model="tableSearchKeyword"
-                  placeholder="搜索名称 / 标识 / 路由 / 权限码..."
+                  placeholder="搜索菜单名称 / 路由 / 权限码..."
                   :prefix-icon="Search"
                   clearable
-                  style="width: 250px"
+                  style="width: 205px"
                 />
-                <el-select v-model="tableTypeFilter" style="width: 110px">
+                <el-select v-model="tableTypeFilter" style="width: 108px">
                   <el-option label="全部类型" value="ALL" />
                   <el-option label="目录" value="DIRECTORY" />
                   <el-option label="页面" value="MENU" />
                   <el-option label="按钮" value="BUTTON" />
                   <el-option label="外链" value="LINK" />
                 </el-select>
-                <el-select v-model="tableStatusFilter" style="width: 100px">
+                <el-select v-model="tableStatusFilter" style="width: 108px">
                   <el-option label="全部状态" value="ALL" />
                   <el-option label="启用" value="ENABLED" />
                   <el-option label="停用" value="DISABLED" />
                 </el-select>
-                <el-switch
-                  v-model="showButtonsInTree"
-                  active-text="平铺展示按钮行"
-                  inactive-text="仅看目录与页面"
-                  style="margin-left: 6px"
-                />
               </div>
 
               <div class="toolbar-right">
-                <!-- 企业级视图模式切换 -->
-                <el-radio-group v-model="currentViewPreset" size="small" @change="(val: any) => applyViewPreset(val)">
-                  <el-radio-button value="business">业务视图</el-radio-button>
-                  <el-radio-button value="developer">研发全景</el-radio-button>
-                </el-radio-group>
+                <el-button link :icon="isTableExpanded ? Fold : Expand" @click="toggleExpandAll">
+                  {{ isTableExpanded ? "全部折叠" : "全部展开" }}
+                </el-button>
 
-                <!-- 列设置 -->
-                <el-popover placement="bottom-end" :width="240" trigger="click">
+                <el-dropdown
+                  v-if="canWrite"
+                  trigger="click"
+                  @command="(cmd: string) => openMenuCreate({ menuType: cmd })"
+                >
+                  <el-button type="primary" :icon="Plus">
+                    新增菜单<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="DIRECTORY">新增顶级目录</el-dropdown-item>
+                      <el-dropdown-item command="MENU">新增顶级页面</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+
+                <el-popover placement="bottom-end" :width="220" trigger="click">
                   <template #reference>
-                    <el-button :icon="Operation" size="small">列设置</el-button>
+                    <el-button :icon="Operation" plain>显示设置</el-button>
                   </template>
                   <div class="column-settings-popover">
                     <div class="popover-header">
-                      <span>表格展示列</span>
+                      <span>视图与列显示</span>
                       <el-button link type="primary" size="small" @click="resetColumnVisibility">重置</el-button>
+                    </div>
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin: 8px 0">
+                      <span style="font-size: 12.5px; color: #334155">平铺展示按钮操作行</span>
+                      <el-switch v-model="showButtonsInTree" size="small" />
+                    </div>
+                    <div style="margin-bottom: 8px">
+                      <el-radio-group v-model="currentViewPreset" size="small" style="width: 100%" @change="(val: any) => applyViewPreset(val)">
+                        <el-radio-button value="business">精简视图</el-radio-button>
+                        <el-radio-button value="developer">研发全景</el-radio-button>
+                      </el-radio-group>
                     </div>
                     <el-divider style="margin: 8px 0" />
                     <div class="popover-body">
@@ -1079,33 +1108,20 @@ function resolveMenuTypeTag(type: string) {
                   </div>
                 </el-popover>
 
-                <el-button link :icon="isTableExpanded ? Fold : Expand" @click="toggleExpandAll">
-                  {{ isTableExpanded ? "全部折叠" : "全部展开" }}
-                </el-button>
-                <el-button
-                  v-if="canWrite"
-                  type="primary"
-                  :icon="Plus"
-                  @click="openMenuCreate({ menuType: 'DIRECTORY' })"
-                >新增顶级目录</el-button>
-                <el-button
-                  v-if="canWrite"
-                  type="primary"
-                  plain
-                  :icon="Plus"
-                  @click="openMenuCreate({ menuType: 'MENU' })"
-                >新增顶级页面</el-button>
-                <el-button :icon="Refresh" @click="props.refreshData">刷新</el-button>
-                <el-button
-                  v-if="canWrite"
-                  type="warning"
-                  plain
-                  :icon="Refresh"
-                  :loading="syncingCache"
-                  @click="handleSyncMenuCache"
+                <el-dropdown
+                  trigger="click"
+                  @command="(cmd: string) => cmd === 'refresh' ? props.refreshData() : handleSyncMenuCache()"
                 >
-                  重载缓存 (Sync DB)
-                </el-button>
+                  <el-button :icon="Refresh" :loading="syncingCache" plain>
+                    更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="refresh">刷新列表</el-dropdown-item>
+                      <el-dropdown-item v-if="canWrite" command="sync">同步菜单缓存</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </div>
             </div>
           </template>
@@ -1120,18 +1136,24 @@ function resolveMenuTypeTag(type: string) {
             class="enterprise-treetable"
             stripe
           >
-            <!-- 资源名称 -->
-            <el-table-column prop="menuName" label="资源名称" min-width="260">
+            <!-- 菜单名称（内嵌图标 + 隐藏标记） -->
+            <el-table-column prop="menuName" label="菜单名称" min-width="240">
               <template #default="{ row }">
                 <span class="resource-name-cell">
-                  <el-icon v-if="row.menuType === 'DIRECTORY'" class="type-icon type-icon--dir"><Folder /></el-icon>
+                  <el-icon v-if="row.icon" class="type-icon" :class="row.menuType === 'DIRECTORY' ? 'type-icon--dir' : row.menuType === 'MENU' ? 'type-icon--menu' : 'type-icon--btn'">
+                    <component :is="row.icon" />
+                  </el-icon>
+                  <el-icon v-else-if="row.menuType === 'DIRECTORY'" class="type-icon type-icon--dir"><Folder /></el-icon>
                   <el-icon v-else-if="row.menuType === 'MENU'" class="type-icon type-icon--menu"><View /></el-icon>
                   <el-icon v-else-if="row.menuType === 'BUTTON'" class="type-icon type-icon--btn"><Key /></el-icon>
                   <el-icon v-else class="type-icon type-icon--link"><Link /></el-icon>
                   <strong class="resource-name-text">{{ row.menuName }}</strong>
-                  <span v-if="row.menuCode" class="resource-code-hint">{{ row.menuCode }}</span>
+                  <el-tag v-if="row.menuType !== 'BUTTON' && !row.visible" size="small" type="info" effect="plain">
+                    隐藏
+                  </el-tag>
+                  <span v-if="currentViewPreset === 'developer' && row.menuCode" class="resource-code-hint">{{ row.menuCode }}</span>
                   <span v-if="row.actionCount && !showButtonsInTree" class="action-count-badge" title="该页面包含的操作权限项数量">
-                    {{ row.actionCount }} 权限项
+                    {{ row.actionCount }} 项
                   </span>
                 </span>
               </template>
@@ -1210,8 +1232,8 @@ function resolveMenuTypeTag(type: string) {
               </template>
             </el-table-column>
 
-            <!-- 访问路由 / 权限标识 -->
-            <el-table-column v-if="columnVisibility.routeOrPermi" label="路由 / 权限标识" min-width="190">
+            <!-- 路由路径 -->
+            <el-table-column v-if="columnVisibility.routeOrPermi" label="路由路径" min-width="200">
               <template #default="{ row }">
                 <code v-if="row.routePath" class="code-pill" :title="row.routePath">{{ row.routePath }}</code>
                 <button
