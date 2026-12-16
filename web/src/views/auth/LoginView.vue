@@ -1215,17 +1215,6 @@ onMounted(() => {
   transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
 }
 
-.auth-prism-card::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--portal-glow) 0%, #6366f1 55%, var(--portal-secondary) 100%);
-  opacity: 0.85;
-}
-
 .is-dark .auth-prism-card {
   background: rgba(10, 16, 34, 0.78);
   border-color: rgba(148, 163, 184, 0.22);
