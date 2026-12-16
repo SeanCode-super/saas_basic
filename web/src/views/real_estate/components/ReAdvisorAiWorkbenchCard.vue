@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
-import { Bot, Copy, MessageSquareText, RefreshCw, Sparkles, Swords } from "@lucide/vue";
+import { Bot, Copy, Film, MessageSquareText, PenTool, RefreshCw, Sparkles, Swords } from "@lucide/vue";
+import ReMicroMotionBadge from "@/components/real_estate/ReMicroMotionBadge.vue";
 import {
   getAdvisorDailyActions,
   type DailyActionItem,
@@ -13,8 +15,13 @@ const emit = defineEmits<{
   (e: "openCustomer", oppId: number): void;
 }>();
 
+const router = useRouter();
 const loading = ref(false);
 const queue = ref<DailyActionQueueResponse | null>(null);
+
+function openFloorPlanStudio() {
+  void router.push("/apps/real_estate/projects/list/2?tab=floorplans");
+}
 
 const drawerVisible = ref(false);
 const drawerTab = ref<AdvisorAiTab>("battle");
@@ -52,15 +59,22 @@ onMounted(() => void load());
 </script>
 
 <template>
-  <section v-loading="loading" class="ai-daily-card">
+  <section v-loading="loading" class="ai-daily-card re-craft-enter">
     <div class="ad-head">
-      <div>
-        <div class="ad-title">
-          <Sparkles :size="15" class="re-lucide-icon" style="color: #2563eb" />
-          今日 AI 赚钱行动清单 · {{ queue?.dateLabel || "今日" }}
+      <div class="ad-identity">
+        <div class="ad-emblem" aria-hidden="true">
+          <Sparkles :size="18" class="re-lucide-icon" />
         </div>
-        <div v-if="queue?.items?.length" class="ad-sub">{{ queue.headlineSummary }}</div>
-        <div v-else class="ad-sub">名下暂无活跃跟进客户，可从公海认领、极速录客，或随时点击右侧使用秒回外挂与实战对练。</div>
+        <div>
+          <div class="ad-title">
+            <span>今日 AI 赚钱行动清单 · {{ queue?.dateLabel || "今日" }}</span>
+            <span class="ad-live-pill">
+              <ReMicroMotionBadge variant="ai-wave" label="AI 实战副驾驶在线" />
+            </span>
+          </div>
+          <div v-if="queue?.items?.length" class="ad-sub">{{ queue.headlineSummary }}</div>
+          <div v-else class="ad-sub">名下暂无活跃跟进客户，可从公海认领、极速录客，或直接使用秒回外挂、互动讲盘画笔与实战对练。</div>
+        </div>
       </div>
       <div class="ad-actions">
         <el-button size="small" type="primary" @click="openToolkit('agent')">
@@ -70,6 +84,11 @@ onMounted(() => void load());
         <el-button size="small" type="primary" plain @click="openToolkit('reply')">
           <MessageSquareText :size="13" class="re-lucide-icon" style="margin-right: 4px" />
           微信/谈单秒回外挂
+        </el-button>
+        <el-button size="small" plain @click="openFloorPlanStudio">
+          <PenTool :size="13" class="re-lucide-icon" style="margin-right: 4px" />
+          <Film :size="13" class="re-lucide-icon" style="margin-right: 4px" />
+          户型画笔 / 动态GIF
         </el-button>
         <el-button size="small" plain @click="openToolkit('roleplay')">
           <Swords :size="13" class="re-lucide-icon" style="margin-right: 4px" />
@@ -124,11 +143,26 @@ onMounted(() => void load());
 
 <style scoped>
 .ai-daily-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 14px 16px;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(560px 170px at 95% -15%, rgba(22, 119, 255, 0.085), transparent 68%),
+    radial-gradient(380px 140px at 3% -10%, rgba(14, 165, 233, 0.06), transparent 64%),
+    var(--sb-stage-bg, #ffffff);
+  border: 1px solid rgba(22, 119, 255, 0.22);
+  border-radius: 14px;
+  padding: 16px 18px;
   margin-bottom: 14px;
+  box-shadow: 0 8px 26px -14px rgba(15, 23, 42, 0.11), 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.ai-daily-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #0ea5e9 0%, #1677ff 55%, #6366f1 100%);
 }
 .ad-head {
   display: flex;
@@ -138,13 +172,41 @@ onMounted(() => void load());
   flex-wrap: wrap;
   margin-bottom: 12px;
 }
-.ad-title {
+.ad-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ad-emblem {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #0ea5e9 0%, #1677ff 60%, #4f46e5 100%);
+  color: #ffffff;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 15px;
-  font-weight: 600;
-  color: #0f172a;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 6px 14px -4px rgba(22, 119, 255, 0.42);
+}
+.ad-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--sb-text-primary, #0f172a);
+}
+.ad-live-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: rgba(22, 119, 255, 0.08);
+  border: 1px solid rgba(22, 119, 255, 0.18);
+  color: var(--sb-primary-color, #1677ff);
 }
 .ad-sub {
   font-size: 12.5px;

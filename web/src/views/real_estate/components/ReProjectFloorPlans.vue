@@ -14,7 +14,7 @@ import {
 } from "@/api/modules/real-estate-commercial";
 import ReSalesPosterDialog, { type PosterPayload } from "./ReSalesPosterDialog.vue";
 import ReFloorPlanAnnotator from "./ReFloorPlanAnnotator.vue";
-import { PenTool, ZoomIn } from "@lucide/vue";
+import { ExternalLink, Film, PenTool, Sparkles, ZoomIn } from "@lucide/vue";
 
 const props = withDefaults(
   defineProps<{
@@ -161,6 +161,11 @@ async function copyPitch(text?: string) {
   } catch {
     ElMessage.info("请手动复制讲盘话术");
   }
+}
+
+function openPublicPage(plan: ProjectFloorPlanItem) {
+  const qs = authStore.currentUser?.userId ? `?advisor=${authStore.currentUser.userId}` : "";
+  window.open(`/public/re-floor-plan/${plan.id}${qs}`, "_blank", "noopener,noreferrer");
 }
 
 function openPoster(plan: ProjectFloorPlanItem) {
@@ -325,6 +330,31 @@ async function handleDelete(plan: ProjectFloorPlanItem) {
 
 <template>
   <div class="fp-root" :class="{ 'is-compact': compact }" v-loading="loading">
+    <!-- Studio Capability Header (non-compact full workspace) -->
+    <div v-if="!compact && items.length" class="fp-studio-banner re-craft-enter">
+      <div class="fp-studio-left">
+        <span class="fp-studio-icon"><Sparkles :size="16" class="re-lucide-icon" /></span>
+        <div>
+          <div class="fp-studio-title">互动讲盘与微信转化工作室</div>
+          <div class="fp-studio-sub">支持 Konva 手绘动线/圈重点/卖点贴纸导出高清讲盘图 · 1 秒合成 3 帧动态卖点 GIF 发微信</div>
+        </div>
+      </div>
+      <div class="fp-studio-cta">
+        <el-button size="small" type="primary" @click="openViewer(filteredItems[0] || items[0], 'annotate')">
+          <PenTool :size="13" class="re-lucide-icon" style="margin-right: 4px" />
+          立即画笔讲盘
+        </el-button>
+        <el-button size="small" type="success" plain @click="openPoster(filteredItems[0] || items[0])">
+          <Film :size="13" class="re-lucide-icon" style="margin-right: 4px" />
+          生成动态 GIF 卡
+        </el-button>
+        <el-button size="small" plain @click="openPublicPage(filteredItems[0] || items[0])">
+          <ExternalLink :size="13" class="re-lucide-icon" style="margin-right: 4px" />
+          C端品鉴页
+        </el-button>
+      </div>
+    </div>
+
     <!-- Top Filter & Action Bar -->
     <div class="fp-toolbar">
       <div class="fp-pills">
@@ -402,7 +432,9 @@ async function handleDelete(plan: ProjectFloorPlanItem) {
             >
               看同户型房源 ({{ plan.availableUnitCount }})
             </el-button>
-            <el-button size="small" link type="primary" @click="openPoster(plan)">海报 / 动态GIF</el-button>
+            <el-button size="small" link type="primary" @click="openPoster(plan)">
+              <Film :size="13" class="re-lucide-icon" style="margin-right: 3px" />海报 / 动态GIF
+            </el-button>
             <template v-if="canEdit">
               <el-button size="small" link @click="openEditEditor(plan)">编辑</el-button>
               <el-button size="small" link type="danger" @click="handleDelete(plan)">删除</el-button>
@@ -697,25 +729,80 @@ async function handleDelete(plan: ProjectFloorPlanItem) {
 .fp-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
+  border-radius: 12px;
   overflow: hidden;
   transition: box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
+.fp-studio-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(22, 119, 255, 0.22);
+  background:
+    radial-gradient(460px 140px at 96% 0%, rgba(22, 119, 255, 0.09), transparent 70%),
+    linear-gradient(135deg, #f8fbff 0%, #ffffff 100%);
+}
+
+.fp-studio-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.fp-studio-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #1677ff, #4f46e5);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 5px 12px -4px rgba(22, 119, 255, 0.45);
+}
+
+.fp-studio-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.fp-studio-sub {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.fp-studio-cta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .fp-card:hover {
-  border-color: #cbd5e1;
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+  border-color: rgba(22, 119, 255, 0.35);
+  box-shadow: 0 12px 26px -12px rgba(15, 23, 42, 0.16);
 }
 
 .fp-thumb-box {
   position: relative;
-  background: #f8fafc;
-  border-bottom: 1px solid #f1f5f9;
-  height: 212px;
+  background-color: #f8fafc;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.32) 1px, transparent 1px);
+  background-size: 14px 14px;
+  border-bottom: 1px solid #e2e8f0;
+  height: 218px;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 38px 10px 10px;
+  padding: 38px 14px 12px;
   cursor: zoom-in;
   overflow: hidden;
 }

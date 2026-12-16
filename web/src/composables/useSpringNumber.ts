@@ -12,9 +12,11 @@ export function useSpringNumber(
   const damping = options?.damping ?? 0.74;
   const precision = options?.precision ?? 0;
 
-  const current = ref<number>(Number(source() || 0));
+  const initialVal = Number(source() || 0);
+  const current = ref<number>(roundTo(initialVal));
+  let rawCurrent = initialVal;
   let velocity = 0;
-  let target = current.value;
+  let target = initialVal;
   let rafId: number | null = null;
 
   const reducedMotion =
@@ -29,17 +31,19 @@ export function useSpringNumber(
   }
 
   function step() {
-    const force = (target - current.value) * stiffness;
+    const force = (target - rawCurrent) * stiffness;
     velocity = (velocity + force) * damping;
-    const next = current.value + velocity;
-    const settled = Math.abs(target - next) < (precision > 0 ? 10 ** -precision * 0.5 : 0.45) && Math.abs(velocity) < 0.35;
+    rawCurrent = rawCurrent + velocity;
+    const epsilon = precision > 0 ? 10 ** -precision * 0.25 : 0.02;
+    const settled = Math.abs(target - rawCurrent) < epsilon && Math.abs(velocity) < epsilon;
     if (settled) {
+      rawCurrent = target;
       current.value = roundTo(target);
       velocity = 0;
       rafId = null;
       return;
     }
-    current.value = roundTo(next);
+    current.value = roundTo(rawCurrent);
     rafId = requestAnimationFrame(step);
   }
 
@@ -50,6 +54,7 @@ export function useSpringNumber(
       if (!Number.isFinite(nextTarget)) return;
       target = nextTarget;
       if (reducedMotion || typeof requestAnimationFrame === "undefined") {
+        rawCurrent = target;
         current.value = roundTo(target);
         return;
       }

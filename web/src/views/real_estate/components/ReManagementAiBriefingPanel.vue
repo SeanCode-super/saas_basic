@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { BookOpen, Copy, Download, RefreshCw, ShieldAlert, Sparkles } from "@lucide/vue";
 import ReMicroMotionBadge from "@/components/real_estate/ReMicroMotionBadge.vue";
+import { useSpringNumber } from "@/composables/useSpringNumber";
 import {
   getReMgmtBriefingDetail,
   getReMgmtLossAttribution,
@@ -139,6 +140,10 @@ function downloadMarkdown() {
 // ==================== 2. 丢单与转化卡点 AI 归因 ====================
 const lossLoading = ref(false);
 const lossData = ref<LossAttributionResponse | null>(null);
+const springTotalAnalyzed = useSpringNumber(() => Number(lossData.value?.totalAnalyzedOpportunities || 0));
+const springStalledCount = useSpringNumber(() => Number(lossData.value?.stalledOrLostCount || 0));
+const springVisitedNotSub = useSpringNumber(() => Number(lossData.value?.visitedNotSubscribedCount || 0));
+const springAtRiskGmv = useSpringNumber(() => Number(lossData.value?.atRiskGmv || 0));
 async function loadLossAttribution() {
   lossLoading.value = true;
   try {
@@ -200,20 +205,27 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="mgmt-ai-panel">
+  <section class="mgmt-ai-panel re-craft-enter">
     <div class="ma-header">
-      <div>
-        <div class="ma-title">
-          <Sparkles :size="15" class="re-lucide-icon" style="color: var(--sb-primary-color, #1677ff)" />
-          管理侧 AI 经营参谋
-          <span v-if="riskData" class="ma-health re-tabular" :class="riskData.healthScore >= 85 ? 'ok' : riskData.healthScore >= 65 ? 'warn' : 'bad'">
-            风控健康度 {{ riskData.healthScore }} 分
-          </span>
-          <span v-if="riskData?.highCount" class="ma-alert-pill">
-            <ReMicroMotionBadge variant="radar-pulse" :label="`高危红灯 ${riskData.highCount} 项`" />
-          </span>
+      <div class="ma-identity">
+        <div class="ma-emblem" aria-hidden="true">
+          <Sparkles :size="18" class="re-lucide-icon" />
         </div>
-        <div class="ma-sub">基于管辖组织实时业绩、带看、回款与企业知识库 RAG，自动输出早晚会简报、丢单归因与异常风控督办</div>
+        <div>
+          <div class="ma-title">
+            <span>管理侧 AI 经营参谋</span>
+            <span class="ma-engine-pill">
+              <ReMicroMotionBadge variant="ai-wave" label="RAG 实时参谋" />
+            </span>
+            <span v-if="riskData" class="ma-health re-tabular" :class="riskData.healthScore >= 85 ? 'ok' : riskData.healthScore >= 65 ? 'warn' : 'bad'">
+              风控健康度 {{ riskData.healthScore }} 分
+            </span>
+            <span v-if="riskData?.highCount" class="ma-alert-pill">
+              <ReMicroMotionBadge variant="radar-pulse" :label="`高危红灯 ${riskData.highCount} 项`" />
+            </span>
+          </div>
+          <div class="ma-sub">基于管辖组织实时业绩、带看、回款与企业知识库 RAG，自动输出早晚会简报、丢单归因与异常风控督办</div>
+        </div>
       </div>
       <el-segmented
         v-model="activeTab"
@@ -305,22 +317,22 @@ onBeforeUnmount(() => {
       </div>
 
       <template v-if="lossData">
-        <div class="ma-kpi-strip">
+        <div class="ma-kpi-strip re-craft-enter">
           <div class="ma-kpi">
             <span>扫描商机数</span>
-            <strong>{{ lossData.totalAnalyzedOpportunities }}</strong>
+            <strong class="re-tabular">{{ springTotalAnalyzed }}</strong>
           </div>
           <div class="ma-kpi">
             <span>停滞 / 流失客户</span>
-            <strong class="is-warn">{{ lossData.stalledOrLostCount }}</strong>
+            <strong class="is-warn re-tabular">{{ springStalledCount }}</strong>
           </div>
           <div class="ma-kpi">
             <span>已带看未认购</span>
-            <strong>{{ lossData.visitedNotSubscribedCount }}</strong>
+            <strong class="re-tabular">{{ springVisitedNotSub }}</strong>
           </div>
           <div class="ma-kpi">
             <span>潜在风险货值</span>
-            <strong class="is-bad">{{ fmtWan(lossData.atRiskGmv) }}</strong>
+            <strong class="is-bad re-tabular">{{ fmtWan(springAtRiskGmv) }}</strong>
           </div>
         </div>
 
@@ -401,13 +413,28 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .mgmt-ai-panel {
-  background: var(--sb-stage-bg, #ffffff);
-  border: 1px solid var(--sb-border-subtle, #e2e8f0);
-  border-radius: 12px;
-  padding: 16px;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(640px 200px at 96% -20%, rgba(22, 119, 255, 0.085), transparent 68%),
+    radial-gradient(420px 160px at 4% -10%, rgba(99, 102, 241, 0.06), transparent 65%),
+    var(--sb-stage-bg, #ffffff);
+  border: 1px solid rgba(22, 119, 255, 0.22);
+  border-radius: 14px;
+  padding: 18px 20px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
+  box-shadow: 0 8px 28px -14px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.mgmt-ai-panel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #1677ff 0%, #6366f1 55%, #0ea5e9 100%);
 }
 .ma-header {
   display: flex;
@@ -416,12 +443,39 @@ onBeforeUnmount(() => {
   gap: 12px;
   flex-wrap: wrap;
 }
+.ma-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ma-emblem {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #1677ff 0%, #4f46e5 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 6px 14px -4px rgba(22, 119, 255, 0.45);
+}
+.ma-engine-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: rgba(22, 119, 255, 0.08);
+  border: 1px solid rgba(22, 119, 255, 0.18);
+  color: var(--sb-primary-color, #1677ff);
+}
 .ma-title {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
+  letter-spacing: -0.015em;
   color: var(--sb-text-primary, #0f172a);
   flex-wrap: wrap;
 }

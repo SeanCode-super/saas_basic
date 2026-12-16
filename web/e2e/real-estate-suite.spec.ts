@@ -69,6 +69,7 @@ test.describe("Real Estate Flagship E2E & Multi-Viewport Craftsmanship Suite", (
       await page.goto(`${BASE_URL}/public/re-floor-plan/2`, { waitUntil: "networkidle" });
 
       await expect(page.locator(".pfp-hero h1")).toBeVisible({ timeout: 15_000 });
+      await expect(page.locator(".pfp-stock")).toContainText(/当前在售 [1-9]\d* 套/, { timeout: 10_000 });
       await expect(page.locator(".pfp-img")).toBeVisible();
       await expect(page.locator(".pfp-specs strong").first()).toBeVisible();
       await expect(page.getByRole("button", { name: /预约看房并获取精准一房一价/ })).toBeVisible();

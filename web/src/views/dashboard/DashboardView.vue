@@ -10,6 +10,16 @@ import {
   Trophy,
   User
 } from "@element-plus/icons-vue";
+import {
+  Building2,
+  ExternalLink,
+  FileCheck2,
+  PenTool,
+  TrendingUp,
+  Users,
+  Wallet
+} from "@lucide/vue";
+import { useSpringNumber } from "@/composables/useSpringNumber";
 import { ElMessage } from "element-plus";
 import { http } from "@/api/http";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
@@ -97,6 +107,21 @@ const inventorySummary = computed(() => {
   const sellThroughPct = totalUnits > 0 ? Math.round((signedUnits * 1000) / totalUnits) / 10 : 0;
   return { projectCount: list.length, totalUnits, forSaleUnits, signedUnits, staleUnits, sellThroughPct };
 });
+
+const springSignedGmv = useSpringNumber(() => Number(reOverview.value?.kpis.signedGmv || 0), { precision: 0 });
+const springRealEstateCash = useSpringNumber(() => totalRealEstateCash.value, { precision: 0 });
+const springSignedOrders = useSpringNumber(() => Number(reOverview.value?.kpis.signedOrders || 0), { precision: 0 });
+const springPeriodVisits = useSpringNumber(() => Number(reOverview.value?.kpis.periodVisits || 0), { precision: 0 });
+const springSellThroughPct = useSpringNumber(() => inventorySummary.value.sellThroughPct, { precision: 1 });
+
+function openFloorPlanStudio() {
+  const firstProjId = reInventory.value?.projects?.[0]?.projectId || 2;
+  void router.push(`/apps/real_estate/projects/list/${firstProjId}?tab=floorplans`);
+}
+
+function openPublicFloorPlanPreview() {
+  window.open("/public/re-floor-plan/2", "_blank", "noopener,noreferrer");
+}
 
 const pendingRiskAlerts = computed(() => {
   const p = reOverview.value?.pendingActions;
@@ -311,6 +336,14 @@ onMounted(() => {
         <el-button type="primary" size="small" :icon="Monitor" @click="router.push('/real-estate-screen')">
           全屏经营大屏
         </el-button>
+        <el-button size="small" type="primary" plain @click="openFloorPlanStudio">
+          <PenTool :size="13" class="re-lucide-icon" style="margin-right: 4px" />
+          户型讲盘画笔 / GIF
+        </el-button>
+        <el-button size="small" plain @click="openPublicFloorPlanPreview">
+          <ExternalLink :size="13" class="re-lucide-icon" style="margin-right: 4px" />
+          C端户型品鉴页
+        </el-button>
         <el-button size="small" :icon="Trophy" @click="router.push('/apps/real_estate/analytics/rankings')">
           销售龙虎榜
         </el-button>
@@ -328,13 +361,16 @@ onMounted(() => {
     <!-- 管理侧 AI 经营参谋（仅对拥有经营分析权限的店长/项目总/营销总可见） -->
     <ReManagementAiBriefingPanel v-if="canReAnalytics" :month="periodMonth" />
 
-    <!-- 一、房产核心经营 KPI（5 卡片） -->
+    <!-- 一、房产核心经营 KPI（5 卡片 · 弹簧数值 + 精致线性图标） -->
     <section class="exec-kpi-grid">
-      <article class="exec-kpi-card" @click="router.push('/apps/real_estate/analytics/group')">
-        <div class="exec-kpi-card__label">当月签约 GMV（主单去重）</div>
-        <div class="exec-kpi-card__value is-primary">{{ formatExactMoney(reOverview?.kpis.signedGmv || 0) }}</div>
+      <article class="exec-kpi-card is-accent-blue re-craft-card re-craft-enter" @click="router.push('/apps/real_estate/analytics/group')">
+        <div class="exec-kpi-card__top">
+          <div class="exec-kpi-card__label">当月签约 GMV（主单去重）</div>
+          <span class="exec-kpi-icon is-blue"><TrendingUp :size="14" class="re-lucide-icon" /></span>
+        </div>
+        <div class="exec-kpi-card__value is-primary re-tabular">{{ formatExactMoney(springSignedGmv) }}</div>
         <div class="exec-kpi-card__meta">
-          <span>目标达成 {{ reOverview?.kpis.achievementPct ?? 0 }}%</span>
+          <span class="re-tabular">目标达成 {{ reOverview?.kpis.achievementPct ?? 0 }}%</span>
           <el-progress
             :percentage="Math.min(100, Number(reOverview?.kpis.achievementPct || 0))"
             :show-text="false"
@@ -344,18 +380,24 @@ onMounted(() => {
         </div>
       </article>
 
-      <article class="exec-kpi-card" @click="router.push('/apps/real_estate/analytics/revenue')">
-        <div class="exec-kpi-card__label">当月实收回款总额</div>
-        <div class="exec-kpi-card__value is-success">{{ formatExactMoney(totalRealEstateCash) }}</div>
+      <article class="exec-kpi-card is-accent-emerald re-craft-card re-craft-enter re-craft-delay-1" @click="router.push('/apps/real_estate/analytics/revenue')">
+        <div class="exec-kpi-card__top">
+          <div class="exec-kpi-card__label">当月实收回款总额</div>
+          <span class="exec-kpi-icon is-emerald"><Wallet :size="14" class="re-lucide-icon" /></span>
+        </div>
+        <div class="exec-kpi-card__value is-success re-tabular">{{ formatExactMoney(springRealEstateCash) }}</div>
         <div class="exec-kpi-card__meta">
-          <span>待收账款 {{ formatExactMoney(totalUnpaidAmount) }}</span>
+          <span class="re-tabular">待收账款 {{ formatExactMoney(totalUnpaidAmount) }}</span>
         </div>
       </article>
 
-      <article class="exec-kpi-card" @click="router.push('/apps/real_estate/contracts/orders')">
-        <div class="exec-kpi-card__label">签约 / 认购套数</div>
-        <div class="exec-kpi-card__value">
-          {{ reOverview?.kpis.signedOrders ?? 0 }}
+      <article class="exec-kpi-card is-accent-indigo re-craft-card re-craft-enter re-craft-delay-1" @click="router.push('/apps/real_estate/contracts/orders')">
+        <div class="exec-kpi-card__top">
+          <div class="exec-kpi-card__label">签约 / 认购套数</div>
+          <span class="exec-kpi-icon is-indigo"><FileCheck2 :size="14" class="re-lucide-icon" /></span>
+        </div>
+        <div class="exec-kpi-card__value re-tabular">
+          {{ springSignedOrders }}
           <small>/ {{ reOverview?.kpis.subscribedOrders ?? 0 }} 套</small>
         </div>
         <div class="exec-kpi-card__meta">
@@ -363,10 +405,13 @@ onMounted(() => {
         </div>
       </article>
 
-      <article class="exec-kpi-card" @click="router.push('/apps/real_estate/team/pipeline')">
-        <div class="exec-kpi-card__label">当月带看 / 在跟客源</div>
-        <div class="exec-kpi-card__value">
-          {{ reOverview?.kpis.periodVisits ?? 0 }}
+      <article class="exec-kpi-card is-accent-violet re-craft-card re-craft-enter re-craft-delay-2" @click="router.push('/apps/real_estate/team/pipeline')">
+        <div class="exec-kpi-card__top">
+          <div class="exec-kpi-card__label">当月带看 / 在跟客源</div>
+          <span class="exec-kpi-icon is-violet"><Users :size="14" class="re-lucide-icon" /></span>
+        </div>
+        <div class="exec-kpi-card__value re-tabular">
+          {{ springPeriodVisits }}
           <small>/ {{ reOverview?.kpis.activeOpportunities ?? 0 }}</small>
         </div>
         <div class="exec-kpi-card__meta">
@@ -376,10 +421,13 @@ onMounted(() => {
         </div>
       </article>
 
-      <article class="exec-kpi-card" @click="router.push('/apps/real_estate/analytics/inventory')">
-        <div class="exec-kpi-card__label">在售项目与总体去化率</div>
-        <div class="exec-kpi-card__value">
-          {{ inventorySummary.sellThroughPct }}%
+      <article class="exec-kpi-card is-accent-amber re-craft-card re-craft-enter re-craft-delay-3" @click="router.push('/apps/real_estate/analytics/inventory')">
+        <div class="exec-kpi-card__top">
+          <div class="exec-kpi-card__label">在售项目与总体去化率</div>
+          <span class="exec-kpi-icon is-amber"><Building2 :size="14" class="re-lucide-icon" /></span>
+        </div>
+        <div class="exec-kpi-card__value re-tabular">
+          {{ springSellThroughPct }}%
           <small>· {{ inventorySummary.projectCount }} 个项目</small>
         </div>
         <div class="exec-kpi-card__meta">
@@ -397,7 +445,7 @@ onMounted(() => {
             <span class="exec-panel__sub">按当前管辖组织实时汇总</span>
           </div>
           <el-button link type="primary" size="small" @click="router.push('/apps/real_estate/analytics/rankings')">
-            完整龙虎榜 →
+            查看完整龙虎榜
           </el-button>
         </div>
 
@@ -436,7 +484,7 @@ onMounted(() => {
             <span class="exec-panel__sub">房源去化进度与待处理风控事项</span>
           </div>
           <el-button link type="primary" size="small" @click="router.push('/apps/real_estate/team/roster')">
-            进入团队作战 →
+            进入团队作战
           </el-button>
         </div>
 
@@ -628,28 +676,81 @@ onMounted(() => {
 }
 
 .exec-kpi-card {
+  position: relative;
+  overflow: hidden;
   background: var(--sb-stage-bg, #ffffff);
   border: 1px solid var(--sb-border-subtle, #e2e8f0);
-  border-radius: 10px;
-  padding: 14px 16px;
+  border-radius: 12px;
+  padding: 15px 16px 14px;
   cursor: pointer;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.exec-kpi-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--sb-primary-color, #1677ff), #60a5fa);
+  opacity: 0.85;
+}
+
+.exec-kpi-card.is-accent-emerald::before {
+  background: linear-gradient(90deg, #059669, #34d399);
+}
+
+.exec-kpi-card.is-accent-indigo::before {
+  background: linear-gradient(90deg, #4f46e5, #818cf8);
+}
+
+.exec-kpi-card.is-accent-violet::before {
+  background: linear-gradient(90deg, #7c3aed, #a78bfa);
+}
+
+.exec-kpi-card.is-accent-amber::before {
+  background: linear-gradient(90deg, #d97706, #fbbf24);
 }
 
 .exec-kpi-card:hover {
   border-color: var(--sb-primary-color, #2563eb);
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+.exec-kpi-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 
 .exec-kpi-card__label {
   font-size: 12px;
+  font-weight: 500;
   color: var(--sb-text-muted, #64748b);
-  margin-bottom: 6px;
 }
 
+.exec-kpi-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.exec-kpi-icon.is-blue { background: rgba(22, 119, 255, 0.1); color: #1677ff; }
+.exec-kpi-icon.is-emerald { background: rgba(5, 150, 105, 0.1); color: #059669; }
+.exec-kpi-icon.is-indigo { background: rgba(79, 70, 229, 0.1); color: #4f46e5; }
+.exec-kpi-icon.is-violet { background: rgba(124, 58, 237, 0.1); color: #7c3aed; }
+.exec-kpi-icon.is-amber { background: rgba(217, 119, 6, 0.1); color: #d97706; }
+
 .exec-kpi-card__value {
-  font-size: 21px;
+  font-size: 22px;
   font-weight: 700;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--sb-text-primary, #0f172a);
   line-height: 1.25;

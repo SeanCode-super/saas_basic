@@ -97,12 +97,12 @@ onMounted(load);
       <el-alert v-if="errorMsg" :title="errorMsg" type="error" :closable="false" />
 
       <template v-else-if="plan">
-        <!-- Hero Banner -->
+        <!-- Hero Banner (Luxury Gallery Craft) -->
         <header class="pfp-hero re-craft-enter">
           <div class="pfp-hero-top">
             <span class="pfp-badge">
               <Home :size="13" class="re-lucide-icon" />
-              {{ plan.layoutCode }} 精选户型
+              {{ plan.layoutCode }} 臻选户型品鉴
             </span>
             <span class="pfp-stock re-tabular" v-if="plan.availableUnitCount > 0">
               <ReMicroMotionBadge variant="live-dot" />
@@ -118,23 +118,24 @@ onMounted(load);
               {{ plan.address }}
             </span>
           </div>
-        </header>
 
-        <!-- High-Res Floor Plan Card -->
-        <section class="pfp-card re-craft-enter re-craft-delay-1">
-          <div class="pfp-img-box" @click="zoomOpen = true">
-            <img :src="plan.imageUrl || '/floor-plans/layout-3r2h2b.svg'" :alt="plan.layoutName" class="pfp-img" />
-            <span class="pfp-zoom-tip">
-              <Maximize2 :size="13" class="re-lucide-icon" />
-              点击高清放大查看细节
-            </span>
-          </div>
-
+          <!-- Embedded Floating Glass Metrics Strip -->
           <div class="pfp-specs">
             <div><span>居室结构</span><strong>{{ plan.roomStructure }}</strong></div>
             <div><span>参考建面</span><strong class="re-tabular">{{ plan.areaSqm ? `${springArea}㎡` : "-" }}</strong></div>
             <div><span>采光朝向</span><strong>{{ plan.orientation || "南北通透" }}</strong></div>
             <div><span>参考得房率</span><strong class="re-tabular">{{ plan.efficiencyRate ? `${springEfficiency}%` : "-" }}</strong></div>
+          </div>
+        </header>
+
+        <!-- High-Res Floor Plan Gallery Card -->
+        <section class="pfp-card re-craft-enter re-craft-delay-1">
+          <div class="pfp-img-box" @click="zoomOpen = true">
+            <img :src="plan.imageUrl || '/floor-plans/layout-3r2h2b.svg'" :alt="plan.layoutName" class="pfp-img" />
+            <span class="pfp-zoom-tip">
+              <Maximize2 :size="13" class="re-lucide-icon" />
+              高清全屏品鉴细节
+            </span>
           </div>
 
           <div v-if="plan.highlights?.length" class="pfp-tags">
@@ -146,8 +147,8 @@ onMounted(load);
 
           <div v-if="plan.aiPitchScript" class="pfp-pitch">
             <h3>
-              <Sparkles :size="14" class="re-lucide-icon" style="color: #2563eb" />
-              户型核心亮点解读
+              <Sparkles :size="14" class="re-lucide-icon" style="color: #1677ff" />
+              专业顾问 · 户型核心价值解读
             </h3>
             <p>{{ plan.aiPitchScript }}</p>
           </div>
@@ -157,9 +158,12 @@ onMounted(load);
         <section class="pfp-card pfp-booking re-craft-enter re-craft-delay-2">
           <div class="pfp-advisor-row">
             <div class="pfp-avatar">{{ (plan.advisorName || "顾").slice(0, 1) }}</div>
-            <div>
-              <strong>{{ plan.advisorName }} · 专属置业顾问</strong>
-              <p>预约免费专车接送看房 · 获取本户型精准一房一价与首付月供测算</p>
+            <div style="flex: 1">
+              <div class="pfp-advisor-name">
+                <strong>{{ plan.advisorName }}</strong>
+                <span class="pfp-verified-pill">实名专属顾问</span>
+              </div>
+              <p>免费专车接送看房 · 获取本户型精准一房一价与首付月供测算</p>
             </div>
           </div>
 
@@ -223,23 +227,44 @@ onMounted(load);
 <style scoped>
 .pfp-shell {
   min-height: 100vh;
-  background: #f4f6f9;
-  padding: 20px 14px 40px;
+  background-color: #f1f4f9;
+  background-image:
+    radial-gradient(760px 300px at 50% -60px, rgba(22, 119, 255, 0.14), transparent 72%),
+    radial-gradient(rgba(148, 163, 184, 0.22) 1px, transparent 1px);
+  background-size: 100% 100%, 20px 20px;
+  padding: 24px 14px 48px;
 }
 
 .pfp-container {
-  max-width: 720px;
+  max-width: 740px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .pfp-hero {
-  background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(420px 200px at 94% 6%, rgba(251, 191, 36, 0.18), transparent 68%),
+    radial-gradient(480px 220px at 8% 100%, rgba(56, 189, 248, 0.18), transparent 68%),
+    linear-gradient(145deg, #0b1220 0%, #132544 55%, #1d3a68 100%);
   color: #ffffff;
-  border-radius: 16px;
-  padding: 22px 20px;
+  border-radius: 18px;
+  padding: 24px 22px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 20px 44px -18px rgba(15, 23, 42, 0.55);
+}
+
+.pfp-hero::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.8), rgba(147, 197, 253, 0.7), rgba(56, 189, 248, 0.4));
 }
 
 .pfp-hero-top {
@@ -247,18 +272,19 @@ onMounted(load);
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .pfp-badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  background: rgba(147, 197, 253, 0.2);
-  color: #bfdbfe;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #e2e8f0;
   font-size: 12px;
   font-weight: 600;
-  padding: 3px 10px;
+  padding: 4px 11px;
   border-radius: 99px;
 }
 
@@ -266,18 +292,20 @@ onMounted(load);
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: rgba(22, 163, 74, 0.25);
-  color: #bbf7d0;
+  background: rgba(16, 185, 129, 0.22);
+  border: 1px solid rgba(110, 231, 183, 0.35);
+  color: #d1fae5;
   font-size: 12px;
   font-weight: 600;
-  padding: 3px 10px;
+  padding: 4px 11px;
   border-radius: 99px;
 }
 
 .pfp-hero h1 {
   margin: 0;
-  font-size: 24px;
+  font-size: 27px;
   font-weight: 700;
+  letter-spacing: -0.02em;
   color: #ffffff !important;
 }
 
@@ -288,17 +316,24 @@ onMounted(load);
 }
 
 .pfp-price-row {
-  margin-top: 14px;
+  margin-top: 16px;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
 }
 
 .pfp-price {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 10px;
+  background: rgba(251, 191, 36, 0.14);
+  border: 1px solid rgba(253, 230, 138, 0.32);
   font-size: 22px;
   font-weight: 700;
+  letter-spacing: -0.015em;
   color: #fde68a;
 }
 
@@ -306,47 +341,68 @@ onMounted(load);
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
-  color: #94a3b8;
+  font-size: 12.5px;
+  color: #cbd5e1;
 }
 
 .pfp-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 18px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(203, 213, 225, 0.72);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 10px 28px -16px rgba(15, 23, 42, 0.16);
 }
 
 .pfp-img-box {
   position: relative;
-  background: #f8fafc;
+  background-color: #f8fafc;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.35) 1px, transparent 1px);
+  background-size: 16px 16px;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 10px;
+  border-radius: 12px;
+  padding: 18px 14px 42px;
   text-align: center;
   cursor: zoom-in;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.pfp-img-box:hover {
+  border-color: rgba(22, 119, 255, 0.42);
+  box-shadow: 0 12px 24px -14px rgba(15, 23, 42, 0.18);
 }
 
 .pfp-img {
   max-width: 100%;
   max-height: 360px;
   object-fit: contain;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pfp-img-box:hover .pfp-img {
+  transform: scale(1.02);
 }
 
 .pfp-zoom-tip {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-top: 6px;
-  font-size: 12px;
-  color: #64748b;
+  padding: 4px 11px;
+  border-radius: 99px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 500;
+  backdrop-filter: blur(8px);
 }
 
 .pfp-specs {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 18px;
 }
 
 @media (max-width: 560px) {
@@ -356,23 +412,25 @@ onMounted(load);
 }
 
 .pfp-specs > div {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
   gap: 3px;
+  backdrop-filter: blur(8px);
 }
 
 .pfp-specs span {
-  font-size: 11.5px;
-  color: #64748b;
+  font-size: 11px;
+  color: #94a3b8;
 }
 
 .pfp-specs strong {
-  font-size: 14px;
-  color: #0f172a;
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
 }
 
 .pfp-tags {
@@ -387,19 +445,21 @@ onMounted(load);
   align-items: center;
   gap: 4px;
   font-size: 12px;
-  color: #1d4ed8;
+  font-weight: 600;
+  color: #1e40af;
   background: #eff6ff;
   border: 1px solid #bfdbfe;
-  padding: 3px 10px;
+  padding: 4px 11px;
   border-radius: 99px;
 }
 
 .pfp-pitch {
   margin-top: 16px;
-  padding: 12px 14px;
-  background: #f8fafc;
-  border-radius: 10px;
-  border: 1px solid #e2e8f0;
+  padding: 14px 16px;
+  background: linear-gradient(135deg, #f8fbff 0%, #f8fafc 100%);
+  border-radius: 12px;
+  border: 1px solid #dbeafe;
+  border-left: 3px solid #1677ff;
 }
 
 .pfp-pitch h3 {
@@ -414,23 +474,55 @@ onMounted(load);
 .pfp-pitch p {
   margin: 0;
   font-size: 13px;
-  color: #475569;
-  line-height: 1.65;
+  color: #334155;
+  line-height: 1.7;
+}
+
+.pfp-booking {
+  position: relative;
+  overflow: hidden;
+}
+
+.pfp-booking::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #1677ff, #0ea5e9, #6366f1);
 }
 
 .pfp-advisor-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding-bottom: 12px;
+  padding-bottom: 14px;
   border-bottom: 1px solid #f1f5f9;
 }
 
+.pfp-advisor-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pfp-verified-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: #047857;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  padding: 1px 8px;
+  border-radius: 99px;
+}
+
 .pfp-avatar {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: #2563eb;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #1677ff 0%, #4f46e5 100%);
   color: #ffffff;
   font-size: 18px;
   font-weight: 700;
@@ -438,6 +530,7 @@ onMounted(load);
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-shadow: 0 6px 14px -4px rgba(22, 119, 255, 0.42);
 }
 
 .pfp-advisor-row strong {
