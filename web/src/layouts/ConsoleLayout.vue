@@ -337,15 +337,43 @@ const apps = computed(() => menuStore.navigation);
 
 const clusterMetaMap = computed<Record<string, { label: string; icon: string }>>(() => ({
   overview: { label: isPlatformScope.value ? "平台总览" : "工作台", icon: "DataBoard" },
-  foundation: { label: "基础治理", icon: "Setting" },
-  runtime: { label: "运行支撑", icon: "Cpu" },
-  engineering: { label: "工程交付", icon: "Promotion" },
-  assurance: { label: "审计追踪", icon: "DocumentChecked" },
+  business: { label: "日常业务", icon: "Briefcase" },
+  foundation: { label: "组织与管理", icon: "Setting" },
+  runtime: { label: "文件与集成", icon: "Cpu" },
+  engineering: { label: "开发与扩展", icon: "Promotion" },
+  assurance: { label: "安全与审计", icon: "DocumentChecked" },
   platform: { label: isPlatformScope.value ? "平台总览" : "企业总览", icon: "DataBoard" },
-  governance: { label: "基础治理", icon: "Setting" },
-  delivery: { label: "工程交付", icon: "Promotion" },
-  audit: { label: "审计追踪", icon: "DocumentChecked" }
+  governance: { label: "组织与管理", icon: "Setting" },
+  delivery: { label: "开发与扩展", icon: "Promotion" },
+  audit: { label: "安全与审计", icon: "DocumentChecked" }
 }));
+
+const navKeyword = ref("");
+
+const quickFoundMenus = computed(() => {
+  const kw = navKeyword.value.trim().toLowerCase();
+  if (!kw) return [];
+  const results: Array<{ item: MenuNavItem; parentTitle?: string }> = [];
+  for (const app of apps.value) {
+    if (app.path && app.title.toLowerCase().includes(kw)) {
+      results.push({ item: app });
+    }
+    for (const child of app.children || []) {
+      if (
+        child.path &&
+        (child.title.toLowerCase().includes(kw) || app.title.toLowerCase().includes(kw))
+      ) {
+        results.push({ item: child, parentTitle: app.title });
+      }
+    }
+  }
+  return results.slice(0, 12);
+});
+
+function handleQuickMenuJump(item: MenuNavItem) {
+  navKeyword.value = "";
+  go(item);
+}
 
 const appGroups = computed(() => {
   const groups = new Map<string, { key: string; label: string; items: MenuNavItem[] }>();
@@ -663,6 +691,31 @@ onMounted(() => {
           :show-text="!railCollapsed"
           :theme="railTheme"
         />
+      </div>
+
+      <div v-if="!railCollapsed" class="console-shell__nav-search">
+        <el-input
+          v-model="navKeyword"
+          size="small"
+          clearable
+          placeholder="搜功能（如：客户、审批、导出）"
+          aria-label="快速搜索菜单功能"
+        />
+        <div v-if="navKeyword.trim()" class="console-shell__nav-search-results">
+          <button
+            v-for="entry in quickFoundMenus"
+            :key="entry.item.id"
+            type="button"
+            class="console-shell__nav-search-hit"
+            @click="handleQuickMenuJump(entry.item)"
+          >
+            <span class="hit-title">{{ entry.item.title }}</span>
+            <span v-if="entry.parentTitle" class="hit-parent">{{ entry.parentTitle }}</span>
+          </button>
+          <div v-if="quickFoundMenus.length === 0" class="console-shell__nav-search-empty">
+            未找到匹配功能，可尝试输入“客户 / 审批 / 员工 / AI”
+          </div>
+        </div>
       </div>
 
       <nav class="console-shell__navigation" aria-label="主导航">
@@ -4456,5 +4509,64 @@ html.dark[data-surface="glass"] .console-shell__top-dock {
     inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
     inset 0 0 0 1px rgba(255, 255, 255, 0.05),
     0 12px 28px -10px rgba(0, 0, 0, 0.48);
+}
+
+.console-shell__nav-search {
+  position: relative;
+  padding: 6px 12px 10px;
+}
+
+.console-shell__nav-search-results {
+  position: absolute;
+  top: calc(100% - 4px);
+  right: 12px;
+  left: 12px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--sb-surface-elevated, #ffffff);
+  border: 1px solid var(--sb-border-subtle, #e2e8f0);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.22);
+}
+
+.console-shell__nav-search-hit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--sb-text-primary, #0f172a);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+
+  &:hover {
+    background: var(--sb-surface-hover, #f1f5f9);
+  }
+
+  .hit-title {
+    font-weight: 500;
+  }
+
+  .hit-parent {
+    font-size: 11px;
+    color: var(--sb-text-muted, #64748b);
+  }
+}
+
+.console-shell__nav-search-empty {
+  padding: 10px 8px;
+  font-size: 12px;
+  color: var(--sb-text-muted, #64748b);
+  text-align: center;
 }
 </style>

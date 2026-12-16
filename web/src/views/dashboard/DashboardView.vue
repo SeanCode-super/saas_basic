@@ -568,6 +568,47 @@ onMounted(() => {
     </header>
 
     <!-- =========================================================================
+         1.5 常用功能直达栏（新手友好：大白话入口卡片，一步到达高频页面）
+         ========================================================================= -->
+    <section class="ios-quick-launch" aria-label="常用功能直达">
+      <button type="button" class="ios-quick-card" @click="navigateTo('/workflow')">
+        <span class="ios-quick-card__icon is-indigo"><el-icon><Share /></el-icon></span>
+        <span class="ios-quick-card__body">
+          <strong>审批与流程</strong>
+          <small>查看待办或发起请假、报销与业务审批</small>
+        </span>
+      </button>
+      <button type="button" class="ios-quick-card" @click="navigateTo('/crm/customer')">
+        <span class="ios-quick-card__icon is-emerald"><el-icon><TrendCharts /></el-icon></span>
+        <span class="ios-quick-card__body">
+          <strong>客户管理</strong>
+          <small>录入客户档案、跟进线索与商机合同</small>
+        </span>
+      </button>
+      <button type="button" class="ios-quick-card" @click="navigateTo('/organization')">
+        <span class="ios-quick-card__icon is-amber"><el-icon><User /></el-icon></span>
+        <span class="ios-quick-card__body">
+          <strong>组织与成员</strong>
+          <small>管理部门架构、岗位及员工入职开号</small>
+        </span>
+      </button>
+      <button type="button" class="ios-quick-card" @click="navigateTo('/ai/agents')">
+        <span class="ios-quick-card__icon is-violet"><el-icon><Cpu /></el-icon></span>
+        <span class="ios-quick-card__body">
+          <strong>AI 智能编排</strong>
+          <small>配置多厂商大模型与可视化智能体流程</small>
+        </span>
+      </button>
+      <button type="button" class="ios-quick-card" @click="navigateTo('/file/download-center')">
+        <span class="ios-quick-card__icon is-sky"><el-icon><Download /></el-icon></span>
+        <span class="ios-quick-card__body">
+          <strong>导出与下载</strong>
+          <small>统一查看并下载已导出的表格与报表</small>
+        </span>
+      </button>
+    </section>
+
+    <!-- =========================================================================
          2. 第一层核心区：左侧 58% 账面核心资产卡 + 右侧 42% 日历与重点项目
          ========================================================================= -->
     <div class="ios-dashboard__hero-grid">
@@ -1681,8 +1722,90 @@ onMounted(() => {
   background: #cbd5e1;
 }
 
+.ios-quick-launch {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.ios-quick-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  text-align: left;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 14px;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+
+  &:hover {
+    border-color: rgba(59, 130, 246, 0.45);
+    box-shadow: 0 10px 24px -12px rgba(37, 99, 235, 0.3);
+    transform: translateY(-2px);
+  }
+}
+
+.ios-quick-card__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  font-size: 18px;
+  color: #ffffff;
+  border-radius: 10px;
+
+  &.is-indigo {
+    background: linear-gradient(135deg, #4f46e5, #6366f1);
+  }
+
+  &.is-emerald {
+    background: linear-gradient(135deg, #059669, #10b981);
+  }
+
+  &.is-amber {
+    background: linear-gradient(135deg, #d97706, #f59e0b);
+  }
+
+  &.is-violet {
+    background: linear-gradient(135deg, #7c3aed, #8b5cf6);
+  }
+
+  &.is-sky {
+    background: linear-gradient(135deg, #0284c7, #0ea5e9);
+  }
+}
+
+.ios-quick-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+
+  strong {
+    font-size: 14px;
+    font-weight: 600;
+    color: #0f172a;
+  }
+
+  small {
+    overflow: hidden;
+    font-size: 12px;
+    color: #64748b;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 /* Responsive */
 @media (max-width: 1200px) {
+  .ios-quick-launch {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .ios-dashboard__hero-grid {
     grid-template-columns: 1fr;
   }
@@ -1692,6 +1815,9 @@ onMounted(() => {
 }
 
 @media (max-width: 768px) {
+  .ios-quick-launch {
+    grid-template-columns: 1fr;
+  }
   .ios-dashboard__metrics-grid {
     grid-template-columns: 1fr;
   }

@@ -5,7 +5,7 @@ export interface AppSectionMeta {
 
 export interface AppMeta {
   title: string;
-  cluster: "foundation" | "runtime" | "engineering" | "assurance" | "overview";
+  cluster: "overview" | "business" | "foundation" | "runtime" | "engineering" | "assurance";
   badge: string;
   summary: string;
   description: string;
@@ -13,11 +13,12 @@ export interface AppMeta {
 }
 
 export const APP_CLUSTER_LABELS: Record<AppMeta["cluster"], string> = {
-  overview: "平台总览",
-  foundation: "基础治理",
-  runtime: "运行支撑",
-  engineering: "工程交付",
-  assurance: "审计风控"
+  overview: "首页工作台",
+  business: "日常业务",
+  foundation: "组织与管理",
+  runtime: "文件与集成",
+  engineering: "开发与扩展",
+  assurance: "安全与审计"
 };
 
 export const APP_TAXONOMY: Record<string, AppMeta> = {
@@ -35,17 +36,29 @@ export const APP_TAXONOMY: Record<string, AppMeta> = {
     }
   },
   ai_center: {
-    title: "AI 智能中心",
-    cluster: "runtime",
+    title: "AI 智能助手",
+    cluster: "business",
     badge: "AI",
-    summary: "企业级大模型网关、NL2SQL、知识库 RAG、智能体工坊与微调中心。",
-    description: "统一纳管 AI 数据分析副驾驶、混合检索知识库、智能体编排及领域微调评测。",
+    summary: "多模型配置中心、AI 数据问答、企业知识库与可视化智能体编排。",
+    description: "统一纳管全协议大模型网关、数据分析副驾驶、混合检索知识库、DAG 智能体编排及微调评测。",
     sections: {
       copilot: { label: "AI 数据副驾驶", description: "自然语言安全查数、ECharts 图表自动推荐与一键导出。" },
       knowledge: { label: "AI 企业知识库", description: "多格式文档切分、BM25+向量混合召回及合同合规红线审查。" },
-      agents: { label: "智能体工坊", description: "编排人设 Prompt、挂载知识库与工具权限、多渠道发布与实时沙盒。" },
-      models: { label: "AI 模型网关", description: "统一配置 DeepSeek / OpenAI / 通义 / Ollama 模型路由与配额治理。" },
+      agents: { label: "智能体工坊", description: "可视化 DAG 多节点智能体编排、挂载知识库与工具权限及实时试运行。" },
+      models: { label: "AI 模型网关", description: "统一配置 OpenAI / Anthropic / Gemini / DeepSeek / 通义 / Ollama 模型路由与容灾。" },
       finetune: { label: "模型微调与评测", description: "自动脱敏样本清洗、JSONL 导出与 LoRA 微调前后准确率对比。" }
+    }
+  },
+  office_apps: {
+    title: "日常行政办公",
+    cluster: "business",
+    badge: "办公",
+    summary: "会议室预约、办公用品领用与固定资产盘点。",
+    description: "日常行政高频办公应用统一入口，简洁直达。",
+    sections: {
+      meeting: { label: "会议室预约", description: "在线查看空闲会议室并快速预订。" },
+      supply: { label: "办公用品领用", description: "提交办公耗材申领与领用记录查询。" },
+      asset: { label: "固定资产盘点", description: "查看并盘点企业固定资产台账。" }
     }
   },
   tenant: {
@@ -103,9 +116,9 @@ export const APP_TAXONOMY: Record<string, AppMeta> = {
     }
   },
   workflow: {
-    title: "工作流中心",
-    cluster: "runtime",
-    badge: "工作流",
+    title: "审批与流程",
+    cluster: "business",
+    badge: "审批",
     summary: "零代码表单设计、智能条件路由与企业审批工作台。",
     description: "企业无代码业务流转中枢：从业务发起、条件分支分流、多级审批到全链路审计追溯。",
     sections: {
@@ -190,8 +203,8 @@ export const APP_TAXONOMY: Record<string, AppMeta> = {
     }
   },
   crm: {
-    title: "CRM 客户关系中台",
-    cluster: "runtime",
+    title: "客户管理 (CRM)",
+    cluster: "business",
     badge: "CRM",
     summary: "线索商机、客户画像与销售全生命周期流转。",
     description: "企业客户主数据治理、商机阶段推进、拜访记录与销售业绩转化中心。",
@@ -200,8 +213,8 @@ export const APP_TAXONOMY: Record<string, AppMeta> = {
     }
   },
   erp: {
-    title: "ERP 进销存中台",
-    cluster: "runtime",
+    title: "进销存 (ERP)",
+    cluster: "business",
     badge: "ERP",
     summary: "商品物料、多仓库存与采购销售履约中枢。",
     description: "商品主数据、多级仓储库存出入库调度与采销订单流转履约。",
@@ -214,9 +227,9 @@ export const APP_TAXONOMY: Record<string, AppMeta> = {
     }
   },
   report: {
-    title: "套打与报表中心",
-    cluster: "runtime",
-    badge: "套打报表",
+    title: "单据打印与报表",
+    cluster: "business",
+    badge: "打印报表",
     summary: "增值税发票、采购单、出入库单与物流面单高精度套打与条形码二维码打印中枢。",
     description: "企业级多格式单据高精度预览、国家税务总局防伪印章、条形码生成与一键真实打印。",
     sections: {
@@ -224,9 +237,9 @@ export const APP_TAXONOMY: Record<string, AppMeta> = {
     }
   },
   report_print: {
-    title: "套打与报表中心",
-    cluster: "runtime",
-    badge: "套打报表",
+    title: "单据打印与报表",
+    cluster: "business",
+    badge: "打印报表",
     summary: "增值税发票、采购单、出入库单与物流面单高精度套打与条形码二维码打印中枢。",
     description: "企业级多格式单据高精度预览、国家税务总局防伪印章、条形码生成与一键真实打印。",
     sections: {
