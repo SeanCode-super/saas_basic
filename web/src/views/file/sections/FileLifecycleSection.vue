@@ -80,35 +80,6 @@ function formatScope(scope: any) {
 
 <template>
   <div class="file-lifecycle-container">
-    <!-- Top Lifecycle Radar Metrics Strip -->
-    <div class="lifecycle-metric-strip">
-      <div class="strip-left">
-        <div class="metric-item">
-          <el-icon class="icon-blue"><Timer /></el-icon>
-          <span class="label">生效规则</span>
-          <span class="value">{{ lifecycleRows.length }} 个</span>
-        </div>
-        <div class="divider"></div>
-        <div class="metric-item">
-          <el-icon class="icon-emerald"><Box /></el-icon>
-          <span class="label">冷归档沉降</span>
-          <span class="value">30 天</span>
-        </div>
-        <div class="divider"></div>
-        <div class="metric-item">
-          <el-icon class="icon-purple"><Delete /></el-icon>
-          <span class="label">过期清理</span>
-          <span class="value">365 天</span>
-        </div>
-        <div class="divider"></div>
-        <div class="metric-item">
-          <el-icon class="icon-cyan"><Finished /></el-icon>
-          <span class="label">SHA-256 去重</span>
-          <span class="value tag-active">已激活</span>
-        </div>
-      </div>
-    </div>
-
     <!-- Main Policies ProTable -->
     <el-card shadow="never" class="lifecycle-card">
       <ProTable

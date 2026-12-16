@@ -343,30 +343,6 @@ function getPositionEmployeeList(posId: number) {
     <!-- 岗位管理：企业级岗位职能治理工作台 -->
     <template v-if="mode === 'position'">
       <div class="position-enterprise-workspace">
-        <!-- 岗位量化微胶囊 (紧凑单行，拒绝长卡片堆叠) -->
-        <div class="org-stats-pills">
-          <div class="stat-pill is-primary">
-            <el-icon><Suitcase /></el-icon>
-            <span class="pill-label">基准岗位总数</span>
-            <strong class="pill-val">{{ posStats.total }}</strong>
-          </div>
-          <div class="stat-pill is-success">
-            <el-icon><CircleCheck /></el-icon>
-            <span class="pill-label">正常启用</span>
-            <strong class="pill-val">{{ posStats.active }}</strong>
-          </div>
-          <div class="stat-pill is-warning">
-            <el-icon><UserFilled /></el-icon>
-            <span class="pill-label">在岗覆盖</span>
-            <strong class="pill-val">{{ posStats.assigned }} 人</strong>
-          </div>
-          <div class="stat-pill is-info">
-            <el-icon><OfficeBuilding /></el-icon>
-            <span class="pill-label">覆盖部门</span>
-            <strong class="pill-val">{{ posStats.coveredDepts }}</strong>
-          </div>
-        </div>
-
         <BaseCard class="position-table-card">
           <template #header>
             <div class="table-toolbar">
@@ -486,30 +462,6 @@ function getPositionEmployeeList(posId: number) {
     <!-- 员工档案：企业级左树右表全景人才工作台 -->
     <template v-else-if="mode === 'employee'">
       <div class="employee-enterprise-workspace">
-        <!-- 员工核心量化微胶囊 -->
-        <div class="org-stats-pills">
-          <div class="stat-pill is-primary">
-            <el-icon><UserFilled /></el-icon>
-            <span class="pill-label">在职员工</span>
-            <strong class="pill-val">{{ empStats.active }} / {{ empStats.total }}</strong>
-          </div>
-          <div class="stat-pill is-warning">
-            <el-icon><Timer /></el-icon>
-            <span class="pill-label">试用期</span>
-            <strong class="pill-val">{{ empStats.probation }}</strong>
-          </div>
-          <div class="stat-pill is-danger">
-            <el-icon><CircleClose /></el-icon>
-            <span class="pill-label">停用/离职</span>
-            <strong class="pill-val">{{ empStats.inactive }}</strong>
-          </div>
-          <div class="stat-pill is-success">
-            <el-icon><Key /></el-icon>
-            <span class="pill-label">账号关联率</span>
-            <strong class="pill-val">{{ empStats.accountLinkRate }}% ({{ empStats.boundCount }})</strong>
-          </div>
-        </div>
-
         <!-- 旗舰级左树右表联动布局 -->
         <div class="emp-split-layout">
           <!-- 左侧：部门架构组织树 -->
@@ -915,7 +867,7 @@ function getPositionEmployeeList(posId: number) {
           <div v-if="selectedDept" class="dept-hero-card">
             <div class="hero-header-row">
               <div class="hero-title-group">
-                <div class="hero-breadcrumb">
+                <div v-if="selectedDept.parentId > 0" class="hero-breadcrumb">
                   <span>{{ selectedDept.deptFullName || selectedDept.deptName }}</span>
                 </div>
                 <div class="hero-title-line">
@@ -934,6 +886,12 @@ function getPositionEmployeeList(posId: number) {
                     :status="selectedDept.status"
                     :type="selectedDept.status === 'ENABLED' ? 'success' : 'danger'"
                   />
+                  <span class="hero-inline-meta">
+                    负责人：<strong>{{ selectedDept.leaderName || '未指定' }}</strong>
+                  </span>
+                  <span v-if="selectedDept.legalEntityCode" class="hero-inline-meta">
+                    法人编码：<strong class="text-tabular">{{ selectedDept.legalEntityCode }}</strong>
+                  </span>
                 </div>
               </div>
 
@@ -973,30 +931,6 @@ function getPositionEmployeeList(posId: number) {
                 >
                   {{ selectedDept.status === 'ENABLED' ? '停用' : '启用' }}
                 </el-button>
-              </div>
-            </div>
-
-            <!-- 统计摘要指标 -->
-            <div class="hero-meta-grid">
-              <div class="meta-item">
-                <span class="meta-label">组织负责人</span>
-                <span class="meta-value">{{ selectedDept.leaderName || '暂未指定' }}</span>
-              </div>
-              <div class="meta-item">
-                <span class="meta-label">直属在编人员</span>
-                <span class="meta-value text-tabular">{{ memberCountMap.get(selectedDept.id) || 0 }} 人</span>
-              </div>
-              <div class="meta-item">
-                <span class="meta-label">下级组织节点</span>
-                <span class="meta-value text-tabular">{{ directChildDepts.length }} 个</span>
-              </div>
-              <div v-if="selectedDept.legalEntityCode" class="meta-item">
-                <span class="meta-label">法人主体编码</span>
-                <span class="meta-value text-tabular">{{ selectedDept.legalEntityCode }}</span>
-              </div>
-              <div v-else class="meta-item">
-                <span class="meta-label">组织全层级路径</span>
-                <span class="meta-value text-path">{{ selectedDept.deptFullName || selectedDept.deptName }}</span>
               </div>
             </div>
           </div>
@@ -1296,8 +1230,8 @@ function getPositionEmployeeList(posId: number) {
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 12px 16px;
-    margin-bottom: 16px;
+    gap: 10px 16px;
+    margin-bottom: 0;
 
     .hero-title-group {
       flex: 1 1 auto;
@@ -1305,7 +1239,7 @@ function getPositionEmployeeList(posId: number) {
 
       .hero-breadcrumb {
         font-size: 12px;
-        color: #475569;
+        color: #64748b;
         margin-bottom: 4px;
       }
 
@@ -1317,7 +1251,7 @@ function getPositionEmployeeList(posId: number) {
 
         .hero-title {
           margin: 0;
-          font-size: 20px;
+          font-size: 18px;
           font-weight: 700;
           color: #0f172a;
           letter-spacing: -0.01em;
@@ -1328,6 +1262,17 @@ function getPositionEmployeeList(posId: number) {
         .dept-code-tag {
           font-family: var(--font-mono, monospace);
           font-size: 11px;
+        }
+
+        .hero-inline-meta {
+          font-size: 12.5px;
+          color: #64748b;
+          margin-left: 4px;
+
+          strong {
+            color: #1e293b;
+            font-weight: 600;
+          }
         }
       }
     }

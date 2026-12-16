@@ -111,33 +111,6 @@ function resolveTriggerBadge(rule: any) {
 
 <template>
   <div class="scheduler-alarm-container">
-    <!-- Compact Alarm Metrics Strip -->
-    <div class="alarm-metric-strip">
-      <div class="metric-item">
-        <span class="metric-icon blue"><el-icon><Bell /></el-icon></span>
-        <span class="metric-label">告警规则</span>
-        <strong class="metric-val">{{ totalAlarms }} 条</strong>
-      </div>
-      <div class="metric-divider" />
-      <div class="metric-item">
-        <span class="metric-icon rose"><el-icon><Warning /></el-icon></span>
-        <span class="metric-label">触发响应</span>
-        <strong class="metric-val">失败/超时秒级捕获</strong>
-      </div>
-      <div class="metric-divider" />
-      <div class="metric-item">
-        <span class="metric-icon purple"><el-icon><Message /></el-icon></span>
-        <span class="metric-label">触达渠道</span>
-        <strong class="metric-val">Webhook / 邮件 / 企微</strong>
-      </div>
-      <div class="metric-divider" />
-      <div class="metric-item">
-        <span class="metric-icon amber"><el-icon><Clock /></el-icon></span>
-        <span class="metric-label">防风暴静默</span>
-        <strong class="metric-val">10 分钟</strong>
-      </div>
-    </div>
-
     <!-- Main Alarm Rules ProTable -->
     <el-card shadow="never" class="alarm-table-card">
       <ProTable

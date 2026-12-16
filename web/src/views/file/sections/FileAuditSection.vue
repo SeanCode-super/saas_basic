@@ -82,35 +82,6 @@ function resolveActionBadge(action: any) {
 
 <template>
   <div class="file-audit-container">
-    <!-- Top Metrics Overview Strip -->
-    <div class="audit-metric-strip">
-      <div class="strip-left">
-        <div class="metric-item">
-          <el-icon class="icon-blue"><DocumentChecked /></el-icon>
-          <span class="label">审计总量</span>
-          <span class="value">{{ totalLogs }} 条</span>
-        </div>
-        <div class="divider"></div>
-        <div class="metric-item">
-          <el-icon class="icon-cyan"><View /></el-icon>
-          <span class="label">在线预览</span>
-          <span class="value">{{ previewCount }} 次</span>
-        </div>
-        <div class="divider"></div>
-        <div class="metric-item">
-          <el-icon class="icon-emerald"><Download /></el-icon>
-          <span class="label">文件下载</span>
-          <span class="value">{{ downloadCount }} 次</span>
-        </div>
-        <div class="divider"></div>
-        <div class="metric-item">
-          <el-icon class="icon-rose"><Warning /></el-icon>
-          <span class="label">异常阻断</span>
-          <span class="value" :class="{ 'has-fail': failedCount > 0 }">{{ failedCount }} 条</span>
-        </div>
-      </div>
-    </div>
-
     <!-- Main Audit Log ProTable with Query Bar -->
     <el-card shadow="never" class="audit-table-card">
       <div class="audit-filter-bar">

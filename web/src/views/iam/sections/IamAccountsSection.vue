@@ -490,36 +490,6 @@ function handleExportUsers() {
   <div class="module-section-stack">
     <!-- User / Account Enterprise Workspace -->
     <div v-if="!mode || mode === 'all' || mode === 'user'" class="user-workspace-wrapper">
-      <!-- Sleek User Telemetry Strip -->
-      <div class="user-telemetry-strip">
-        <div class="telemetry-items">
-          <div class="telemetry-item">
-            <span class="telemetry-icon blue"><el-icon><UserFilled /></el-icon></span>
-            <span class="telemetry-label">账号总数</span>
-            <strong class="telemetry-val">{{ userStats.total }} 个</strong>
-          </div>
-          <div class="telemetry-divider" />
-          <div class="telemetry-item">
-            <span class="telemetry-icon emerald"><el-icon><CircleCheck /></el-icon></span>
-            <span class="telemetry-label">正常启用</span>
-            <strong class="telemetry-val">{{ userStats.enabled }} 个</strong>
-            <el-tag type="success" size="small" effect="plain">{{ userStats.enableRate }}%</el-tag>
-          </div>
-          <div class="telemetry-divider" />
-          <div class="telemetry-item">
-            <span class="telemetry-icon amber"><el-icon><Key /></el-icon></span>
-            <span class="telemetry-label">特权/管理</span>
-            <strong class="telemetry-val">{{ userStats.admin }} 个</strong>
-          </div>
-          <div class="telemetry-divider" />
-          <div class="telemetry-item">
-            <span class="telemetry-icon indigo"><el-icon><OfficeBuilding /></el-icon></span>
-            <span class="telemetry-label">员工实名绑定率</span>
-            <strong class="telemetry-val">{{ userStats.boundRate }}% ({{ userStats.bound }}/{{ userStats.total }})</strong>
-          </div>
-        </div>
-      </div>
-
       <!-- Main Split Workspace: Left Org Tree + Right User Management Table -->
       <div class="user-workspace-split">
         <!-- 左侧：可视化组织架构树面板 -->

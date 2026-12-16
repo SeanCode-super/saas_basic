@@ -319,35 +319,6 @@ onMounted(() => {
 
 <template>
   <div class="tenant-package-workbench" v-loading="loading">
-    <!-- Header Telemetry Strip (40px) -->
-    <div class="package-metric-strip">
-      <div class="strip-left">
-        <div class="metric-item">
-          <el-icon class="icon-blue"><Box /></el-icon>
-          <span class="label">套餐规格</span>
-          <span class="value">{{ packages.length }} 档</span>
-        </div>
-        <div class="divider"></div>
-        <div class="metric-item">
-          <el-icon class="icon-green"><User /></el-icon>
-          <span class="label">席位上限</span>
-          <span class="value">{{ maxUserCeiling.toLocaleString() }} 席</span>
-        </div>
-        <div class="divider"></div>
-        <div class="metric-item">
-          <el-icon class="icon-purple"><OfficeBuilding /></el-icon>
-          <span class="label">订阅租户</span>
-          <span class="value">{{ totalActiveTenants }} 家</span>
-        </div>
-        <div class="divider"></div>
-        <div class="metric-item">
-          <el-icon class="icon-amber"><Star /></el-icon>
-          <span class="label">配额硬拦截</span>
-          <span class="value tag-active">熔断生效</span>
-        </div>
-      </div>
-    </div>
-
     <!-- Toolbar -->
     <div class="package-toolbar">
       <div class="toolbar-left">

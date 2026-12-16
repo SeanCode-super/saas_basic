@@ -117,35 +117,8 @@ function resetForm() {
 
 <template>
   <div class="pay-center-container">
-    <!-- 顶部核心支付指标条 -->
-    <div class="pay-metric-strip">
-      <div class="metric-item">
-        <el-icon class="icon-green"><CreditCard /></el-icon>
-        <span class="label">微信支付 Native</span>
-        <span class="value">商户直连模式</span>
-      </div>
-      <div class="divider"></div>
-      <div class="metric-item">
-        <el-icon class="icon-blue"><Money /></el-icon>
-        <span class="label">支付宝当面付</span>
-        <span class="value">扫码沙箱已就绪</span>
-      </div>
-      <div class="divider"></div>
-      <div class="metric-item">
-        <el-icon class="icon-purple"><ShoppingBag /></el-icon>
-        <span class="label">聚合收银台</span>
-        <span class="value">动态二合一码</span>
-      </div>
-      <div class="divider"></div>
-      <div class="metric-item">
-        <el-icon class="icon-orange"><CircleCheckFilled /></el-icon>
-        <span class="label">交易回调通知</span>
-        <span class="value">自动状态补偿</span>
-      </div>
-    </div>
-
     <!-- 支付测试主工作区 -->
-    <div class="pay-workbench mt-4">
+    <div class="pay-workbench">
       <div class="pay-grid">
         <!-- 1. 下单收银台控制卡片 -->
         <BaseCard title="统一聚合收银台">

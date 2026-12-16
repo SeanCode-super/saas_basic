@@ -224,37 +224,8 @@ onMounted(loadData);
 
 <template>
   <div class="message-gateway-container">
-    <!-- 顶部核心遥测指标栏 (Sleek 40px Strip) -->
-    <div class="message-metric-strip">
-      <div class="strip-left">
-        <div class="metric-item">
-          <el-icon class="icon-blue"><ChatDotRound /></el-icon>
-          <span class="label">SMS 短信渠道</span>
-          <span class="value">{{ channelsData.smsChannels.length }} 个可用</span>
-        </div>
-        <div class="divider"></div>
-        <div class="metric-item">
-          <el-icon class="icon-purple"><Message /></el-icon>
-          <span class="label">Mail 邮件网关</span>
-          <span class="value">SMTP 就绪</span>
-        </div>
-        <div class="divider"></div>
-        <div class="metric-item">
-          <el-icon class="icon-green"><Promotion /></el-icon>
-          <span class="label">企业群机器人</span>
-          <span class="value">企微/钉钉/飞书</span>
-        </div>
-        <div class="divider"></div>
-        <div class="metric-item">
-          <el-icon class="icon-orange"><CircleCheckFilled /></el-icon>
-          <span class="label">累计调度</span>
-          <span class="value">{{ stats.total }} 次 (短: {{ stats.smsCount }} / 邮: {{ stats.mailCount }} / 机器人: {{ stats.botCount }})</span>
-        </div>
-      </div>
-    </div>
-
     <!-- 主控操作台与选项卡 -->
-    <div class="gateway-workbench mt-4">
+    <div class="gateway-workbench">
       <div class="workbench-tabs">
         <button
           type="button"

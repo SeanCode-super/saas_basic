@@ -17,13 +17,6 @@ defineProps<{
       <slot name="actions" />
     </div>
 
-    <div v-if="summary.length" class="module-workbench__summary">
-      <article v-for="item in summary" :key="item.label" class="module-workbench__summary-item">
-        <span>{{ item.label }}</span>
-        <strong>{{ item.value }}</strong>
-      </article>
-    </div>
-
     <div class="module-workbench__content">
       <slot />
     </div>
