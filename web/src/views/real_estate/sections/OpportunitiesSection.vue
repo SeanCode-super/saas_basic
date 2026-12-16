@@ -1055,12 +1055,12 @@ onMounted(async () => {
       </div>
 
       <el-table v-loading="loading" :data="filteredRows" class="re-customer-table" @row-click="selectOpportunity">
-        <el-table-column label="客户与购房需求" min-width="255">
+        <el-table-column label="客户与购房需求" min-width="285">
           <template #default="{ row }">
             <div class="re-customer-identity">
               <span class="re-customer-avatar">{{ (row.primaryCustomerName || row.title || "客").slice(0, 1) }}</span>
               <span class="re-customer-name">{{ row.primaryCustomerName || "待补客户称呼" }}</span>
-              <span v-if="row.primaryCustomerPhoneMasked" class="re-customer-phone">{{ row.primaryCustomerPhoneMasked }}</span>
+              <span v-if="row.primaryCustomerPhoneMasked" class="re-customer-phone re-tabular">{{ row.primaryCustomerPhoneMasked }}</span>
               <el-tag v-if="row.summaryRestricted" size="small" type="warning" effect="plain">仅摘要</el-tag>
             </div>
             <div class="re-cell-title">
@@ -1074,7 +1074,7 @@ onMounted(async () => {
           </template>
         </el-table-column>
 
-        <el-table-column label="资源归属" width="195">
+        <el-table-column label="资源归属" width="165">
           <template #default="{ row }">
             <div class="re-cell-stack">
               <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
@@ -1090,13 +1090,13 @@ onMounted(async () => {
           </template>
         </el-table-column>
 
-        <el-table-column label="预算区间" width="150">
+        <el-table-column label="预算区间" width="176">
           <template #default="{ row }">
-            <span class="re-budget-text">{{ formatCompactBudget(row.budgetMin, row.budgetMax) }}</span>
+            <span class="re-budget-text re-tabular">{{ formatCompactBudget(row.budgetMin, row.budgetMax) }}</span>
           </template>
         </el-table-column>
 
-        <el-table-column label="当前进度与意向" width="150">
+        <el-table-column label="当前进度与意向" width="136">
           <template #default="{ row }">
             <div class="re-cell-stack">
               <el-tag size="small" :type="stageTagType(row.stage)" effect="plain">{{ stageLabel(row.stage) }}</el-tag>
@@ -1105,7 +1105,7 @@ onMounted(async () => {
           </template>
         </el-table-column>
 
-        <el-table-column label="下一步跟进与时间" min-width="210">
+        <el-table-column label="下一步跟进与时间" min-width="215">
           <template #default="{ row }">
             <div class="re-next-action-text" :class="{ 'is-empty': !row.nextAction }">
               {{ row.nextAction || "待安排下一步跟进" }}
@@ -2219,51 +2219,82 @@ onMounted(async () => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
+  padding: 5px 13px;
   border-radius: 999px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
-  color: #334155;
-  font-size: 13px;
-  font-weight: 500;
+  border: 1px solid var(--sb-border-subtle, #e2e8f0);
+  background: var(--sb-tier1-bg, #f8fafc);
+  color: var(--sb-text-secondary, #334155);
+  font-size: 12.5px;
+  font-weight: 550;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .re-pill:hover {
-  border-color: #cbd5e1;
-  background: #f1f5f9;
+  border-color: var(--sb-border-strong, #cbd5e1);
+  background: var(--sb-surface-contrast, #f1f5f9);
 }
 
 .re-pill.active {
-  background: #2563eb;
-  border-color: #2563eb;
-  color: #fff;
+  background: var(--sb-primary-weak, rgba(22, 119, 255, 0.10));
+  border-color: var(--sb-primary-border, rgba(22, 119, 255, 0.30));
+  color: var(--sb-primary-color, #1677ff);
+  font-weight: 650;
 }
 
 .re-pill.is-company.active {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: var(--sb-primary-weak, rgba(22, 119, 255, 0.10));
+  border-color: var(--sb-primary-border, rgba(22, 119, 255, 0.30));
+  color: var(--sb-primary-color, #1677ff);
 }
 
 .re-pill.is-self.active {
-  background: #16a34a;
-  border-color: #16a34a;
+  background: rgba(5, 150, 105, 0.10);
+  border-color: rgba(5, 150, 105, 0.30);
+  color: #047857;
 }
 
 .re-pill.is-overdue.active {
-  background: #dc2626;
-  border-color: #dc2626;
+  background: rgba(220, 38, 38, 0.10);
+  border-color: rgba(220, 38, 38, 0.30);
+  color: #b91c1c;
 }
 
 .re-pill-num {
-  font-size: 12px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
   opacity: 0.85;
 }
 
 .re-filter-hint {
   font-size: 12px;
   color: #94a3b8;
+}
+
+.re-customer-identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  margin-bottom: 3px;
+  min-width: 0;
+}
+
+.re-customer-name {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--sb-text-primary, #0f172a);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 145px;
+}
+
+.re-customer-phone {
+  font-size: 12px;
+  color: var(--sb-text-muted, #64748b);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .re-customer-table :deep(.el-table__row) {

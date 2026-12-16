@@ -118,6 +118,7 @@
   --sb-tier2-hover-bg: rgba(79, 70, 229, 0.05);
   --sb-tier2-fixed-bg: #ffffff;
   --sb-tier2-fixed-zebra-bg: #fafafa;
+  --sb-tier2-fixed-hover-bg: #f1f6ff;
   --sb-tier3-bg: rgba(255, 255, 255, 0.98);
   --sb-badge-primary-bg: rgba(79, 70, 229, 0.09);
   --sb-badge-primary-border: rgba(79, 70, 229, 0.24);
@@ -272,6 +273,7 @@ html.dark {
   --sb-tier2-hover-bg: rgba(59, 130, 246, 0.14);
   --sb-tier2-fixed-bg: #18181f;
   --sb-tier2-fixed-zebra-bg: #14141a;
+  --sb-tier2-fixed-hover-bg: #1e2638;
   --sb-tier3-bg: rgba(20, 20, 26, 0.97);
   --sb-badge-primary-bg: rgba(59, 130, 246, 0.18);
   --sb-badge-primary-border: rgba(96, 165, 250, 0.34);
@@ -342,6 +344,7 @@ html:not(.dark)[data-preset="standard"] {
   --sb-border-color: #d9dee7;
   --sb-border-subtle: #e8ecf2;
   --sb-tier2-hover-bg: rgba(22, 119, 255, 0.05);
+  --sb-tier2-fixed-hover-bg: #f1f6ff;
   --sb-badge-primary-bg: #eff6ff;
   --sb-badge-primary-border: #bfdbfe;
   --sb-badge-primary-text: #1d4ed8;
@@ -389,6 +392,7 @@ html:not(.dark)[data-preset="graphite"] {
   --sb-border-color: #d6dbe3;
   --sb-border-subtle: #e5e7eb;
   --sb-tier2-hover-bg: rgba(15, 23, 42, 0.04);
+  --sb-tier2-fixed-hover-bg: #f3f4f6;
   --sb-badge-primary-bg: #f1f5f9;
   --sb-badge-primary-border: #cbd5e1;
   --sb-badge-primary-text: #1e293b;
@@ -436,6 +440,7 @@ html:not(.dark)[data-preset="sage"] {
   --sb-border-color: #d2e0dd;
   --sb-border-subtle: #e3ecea;
   --sb-tier2-hover-bg: rgba(15, 118, 110, 0.05);
+  --sb-tier2-fixed-hover-bg: #eef7f6;
   --sb-badge-primary-bg: #f0fdfa;
   --sb-badge-primary-border: #99f6e4;
   --sb-badge-primary-text: #0f766e;
@@ -488,6 +493,7 @@ html:not(.dark)[data-preset="warm"] {
   --sb-border-color: #dfd7c8;
   --sb-border-subtle: #ece6da;
   --sb-tier2-hover-bg: rgba(124, 83, 56, 0.05);
+  --sb-tier2-fixed-hover-bg: #f4ede4;
   --sb-badge-primary-bg: #f5ede4;
   --sb-badge-primary-border: #dcc7b1;
   --sb-badge-primary-text: #65412a;
@@ -544,6 +550,7 @@ html:not(.dark)[data-preset="navy"] {
   --sb-border-color: #d5dce9;
   --sb-border-subtle: #e5eaf3;
   --sb-tier2-hover-bg: rgba(30, 58, 138, 0.05);
+  --sb-tier2-fixed-hover-bg: #eef2fa;
   --sb-badge-primary-bg: #eef2ff;
   --sb-badge-primary-border: #c7d2fe;
   --sb-badge-primary-text: #1e3a8a;
@@ -578,8 +585,9 @@ html[data-surface="glass"] {
   --sb-tier2-bg: rgba(255, 255, 255, 0.80);
   --sb-tier2-header-bg: rgba(255, 255, 255, 0.62);
   --sb-tier2-zebra-bg: rgba(248, 250, 255, 0.46);
-  --sb-tier2-fixed-bg: rgba(246, 248, 254, 0.92);
-  --sb-tier2-fixed-zebra-bg: rgba(241, 245, 253, 0.92);
+  --sb-tier2-fixed-bg: rgba(246, 248, 254, 0.96);
+  --sb-tier2-fixed-zebra-bg: rgba(241, 245, 253, 0.96);
+  --sb-tier2-fixed-hover-bg: #edf3fe;
   --sb-tier3-bg: rgba(255, 255, 255, 0.90);
   --sb-control-bg: rgba(255, 255, 255, 0.78);
   --sb-control-bg-hover: rgba(255, 255, 255, 0.94);
@@ -640,8 +648,9 @@ html.dark[data-surface="glass"] {
   --sb-tier2-bg: rgba(19, 25, 44, 0.78);
   --sb-tier2-header-bg: rgba(26, 33, 56, 0.68);
   --sb-tier2-zebra-bg: rgba(255, 255, 255, 0.03);
-  --sb-tier2-fixed-bg: rgba(19, 25, 44, 0.94);
-  --sb-tier2-fixed-zebra-bg: rgba(22, 29, 50, 0.94);
+  --sb-tier2-fixed-bg: rgba(19, 25, 44, 0.96);
+  --sb-tier2-fixed-zebra-bg: rgba(22, 29, 50, 0.96);
+  --sb-tier2-fixed-hover-bg: #1d2742;
   --sb-tier3-bg: rgba(17, 21, 36, 0.92);
   --sb-control-bg: rgba(30, 38, 62, 0.74);
   --sb-control-bg-hover: rgba(40, 50, 80, 0.88);

@@ -352,20 +352,20 @@ async function handleToolbarCommand(command: string | number | Record<string, un
 
 <style scoped lang="scss">
 .tags-view-container {
-  height: 34px;
+  height: 36px;
   width: 100%;
-  background: transparent;
+  background: var(--sb-tier1-bg, #fafafa);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border-radius: 0;
   border: 0;
-  border-top: 1px solid rgba(148, 163, 184, 0.20);
+  border-top: 1px solid var(--sb-border-subtle, #e8ecf2);
   box-shadow: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 10px;
+  padding: 0 12px;
   position: relative;
   z-index: 10;
   user-select: none;
@@ -392,21 +392,21 @@ async function handleToolbarCommand(command: string | number | Record<string, un
 .tags-action-trigger {
   width: 26px;
   height: 26px;
-  border-radius: 8px;
-  border: 1px solid var(--sb-border-color, #e2e8f0);
-  background: var(--el-bg-color-overlay, rgba(248, 250, 252, 0.92));
-  color: var(--el-text-color-secondary, #64748b);
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sb-text-muted, #64748b);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   padding: 0;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 
   &:hover {
     color: var(--sb-text-primary, #0f172a);
-    border-color: #93c5fd;
-    background: var(--el-fill-color-light, #f1f5f9);
+    border-color: var(--sb-border-subtle);
+    background: var(--sb-stage-bg, #ffffff);
   }
 }
 
@@ -417,47 +417,44 @@ async function handleToolbarCommand(command: string | number | Record<string, un
 .tags-view-item {
   display: inline-flex;
   align-items: center;
-  height: 24px;
-  line-height: 24px;
-  border: 1px solid var(--sb-border-subtle, #e2e8f0);
-  color: var(--sb-text-secondary, #1e293b);
-  background: var(--sb-control-bg, rgba(255, 255, 255, 0.78));
+  height: 26px;
+  line-height: 26px;
+  border: 1px solid transparent;
+  color: var(--sb-text-muted, #64748b);
+  background: transparent;
   padding: 0 10px;
   font-size: 12px;
-  font-weight: 550;
-  border-radius: 9999px;
+  font-weight: 500;
+  border-radius: 7px;
   box-shadow: none;
   cursor: pointer;
-  transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: all 0.15s cubic-bezier(0.22, 1, 0.36, 1);
   white-space: nowrap;
-  gap: 5px;
+  gap: 6px;
 
   &:hover {
     color: var(--sb-text-primary);
-    background: var(--sb-control-bg-hover);
-    border-color: var(--sb-border-color);
-    box-shadow: var(--sb-shadow-sm);
-    transform: translateY(-0.5px);
+    background: rgba(15, 23, 42, 0.045);
   }
 
   &.is-active {
-    background: var(--sb-pill-solid-bg, var(--sb-primary-color, #4f46e5));
-    color: #ffffff;
-    border-color: var(--sb-pill-solid-bg, var(--sb-primary-color, #4f46e5));
-    box-shadow: 0 2px 8px var(--sb-primary-glow, rgba(79, 70, 229, 0.24));
+    background: var(--sb-stage-bg, #ffffff);
+    color: var(--sb-primary-color, #1677ff);
+    border-color: var(--sb-border-subtle, #e2e8f0);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.07), 0 0 0 1px rgba(15, 23, 42, 0.02);
     font-weight: 650;
 
     .tag-dot {
-      background: #ffffff;
-      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.30);
+      background: var(--sb-primary-color, #1677ff);
+      box-shadow: 0 0 0 2.5px var(--sb-primary-weak, rgba(22, 119, 255, 0.22));
     }
 
     .tag-close-btn {
-      color: rgba(255, 255, 255, 0.82);
+      color: var(--sb-text-muted, #64748b);
 
       &:hover {
-        background: rgba(255, 255, 255, 0.22);
-        color: #ffffff;
+        background: var(--sb-primary-weak);
+        color: var(--sb-primary-color);
       }
     }
   }

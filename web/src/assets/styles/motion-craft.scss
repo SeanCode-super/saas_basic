@@ -95,6 +95,49 @@
   }
 }
 
+/* 7. 全局分段控制器与微交互细节精修 (Linear / Vercel Craft) */
+.el-segmented {
+  --el-segmented-bg-color: var(--sb-surface-contrast, #f1f5f9);
+  --el-segmented-item-selected-bg-color: var(--sb-stage-bg, #ffffff);
+  --el-segmented-item-selected-color: var(--sb-primary-color, #1677ff);
+  --el-border-radius-base: 9px;
+  padding: 3px !important;
+  border: 1px solid var(--sb-border-subtle, #e2e8f0);
+
+  .el-segmented__item-selected {
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.10), 0 0 0 1px rgba(15, 23, 42, 0.04) !important;
+  }
+
+  .el-segmented__item {
+    font-weight: 550;
+    transition: color 140ms var(--sb-ease-out);
+  }
+}
+
+html.dark .el-segmented {
+  --el-segmented-item-selected-bg-color: var(--sb-cta-bg, #2563eb);
+  --el-segmented-item-selected-color: #ffffff;
+}
+
+/* 全局下拉菜单与浮层精雕质感 */
+.el-popper.is-light,
+.el-dropdown__popper.el-popper {
+  border-radius: 12px !important;
+  border: 1px solid var(--sb-border-subtle, #e2e8f0) !important;
+  box-shadow: 0 14px 36px -10px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.05) !important;
+}
+
+.el-dropdown-menu {
+  padding: 5px !important;
+
+  .el-dropdown-menu__item {
+    border-radius: 7px;
+    padding: 7px 12px;
+    font-size: 13px;
+    transition: background 120ms var(--sb-ease-out), color 120ms var(--sb-ease-out);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .re-craft-enter,
   .re-craft-delay-1,

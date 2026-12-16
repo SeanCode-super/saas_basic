@@ -158,7 +158,7 @@ h1, h2, h3, h4, h5, h6 {
   }
 }
 
-/* 主操作按钮 (Obsidian Ink in Matte / Theme Glow in Dark or Colored Presets) */
+/* 主操作按钮 (Linear/Stripe Specular Depth + Crisp Elevation) */
 .el-button--primary:not(.is-plain, .is-link, .is-text) {
   --el-button-bg-color: var(--sb-cta-bg, var(--sb-primary-color));
   --el-button-border-color: var(--sb-cta-bg, var(--sb-primary-color));
@@ -168,10 +168,16 @@ h1, h2, h3, h4, h5, h6 {
   --el-button-active-border-color: var(--sb-cta-active, var(--sb-primary-strong));
   --el-button-text-color: var(--sb-cta-text, #ffffff);
 
-  box-shadow: var(--sb-shadow-xs);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 1px 2px rgba(15, 23, 42, 0.08),
+    0 3px 10px -3px var(--sb-primary-border, rgba(22, 119, 255, 0.34));
 
   &:hover {
-    box-shadow: var(--sb-shadow-sm);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      0 4px 12px -2px var(--sb-primary-border, rgba(22, 119, 255, 0.42));
+    transform: translateY(-0.5px);
   }
 }
 
@@ -301,22 +307,23 @@ html.dark .el-radio-group:has(.el-radio-button) {
     background: var(--sb-tier2-header-bg) !important;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    color: var(--sb-text-primary) !important;
-    font-weight: 650 !important;
-    font-size: 13px !important;
-    border-bottom: 1.5px solid var(--sb-border-subtle) !important;
+    color: var(--sb-text-tertiary) !important;
+    font-weight: 600 !important;
+    font-size: 12px !important;
+    border-bottom: 1px solid var(--sb-border-subtle) !important;
     border-right: none !important;
     border-left: none !important;
-    padding: 10px 0 !important;
-    letter-spacing: -0.01em;
+    padding: 11px 0 !important;
+    letter-spacing: 0.01em;
   }
 
   td.el-table__cell {
     border-bottom: 1px solid var(--sb-border-subtle) !important;
     border-right: none !important;
     border-left: none !important;
-    padding: 9px 0 !important;
+    padding: 11px 0 !important;
     color: var(--sb-text-secondary);
+    transition: background-color 110ms ease;
   }
 
   tbody tr:nth-child(odd) > td.el-table__cell {
@@ -351,9 +358,10 @@ html.dark .el-radio-group:has(.el-radio-button) {
   tbody tr:nth-child(odd) > td.el-table__cell.el-table-fixed-column--left,
   .el-table__fixed-right tbody tr:nth-child(odd) td.el-table__cell,
   .el-table__fixed tbody tr:nth-child(odd) td.el-table__cell {
-    background: var(--sb-tier2-bg) !important;
+    background: var(--sb-tier2-fixed-bg, #ffffff) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+    z-index: 3 !important;
     box-shadow: none !important;
     border-right: none !important;
     border-left: none !important;
@@ -363,9 +371,10 @@ html.dark .el-radio-group:has(.el-radio-button) {
   tbody tr:nth-child(even) > td.el-table__cell.el-table-fixed-column--left,
   .el-table__fixed-right tbody tr:nth-child(even) td.el-table__cell,
   .el-table__fixed tbody tr:nth-child(even) td.el-table__cell {
-    background: var(--sb-tier2-zebra-bg) !important;
+    background: var(--sb-tier2-fixed-zebra-bg, #fafafa) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+    z-index: 3 !important;
     box-shadow: none !important;
     border-right: none !important;
     border-left: none !important;
@@ -375,9 +384,10 @@ html.dark .el-radio-group:has(.el-radio-button) {
   tbody tr:hover > td.el-table__cell.el-table-fixed-column--left,
   .el-table__fixed-right tbody tr:hover td.el-table__cell,
   .el-table__fixed tbody tr:hover td.el-table__cell {
-    background: var(--sb-tier2-hover-bg) !important;
+    background: var(--sb-tier2-fixed-hover-bg, #f1f6ff) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+    z-index: 3 !important;
     box-shadow: none !important;
     border-right: none !important;
     border-left: none !important;
@@ -390,8 +400,9 @@ html.dark .el-radio-group:has(.el-radio-button) {
       background: var(--sb-tier2-fixed-zebra-bg) !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
+      z-index: 5 !important;
       border-left: 1px solid var(--sb-border-subtle) !important;
-      box-shadow: -6px 0 12px -6px rgba(15, 23, 42, 0.14) !important;
+      box-shadow: -8px 0 16px -8px rgba(15, 23, 42, 0.14) !important;
     }
 
     tbody tr:nth-child(odd) > td.el-table__cell.el-table-fixed-column--right,
@@ -399,8 +410,9 @@ html.dark .el-radio-group:has(.el-radio-button) {
       background: var(--sb-tier2-fixed-bg) !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
+      z-index: 4 !important;
       border-left: 1px solid var(--sb-border-subtle) !important;
-      box-shadow: -6px 0 12px -6px rgba(15, 23, 42, 0.10) !important;
+      box-shadow: -8px 0 16px -8px rgba(15, 23, 42, 0.10) !important;
     }
 
     tbody tr:nth-child(even) > td.el-table__cell.el-table-fixed-column--right,
@@ -408,13 +420,17 @@ html.dark .el-radio-group:has(.el-radio-button) {
       background: var(--sb-tier2-fixed-zebra-bg) !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
+      z-index: 4 !important;
       border-left: 1px solid var(--sb-border-subtle) !important;
-      box-shadow: -6px 0 12px -6px rgba(15, 23, 42, 0.10) !important;
+      box-shadow: -8px 0 16px -8px rgba(15, 23, 42, 0.10) !important;
     }
 
     tbody tr:hover > td.el-table__cell.el-table-fixed-column--right,
     .el-table__fixed-right tbody tr:hover td.el-table__cell {
-      background: var(--sb-tier2-hover-bg) !important;
+      background: var(--sb-tier2-fixed-hover-bg, #f1f6ff) !important;
+      z-index: 4 !important;
+      border-left: 1px solid var(--sb-border-subtle) !important;
+      box-shadow: -8px 0 16px -8px rgba(15, 23, 42, 0.10) !important;
     }
   }
 
@@ -425,8 +441,9 @@ html.dark .el-radio-group:has(.el-radio-button) {
       background: var(--sb-tier2-fixed-zebra-bg) !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
+      z-index: 5 !important;
       border-right: 1px solid var(--sb-border-subtle) !important;
-      box-shadow: 6px 0 12px -6px rgba(15, 23, 42, 0.14) !important;
+      box-shadow: 8px 0 16px -8px rgba(15, 23, 42, 0.14) !important;
     }
 
     tbody tr:nth-child(odd) > td.el-table__cell.el-table-fixed-column--left,
@@ -434,8 +451,9 @@ html.dark .el-radio-group:has(.el-radio-button) {
       background: var(--sb-tier2-fixed-bg) !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
+      z-index: 4 !important;
       border-right: 1px solid var(--sb-border-subtle) !important;
-      box-shadow: 6px 0 12px -6px rgba(15, 23, 42, 0.10) !important;
+      box-shadow: 8px 0 16px -8px rgba(15, 23, 42, 0.10) !important;
     }
 
     tbody tr:nth-child(even) > td.el-table__cell.el-table-fixed-column--left,
@@ -443,13 +461,16 @@ html.dark .el-radio-group:has(.el-radio-button) {
       background: var(--sb-tier2-fixed-zebra-bg) !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
+      z-index: 4 !important;
       border-right: 1px solid var(--sb-border-subtle) !important;
-      box-shadow: 6px 0 12px -6px rgba(15, 23, 42, 0.10) !important;
+      box-shadow: 8px 0 16px -8px rgba(15, 23, 42, 0.10) !important;
     }
 
     tbody tr:hover > td.el-table__cell.el-table-fixed-column--left,
     .el-table__fixed tbody tr:hover td.el-table__cell {
-      background: var(--sb-tier2-hover-bg) !important;
+      background: var(--sb-tier2-fixed-hover-bg, #f1f6ff) !important;
+      z-index: 4 !important;
+      border-right: 1px solid var(--sb-border-subtle) !important;
     }
   }
 
@@ -750,8 +771,18 @@ html.dark .el-radio-group:has(.el-radio-button) {
 }
 
 /* ==========================================================================
-   7. 对话框与抽屉（全局居中、比例协调、素净实底优先）
+   7. 对话框与抽屉（轻柔毛玻璃遮罩、同心倒角、精雕高光顶边）
    ========================================================================== */
+.el-overlay {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  background-color: rgba(15, 23, 42, 0.34) !important;
+}
+
+html.dark .el-overlay {
+  background-color: rgba(2, 6, 23, 0.62) !important;
+}
+
 .el-overlay-dialog {
   display: flex !important;
   align-items: center !important;
@@ -766,10 +797,13 @@ html.dark .el-radio-group:has(.el-radio-button) {
   margin: 0 auto !important;
   display: flex !important;
   flex-direction: column !important;
-  border-radius: 14px !important;
+  border-radius: 16px !important;
   border: 1px solid var(--sb-border-subtle) !important;
   background: var(--sb-surface-strong, #ffffff) !important;
-  box-shadow: 0 20px 48px -12px rgba(15, 23, 42, 0.16) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 24px 64px -16px rgba(15, 23, 42, 0.22),
+    0 4px 14px -4px rgba(15, 23, 42, 0.08) !important;
   overflow: hidden;
   position: relative;
 

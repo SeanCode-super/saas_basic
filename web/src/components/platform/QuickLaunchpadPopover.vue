@@ -373,23 +373,23 @@ function selectLayout(mode: LayoutMode) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 11px;
-  border-radius: 9px;
-  border: 1px solid var(--sb-border-color, #cbd5e1);
-  background: var(--sb-surface-color, rgba(255, 255, 255, 0.92));
-  color: var(--sb-text-primary, #0f172a);
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sb-text-secondary, #334155);
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 550;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: all 140ms ease;
+  transition: all 140ms cubic-bezier(0.22, 1, 0.36, 1);
 
   &:hover {
-    border-color: var(--sb-primary-color, #2563eb);
+    border-color: var(--sb-border-subtle, #e2e8f0);
     color: var(--sb-primary-color, #2563eb);
-    background: var(--sb-primary-weak, rgba(37, 99, 235, 0.08));
+    background: var(--sb-surface-contrast, #f1f5f9);
   }
 }
 

@@ -710,11 +710,14 @@ onMounted(() => {
       </section>
 
       <!-- 右侧：极简自适应琉璃登录舱（亮色晶透白 / 暗色曜石黑） -->
-      <section class="auth-prism-card" aria-label="账号登录">
+      <section class="auth-prism-card re-craft-enter" aria-label="账号登录">
         <header class="card-brand">
           <img v-if="customLogoUrl" :src="customLogoUrl" alt="品牌标识" class="custom-portal-logo" />
-          <TianshuLogo v-else :size="42" :theme="themeStore.isDark ? 'dark' : 'light'" animated />
-          <span class="card-brand__name">{{ displayPortalTitle }}</span>
+          <TianshuLogo v-else :size="44" :theme="themeStore.isDark ? 'dark' : 'light'" animated />
+          <div class="card-brand__copy">
+            <span class="card-brand__name">{{ displayPortalTitle }}</span>
+            <span class="card-brand__sub">企业级智慧协同与数字营销中台</span>
+          </div>
         </header>
 
         <el-skeleton :loading="booting" animated>
@@ -783,16 +786,7 @@ onMounted(() => {
 
             <button type="submit" class="cyber-submit-btn" :disabled="loading">
               <span class="btn-sheen" aria-hidden="true" />
-              <span class="btn-label">{{ loading ? "验证中..." : "登 录" }}</span>
-              <svg viewBox="0 0 20 20" fill="none" class="btn-arrow" aria-hidden="true">
-                <path
-                  d="M4.5 10H15.5M15.5 10L11 5.5M15.5 10L11 14.5"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
+              <span class="btn-label">{{ loading ? "安全验证中..." : "立即登录" }}</span>
             </button>
           </el-form>
 
@@ -1210,14 +1204,26 @@ onMounted(() => {
   width: 100%;
   padding: 36px 32px 28px;
   border-radius: 26px;
-  background: rgba(255, 255, 255, 0.84);
-  border: 1px solid rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(28px) saturate(190%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.96),
-    0 28px 68px -18px rgba(30, 41, 59, 0.16);
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 28px 72px -18px rgba(15, 23, 42, 0.16),
+    0 4px 16px -4px rgba(15, 23, 42, 0.05);
   overflow: hidden;
   transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.auth-prism-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--portal-glow) 0%, #6366f1 55%, var(--portal-secondary) 100%);
+  opacity: 0.85;
 }
 
 .is-dark .auth-prism-card {
@@ -1243,18 +1249,36 @@ onMounted(() => {
   flex-shrink: 0;
 }
 
+.card-brand__copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .card-brand__name {
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: -0.01em;
   color: #0f172a;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.card-brand__sub {
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748b;
+  letter-spacing: 0.01em;
+}
+
 .is-dark .card-brand__name {
   color: #f8fafc;
+}
+
+.is-dark .card-brand__sub {
+  color: #94a3b8;
 }
 
 .login-universe .prism-form {
@@ -1385,21 +1409,21 @@ onMounted(() => {
   }
 }
 
-/* 主登录行动按钮：亮色晶透浅色高雅质感，暗色曜石霓虹流光 */
+/* 主登录行动按钮：亮暗双态高定主色景深 + 顶部高光倒角 */
 .cyber-submit-btn {
   position: relative;
   width: 100%;
   height: 48px;
   padding: 0 18px;
-  border: 1px solid rgba(var(--portal-glow-rgb), 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 12px;
-  background: linear-gradient(135deg, #ffffff 0%, rgba(240, 244, 255, 0.96) 50%, rgba(224, 231, 255, 0.92) 100%);
+  background: linear-gradient(135deg, var(--portal-glow) 0%, #2563eb 55%, #4f46e5 100%);
   background-size: 160% 100%;
-  color: #0f172a;
+  color: #ffffff;
   font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-shadow: none;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 2px rgba(15, 23, 42, 0.18);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1407,24 +1431,22 @@ onMounted(() => {
   cursor: pointer;
   overflow: hidden;
   box-shadow:
-    inset 0 1px 0 #ffffff,
-    0 6px 20px -4px rgba(var(--portal-glow-rgb), 0.18),
-    0 2px 6px -1px rgba(0, 0, 0, 0.04);
-  transition: transform 180ms ease, box-shadow 180ms ease, background-position 260ms ease, border-color 180ms ease, color 180ms ease, opacity 180ms ease;
+    inset 0 1px 0 rgba(255, 255, 255, 0.30),
+    0 12px 26px -8px rgba(var(--portal-glow-rgb), 0.48),
+    0 2px 6px -1px rgba(15, 23, 42, 0.10);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease, background-position 260ms ease, opacity 180ms ease;
 
   &:hover:not(:disabled) {
-    background-position: 80% 0;
+    background-position: 85% 0;
     transform: translateY(-1px);
-    border-color: rgba(var(--portal-glow-rgb), 0.48);
-    color: var(--portal-glow);
     box-shadow:
-      inset 0 1px 0 #ffffff,
-      0 10px 24px -4px rgba(var(--portal-glow-rgb), 0.25),
-      0 3px 8px -2px rgba(0, 0, 0, 0.06);
+      inset 0 1px 0 rgba(255, 255, 255, 0.38),
+      0 16px 32px -8px rgba(var(--portal-glow-rgb), 0.58),
+      0 4px 10px -2px rgba(15, 23, 42, 0.12);
   }
 
-  &:hover:not(:disabled) .btn-arrow {
-    transform: translateX(3px);
+  &:active:not(:disabled) {
+    transform: scale(0.988);
   }
 
   &:hover:not(:disabled) .btn-sheen {
