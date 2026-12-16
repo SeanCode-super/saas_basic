@@ -63,17 +63,13 @@ onMounted(() => void load());
     <div class="ad-head">
       <div class="ad-identity">
         <div class="ad-emblem" aria-hidden="true">
-          <Sparkles :size="18" class="re-lucide-icon" />
+          <Sparkles :size="16" class="re-lucide-icon" />
         </div>
-        <div>
-          <div class="ad-title">
-            <span>今日 AI 赚钱行动清单 · {{ queue?.dateLabel || "今日" }}</span>
-            <span class="ad-live-pill">
-              <ReMicroMotionBadge variant="ai-wave" label="AI 实战副驾驶在线" />
-            </span>
-          </div>
-          <div v-if="queue?.items?.length" class="ad-sub">{{ queue.headlineSummary }}</div>
-          <div v-else class="ad-sub">名下暂无活跃跟进客户，可从公海认领、极速录客，或直接使用秒回外挂、互动讲盘画笔与实战对练。</div>
+        <div class="ad-title">
+          <span>今日 AI 赚钱行动清单 · {{ queue?.dateLabel || "今日" }}</span>
+          <span class="ad-live-pill">
+            <ReMicroMotionBadge variant="ai-wave" label="AI 副驾驶" />
+          </span>
         </div>
       </div>
       <div class="ad-actions">
@@ -115,7 +111,6 @@ onMounted(() => void load());
             <span class="ad-win re-tabular">胜率 {{ item.winProbabilityPct }}%</span>
             <span class="ad-muted">{{ item.phoneMasked || "-" }} · 录音 {{ item.callCount }} · 微信 {{ item.wechatCount }}</span>
           </div>
-          <div class="ad-why">{{ item.whyNow }}</div>
           <div class="ad-goal"><span class="k">今日动作</span>{{ item.actionGoal }}</div>
         </div>
         <div class="ad-ops">

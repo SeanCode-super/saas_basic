@@ -655,12 +655,7 @@ async function copyShareLink() {
           </el-form-item>
         </el-form>
 
-        <div class="poster-tips">
-          <strong>双模式微信转化用法</strong>
-          <p>支持导出高清 PNG 长图或纯浏览器 1 秒合成的 <strong>3 帧循环动态 GIF 卖点卡</strong>（主视觉 · 卖点参数 · 扫码预约），发微信群/私聊点击率更高；客户扫码后访客雷达将实时推送提醒。</p>
-        </div>
-
-        <div class="poster-btns">
+        <div class="poster-btns" style="margin-top: 12px">
           <el-button type="primary" style="width: 100%" @click="downloadPng">
             <Download :size="14" class="re-lucide-icon" style="margin-right: 6px" />保存高清 PNG 发微信
           </el-button>

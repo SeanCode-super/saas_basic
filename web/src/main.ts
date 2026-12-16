@@ -16,9 +16,6 @@ import { useMenuStore } from "./stores/modules/menu";
 import { useLocaleStore } from "./stores/modules/locale";
 import "element-plus/dist/index.css";
 import "./assets/styles/index.scss";
-import { initLivingSpotlightEngine } from "./utils/spotlight-engine";
-
-initLivingSpotlightEngine();
 
 NProgress.configure({ showSpinner: false });
 

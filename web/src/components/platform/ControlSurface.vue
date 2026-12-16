@@ -20,8 +20,6 @@ withDefaults(
           {{ badge || eyebrow }}
         </span>
         <h2 class="control-surface__title">{{ title }}</h2>
-        <span v-if="description" class="control-surface__divider" aria-hidden="true" />
-        <p v-if="description" class="control-surface__desc" :title="description">{{ description }}</p>
       </div>
       <div v-if="$slots.nav" class="control-surface__nav">
         <slot name="nav" />

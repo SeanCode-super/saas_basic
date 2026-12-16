@@ -344,7 +344,7 @@ onBeforeUnmount(() => {
 
     <!-- 一键投放可拖拽卖点贴纸 -->
     <div class="fpa-stickers">
-      <span class="fpa-sticker-lbl"><TagIcon :size="13" class="re-lucide-icon" /> 一键贴卖点（可拖动）：</span>
+      <span class="fpa-sticker-lbl"><TagIcon :size="13" class="re-lucide-icon" /> 卖点贴纸：</span>
       <button
         v-for="t in [...(highlights || []).slice(0, 3), ...presetTags].filter((v, i, arr) => arr.indexOf(v) === i).slice(0, 6)"
         :key="t"
@@ -371,9 +371,6 @@ onBeforeUnmount(() => {
       class="fpa-stage-box"
       :class="{ 'is-grab': activeTool === 'select' }"
     />
-    <div class="fpa-hint">
-      提示：使用「动线画笔 / 采光箭头 / 圈重点」直接在户型图上涂画，或点击上方卖点贴纸后拖动到对应房间，点「导出讲盘图」生成 2 倍高清 PNG 发给客户。
-    </div>
   </div>
 </template>
 

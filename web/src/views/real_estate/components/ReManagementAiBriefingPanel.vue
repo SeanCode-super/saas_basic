@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
-import { BookOpen, Copy, Download, RefreshCw, ShieldAlert, Sparkles } from "@lucide/vue";
+import { BookOpen, Clock, Copy, Download, RefreshCw, ShieldAlert, Sparkles } from "@lucide/vue";
 import ReMicroMotionBadge from "@/components/real_estate/ReMicroMotionBadge.vue";
 import { useSpringNumber } from "@/composables/useSpringNumber";
 import {
@@ -209,29 +209,26 @@ onBeforeUnmount(() => {
     <div class="ma-header">
       <div class="ma-identity">
         <div class="ma-emblem" aria-hidden="true">
-          <Sparkles :size="18" class="re-lucide-icon" />
+          <Sparkles :size="16" class="re-lucide-icon" />
         </div>
-        <div>
-          <div class="ma-title">
-            <span>管理侧 AI 经营参谋</span>
-            <span class="ma-engine-pill">
-              <ReMicroMotionBadge variant="ai-wave" label="RAG 实时参谋" />
-            </span>
-            <span v-if="riskData" class="ma-health re-tabular" :class="riskData.healthScore >= 85 ? 'ok' : riskData.healthScore >= 65 ? 'warn' : 'bad'">
-              风控健康度 {{ riskData.healthScore }} 分
-            </span>
-            <span v-if="riskData?.highCount" class="ma-alert-pill">
-              <ReMicroMotionBadge variant="radar-pulse" :label="`高危红灯 ${riskData.highCount} 项`" />
-            </span>
-          </div>
-          <div class="ma-sub">基于管辖组织实时业绩、带看、回款与企业知识库 RAG，自动输出早晚会简报、丢单归因与异常风控督办</div>
+        <div class="ma-title">
+          <span>管理侧 AI 经营参谋</span>
+          <span class="ma-engine-pill">
+            <ReMicroMotionBadge variant="ai-wave" label="RAG" />
+          </span>
+          <span v-if="riskData" class="ma-health re-tabular" :class="riskData.healthScore >= 85 ? 'ok' : riskData.healthScore >= 65 ? 'warn' : 'bad'">
+            健康度 {{ riskData.healthScore }}
+          </span>
+          <span v-if="riskData?.highCount" class="ma-alert-pill">
+            <ReMicroMotionBadge variant="radar-pulse" :label="`红灯 ${riskData.highCount}`" />
+          </span>
         </div>
       </div>
       <el-segmented
         v-model="activeTab"
         size="small"
         :options="[
-          { label: '1分钟早晚会简报', value: 'briefing' },
+          { label: '早晚会简报', value: 'briefing' },
           { label: '丢单与卡点归因', value: 'loss' },
           { label: `风控雷达${riskData?.alerts?.length ? ` (${riskData.alerts.length})` : ''}`, value: 'risk' }
         ]"
@@ -247,18 +244,32 @@ onBeforeUnmount(() => {
           <el-radio-button value="WEEKLY">老板经营周报</el-radio-button>
         </el-radio-group>
         <div class="ma-toolbar__right">
-          <el-button v-if="briefingStreaming" size="small" type="danger" plain @click="stopBriefingStream">停止生成</el-button>
+          <el-dropdown v-if="briefingHistory.length" trigger="click" @command="(id: number) => openHistoryBriefing(id)">
+            <el-button size="small" plain>
+              <Clock :size="13" class="re-lucide-icon" style="margin-right: 4px" />
+              历史归档 ({{ briefingHistory.length }})
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item v-for="h in briefingHistory.slice(0, 8)" :key="h.id" :command="h.id">
+                  <span>{{ h.title }}</span>
+                  <span style="margin-left: 10px; font-size: 11px; color: #94a3b8">{{ h.createdAt?.slice(5, 16) || h.periodLabel }}</span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+          <el-button v-if="briefingStreaming" size="small" type="danger" plain @click="stopBriefingStream">停止</el-button>
           <el-button size="small" type="primary" :loading="briefingStreaming" @click="runStreamBriefing">
             <Sparkles :size="13" class="re-lucide-icon" style="margin-right: 4px" />
             流式生成简报
           </el-button>
           <el-button v-if="briefingStreamMd" size="small" plain @click="copyWecomText">
             <Copy :size="13" class="re-lucide-icon" style="margin-right: 4px" />
-            复制群播报稿
+            复制群播报
           </el-button>
           <el-button v-if="briefingStreamMd" size="small" plain @click="downloadMarkdown">
             <Download :size="13" class="re-lucide-icon" style="margin-right: 4px" />
-            导出 Markdown
+            导出 MD
           </el-button>
         </div>
       </div>
@@ -271,38 +282,19 @@ onBeforeUnmount(() => {
       <div v-if="briefingStreamMd" class="ma-briefing-box">
         <div v-if="currentBriefing" class="ma-briefing-head">
           <strong>{{ currentBriefing.title }}</strong>
-          <span class="ma-muted">{{ currentBriefing.aiSource }} · {{ currentBriefing.deptName }}</span>
+          <span class="ma-muted">{{ currentBriefing.deptName }}</span>
         </div>
         <pre class="ma-briefing-pre">{{ briefingStreamMd }}<span v-if="briefingStreaming" class="ma-cursor">|</span></pre>
-      </div>
-      <div v-else class="ma-empty-hint">
-        点击「流式生成简报」，AI 将自动汇总当前管辖范围的签约达成、销冠标杆、24h 访客雷达、丢单卡点与高危红灯，1 分钟读完直接开早晚会。
       </div>
 
       <div v-if="briefingCitations.length" class="ma-cite-strip">
         <span class="ma-cite-label">
           <BookOpen :size="13" class="re-lucide-icon" style="margin-right: 4px" />
-          知识库引用依据：
+          知识库依据：
         </span>
         <span v-for="c in briefingCitations" :key="c.citationNo" class="ma-cite-tag">
           [{{ c.citationNo }}] 《{{ c.docName }}》P{{ c.pageNo }}
         </span>
-      </div>
-
-      <div v-if="briefingHistory.length" class="ma-history">
-        <div class="ma-section-lbl">历史归档简报</div>
-        <div class="ma-history-list">
-          <button
-            v-for="h in briefingHistory.slice(0, 6)"
-            :key="h.id"
-            type="button"
-            class="ma-history-chip"
-            @click="openHistoryBriefing(h.id)"
-          >
-            <strong>{{ h.title }}</strong>
-            <span>{{ h.createdAt?.slice(0, 16) || h.periodLabel }}</span>
-          </button>
-        </div>
       </div>
     </div>
 
@@ -386,7 +378,7 @@ onBeforeUnmount(() => {
 
       <template v-if="riskData">
         <div v-if="!riskData.alerts.length" class="ma-empty-hint is-ok">
-          本周期未检出疑似飞单、撞单、低质刷跟进或认购超期未签约风险，团队合规健康度满分。
+          本周期暂无异常风控告警。
         </div>
         <div v-else class="ma-risk-list">
           <div v-for="a in riskData.alerts" :key="a.alertCode" class="ma-risk-card" :class="a.severity.toLowerCase()">

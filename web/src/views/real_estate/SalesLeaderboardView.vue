@@ -72,7 +72,7 @@ onMounted(loadRankings);
         </el-select>
       </div>
       <div class="re-toolbar">
-        <el-button size="small" type="success" plain @click="openFullScreen">全屏经营大屏 ↗</el-button>
+        <el-button size="small" type="success" plain @click="openFullScreen">全屏经营大屏</el-button>
         <el-button size="small" @click="loadRankings">刷新</el-button>
       </div>
     </div>

@@ -713,11 +713,8 @@ onMounted(() => {
       <section class="auth-prism-card re-craft-enter" aria-label="账号登录">
         <header class="card-brand">
           <img v-if="customLogoUrl" :src="customLogoUrl" alt="品牌标识" class="custom-portal-logo" />
-          <TianshuLogo v-else :size="44" :theme="themeStore.isDark ? 'dark' : 'light'" animated />
-          <div class="card-brand__copy">
-            <span class="card-brand__name">{{ displayPortalTitle }}</span>
-            <span class="card-brand__sub">企业级智慧协同与数字营销中台</span>
-          </div>
+          <TianshuLogo v-else :size="42" :theme="themeStore.isDark ? 'dark' : 'light'" animated />
+          <span class="card-brand__name">{{ displayPortalTitle }}</span>
         </header>
 
         <el-skeleton :loading="booting" animated>

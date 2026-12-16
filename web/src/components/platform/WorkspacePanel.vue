@@ -151,7 +151,6 @@ onBeforeUnmount(() => {
                 <slot name="header">
                   <h2 class="workspace-panel__title">{{ title }}</h2>
                 </slot>
-                <p v-if="subtitle" class="workspace-panel__subtitle">{{ subtitle }}</p>
               </div>
             </div>
 

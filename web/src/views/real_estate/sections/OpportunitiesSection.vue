@@ -1051,7 +1051,6 @@ onMounted(async () => {
             逾期未跟进 <span class="re-pill-num">{{ overdueResourceCount }}</span>
           </button>
         </div>
-        <span class="re-filter-hint">点击任意行进入客户档案与跟进记录</span>
       </div>
 
       <el-table v-loading="loading" :data="filteredRows" class="re-customer-table" @row-click="selectOpportunity">

@@ -607,8 +607,8 @@ watch(activeTab, (t) => {
           <span class="kb-bar__txt">
             {{
               kbStatus?.ready
-                ? `已挂载企业 RAG 知识库「${kbStatus.kbName}」（${kbStatus.docCount} 份文档 / ${kbStatus.chunkCount} 知识切片）`
-                : "正在连接企业房产政策与销冠话术知识库…"
+                ? `已挂载企业 RAG 知识库（${kbStatus.docCount} 份文档）`
+                : "连接企业知识库…"
             }}
           </span>
         </div>
@@ -906,10 +906,9 @@ watch(activeTab, (t) => {
             </div>
           </template>
           <template v-else>
-            <div class="tk-sub" style="margin-bottom: 8px">直接上传客户发来的微信截图，AI 自动识别左侧客户气泡并立刻生成 3 种风格回复。</div>
             <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
               <input type="file" accept="image/png,image/jpeg,image/webp,image/*" @change="onPickReplyImage" />
-              <el-button type="primary" size="small" :loading="replyLoading" @click="runReplyCopilot">识图并生成3版回复</el-button>
+              <el-button type="primary" size="small" :loading="replyLoading" @click="runReplyCopilot">识图生成回复</el-button>
             </div>
             <img v-if="replyImagePreview" :src="replyImagePreview" alt="截图预览" class="img-preview" />
           </template>
@@ -982,12 +981,7 @@ watch(activeTab, (t) => {
       <!-- ==================== 3. 事后·零打字一键回写 CRM ==================== -->
       <div v-else-if="activeTab === 'crm'" v-loading="crmLoading" element-loading-text="正在从录音与微信提炼CRM变更…" class="tk-pane">
         <div class="tk-summary">
-          <div>
-            <div class="tk-title">零打字 · AI 自动提炼 CRM 档案变更</div>
-            <div class="tk-sub">
-              已扫描该客户最新通话/带看/谈单录音与微信记录 · 核对无误后一键同步，自动顺延私客保护期
-            </div>
-          </div>
+          <div class="tk-title">CRM 档案自动回写</div>
           <el-button size="small" :loading="crmLoading" @click="loadCrmSyncPreview">重新提取</el-button>
         </div>
 

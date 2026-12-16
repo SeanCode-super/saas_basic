@@ -494,7 +494,6 @@ onBeforeUnmount(() => {
           <el-col v-if="showBatches" :xs="24" :lg="handle ? 24 : 12">
             <el-card shadow="never">
               <template #header><strong>按月生成法人对账单</strong></template>
-              <p class="re-reconcile-hint">按收款法人和币种归集已确认实收、已结算退款及佣金。抵房、抵账单列在来源明细中。</p>
               <el-form inline :disabled="generating" @submit.prevent="handleGenerateBatches">
                 <el-form-item label="结算月"><el-date-picker v-model="batchForm.settlementMonth" type="month" value-format="YYYY-MM" :clearable="false" /></el-form-item>
                 <el-form-item label="批次号"><el-input v-model="batchForm.batchNo" maxlength="64"/></el-form-item>

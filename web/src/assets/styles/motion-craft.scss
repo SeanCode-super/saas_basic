@@ -1,6 +1,6 @@
 /* ==========================================================================
-   天枢 60fps 活态交互与 AI 未来感引擎 (Static UI is Dead · Motion Craft v2)
-   包含：鼠标追光 + 边缘高光折射 + AI 流光边框 + 物理弹簧转场 + 玻璃景深
+   天枢简洁克制物理微交互体系 (Motion Craft — Clean & Fluid)
+   保留：弹簧导航、页面转场、弹窗弹簧、AI 微流光边、微折线与按压反馈
    ========================================================================== */
 
 @property --sb-beam-angle {
@@ -14,30 +14,13 @@
   --sb-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --sb-ease-spring: cubic-bezier(0.34, 1.38, 0.64, 1);
   --sb-dur-fast: 120ms;
-  --sb-dur-base: 190ms;
-  --sb-dur-enter: 340ms;
-  --sb-spot-rgb: 22, 119, 255;
-}
-
-html[data-preset="sage"] {
-  --sb-spot-rgb: 15, 118, 110;
-}
-html[data-preset="warm"] {
-  --sb-spot-rgb: 146, 98, 66;
-}
-html[data-preset="graphite"] {
-  --sb-spot-rgb: 71, 85, 105;
-}
-html[data-preset="navy"] {
-  --sb-spot-rgb: 37, 99, 235;
-}
-html.dark {
-  --sb-spot-rgb: 56, 189, 248;
+  --sb-dur-base: 180ms;
+  --sb-dur-enter: 300ms;
 }
 
 /* 1. 轻量物理按压触感 */
 .el-button:not(.is-disabled):not(.is-link):active {
-  transform: scale(0.98);
+  transform: scale(0.985);
   transition: transform 90ms var(--sb-ease-out);
 }
 
@@ -54,11 +37,11 @@ html.dark {
   font-variant-numeric: tabular-nums;
 }
 
-/* 4. 错峰优雅入场（C 端公开页、大屏、首页 KPI 与 AI 面板） */
+/* 4. 错峰优雅入场 */
 @keyframes reCraftRiseIn {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.99);
+    transform: translateY(10px) scale(0.992);
   }
   to {
     opacity: 1;
@@ -69,100 +52,25 @@ html.dark {
 .re-craft-enter {
   animation: reCraftRiseIn var(--sb-dur-enter) var(--sb-ease-out) both;
 }
-.re-craft-delay-1 { animation-delay: 55ms; }
-.re-craft-delay-2 { animation-delay: 110ms; }
-.re-craft-delay-3 { animation-delay: 165ms; }
-.re-craft-delay-4 { animation-delay: 220ms; }
+.re-craft-delay-1 { animation-delay: 50ms; }
+.re-craft-delay-2 { animation-delay: 100ms; }
+.re-craft-delay-3 { animation-delay: 150ms; }
+.re-craft-delay-4 { animation-delay: 200ms; }
 
 /* 5. 高定可交互卡片微浮起反馈 */
 .re-craft-card {
   transition:
-    transform 220ms var(--sb-ease-spring),
+    transform 200ms var(--sb-ease-out),
     border-color var(--sb-dur-base) var(--sb-ease-out),
     box-shadow var(--sb-dur-base) var(--sb-ease-out);
 
   &:hover {
-    transform: translateY(-2.5px);
-    box-shadow: 0 14px 30px -12px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.04);
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px -12px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.04);
   }
 }
 
-/* 6. 全局光标追光 + 边缘微光折射 (Linear / Raycast / Magic UI Spotlight) */
-.sb-spotlight,
-.exec-kpi-card,
-.exec-panel,
-.exec-plat-card,
-.mgmt-ai-panel,
-.ai-daily-card,
-.fp-card,
-.re-kpi-card,
-.pfp-card,
-.auth-prism-card,
-.ad-row {
-  position: relative;
-  --sx: 50%;
-  --sy: 50%;
-  --spot-o: 0;
-}
-
-.sb-spotlight::after,
-.exec-kpi-card::after,
-.exec-panel::after,
-.exec-plat-card::after,
-.mgmt-ai-panel::after,
-.ai-daily-card::after,
-.fp-card::after,
-.re-kpi-card::after,
-.pfp-card::after,
-.auth-prism-card::after,
-.ad-row::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: var(--spot-o, 0);
-  transition: opacity 260ms ease;
-  z-index: 2;
-  background:
-    radial-gradient(
-      260px circle at var(--sx) var(--sy),
-      rgba(var(--sb-spot-rgb), 0.105),
-      transparent 70%
-    );
-}
-
-/* 边缘追光高亮细环（仅高亮光标附近的 1.5px 边线） */
-.sb-spotlight-rim::before,
-.exec-kpi-card.sb-spotlight-rim::before,
-.fp-card::before,
-.auth-prism-card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1.5px;
-  pointer-events: none;
-  opacity: var(--spot-o, 0);
-  transition: opacity 260ms ease;
-  z-index: 3;
-  background: radial-gradient(
-    220px circle at var(--sx) var(--sy),
-    rgba(var(--sb-spot-rgb), 0.62),
-    rgba(99, 102, 241, 0.28) 40%,
-    transparent 70%
-  );
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-}
-
-/* 7. AI 专属环绕流光边 (Magic UI Border Beam — GPU @property 60fps 旋转光带) */
+/* 6. AI 专属环绕流光边 (GPU @property 旋转微光带) */
 @keyframes sbBeamOrbit {
   from {
     --sb-beam-angle: 0deg;
@@ -187,10 +95,10 @@ html.dark {
   background: conic-gradient(
     from var(--sb-beam-angle),
     transparent 0deg,
-    transparent 245deg,
-    rgba(14, 165, 233, 0.55) 285deg,
-    rgba(22, 119, 255, 0.92) 315deg,
-    rgba(99, 102, 241, 0.85) 340deg,
+    transparent 255deg,
+    rgba(14, 165, 233, 0.48) 290deg,
+    rgba(22, 119, 255, 0.85) 320deg,
+    rgba(99, 102, 241, 0.75) 342deg,
     transparent 360deg
   );
   -webkit-mask:
@@ -201,54 +109,26 @@ html.dark {
     linear-gradient(#fff 0 0) content-box,
     linear-gradient(#fff 0 0);
   mask-composite: exclude;
-  animation: sbBeamOrbit 5.8s linear infinite;
+  animation: sbBeamOrbit 6.4s linear infinite;
 }
 
-/* 8. 3D 轻柔透视跟随（登录舱与重点展示卡） */
-.auth-prism-card,
-.sb-tilt-3d {
-  transform: perspective(1000px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
-  transition: transform 220ms var(--sb-ease-out), box-shadow 220ms ease;
-  will-change: transform;
-}
-
-/* 9. 全局页面路由切换丝滑转场 (Choreographed Page Flow) */
+/* 7. 全局页面路由切换丝滑转场 */
 .sb-page-flow-enter-active {
-  transition: opacity 210ms var(--sb-ease-out), transform 240ms var(--sb-ease-out);
+  transition: opacity 200ms var(--sb-ease-out), transform 220ms var(--sb-ease-out);
 }
 .sb-page-flow-leave-active {
-  transition: opacity 120ms ease-in, transform 120ms ease-in;
+  transition: opacity 110ms ease-in, transform 110ms ease-in;
 }
 .sb-page-flow-enter-from {
   opacity: 0;
-  transform: translateY(8px) scale(0.996);
+  transform: translateY(7px) scale(0.996);
 }
 .sb-page-flow-leave-to {
   opacity: 0;
-  transform: translateY(-4px);
+  transform: translateY(-3px);
 }
 
-/* 10. 全局主工作区顶部大气柔光景深层 */
-#sb-workspace-stage::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 180px;
-  pointer-events: none;
-  z-index: 0;
-  background:
-    radial-gradient(640px 160px at 18% -30%, rgba(var(--sb-spot-rgb), 0.065), transparent 72%),
-    radial-gradient(520px 140px at 84% -25%, rgba(99, 102, 241, 0.05), transparent 72%);
-}
-
-#sb-workspace-stage > .console-shell__workspace {
-  position: relative;
-  z-index: 1;
-}
-
-/* 11. 弹窗物理弹簧展开动效 */
+/* 8. 弹窗物理弹簧展开动效 */
 @keyframes sbDialogSpringIn {
   from {
     opacity: 0;
@@ -261,10 +141,10 @@ html.dark {
 }
 
 .el-dialog {
-  animation: sbDialogSpringIn 240ms var(--sb-ease-spring) both;
+  animation: sbDialogSpringIn 230ms var(--sb-ease-spring) both;
 }
 
-/* 12. AI 实时流式呼吸光环与脉冲 */
+/* 9. AI 实时流式呼吸光环与脉冲 */
 @keyframes reAiWavePulse {
   0%, 100% {
     transform: scaleY(0.45);
@@ -287,7 +167,7 @@ html.dark {
   }
 }
 
-/* 13. 全局分段控制器与微交互细节精修 (Linear / Vercel Craft) */
+/* 10. 全局分段控制器与下拉菜单精修 */
 .el-segmented {
   --el-segmented-bg-color: var(--sb-surface-contrast, #f1f5f9);
   --el-segmented-item-selected-bg-color: var(--sb-stage-bg, #ffffff);
@@ -298,7 +178,7 @@ html.dark {
 
   .el-segmented__item-selected {
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.10), 0 0 0 1px rgba(15, 23, 42, 0.04) !important;
-    transition: transform 260ms var(--sb-ease-spring), width 260ms var(--sb-ease-spring) !important;
+    transition: transform 250ms var(--sb-ease-spring), width 250ms var(--sb-ease-spring) !important;
   }
 
   .el-segmented__item {
@@ -312,7 +192,6 @@ html.dark .el-segmented {
   --el-segmented-item-selected-color: #ffffff;
 }
 
-/* 全局下拉菜单与浮层精雕质感 */
 .el-popper.is-light,
 .el-dropdown__popper.el-popper {
   border-radius: 12px !important;
@@ -346,14 +225,7 @@ html.dark .el-segmented {
     animation: none !important;
   }
   .re-craft-card:hover,
-  .el-button:active,
-  .auth-prism-card,
-  .sb-tilt-3d {
+  .el-button:active {
     transform: none !important;
-  }
-  .sb-spotlight::after,
-  .exec-kpi-card::after,
-  .auth-prism-card::before {
-    display: none !important;
   }
 }

@@ -395,11 +395,11 @@ onMounted(() => {
     <!-- 管理侧 AI 经营参谋（仅对拥有经营分析权限的店长/项目总/营销总可见） -->
     <ReManagementAiBriefingPanel v-if="canReAnalytics" :month="periodMonth" />
 
-    <!-- 一、房产核心经营 KPI（5 卡片 · 弹簧数值 + 动态微折线 + 鼠标追光边缘） -->
+    <!-- 一、房产核心经营 KPI（5 卡片 · 弹簧数值 + 动态微折线） -->
     <section class="exec-kpi-grid">
-      <article class="exec-kpi-card sb-spotlight-rim re-craft-card re-craft-enter" @click="router.push('/apps/real_estate/analytics/group')">
+      <article class="exec-kpi-card re-craft-card re-craft-enter" @click="router.push('/apps/real_estate/analytics/group')">
         <div class="exec-kpi-card__top">
-          <div class="exec-kpi-card__label">当月签约 GMV（主单去重）</div>
+          <div class="exec-kpi-card__label">当月签约 GMV</div>
           <span class="exec-kpi-icon is-blue"><TrendingUp :size="14" class="re-lucide-icon" /></span>
         </div>
         <div class="exec-kpi-card__value is-primary re-tabular">{{ formatExactMoney(springSignedGmv) }}</div>
@@ -407,7 +407,7 @@ onMounted(() => {
           <ReSparkline :values="sparkGmvSeries" :labels="sparkLabels" tone="blue" :height="32" />
         </div>
         <div class="exec-kpi-card__meta">
-          <span class="re-tabular">目标达成 {{ reOverview?.kpis.achievementPct ?? 0 }}%</span>
+          <span class="re-tabular">达成 {{ reOverview?.kpis.achievementPct ?? 0 }}%</span>
           <el-progress
             :percentage="Math.min(100, Number(reOverview?.kpis.achievementPct || 0))"
             :show-text="false"
@@ -417,9 +417,9 @@ onMounted(() => {
         </div>
       </article>
 
-      <article class="exec-kpi-card sb-spotlight-rim re-craft-card re-craft-enter re-craft-delay-1" @click="router.push('/apps/real_estate/analytics/revenue')">
+      <article class="exec-kpi-card re-craft-card re-craft-enter re-craft-delay-1" @click="router.push('/apps/real_estate/analytics/revenue')">
         <div class="exec-kpi-card__top">
-          <div class="exec-kpi-card__label">当月实收回款总额</div>
+          <div class="exec-kpi-card__label">当月实收回款</div>
           <span class="exec-kpi-icon is-emerald"><Wallet :size="14" class="re-lucide-icon" /></span>
         </div>
         <div class="exec-kpi-card__value is-success re-tabular">{{ formatExactMoney(springRealEstateCash) }}</div>
@@ -427,11 +427,11 @@ onMounted(() => {
           <ReSparkline :values="sparkCashSeries" :labels="sparkLabels" tone="emerald" :height="32" />
         </div>
         <div class="exec-kpi-card__meta">
-          <span class="re-tabular">待收账款 {{ formatExactMoney(totalUnpaidAmount) }}</span>
+          <span class="re-tabular">待收 {{ formatExactMoney(totalUnpaidAmount) }}</span>
         </div>
       </article>
 
-      <article class="exec-kpi-card sb-spotlight-rim re-craft-card re-craft-enter re-craft-delay-1" @click="router.push('/apps/real_estate/contracts/orders')">
+      <article class="exec-kpi-card re-craft-card re-craft-enter re-craft-delay-1" @click="router.push('/apps/real_estate/contracts/orders')">
         <div class="exec-kpi-card__top">
           <div class="exec-kpi-card__label">签约 / 认购套数</div>
           <span class="exec-kpi-icon is-indigo"><FileCheck2 :size="14" class="re-lucide-icon" /></span>
@@ -448,7 +448,7 @@ onMounted(() => {
         </div>
       </article>
 
-      <article class="exec-kpi-card sb-spotlight-rim re-craft-card re-craft-enter re-craft-delay-2" @click="router.push('/apps/real_estate/team/pipeline')">
+      <article class="exec-kpi-card re-craft-card re-craft-enter re-craft-delay-2" @click="router.push('/apps/real_estate/team/pipeline')">
         <div class="exec-kpi-card__top">
           <div class="exec-kpi-card__label">当月带看 / 在跟客源</div>
           <span class="exec-kpi-icon is-violet"><Users :size="14" class="re-lucide-icon" /></span>
@@ -462,14 +462,14 @@ onMounted(() => {
         </div>
         <div class="exec-kpi-card__meta">
           <span :class="{ 'is-danger-text': (reOverview?.kpis.overdueOpportunities || 0) > 0 }">
-            逾期风险客 {{ reOverview?.kpis.overdueOpportunities ?? 0 }} 组
+            逾期客 {{ reOverview?.kpis.overdueOpportunities ?? 0 }} 组
           </span>
         </div>
       </article>
 
-      <article class="exec-kpi-card sb-spotlight-rim re-craft-card re-craft-enter re-craft-delay-3" @click="router.push('/apps/real_estate/analytics/inventory')">
+      <article class="exec-kpi-card re-craft-card re-craft-enter re-craft-delay-3" @click="router.push('/apps/real_estate/analytics/inventory')">
         <div class="exec-kpi-card__top">
-          <div class="exec-kpi-card__label">在售项目与总体去化率</div>
+          <div class="exec-kpi-card__label">在售项目与去化率</div>
           <span class="exec-kpi-icon is-amber"><Building2 :size="14" class="re-lucide-icon" /></span>
         </div>
         <div class="exec-kpi-card__value re-tabular">
@@ -489,12 +489,9 @@ onMounted(() => {
     <section class="exec-main-grid">
       <div class="exec-panel">
         <div class="exec-panel__head">
-          <div>
-            <strong>销售转化漏斗与个人销冠 TOP 5</strong>
-            <span class="exec-panel__sub">按当前管辖组织实时汇总</span>
-          </div>
+          <strong>销售转化漏斗与销冠 TOP 5</strong>
           <el-button link type="primary" size="small" @click="router.push('/apps/real_estate/analytics/rankings')">
-            查看完整龙虎榜
+            完整龙虎榜
           </el-button>
         </div>
 
@@ -528,10 +525,7 @@ onMounted(() => {
 
       <div class="exec-panel">
         <div class="exec-panel__head">
-          <div>
-            <strong>在售项目去化与经营风险预警</strong>
-            <span class="exec-panel__sub">房源去化进度与待处理风控事项</span>
-          </div>
+          <strong>在售项目去化与经营风险预警</strong>
           <el-button link type="primary" size="small" @click="router.push('/apps/real_estate/team/roster')">
             进入团队作战
           </el-button>

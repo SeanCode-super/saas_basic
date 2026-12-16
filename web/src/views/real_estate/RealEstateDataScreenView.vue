@@ -901,7 +901,7 @@ onUnmounted(() => {
           <section class="re-kpi-grid">
             <article class="re-kpi-card accent-cyan re-craft-card">
               <div class="re-kpi-top">
-                <span class="re-kpi-label">签约 GMV（主单去重）</span>
+                <span class="re-kpi-label">签约 GMV</span>
                 <span class="re-kpi-tag">核心营收</span>
               </div>
               <strong class="re-kpi-value re-tabular">{{ formatExactMoney(springSignedGmv) }}</strong>
@@ -2233,9 +2233,7 @@ onUnmounted(() => {
 }
 
 .re-panel__sub {
-  margin: 3px 0 0;
-  font-size: 11px;
-  color: var(--scr-text-muted);
+  display: none;
 }
 
 .re-panel__badge {

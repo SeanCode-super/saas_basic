@@ -713,7 +713,6 @@ onMounted(async () => {
           <strong style="color: #b91c1c">
             需立即处理预警（逾期计划 {{ actionCenter.overduePlans.length }} · 逾期跟进 {{ actionCenter.overdueOpportunities.length }} · 临近带看 {{ actionCenter.upcomingVisits.length }}）
           </strong>
-          <span class="re-muted">系统每分钟自动扫描并推送至右侧「智能提醒中心」</span>
         </div>
       </template>
       <div v-for="up in actionCenter.upcomingVisits" :key="'up-' + up.id" class="re-overdue-row">

@@ -333,11 +333,8 @@ async function handleDelete(plan: ProjectFloorPlanItem) {
     <!-- Studio Capability Header (non-compact full workspace) -->
     <div v-if="!compact && items.length" class="fp-studio-banner re-craft-enter">
       <div class="fp-studio-left">
-        <span class="fp-studio-icon"><Sparkles :size="16" class="re-lucide-icon" /></span>
-        <div>
-          <div class="fp-studio-title">互动讲盘与微信转化工作室</div>
-          <div class="fp-studio-sub">支持 Konva 手绘动线/圈重点/卖点贴纸导出高清讲盘图 · 1 秒合成 3 帧动态卖点 GIF 发微信</div>
-        </div>
+        <span class="fp-studio-icon"><Sparkles :size="15" class="re-lucide-icon" /></span>
+        <div class="fp-studio-title">互动讲盘与动态 GIF</div>
       </div>
       <div class="fp-studio-cta">
         <el-button size="small" type="primary" @click="openViewer(filteredItems[0] || items[0], 'annotate')">
