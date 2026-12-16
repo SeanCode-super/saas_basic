@@ -50,13 +50,13 @@ function runPipelineTest() {
         </span>
         <div class="pipeline-mini-steps">
           <span class="mini-step"><span class="step-num">1</span> 触发源</span>
-          <span class="mini-arrow">→</span>
+          <span class="mini-arrow">/</span>
           <span class="mini-step"><span class="step-num">2</span> 核心调度</span>
-          <span class="mini-arrow">→</span>
+          <span class="mini-arrow">/</span>
           <span class="mini-step"><span class="step-num">3</span> 路由分发</span>
-          <span class="mini-arrow">→</span>
-          <span class="mini-step"><span class="step-num">4</span> 节点沙箱</span>
-          <span class="mini-arrow">→</span>
+          <span class="mini-arrow">/</span>
+          <span class="mini-step"><span class="step-num">4</span> 节点执行</span>
+          <span class="mini-arrow">/</span>
           <span class="mini-step"><span class="step-num">5</span> 归档告警</span>
         </div>
         <el-button link type="primary" size="small" @click="topologyExpanded = !topologyExpanded">

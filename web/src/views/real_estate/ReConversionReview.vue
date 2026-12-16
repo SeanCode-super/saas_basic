@@ -159,13 +159,13 @@ onMounted(() => {
   <section class="conv-page">
     <div class="conv-header">
       <div>
-        <h2 class="conv-title">AI 全链路转化漏斗与促单作战中心</h2>
+        <h2 class="conv-title">客户转化与投放分析</h2>
       </div>
       <div class="conv-header-actions">
         <el-radio-group v-model="activeView" size="small">
-          <el-radio-button value="feed_ai">信息流 AI 提转化与 ROI</el-radio-button>
-          <el-radio-button value="radar">6阶转化漏斗与督办</el-radio-button>
-          <el-radio-button value="units">带看房号改选复盘</el-radio-button>
+          <el-radio-button value="feed_ai">信息流投放与转化</el-radio-button>
+          <el-radio-button value="radar">转化漏斗与督办</el-radio-button>
+          <el-radio-button value="units">带看房号复盘</el-radio-button>
         </el-radio-group>
         <el-select v-if="activeView === 'radar'" v-model="sourceFilter" size="small" style="width: 145px" @change="loadRadar">
           <el-option value="ALL" label="全部渠道客资" />

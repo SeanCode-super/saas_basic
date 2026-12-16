@@ -88,7 +88,7 @@ onMounted(loadRankings);
             :class="['re-podium-card', `rank-${item.displayRank}`]"
           >
             <div class="re-podium-badge">
-              {{ item.displayRank === 1 ? "冠军 TOP 1" : item.displayRank === 2 ? "亚军 TOP 2" : "季军 TOP 3" }}
+              {{ item.displayRank === 1 ? "第 1 名 · 冠军" : item.displayRank === 2 ? "第 2 名 · 亚军" : "第 3 名 · 季军" }}
             </div>
             <div class="re-podium-name">{{ item.userName }}</div>
             <div class="re-muted">{{ item.deptName }}</div>
@@ -111,30 +111,30 @@ onMounted(loadRankings);
         </div>
 
         <el-table :data="pagedPersonal" size="small" border>
-          <el-table-column prop="displayRank" label="排名" width="68" align="center">
+          <el-table-column prop="displayRank" label="排名" width="60" align="center">
             <template #default="{ row }">
               <el-tag v-if="row.displayRank <= 3" :type="row.displayRank === 1 ? 'danger' : row.displayRank === 2 ? 'warning' : 'success'" size="small">
-                #{{ row.displayRank }}
+                {{ row.displayRank }}
               </el-tag>
               <span v-else>{{ row.displayRank }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="userName" label="销售顾问" width="120" />
-          <el-table-column prop="deptName" label="所属组织" min-width="130" />
-          <el-table-column label="签约金额 GMV" min-width="135">
+          <el-table-column prop="userName" label="销售顾问" width="108" show-overflow-tooltip />
+          <el-table-column prop="deptName" label="所属组织" min-width="110" show-overflow-tooltip />
+          <el-table-column label="签约金额" min-width="112">
             <template #default="{ row }"><strong>{{ formatExactMoney(row.signedGmv) }}</strong></template>
           </el-table-column>
-          <el-table-column prop="signedUnits" label="签约套数" width="85" />
-          <el-table-column label="实收回款" min-width="125">
+          <el-table-column prop="signedUnits" label="套数" width="62" align="center" />
+          <el-table-column label="实收回款" width="106">
             <template #default="{ row }">{{ formatExactMoney(row.cashReceived) }}</template>
           </el-table-column>
-          <el-table-column prop="visitCount" label="带看量" width="80" />
-          <el-table-column label="转化率" width="85">
+          <el-table-column prop="visitCount" label="带看" width="62" align="center" />
+          <el-table-column label="转化率" width="72" align="center">
             <template #default="{ row }">{{ row.conversionPct }}%</template>
           </el-table-column>
-          <el-table-column label="目标达成" width="125">
+          <el-table-column label="目标达成" width="108">
             <template #default="{ row }">
-              <el-progress :percentage="Math.min(100, Number(row.achievementPct || 0))" :stroke-width="9" />
+              <el-progress :percentage="Math.min(100, Number(row.achievementPct || 0))" :stroke-width="8" />
             </template>
           </el-table-column>
         </el-table>
@@ -144,18 +144,18 @@ onMounted(loadRankings);
       <!-- 2. 团队 / 门店业绩排行 -->
       <el-tab-pane :label="`团队 / 门店排行 (${data?.teamRankings?.length || 0})`" name="team">
         <el-table :data="pagedTeams" size="small" border>
-          <el-table-column prop="rank" label="排名" width="68" align="center" />
-          <el-table-column prop="deptName" label="组织 / 门店名称" min-width="160" />
-          <el-table-column prop="memberCount" label="人数" width="75" />
-          <el-table-column label="签约 GMV" min-width="135">
+          <el-table-column prop="rank" label="排名" width="62" align="center" />
+          <el-table-column prop="deptName" label="组织 / 门店名称" min-width="145" show-overflow-tooltip />
+          <el-table-column prop="memberCount" label="人数" width="66" align="center" />
+          <el-table-column label="签约金额" min-width="118">
             <template #default="{ row }"><strong>{{ formatExactMoney(row.signedGmv) }}</strong></template>
           </el-table-column>
-          <el-table-column prop="signedUnits" label="签约套数" width="85" />
-          <el-table-column label="人均产值" min-width="125">
+          <el-table-column prop="signedUnits" label="套数" width="66" align="center" />
+          <el-table-column label="人均产值" width="112">
             <template #default="{ row }">{{ formatExactMoney(row.perCapitaGmv) }}</template>
           </el-table-column>
-          <el-table-column prop="visitCount" label="带看量" width="80" />
-          <el-table-column label="目标达成" width="130">
+          <el-table-column prop="visitCount" label="带看" width="66" align="center" />
+          <el-table-column label="目标达成" width="112">
             <template #default="{ row }">
               <el-progress :percentage="Math.min(100, Number(row.achievementPct || 0))" :stroke-width="9" />
             </template>

@@ -206,9 +206,6 @@ onMounted(() => {
             >
               批量强退 ({{ selectedSessions.length }})
             </el-button>
-            <el-button type="primary" :icon="Refresh" :loading="loading" @click="loadSessions">
-              刷新会话
-            </el-button>
           </div>
         </div>
       </template>
@@ -221,96 +218,72 @@ onMounted(() => {
         style="width: 100%"
         @selection-change="(val: OnlineSession[]) => selectedSessions = val"
       >
-        <el-table-column type="selection" width="48" align="center" :selectable="(row: OnlineSession) => !row.isCurrent" />
+        <el-table-column type="selection" width="40" align="center" :selectable="(row: OnlineSession) => !row.isCurrent" />
 
-        <el-table-column label="会话编号" min-width="210">
-          <template #default="{ row }">
-            <div class="session-no-cell">
-              <span class="mono-code">{{ row.sessionNo }}</span>
-              <el-button
-                link
-                type="primary"
-                :icon="CopyDocument"
-                size="small"
-                title="复制会话编号"
-                @click="copySessionNo(row.sessionNo)"
-              />
-            </div>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="账号 / 昵称" min-width="160">
+        <el-table-column label="账号 / 会话" min-width="155" show-overflow-tooltip>
           <template #default="{ row }">
             <div class="user-cell">
-              <div class="user-primary">{{ row.username }}</div>
-              <div v-if="row.nickname" class="user-sub">{{ row.nickname }}</div>
+              <div class="user-primary">{{ row.nickname || row.username }} <span style="font-weight:400;color:#64748b">@{{ row.username }}</span></div>
+              <div class="session-no-cell">
+                <span class="mono-code" :title="row.sessionNo">{{ String(row.sessionNo || "").slice(0, 14) }}</span>
+                <el-button
+                  link
+                  type="primary"
+                  :icon="CopyDocument"
+                  size="small"
+                  title="复制完整会话编号"
+                  @click="copySessionNo(row.sessionNo)"
+                />
+              </div>
             </div>
           </template>
         </el-table-column>
 
-        <el-table-column label="主体类型" width="130" align="center">
+        <el-table-column label="类型" width="82" align="center">
           <template #default="{ row }">
             <el-tag
               :type="row.userType === 'PLATFORM' ? 'danger' : 'info'"
               effect="light"
               size="small"
             >
-              {{ row.userType === 'PLATFORM' ? '平台特权' : '租户成员' }}
+              {{ row.userType === 'PLATFORM' ? '平台' : '租户' }}
             </el-tag>
           </template>
         </el-table-column>
 
-        <el-table-column label="登录 IP" width="150">
+        <el-table-column label="登录 IP / 终端" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">
             <div class="mono-ip">{{ row.loginIp || "127.0.0.1" }}</div>
+            <div class="client-browser">{{ parseUserAgent(row.userAgent).os }} · {{ parseUserAgent(row.userAgent).browser }}</div>
           </template>
         </el-table-column>
 
-        <el-table-column label="客户端环境" min-width="220">
+        <el-table-column label="登录时间" width="136">
           <template #default="{ row }">
-            <div class="client-cell">
-              <div class="client-os">
-                <el-icon v-if="parseUserAgent(row.userAgent).isMobile"><Iphone /></el-icon>
-                <el-icon v-else><Monitor /></el-icon>
-                <span>{{ parseUserAgent(row.userAgent).os }}</span>
-              </div>
-              <div class="client-browser">{{ parseUserAgent(row.userAgent).browser }}</div>
-            </div>
+            <span class="time-text">{{ row.loginTime?.replace('T', ' ').substring(5, 19) }}</span>
           </template>
         </el-table-column>
 
-        <el-table-column label="登录时间" width="170">
+        <el-table-column label="最近活跃" width="136">
           <template #default="{ row }">
-            <span class="time-text">{{ row.loginTime?.replace('T', ' ').substring(0, 19) }}</span>
+            <span class="time-text">{{ (row.lastAccessAt || row.loginTime)?.replace('T', ' ').substring(5, 19) }}</span>
           </template>
         </el-table-column>
 
-        <el-table-column label="最近活跃" width="170">
+        <el-table-column label="状态" width="84" align="center">
           <template #default="{ row }">
-            <span class="time-text">{{ (row.lastAccessAt || row.loginTime)?.replace('T', ' ').substring(0, 19) }}</span>
+            <el-tag v-if="row.isCurrent" type="success" effect="plain" size="small">当前</el-tag>
+            <el-tag v-else type="primary" effect="plain" size="small">活跃</el-tag>
           </template>
         </el-table-column>
 
-        <el-table-column label="状态" width="130" align="center">
-          <template #default="{ row }">
-            <div class="status-cell">
-              <el-tag v-if="row.isCurrent" type="success" effect="dark" size="small">
-                当前登录
-              </el-tag>
-              <el-tag v-else type="primary" effect="plain" size="small">
-                活跃会话
-              </el-tag>
-            </div>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="治理操作" min-width="110" align="center">
+        <el-table-column label="操作" width="76" align="center">
           <template #default="{ row }">
             <el-button
               type="danger"
               link
               size="small"
-              :icon="SwitchButton"
+              :disabled="row.isCurrent"
               @click="handleKickout(row)"
             >
               强退

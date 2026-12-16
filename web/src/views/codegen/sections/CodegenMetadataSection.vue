@@ -22,6 +22,7 @@ import {
 import type { CodegenColumnModel, DbTableItem, CodegenTableModel } from "@/api/modules/codegen";
 import { fetchDbTables, fetchDbTableColumns } from "@/api/modules/codegen";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
+import { formatDateTime } from "@/utils/display-format";
 
 defineProps<{
   templatePolicy?: any;
@@ -271,15 +272,15 @@ function handleGoToArtifacts() {
       <div class="compact-config-bar">
         <div class="config-summary" @click="configExpanded = !configExpanded">
           <div class="summary-chips">
-            <span class="chip-item"><span class="chip-k">表名:</span> <code class="chip-v">{{ activeTable.tableName }}</code></span>
+            <span class="chip-item"><span class="chip-k">表名:</span> <code class="chip-v">{{ activeTable.tableName || "-" }}</code></span>
             <span class="chip-divider">·</span>
-            <span class="chip-item"><span class="chip-k">实体:</span> <code class="chip-v">{{ activeTable.className }}</code></span>
+            <span class="chip-item"><span class="chip-k">实体:</span> <code class="chip-v">{{ activeTable.className || "-" }}</code></span>
             <span class="chip-divider">·</span>
-            <span class="chip-item"><span class="chip-k">模块:</span> <code class="chip-v">{{ activeTable.moduleName }}</code></span>
+            <span class="chip-item"><span class="chip-k">模块:</span> <code class="chip-v">{{ activeTable.moduleName || "-" }}</code></span>
             <span class="chip-divider">·</span>
-            <span class="chip-item"><span class="chip-k">模式:</span> <el-tag size="small" :type="activeTable.templateType === 'TREE' ? 'warning' : (activeTable.templateType === 'MASTER_SLAVE' ? 'success' : 'info')">{{ activeTable.templateType === 'TREE' ? '树形表' : (activeTable.templateType === 'MASTER_SLAVE' ? '主子表' : activeTable.templateType === 'EXTENSION' ? '独立行业应用' : '单表 CRUD') }}</el-tag></span>
+            <span class="chip-item"><span class="chip-k">模式:</span> <el-tag size="small" :type="activeTable.templateType === 'TREE' ? 'warning' : (activeTable.templateType === 'MASTER_SLAVE' ? 'success' : 'info')">{{ activeTable.templateType === 'TREE' ? '树形表' : (activeTable.templateType === 'MASTER_SLAVE' ? '主子表' : activeTable.templateType === 'EXTENSION' ? '独立行业应用' : '单表标准') }}</el-tag></span>
             <span class="chip-divider">·</span>
-            <span class="chip-item"><span class="chip-k">包:</span> <span class="chip-v-pkg" :title="activeTable.basePackage">{{ activeTable.basePackage }}</span></span>
+            <span class="chip-item"><span class="chip-k">包路径:</span> <span class="chip-v-pkg" :title="activeTable.basePackage || 'com.saasbasics.platform.modules'">{{ activeTable.basePackage || "com.saasbasics.platform.modules" }}</span></span>
           </div>
 
           <div class="summary-toggle-btn">
@@ -386,32 +387,32 @@ function handleGoToArtifacts() {
         </div>
       </template>
 
-      <el-table :data="activeTable.columns" stripe border size="default" style="width: 100%;">
-        <el-table-column prop="columnName" label="物理列名" min-width="130">
+      <el-table :data="activeTable.columns" stripe border size="small" style="width: 100%;">
+        <el-table-column prop="columnName" label="列名" min-width="86">
           <template #default="{ row }">
             <el-input v-model="row.columnName" size="small" @change="persistCurrentTable" />
           </template>
         </el-table-column>
 
-        <el-table-column prop="fieldName" label="Java/TS 属性名" min-width="130">
+        <el-table-column prop="fieldName" label="属性名" min-width="84">
           <template #default="{ row }">
             <el-input v-model="row.fieldName" size="small" @change="persistCurrentTable" />
           </template>
         </el-table-column>
 
-        <el-table-column prop="comment" label="字段中文描述" min-width="140">
+        <el-table-column prop="comment" label="中文名" min-width="86">
           <template #default="{ row }">
             <el-input v-model="row.comment" size="small" @change="persistCurrentTable" />
           </template>
         </el-table-column>
 
-        <el-table-column prop="columnType" label="物理类型" width="130">
+        <el-table-column prop="columnType" label="列类型" width="90">
           <template #default="{ row }">
             <el-input v-model="row.columnType" size="small" @change="persistCurrentTable" />
           </template>
         </el-table-column>
 
-        <el-table-column prop="javaType" label="Java 类型" width="130">
+        <el-table-column prop="javaType" label="类型" width="84">
           <template #default="{ row }">
             <el-select v-model="row.javaType" size="small" @change="persistCurrentTable">
               <el-option label="Long" value="Long" />
@@ -425,54 +426,53 @@ function handleGoToArtifacts() {
           </template>
         </el-table-column>
 
-        <el-table-column prop="componentType" label="UI 呈现组件" width="120">
+        <el-table-column prop="componentType" label="组件" width="84">
           <template #default="{ row }">
             <el-select v-model="row.componentType" size="small" @change="persistCurrentTable">
-              <el-option label="单行输入框" value="input" />
+              <el-option label="单行输入" value="input" />
               <el-option label="数字步进" value="number" />
               <el-option label="下拉单选" value="select" />
               <el-option label="日期时间" value="date" />
               <el-option label="多行文本" value="textarea" />
-              <el-option label="开关Switch" value="switch" />
+              <el-option label="开关" value="switch" />
             </el-select>
           </template>
         </el-table-column>
 
-        <el-table-column prop="isPk" label="主键" width="65" align="center">
+        <el-table-column prop="isPk" label="主键" width="46" align="center">
           <template #default="{ row }">
             <el-checkbox v-model="row.isPk" @change="persistCurrentTable" />
           </template>
         </el-table-column>
 
-        <el-table-column prop="isRequired" label="必填" width="65" align="center">
+        <el-table-column prop="isRequired" label="必填" width="46" align="center">
           <template #default="{ row }">
             <el-checkbox v-model="row.isRequired" @change="persistCurrentTable" />
           </template>
         </el-table-column>
 
-        <el-table-column prop="isQuery" label="查询" width="65" align="center">
+        <el-table-column prop="isQuery" label="查询" width="46" align="center">
           <template #default="{ row }">
             <el-checkbox v-model="row.isQuery" @change="persistCurrentTable" />
           </template>
         </el-table-column>
 
-        <el-table-column prop="queryType" label="匹配方式" width="100">
+        <el-table-column prop="queryType" label="匹配" width="76">
           <template #default="{ row }">
             <el-select v-model="row.queryType" size="small" :disabled="!row.isQuery" @change="persistCurrentTable">
-              <el-option label="精确(=)" value="EQ" />
-              <el-option label="模糊(LIKE)" value="LIKE" />
-              <el-option label="范围(BETWEEN)" value="BETWEEN" />
+              <el-option label="精确" value="EQ" />
+              <el-option label="模糊" value="LIKE" />
+              <el-option label="范围" value="BETWEEN" />
             </el-select>
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" min-width="80" align="center">
+        <el-table-column label="操作" width="52" align="center">
           <template #default="{ $index, row }">
             <el-button
               type="danger"
               link
               size="small"
-              :icon="Delete"
               :disabled="row.isPk"
               @click="handleDeleteColumn($index)"
             >
@@ -510,7 +510,11 @@ function handleGoToArtifacts() {
           </template>
         </el-table-column>
         <el-table-column prop="tableComment" label="表描述 / 业务名称" min-width="200" />
-        <el-table-column prop="createTime" label="创建时间" width="170" align="center" />
+        <el-table-column prop="createTime" label="创建时间" width="140" align="center">
+          <template #default="{ row }">
+            <span>{{ formatDateTime(row.createTime, false) }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="操作" min-width="100" align="center">
           <template #default="{ row }">
             <el-button type="primary" link size="small" @click="handleImportTable(row)">

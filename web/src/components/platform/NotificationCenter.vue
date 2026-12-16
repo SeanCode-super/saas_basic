@@ -287,17 +287,30 @@ onUnmounted(() => {
 
 <style scoped>
 .notif-trigger-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
+  margin-right: 10px;
+  flex-shrink: 0;
   border-radius: 8px;
   border: 1px solid var(--el-border-color-lighter);
   background: var(--el-bg-color);
   color: var(--el-text-color-regular);
   cursor: pointer;
   transition: all 0.2s;
+}
+
+.notif-badge :deep(.el-badge__content.is-fixed) {
+  top: -3px;
+  right: 3px;
+  height: 17px;
+  line-height: 17px;
+  padding: 0 5px;
+  font-size: 10px;
+  z-index: 2;
 }
 
 .notif-trigger-btn:hover {

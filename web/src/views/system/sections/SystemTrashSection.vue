@@ -22,6 +22,7 @@ import {
   restoreTrashItem
 } from "@/api/modules/trash";
 import type { TrashAppSummary, TrashItem } from "@/api/modules/trash";
+import { formatDateTime } from "@/utils/display-format";
 
 const loading = ref(false);
 const trashList = ref<TrashItem[]>([]);
@@ -171,26 +172,28 @@ onMounted(() => {
       </div>
 
       <div class="trash-bar-actions">
-        <el-button type="primary" size="small" :icon="Refresh" @click="loadData">刷新回收站</el-button>
+        <span class="result-count-label">
+          共 <strong>{{ filteredList.length }}</strong> 条记录
+        </span>
       </div>
     </div>
 
-    <!-- 检索与多维筛选操作栏 -->
+    <!-- 检索与筛选操作栏 -->
     <div class="trash-filter-toolbar">
       <div class="filter-left">
         <el-input
           v-model="searchKeyword"
-          placeholder="按数据标题、记录主键 ID 或物理表检索..."
+          placeholder="按标题、主键 ID 或物理表检索..."
           prefix-icon="Search"
           clearable
-          style="width: 320px;"
+          style="width: 260px;"
         />
 
         <el-select
           v-model="selectedModuleName"
-          placeholder="所属业务实体类型"
+          placeholder="所属实体类型"
           clearable
-          style="width: 200px;"
+          style="width: 180px;"
         >
           <el-option label="全部实体类型" value="" />
           <el-option
@@ -201,31 +204,25 @@ onMounted(() => {
           />
         </el-select>
 
-        <el-button :icon="Filter" @click="handleResetFilters">重置筛选</el-button>
-      </div>
-
-      <div class="filter-right">
-        <span class="result-count-label">
-          当前筛选展示: <strong>{{ filteredList.length }}</strong> 条记录
-        </span>
+        <el-button :icon="Filter" @click="handleResetFilters">重置</el-button>
       </div>
     </div>
 
     <!-- 数据表格卡片 -->
     <div class="trash-table-card">
       <el-table :data="filteredList" border stripe style="width: 100%">
-        <el-table-column prop="appName" label="所属应用" width="145">
+        <el-table-column prop="appName" label="应用" width="96" show-overflow-tooltip>
           <template #default="{ row }">
             <div class="app-badge-cell">
               <el-icon class="app-icon">
                 <component :is="appIconMap[row.appCode] || Operation" />
               </el-icon>
-              <span>{{ row.appName || "通用底座" }}</span>
+              <span>{{ row.appName || "底座" }}</span>
             </div>
           </template>
         </el-table-column>
 
-        <el-table-column prop="moduleName" label="业务实体" width="150">
+        <el-table-column prop="moduleName" label="业务实体" width="104" show-overflow-tooltip>
           <template #default="{ row }">
             <el-tag size="small" type="primary" effect="plain" class="module-tag">
               {{ row.moduleName }}
@@ -233,73 +230,53 @@ onMounted(() => {
           </template>
         </el-table-column>
 
-        <el-table-column prop="title" label="数据标识 / 业务标题" min-width="220" show-overflow-tooltip>
+        <el-table-column prop="title" label="业务标题" min-width="136" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="record-title">{{ row.title }}</span>
           </template>
         </el-table-column>
 
-        <el-table-column label="自愈模式" width="130" align="center">
+        <el-table-column label="模式" width="84" align="center">
           <template #default="{ row }">
             <el-tooltip
               v-if="row.hasCascade"
-              content="该实体包含从属业务链，一键还原时自动级联恢复关联记录"
+              content="包含从属业务链，还原时自动级联恢复"
               placement="top"
             >
               <el-tag size="small" type="success" effect="light" class="cascade-badge">
-                <span class="badge-inner">
-                  <el-icon class="badge-icon"><Link /></el-icon>
-                  <span class="badge-text">级联自愈</span>
-                </span>
+                级联
               </el-tag>
             </el-tooltip>
             <el-tag v-else size="small" type="info" effect="plain" class="standalone-badge">
-              <span class="badge-inner">
-                <span class="badge-text">单表自愈</span>
-              </span>
+              单表
             </el-tag>
           </template>
         </el-table-column>
 
-        <el-table-column prop="tableName" label="底层物理表" width="180">
+        <el-table-column prop="tableName" label="物理表" min-width="108" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="table-name-mono">{{ row.tableName }}</span>
           </template>
         </el-table-column>
 
-        <el-table-column prop="recordId" label="主键 ID" width="95" align="center">
+        <el-table-column prop="recordId" label="ID" width="64" align="center">
           <template #default="{ row }">
             <span class="record-id-mono">#{{ row.recordId }}</span>
           </template>
         </el-table-column>
 
-        <el-table-column prop="deletedAt" label="删除时间" width="175">
+        <el-table-column prop="deletedAt" label="删除时间" width="118" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="deleted-at-mono">
-              {{ row.deletedAt ? row.deletedAt.replace('T', ' ').substring(0, 19) : '-' }}
+              {{ formatDateTime(row.deletedAt, false) }}
             </span>
           </template>
         </el-table-column>
 
-        <el-table-column label="自愈操作" min-width="180" align="center">
+        <el-table-column label="操作" width="108" align="center">
           <template #default="{ row }">
-            <el-button
-              type="primary"
-              size="small"
-              :icon="RefreshRight"
-              @click="handleRestore(row)"
-            >
-              一键还原
-            </el-button>
-            <el-button
-              type="danger"
-              size="small"
-              text
-              :icon="Delete"
-              @click="handlePurge(row)"
-            >
-              彻底粉碎
-            </el-button>
+            <el-button link type="primary" size="small" @click="handleRestore(row)">还原</el-button>
+            <el-button link type="danger" size="small" @click="handlePurge(row)">粉碎</el-button>
           </template>
         </el-table-column>
       </el-table>

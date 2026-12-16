@@ -212,9 +212,11 @@ function getRoleDataScopeBadge(roleId: number) {
   if (!rule) return "默认范围";
   switch (rule.scopeType) {
     case "ALL":
-      return "全域 (ALL)";
+      return "全部数据";
+    case "TENANT":
+      return "本租户";
     case "DEPT_AND_CHILDREN":
-      return "部门树穿透";
+      return "部门及下级";
     case "DEPT_ONLY":
       return "仅本部门";
     case "SELF_AND_SUBORDINATES":
@@ -315,9 +317,8 @@ function getRoleDataScopeBadge(roleId: number) {
               <span class="module-badge">{{ row.moduleName }}</span>
             </td>
             <td class="col-sticky-page">
-              <div class="page-title-wrap">
+              <div class="page-title-wrap" :title="row.pageCode">
                 <span class="page-title">{{ row.pageName }}</span>
-                <span class="page-code-sub">{{ row.pageCode }}</span>
               </div>
               <div v-if="row.actions.length > 0" class="mini-actions-row">
                 <span v-for="a in row.actions" :key="a.id" class="mini-act-badge">

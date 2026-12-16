@@ -370,37 +370,41 @@ onMounted(loadTreeAndOverview);
           style="margin-bottom: 12px"
         />
 
-        <!-- 待处理管理动作红点条（调） -->
-        <el-card v-if="overview" shadow="never" style="margin-bottom: 12px">
+        <!-- 仅在存在待办干预项时按需展示（不堆砌全零按钮） -->
+        <el-card
+          v-if="overview && (overview.pendingActions.overdueOpportunities > 0 || overview.pendingActions.pendingQuotes > 0 || overview.pendingActions.pendingCoops > 0 || overview.pendingActions.pendingLeaves > 0 || overview.pendingActions.pendingOrphans > 0 || overview.pendingActions.openDisputes > 0)"
+          shadow="never"
+          style="margin-bottom: 12px"
+        >
           <div class="re-action-strip">
-            <strong>待处理管理与干预事项：</strong>
-            <el-button size="small" :type="overview.pendingActions.overdueOpportunities > 0 ? 'danger' : 'default'" plain @click="jumpPage('team/pipeline')">
+            <strong>待处理事项：</strong>
+            <el-button v-if="overview.pendingActions.overdueOpportunities > 0" size="small" type="danger" plain @click="jumpPage('team/pipeline')">
               逾期未跟进 {{ overview.pendingActions.overdueOpportunities }}
             </el-button>
-            <el-button size="small" :type="overview.pendingActions.pendingQuotes > 0 ? 'warning' : 'default'" plain @click="jumpPage('contracts/quotes')">
+            <el-button v-if="overview.pendingActions.pendingQuotes > 0" size="small" type="warning" plain @click="jumpPage('contracts/quotes')">
               待批报价折扣 {{ overview.pendingActions.pendingQuotes }}
             </el-button>
-            <el-button size="small" :type="overview.pendingActions.pendingCoops > 0 ? 'warning' : 'default'" plain @click="jumpPage('team/cooperation')">
+            <el-button v-if="overview.pendingActions.pendingCoops > 0" size="small" type="warning" plain @click="jumpPage('team/cooperation')">
               待确认跨店联卖 {{ overview.pendingActions.pendingCoops }}
             </el-button>
-            <el-button size="small" :type="overview.pendingActions.pendingLeaves > 0 ? 'warning' : 'default'" plain @click="jumpPage('oa/leave')">
+            <el-button v-if="overview.pendingActions.pendingLeaves > 0" size="small" type="warning" plain @click="jumpPage('oa/leave')">
               待批请假代班 {{ overview.pendingActions.pendingLeaves }}
             </el-button>
-            <el-button size="small" :type="overview.pendingActions.pendingOrphans > 0 ? 'warning' : 'default'" plain @click="jumpPage('contracts/claims')">
+            <el-button v-if="overview.pendingActions.pendingOrphans > 0" size="small" type="warning" plain @click="jumpPage('contracts/claims')">
               无主成交认领 {{ overview.pendingActions.pendingOrphans }}
             </el-button>
-            <el-button size="small" :type="overview.pendingActions.openDisputes > 0 ? 'danger' : 'default'" plain @click="jumpPage('commissions/disputes')">
+            <el-button v-if="overview.pendingActions.openDisputes > 0" size="small" type="danger" plain @click="jumpPage('commissions/disputes')">
               佣金异议 {{ overview.pendingActions.openDisputes }}
             </el-button>
           </div>
         </el-card>
 
-        <!-- 核心 KPI 指标卡（看：已联动顶部多时段切换与环比增幅） -->
+        <!-- 核心 KPI 指标卡（4 列均衡布局，去重逾期客计数，杜绝标题折行） -->
         <el-row v-if="overview" :gutter="10" style="margin-bottom: 12px">
-          <el-col :xs="12" :sm="8" :md="4">
+          <el-col :xs="12" :sm="6">
             <el-card shadow="never" class="re-kpi-card">
               <div class="re-kpi-label re-kpi-head">
-                <span>{{ periodDossier?.periodLabel || "当月" }}签约 GMV</span>
+                <span>当期签约额</span>
                 <span
                   v-if="periodDossier?.comparison"
                   class="re-delta-pill"
@@ -418,7 +422,7 @@ onMounted(loadTreeAndOverview);
               </div>
             </el-card>
           </el-col>
-          <el-col :xs="12" :sm="8" :md="4">
+          <el-col :xs="12" :sm="6">
             <el-card shadow="never" class="re-kpi-card">
               <div class="re-kpi-label">目标达成率</div>
               <div
@@ -432,10 +436,10 @@ onMounted(loadTreeAndOverview);
               </div>
             </el-card>
           </el-col>
-          <el-col :xs="12" :sm="8" :md="4">
+          <el-col :xs="12" :sm="6">
             <el-card shadow="never" class="re-kpi-card">
               <div class="re-kpi-label re-kpi-head">
-                <span>时段实收回款</span>
+                <span>当期实收回款</span>
                 <span
                   v-if="periodDossier?.comparison"
                   class="re-delta-pill"
@@ -447,13 +451,13 @@ onMounted(loadTreeAndOverview);
               <div class="re-kpi-val">
                 {{ formatExactMoney(periodDossier ? periodDossier.kpis.cashReceived : overview.kpis.cashReceived + overview.kpis.agencyFeeReceived) }}
               </div>
-              <div class="re-muted">代理费 {{ formatExactMoney(overview.kpis.agencyFeeReceived) }}</div>
+              <div class="re-muted">计提佣金 {{ formatExactMoney(overview.kpis.accruedCommission) }}</div>
             </el-card>
           </el-col>
-          <el-col :xs="12" :sm="8" :md="4">
+          <el-col :xs="12" :sm="6">
             <el-card shadow="never" class="re-kpi-card">
               <div class="re-kpi-label re-kpi-head">
-                <span>时段带看量</span>
+                <span>当期带看量</span>
                 <span
                   v-if="periodDossier?.comparison"
                   class="re-delta-pill"
@@ -463,67 +467,55 @@ onMounted(loadTreeAndOverview);
                 </span>
               </div>
               <div class="re-kpi-val">{{ periodDossier ? periodDossier.kpis.periodVisits : overview.kpis.periodVisits }}</div>
-              <div class="re-muted">活跃客户 {{ periodDossier ? periodDossier.kpis.activeOpportunities : overview.kpis.activeOpportunities }}</div>
-            </el-card>
-          </el-col>
-          <el-col :xs="12" :sm="8" :md="4">
-            <el-card shadow="never" class="re-kpi-card">
-              <div class="re-kpi-label">逾期风险客户</div>
-              <div class="re-kpi-val danger">{{ overview.kpis.overdueOpportunities }}</div>
-              <div class="re-muted">需及时介入督办</div>
-            </el-card>
-          </el-col>
-          <el-col :xs="12" :sm="8" :md="4">
-            <el-card shadow="never" class="re-kpi-card">
-              <div class="re-kpi-label">计提 / 冲回佣金</div>
-              <div class="re-kpi-val">{{ formatExactMoney(overview.kpis.accruedCommission) }}</div>
-              <div class="re-muted">冲回 {{ formatExactMoney(overview.kpis.clawbackCommission) }}</div>
+              <div class="re-muted">活跃客户 {{ periodDossier ? periodDossier.kpis.activeOpportunities : overview.kpis.activeOpportunities }} · 逾期 {{ overview.kpis.overdueOpportunities }}</div>
             </el-card>
           </el-col>
         </el-row>
 
-        <!-- 动态下级组织横向 PK 榜（有子节点时自动出现，支持点击逐级下钻！） -->
+        <!-- 下级组织对比 -->
         <el-card v-if="overview?.childNodes?.length" shadow="never" style="margin-bottom: 12px">
           <template #header>
             <div class="re-card-header">
-              <strong>下级组织横向 PK 对比（点击任意组织即可继续向下钻取）</strong>
-              <el-button v-if="canTeam" size="small" link type="primary" @click="openTargetDecompose">调整各下级月度目标 →</el-button>
+              <strong>下级组织对比</strong>
+              <el-button v-if="canTeam" size="small" link type="primary" @click="openTargetDecompose">调整下级月度目标</el-button>
             </div>
           </template>
           <el-table :data="pagedChildNodes" size="small" border>
-            <el-table-column label="下级组织" min-width="150">
+            <el-table-column label="下级组织" min-width="135" show-overflow-tooltip>
               <template #default="{ row }">
                 <el-button link type="primary" @click="drillToDept(row.deptId)">
                   {{ row.deptName }}
-                  <el-tag v-if="row.childCount > 0" size="small" type="info" style="margin-left: 4px">{{ row.childCount }}子级</el-tag>
+                  <el-tag v-if="row.childCount > 0" size="small" type="info" style="margin-left: 4px">{{ row.childCount }}级</el-tag>
                 </el-button>
               </template>
             </el-table-column>
-            <el-table-column prop="memberCount" label="在编人数" width="85" />
-            <el-table-column prop="activeOpportunities" label="活跃客" width="80" />
-            <el-table-column label="逾期客" width="80">
+            <el-table-column prop="memberCount" label="人数" width="60" align="center" />
+            <el-table-column label="活跃/逾期" width="84" align="center">
               <template #default="{ row }">
+                <span>{{ row.activeOpportunities }} / </span>
                 <el-tag v-if="row.overdueOpportunities > 0" type="danger" size="small">{{ row.overdueOpportunities }}</el-tag>
                 <span v-else>0</span>
               </template>
             </el-table-column>
-            <el-table-column prop="periodVisits" label="当月带看" width="85" />
-            <el-table-column prop="signedOrders" label="签约套数" width="85" />
-            <el-table-column label="签约 GMV" min-width="130">
-              <template #default="{ row }"><strong>{{ formatExactMoney(row.signedGmv) }}</strong></template>
-            </el-table-column>
-            <el-table-column label="月度目标" min-width="125">
-              <template #default="{ row }">{{ formatExactMoney(row.targetSignedAmount) }}</template>
-            </el-table-column>
-            <el-table-column label="达成率" width="120">
+            <el-table-column prop="periodVisits" label="带看" width="60" align="center" />
+            <el-table-column label="签约额 / 套数" min-width="126">
               <template #default="{ row }">
-                <el-progress :percentage="Math.min(100, Number(row.achievementPct || 0))" :stroke-width="10" />
+                <strong>{{ formatExactMoney(row.signedGmv) }}</strong>
+                <span class="re-muted" style="margin-left: 4px">{{ row.signedOrders }}套</span>
               </template>
             </el-table-column>
-            <el-table-column label="穿透治理" width="115" fixed="right">
+            <el-table-column label="月度目标" width="110">
+              <template #default="{ row }">{{ formatExactMoney(row.targetSignedAmount) }}</template>
+            </el-table-column>
+            <el-table-column label="达成率" width="106">
+              <template #default="{ row }">
+                <el-progress :percentage="Math.min(100, Number(row.achievementPct || 0))" :stroke-width="8" />
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="96" align="center">
               <template #default="{ row }">
                 <el-button size="small" link type="primary" @click="openDeptManage(row.deptId, row.deptName)">
-                  多时段与治理
+                  穿透治理
                 </el-button>
               </template>
             </el-table-column>
@@ -543,38 +535,40 @@ onMounted(loadTreeAndOverview);
           </div>
         </el-card>
 
-        <!-- 团队成员效能与四象限诊断表 -->
+        <!-- 团队成员效能诊断表 -->
         <el-card v-if="overview" shadow="never">
           <template #header>
             <div class="re-card-header">
-              <strong>团队成员作战效能与四象限诊断（{{ overview.memberRankings.length }} 人）</strong>
+              <strong>团队成员效能诊断（{{ overview.memberRankings.length }} 人）</strong>
             </div>
           </template>
           <el-table :data="pagedMembers" size="small" border>
-            <el-table-column label="员工" width="115">
+            <el-table-column label="员工" width="96" show-overflow-tooltip>
               <template #default="{ row }">
                 <el-button link type="primary" @click="openUserManage(row.userId, row.userName)">
                   {{ row.userName }}
                 </el-button>
               </template>
             </el-table-column>
-            <el-table-column prop="deptName" label="所属组织" min-width="120" />
-            <el-table-column prop="activeOpportunities" label="活跃客" width="75" />
-            <el-table-column label="逾期客" width="75">
+            <el-table-column prop="deptName" label="所属组织" min-width="108" show-overflow-tooltip />
+            <el-table-column label="活跃/逾期" width="84" align="center">
               <template #default="{ row }">
+                <span>{{ row.activeOpportunities }} / </span>
                 <el-tag v-if="row.overdueOpportunities > 0" type="danger" size="small">{{ row.overdueOpportunities }}</el-tag>
                 <span v-else>0</span>
               </template>
             </el-table-column>
-            <el-table-column prop="periodVisits" label="当月带看" width="85" />
-            <el-table-column prop="signedOrders" label="签约" width="65" />
-            <el-table-column label="签约金额" min-width="125">
-              <template #default="{ row }">{{ formatExactMoney(row.signedGmv) }}</template>
+            <el-table-column prop="periodVisits" label="带看" width="58" align="center" />
+            <el-table-column label="签约额 / 套" min-width="116">
+              <template #default="{ row }">
+                <span>{{ formatExactMoney(row.signedGmv) }}</span>
+                <span class="re-muted" style="margin-left: 4px">{{ row.signedOrders }}套</span>
+              </template>
             </el-table-column>
-            <el-table-column label="带看转化" width="85">
+            <el-table-column label="转化率" width="68" align="center">
               <template #default="{ row }">{{ row.conversionPct }}%</template>
             </el-table-column>
-            <el-table-column label="诊断象限" min-width="145">
+            <el-table-column label="诊断象限" min-width="126" show-overflow-tooltip>
               <template #default="{ row }">
                 <el-tag
                   size="small"
@@ -584,14 +578,10 @@ onMounted(loadTreeAndOverview);
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="穿透查看与干预" width="185" fixed="right">
+            <el-table-column label="操作" width="136" align="center">
               <template #default="{ row }">
-                <el-button size="small" link type="primary" @click="openUserManage(row.userId, row.userName)">
-                  穿透管理
-                </el-button>
-                <el-button v-if="canTeam" size="small" link type="warning" @click="openCoach(row)">
-                  安排陪访
-                </el-button>
+                <el-button size="small" link type="primary" @click="openUserManage(row.userId, row.userName)">穿透</el-button>
+                <el-button v-if="canTeam" size="small" link type="warning" @click="openCoach(row)">陪访</el-button>
               </template>
             </el-table-column>
           </el-table>

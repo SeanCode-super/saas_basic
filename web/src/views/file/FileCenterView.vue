@@ -617,6 +617,7 @@ onMounted(() => {
 </script>
 
 <template>
+  <div class="sb-module-root">
   <ModuleWorkbench
     v-if="isOverviewSection"
     eyebrow="文件中心"
@@ -740,4 +741,5 @@ onMounted(() => {
       :create-access-audit="createAccessAudit"
     />
   </ControlSurface>
+  </div>
 </template>

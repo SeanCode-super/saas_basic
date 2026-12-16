@@ -120,8 +120,8 @@ onMounted(() => void load(false));
           ]"
         />
         <div class="hub-tools">
-          <el-button size="small" plain @click="openToolkit('battle')">30秒战前卡</el-button>
-          <el-button size="small" type="primary" plain @click="openToolkit('reply')">秒回外挂</el-button>
+          <el-button size="small" plain @click="openToolkit('battle')">跟进速览</el-button>
+          <el-button size="small" type="primary" plain @click="openToolkit('reply')">话术助手</el-button>
           <el-button size="small" plain @click="openToolkit('crm')">零打字回写CRM</el-button>
           <el-button size="small" plain @click="openToolkit('proposal')">算价方案卡</el-button>
           <el-button size="small" plain @click="openToolkit('roleplay', data.individualAudios?.[0]?.callId)">真实客户对练</el-button>
@@ -235,7 +235,7 @@ onMounted(() => void load(false));
             <div class="ai-foot">
               <audio :src="resolveWorkphoneAudioUrl(item.recordingUrl)" controls preload="none" class="mini-audio" />
               <el-button size="small" type="primary" link @click="openSingleDeep(item.callId)">
-                查看逐句剖析 →
+                查看逐句剖析
               </el-button>
             </div>
           </div>

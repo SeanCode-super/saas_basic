@@ -12,6 +12,7 @@ import {
 import BaseCard from "@/components/base/BaseCard.vue";
 import { createPayOrder, getPayOrderStatus, mockPaySuccess, fetchPayOrders, refundPayOrder } from "@/api/modules/integration/service";
 import type { PayOrderCreatePayload, PayOrderRow } from "@/api/modules/integration/types";
+import { formatDateTime, formatEnumLabel } from "@/utils/display-format";
 
 const loading = ref(false);
 const creating = ref(false);
@@ -125,9 +126,9 @@ function resetForm() {
           <el-form label-position="top">
             <el-form-item label="支付渠道" required>
               <el-radio-group v-model="orderForm.channel">
-                <el-radio-button value="WECHAT">微信支付 (Native 扫码)</el-radio-button>
-                <el-radio-button value="ALIPAY">支付宝 (当面付)</el-radio-button>
-                <el-radio-button value="MOCK_SANDBOX">聚合沙箱测试渠道</el-radio-button>
+                <el-radio-button value="WECHAT">微信支付</el-radio-button>
+                <el-radio-button value="ALIPAY">支付宝</el-radio-button>
+                <el-radio-button value="MOCK_SANDBOX">沙箱测试</el-radio-button>
               </el-radio-group>
             </el-form-item>
 
@@ -200,7 +201,7 @@ function resetForm() {
               <div class="qr-tip-text">
                 <span class="amount-large">¥{{ currentOrder.amount.toFixed(2) }}</span>
                 <p>请使用手机扫描二维码完成支付</p>
-                <p class="channel-hint">当前支付通道：<strong>{{ currentOrder.channel }}</strong></p>
+                <p class="channel-hint">当前支付通道：<strong>{{ formatEnumLabel(currentOrder.channel) }}</strong></p>
               </div>
             </div>
 
@@ -213,7 +214,7 @@ function resetForm() {
                 :loading="simulating"
                 @click="handleMockSuccess"
               >
-                一键模拟用户扫码支付成功 (Mock Callback)
+                模拟支付成功
               </el-button>
               <el-button
                 v-else
@@ -221,7 +222,7 @@ function resetForm() {
                 plain
                 disabled
               >
-                ✓ 交易已完成 (支付时间: {{ currentOrder.paidAt || '刚刚' }})
+                交易已完成 ({{ currentOrder.paidAt ? formatDateTime(currentOrder.paidAt) : '刚刚' }})
               </el-button>
 
               <el-button :icon="Refresh" :loading="loading" @click="handleRefreshCurrentStatus">
@@ -242,35 +243,38 @@ function resetForm() {
       <div class="trade-history-panel mt-4">
         <BaseCard title="支付交易流水与结算对账台账">
           <el-table :data="tradeHistory" stripe border style="width: 100%">
-            <el-table-column type="index" label="#" width="50" align="center" />
-            <el-table-column prop="payTradeNo" label="平台支付流水号" min-width="180" show-overflow-tooltip />
-            <el-table-column prop="orderNo" label="商户业务单号" min-width="150" show-overflow-tooltip />
-            <el-table-column prop="amount" label="金额 (元)" width="96" align="right">
+            <el-table-column prop="payTradeNo" label="平台流水号" min-width="116" show-overflow-tooltip />
+            <el-table-column prop="orderNo" label="业务单号" min-width="102" show-overflow-tooltip />
+            <el-table-column prop="amount" label="金额" width="84" align="right">
               <template #default="{ row }">
                 <strong class="text-primary font-mono">¥{{ row.amount.toFixed(2) }}</strong>
               </template>
             </el-table-column>
-            <el-table-column prop="channel" label="支付渠道" width="96" align="center">
+            <el-table-column prop="channel" label="渠道" width="82" align="center">
               <template #default="{ row }">
                 <el-tag size="small" :type="row.channel === 'WECHAT' ? 'success' : 'primary'" effect="plain">
-                  {{ row.channel }}
+                  {{ formatEnumLabel(row.channel) }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="status" label="状态" width="94" align="center">
+            <el-table-column prop="status" label="状态" width="76" align="center">
               <template #default="{ row }">
                 <el-tag size="small" :type="row.status === 'SUCCESS' ? 'success' : row.status === 'REFUNDED' ? 'danger' : 'warning'">
-                  {{ row.status === 'SUCCESS' ? '支付成功' : row.status === 'REFUNDED' ? '已退款' : '待付款' }}
+                  {{ row.status === 'SUCCESS' ? '已支付' : row.status === 'REFUNDED' ? '已退款' : '待付款' }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="expireAt" label="过期时间" width="150" show-overflow-tooltip />
-            <el-table-column prop="paidAt" label="完成支付时间" width="150" show-overflow-tooltip>
+            <el-table-column prop="expireAt" label="过期时间" width="116" show-overflow-tooltip>
               <template #default="{ row }">
-                <span>{{ row.paidAt || '--' }}</span>
+                <span>{{ formatDateTime(row.expireAt, false) }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="操作与对账" width="125" align="center" fixed="right">
+            <el-table-column prop="paidAt" label="支付时间" width="116" show-overflow-tooltip>
+              <template #default="{ row }">
+                <span>{{ row.paidAt ? formatDateTime(row.paidAt, false) : "-" }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="76" align="center">
               <template #default="{ row }">
                 <el-button
                   v-if="row.status === 'SUCCESS'"
@@ -279,10 +283,10 @@ function resetForm() {
                   link
                   @click="handleRefund(row)"
                 >
-                  原路退款
+                  退款
                 </el-button>
-                <span v-else-if="row.status === 'REFUNDED'" class="text-xs text-gray-400">已全额退款</span>
-                <span v-else class="text-xs text-gray-400">等待支付</span>
+                <span v-else-if="row.status === 'REFUNDED'" class="text-xs text-gray-400">已退</span>
+                <span v-else class="text-xs text-gray-400">待付</span>
               </template>
             </el-table-column>
           </el-table>

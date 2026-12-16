@@ -246,8 +246,8 @@ onMounted(() => void loadAll());
 <template>
   <div v-loading="loading" class="re-feed-ai-hub">
     <el-tabs v-model="activeTab" type="border-card">
-      <!-- 1. 信息流 30 万 ROI 归因与止损看板 -->
-      <el-tab-pane label="① 信息流 ROI 归因与止损" name="roi">
+      <!-- 1. 信息流投放投产归因与止损 -->
+      <el-tab-pane label="投放分析" name="roi">
         <div class="hub-top-bar">
           <el-alert
             v-if="roi"
@@ -257,81 +257,81 @@ onMounted(() => void loadAll());
             :closable="false"
             style="flex: 1"
           />
-          <el-button v-if="isCompanyAdmin" type="primary" @click="openBudgetModal()">+ 录入/调整投放花费</el-button>
+          <el-button v-if="isCompanyAdmin" type="primary" @click="openBudgetModal()">+ 录入/调整花费</el-button>
         </div>
 
         <el-row v-if="roi" :gutter="12" style="margin: 12px 0">
           <el-col :xs="12" :md="6">
             <el-card shadow="never" class="kpi-card">
-              <div class="k-lbl">本月信息流总花费 ({{ roi.budgetMonth }})</div>
+              <div class="k-lbl">当月总花费 ({{ roi.budgetMonth }})</div>
               <div class="k-val">{{ fmtMoney(roi.totalMonthlySpend) }}</div>
               <div class="k-sub">共 {{ roi.channels.length }} 个在投计划</div>
             </el-card>
           </el-col>
           <el-col :xs="12" :md="6">
             <el-card shadow="never" class="kpi-card">
-              <div class="k-lbl">信息流总线索 / 单条均价 (CPL)</div>
+              <div class="k-lbl">线索总量 / 单条均价</div>
               <div class="k-val">{{ roi.totalLeads }} 条</div>
               <div class="k-sub">综合均价 {{ fmtMoney(roi.avgCostPerLead) }} / 条</div>
             </el-card>
           </el-col>
           <el-col :xs="12" :md="6">
             <el-card shadow="never" class="kpi-card">
-              <div class="k-lbl">当前成单 / 转化率 / 单均获客成本</div>
+              <div class="k-lbl">成单量 / 转化率</div>
               <div class="k-val danger">{{ roi.totalDeals }} 单 ({{ roi.overallConversionPct }}%)</div>
-              <div class="k-sub">单均获客成本 {{ fmtMoney(roi.avgCostPerDeal) }} / 单</div>
+              <div class="k-sub">单均获客成本 {{ fmtMoney(roi.avgCostPerDeal) }}</div>
             </el-card>
           </el-col>
           <el-col :xs="12" :md="6">
             <el-card shadow="never" class="kpi-card">
-              <div class="k-lbl">AI 提效目标转化率 & 预计增量</div>
+              <div class="k-lbl">目标转化率与预计增量</div>
               <div class="k-val ok">{{ roi.targetConversionPct }}% (+{{ roi.projectedExtraDeals }} 单/月)</div>
-              <div class="k-sub">同等预算单均获客成本可压降 35%~45%</div>
+              <div class="k-sub">同等预算获客成本可压降 35%~45%</div>
             </el-card>
           </el-col>
         </el-row>
 
         <el-table :data="roi?.channels || []" size="small" border>
-          <el-table-column label="投放计划 / 平台" min-width="200">
+          <el-table-column label="投放计划" min-width="148" show-overflow-tooltip>
             <template #default="{ row }">
               <strong>{{ row.channelName }}</strong>
-              <div class="muted">{{ row.platformName }} · {{ row.channelCode }}</div>
+              <div class="muted">{{ row.platformName }}</div>
             </template>
           </el-table-column>
-          <el-table-column label="月花费 / 线索数" width="150">
+          <el-table-column label="花费 / 线索" width="128">
             <template #default="{ row }">
               <div><strong>{{ fmtMoney(row.monthlySpend) }}</strong></div>
-              <div class="muted">{{ row.totalLeads }} 条 (均价 {{ fmtMoney(row.costPerLead) }})</div>
+              <div class="muted">{{ row.totalLeads }}条 · {{ fmtMoney(row.costPerLead) }}/条</div>
             </template>
           </el-table-column>
-          <el-table-column label="真实接通 / 有效通时率" width="165">
+          <el-table-column label="接通 / 有效通时" width="118">
             <template #default="{ row }">
               <div>接通 {{ row.connectRatePct }}%</div>
-              <div class="muted">有效通时(≥30秒) {{ row.validCallRatePct }}%</div>
+              <div class="muted">有效 {{ row.validCallRatePct }}%</div>
             </template>
           </el-table-column>
-          <el-table-column label="AI 真意向率" width="110">
+          <el-table-column label="意向率" width="76" align="center">
             <template #default="{ row }">
               <strong :style="{ color: row.highIntentRatePct >= 20 ? '#16a34a' : row.highIntentRatePct < 10 ? '#dc2626' : '#d97706' }">
                 {{ row.highIntentRatePct }}%
               </strong>
             </template>
           </el-table-column>
-          <el-table-column label="成单 / 单均成本(CAC)" width="155">
+          <el-table-column label="成单 / 获客成本" width="118">
             <template #default="{ row }">
-              <div><strong>{{ row.dealCount }} 单</strong> (带看 {{ row.visitCount }})</div>
-              <div class="muted">CAC {{ fmtMoney(row.costPerDeal) }}</div>
+              <div><strong>{{ row.dealCount }} 单</strong> (带看{{ row.visitCount }})</div>
+              <div class="muted">成本 {{ fmtMoney(row.costPerDeal) }}</div>
             </template>
           </el-table-column>
-          <el-table-column label="AI 投放止损/扩量决策" min-width="270">
+          <el-table-column label="AI 投放建议" min-width="175">
             <template #default="{ row }">
-              <el-tag :type="row.aiDecisionType" size="small" effect="dark" style="margin-bottom: 4px">
+              <el-tag :type="row.aiDecisionType" size="small" effect="plain" style="margin-bottom: 4px">
                 {{ row.aiDecision }}
               </el-tag>
               <div style="font-size: 12px; color: #334155">{{ row.aiReason }}</div>
             </template>
           </el-table-column>
-          <el-table-column v-if="isCompanyAdmin" label="操作" width="85" fixed="right">
+          <el-table-column v-if="isCompanyAdmin" label="操作" width="74" align="center">
             <template #default="{ row }">
               <el-button size="small" link type="primary" @click="openBudgetModal(row)">调预算</el-button>
             </template>
@@ -339,8 +339,8 @@ onMounted(() => void loadAll());
         </el-table>
       </el-tab-pane>
 
-      <!-- 2. 黄金 5 分钟首呼抢救 + 销冠赛马配客 -->
-      <el-tab-pane :label="`② 黄金5分钟首呼抢救 (${rescue?.totalAtRisk || 0})`" name="rescue">
+      <!-- 2. 黄金 5 分钟首呼抢救 -->
+      <el-tab-pane :label="`5分钟首呼 (${rescue?.totalAtRisk || 0})`" name="rescue">
         <el-alert
           v-if="rescue"
           :title="rescue.aiSummary"
@@ -383,7 +383,7 @@ onMounted(() => void loadAll());
               <div class="muted" style="margin-top: 3px">{{ row.rescueStatus }}</div>
             </template>
           </el-table-column>
-          <el-table-column label="当前归属 → AI 推荐抢救销冠" min-width="215">
+          <el-table-column label="归属与改派建议" min-width="190">
             <template #default="{ row }">
               <div>当前：<strong>{{ row.ownerUserName }}</strong></div>
               <div style="color: #2563eb; font-size: 12px">建议改派：<strong>{{ row.recommendedAdvisorName }}</strong> ({{ row.recommendedReason }})</div>
@@ -416,7 +416,7 @@ onMounted(() => void loadAll());
       </el-tab-pane>
 
       <!-- 3. AI 听录音/读微信自动 A+ 必成客分级 -->
-      <el-tab-pane :label="`③ 录音微信自动 A+ 必成榜 (${grading?.aPlusCount || 0})`" name="grading">
+      <el-tab-pane :label="`意向评级 (${grading?.aPlusCount || 0})`" name="grading">
         <el-alert
           v-if="grading"
           :title="grading.aiSummary"
@@ -482,7 +482,7 @@ onMounted(() => void loadAll());
       </el-tab-pane>
 
       <!-- 4. 沉睡老客 AI 二次淘金唤醒 -->
-      <el-tab-pane label="④ 沉睡老客 AI 二次淘金" name="wakeup">
+      <el-tab-pane label="老客唤醒" name="wakeup">
         <el-card shadow="never" style="margin-bottom: 12px; background: #f8fafc">
           <div class="wakeup-bar">
             <el-select v-model="wakeupQuery.triggerType" style="width: 210px">
@@ -545,7 +545,7 @@ onMounted(() => void loadAll());
       </el-tab-pane>
 
       <!-- 5. 团队纵向录音基因库：高频抗性 TOP 榜 + 销冠金句库 + 顾问辅导矩阵 -->
-      <el-tab-pane label="⑤ 录音销冠基因与抗性库" name="playbook">
+      <el-tab-pane label="抗性话术库" name="playbook">
         <el-alert
           v-if="playbook"
           :title="playbook.aiPlaybookSummary"
@@ -612,12 +612,12 @@ onMounted(() => void loadAll());
       </el-tab-pane>
 
       <!-- 6. 多模型统一 AI 分析标准与底层话术知识库 -->
-      <el-tab-pane label="⑥ AI分析标准与底层话术库" name="standards">
+      <el-tab-pane label="规则配置" name="standards">
         <ReAiStandardsConfigPanel />
       </el-tab-pane>
 
       <!-- 7. AI 邀约带看攻坚（真实把客户约出来完成带看） -->
-      <el-tab-pane :label="`⑦ AI邀约带看攻坚 (${visitRadar?.readyToPushCount || 0})`" name="visit">
+      <el-tab-pane :label="`带看攻坚 (${visitRadar?.readyToPushCount || 0})`" name="visit">
         <el-alert
           v-if="visitRadar"
           :title="visitRadar.aiSummary"

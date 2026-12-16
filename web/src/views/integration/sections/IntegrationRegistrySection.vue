@@ -4,6 +4,7 @@ import type { DatasourceRow } from "@/api/modules/integration";
 import BaseStatusTag from "@/components/base/BaseStatusTag.vue";
 import ProTable, { type ProTableColumn } from "@/components/pro/ProTable.vue";
 import SchemaForm, { type SchemaField } from "@/components/pro/SchemaForm.vue";
+import { formatEnumLabel } from "@/utils/display-format";
 
 const props = defineProps<{
   query: Record<string, string>;
@@ -36,18 +37,22 @@ const queryModel = computed({
 
     <ProTable
       title="接入台账"
-      subtitle="统一登记数据源、连通性和检测状态，避免接入配置散落在各业务系统。"
       :loading="loading"
       :columns="columns"
       :data="rows"
-      selectable
       empty-title="当前没有接入对象"
-      empty-description="可以先新增数据源，或导入接入清单快速建立连接台账。"
+      empty-description="可新增数据源或批量导入建立台账"
     >
       <template #toolbar>
-        <el-button @click="handleProbeAll?.()">全量连通探测</el-button>
+        <el-button @click="handleProbeAll?.()">全量探测</el-button>
         <el-button @click="openImportDialog">批量导入</el-button>
         <el-button type="primary" @click="openCreateDialog">新增数据源</el-button>
+      </template>
+      <template #type="{ row }">
+        <span>{{ formatEnumLabel(row.type) }}</span>
+      </template>
+      <template #usageType="{ row }">
+        <span>{{ formatEnumLabel(row.usageType) }}</span>
       </template>
       <template #testStatus="{ row }">
         <BaseStatusTag :status="row.testStatus" />
@@ -56,7 +61,7 @@ const queryModel = computed({
         <BaseStatusTag :status="row.status" />
       </template>
       <template #actions="{ row }">
-        <el-button link type="primary" size="small" @click="handleProbeRow?.(row)">连通探测</el-button>
+        <el-button link type="primary" size="small" @click="handleProbeRow?.(row)">探测</el-button>
       </template>
     </ProTable>
   </section>

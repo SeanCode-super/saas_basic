@@ -18,6 +18,7 @@ import {
 } from "@/api/modules/integration";
 import { http } from "@/api/http";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
+import { formatDateTime } from "@/utils/display-format";
 
 const loading = ref(false);
 const rows = ref<OpenAppRow[]>([]);
@@ -226,7 +227,7 @@ onMounted(() => {
       </div>
       <div class="header-actions">
         <el-button :icon="Promotion" @click="() => openHmacDebugger()">
-          在线 HMAC 调试器
+          在线签名调试
         </el-button>
         <el-button type="primary" :icon="Plus" @click="openCreateDialog">
           新建接入应用
@@ -239,57 +240,54 @@ onMounted(() => {
       <template #header>
         <div class="card-header-row">
           <span>应用凭证接入台账</span>
-          <el-button :icon="Refresh" circle size="small" @click="loadData" />
         </div>
       </template>
 
       <el-table v-loading="loading" :data="rows" border stripe style="width: 100%">
-        <el-table-column prop="appName" label="应用名称" min-width="140" />
-        <el-table-column prop="appKey" label="AppKey" width="220">
+        <el-table-column prop="appName" label="应用名称" min-width="112" show-overflow-tooltip />
+        <el-table-column prop="appKey" label="应用标识" min-width="116" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="mono-code">{{ row.appKey }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="AppSecret 秘钥" width="160" align="center">
+        <el-table-column label="秘钥" width="72" align="center">
           <template #default="{ row }">
             <el-button
               link
               type="primary"
-              :icon="Lock"
+              size="small"
               @click="
                 activeSecret = { appName: row.appName, appKey: row.appKey, appSecret: row.appSecret };
                 secretDialogVisible = true;
               "
             >
-              查看秘钥
+              查看
             </el-button>
           </template>
         </el-table-column>
-        <el-table-column prop="rateLimit" label="流控上限" width="110" align="center">
+        <el-table-column prop="rateLimit" label="流控" width="78" align="center">
           <template #default="{ row }">
-            <el-tag size="small" type="info">{{ row.rateLimit }} QPS</el-tag>
+            <el-tag size="small" type="info">{{ row.rateLimit }}/秒</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="status" label="状态" width="100" align="center">
+        <el-table-column prop="status" label="状态" width="68" align="center">
           <template #default="{ row }">
             <el-tag :type="row.status === 'ENABLED' ? 'success' : 'danger'" size="small">
-              {{ row.status === "ENABLED" ? "启用中" : "已禁用" }}
+              {{ row.status === "ENABLED" ? "启用" : "禁用" }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="remark" label="备注说明" min-width="150" show-overflow-tooltip />
-        <el-table-column prop="createdAt" label="接入时间" width="170" />
-        <el-table-column label="操作" min-width="220">
+        <el-table-column prop="remark" label="备注" min-width="88" show-overflow-tooltip />
+        <el-table-column prop="createdAt" label="接入时间" width="118" show-overflow-tooltip>
           <template #default="{ row }">
-            <el-button link type="primary" :icon="Promotion" @click="openHmacDebugger(row)">
-              联调
-            </el-button>
-            <el-button link type="warning" :icon="Key" @click="handleRegenerateSecret(row)">
-              重置秘钥
-            </el-button>
-            <el-button link type="danger" :icon="Delete" @click="handleDeleteApp(row)">
-              删除
-            </el-button>
+            <span>{{ formatDateTime(row.createdAt, false) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="128" align="center">
+          <template #default="{ row }">
+            <el-button link type="primary" size="small" @click="openHmacDebugger(row)">联调</el-button>
+            <el-button link type="warning" size="small" @click="handleRegenerateSecret(row)">重置</el-button>
+            <el-button link type="danger" size="small" @click="handleDeleteApp(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -298,7 +296,7 @@ onMounted(() => {
     <!-- Create/Edit WorkspacePanel -->
     <WorkspacePanel
       v-model="dialogVisible"
-      :title="form.id ? '编辑开放应用' : '新建 Open API 接入应用'"
+      :title="form.id ? '编辑开放应用' : '新建接入应用'"
       width="560px"
     >
       <el-form label-position="top">
@@ -353,7 +351,7 @@ onMounted(() => {
     <!-- Online HMAC Debugger Drawer -->
     <el-drawer
       v-model="debugDrawerVisible"
-      title="在线 HMAC-SHA256 签名调试器"
+      title="在线签名调试器"
       size="560px"
       :destroy-on-close="true"
     >

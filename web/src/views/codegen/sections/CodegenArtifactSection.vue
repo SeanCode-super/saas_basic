@@ -164,8 +164,8 @@ onMounted(() => {
         <!-- 右侧代码透视与一键操作 -->
         <div class="artifact-code-view">
           <div class="code-view-header">
-            <span class="code-view-path">{{ generatedFiles[activeFileIndex]?.path }}</span>
-            <el-button size="small" :icon="DocumentCopy" plain @click="handleCopyCurrentFile">复制代码</el-button>
+            <span class="code-view-path" :title="generatedFiles[activeFileIndex]?.path">{{ generatedFiles[activeFileIndex]?.path }}</span>
+            <el-button size="small" :icon="DocumentCopy" plain class="code-copy-btn" @click="handleCopyCurrentFile">复制代码</el-button>
           </div>
           <div class="code-view-body">
             <pre><code>{{ generatedFiles[activeFileIndex]?.code }}</code></pre>
@@ -246,7 +246,7 @@ onMounted(() => {
 
 .artifact-layout {
   display: grid;
-  grid-template-columns: 310px minmax(0, 1fr);
+  grid-template-columns: 250px minmax(0, 1fr);
   gap: 14px;
   height: calc(100vh - 225px);
   min-height: 560px;
@@ -334,15 +334,26 @@ onMounted(() => {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 8px 16px;
+    gap: 12px;
+    padding: 8px 14px;
     background: #1e293b;
     border-bottom: 1px solid #334155;
     flex-shrink: 0;
+    min-width: 0;
 
     .code-view-path {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 12px;
-      color: #475569;
+      color: #cbd5e1;
+    }
+
+    .code-copy-btn {
+      flex-shrink: 0;
     }
   }
 

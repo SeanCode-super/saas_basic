@@ -20,6 +20,7 @@ import {
   type SequenceRuleItem
 } from "@/api/modules/system";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
+import { formatEnumLabel } from "@/utils/display-format";
 
 defineProps<{
   sequencePolicy: {
@@ -139,7 +140,7 @@ onMounted(() => {
         <div class="telemetry-item">
           <span class="telemetry-icon purple"><el-icon><RefreshRight /></el-icon></span>
           <span class="telemetry-label">重置周期</span>
-          <strong class="telemetry-val">{{ sequencePolicy.resetCycle }}</strong>
+          <strong class="telemetry-val">{{ formatEnumLabel(sequencePolicy.resetCycle) }}</strong>
         </div>
         <div class="telemetry-divider" />
         <div class="telemetry-item">
@@ -188,15 +189,15 @@ onMounted(() => {
               <el-col :span="6">
                 <el-form-item label="自增序列重置周期">
                   <el-select v-model="sequencePolicy.resetCycle" style="width: 100%">
-                    <el-option label="按日重置 (DAILY)" value="DAILY" />
-                    <el-option label="按月重置 (MONTHLY)" value="MONTHLY" />
-                    <el-option label="按年重置 (YEARLY)" value="YEARLY" />
-                    <el-option label="永不重置 (NEVER)" value="NEVER" />
+                    <el-option label="按日重置" value="DAILY" />
+                    <el-option label="按月重置" value="MONTHLY" />
+                    <el-option label="按年重置" value="YEARLY" />
+                    <el-option label="永不重置" value="NEVER" />
                   </el-select>
                 </el-form-item>
               </el-col>
               <el-col :span="6">
-                <el-form-item label="自增补零长度 (Length)">
+                <el-form-item label="自增补零长度">
                   <el-input-number v-model="sequencePolicy.sequenceLength" :min="4" :max="18" style="width: 100%" />
                 </el-form-item>
               </el-col>
@@ -217,42 +218,42 @@ onMounted(() => {
       </template>
 
       <el-table v-loading="loading" :data="sequenceRules" border stripe style="width: 100%">
-        <el-table-column prop="code" label="规则编码" width="140" />
-        <el-table-column prop="name" label="业务规则名称" min-width="160">
+        <el-table-column prop="code" label="规则编码" width="118" show-overflow-tooltip />
+        <el-table-column prop="name" label="规则名称" min-width="120" show-overflow-tooltip>
           <template #default="{ row }">
             <span style="font-weight: 600; color: #0f172a">{{ row.name }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="prefix" label="前缀" width="90">
+        <el-table-column prop="prefix" label="前缀" width="76" align="center">
           <template #default="{ row }">
             <el-tag size="small">{{ row.prefix }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="pattern" label="模板通配符表达式" min-width="220">
+        <el-table-column prop="pattern" label="编号模板" min-width="145" show-overflow-tooltip>
           <template #default="{ row }">
             <code class="seq-code">{{ row.pattern }}</code>
           </template>
         </el-table-column>
-        <el-table-column prop="resetCycle" label="重置周期" width="100">
+        <el-table-column prop="resetCycle" label="重置周期" width="88" align="center">
           <template #default="{ row }">
-            <el-tag size="small" type="info">{{ row.resetCycle }}</el-tag>
+            <el-tag size="small" type="info">{{ formatEnumLabel(row.resetCycle) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="currentSeq" label="当前计数值" width="110" align="center">
+        <el-table-column prop="currentSeq" label="当前值" width="76" align="center">
           <template #default="{ row }">
             <span style="font-weight: 700; color: #2563eb">{{ row.currentSeq }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="sample" label="当前最新生成样例" min-width="210">
+        <el-table-column prop="sample" label="生成样例" min-width="145" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="seq-code" style="color: #16a34a">{{ row.sample }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="动作演练与配置" min-width="250">
+        <el-table-column label="操作" width="166" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" :icon="MagicStick" @click="handleGenerateNext(row)">发号测试</el-button>
-            <el-button link type="warning" :icon="RefreshRight" @click="handleResetCounter(row)">归零重置</el-button>
-            <el-button link type="primary" @click="handleEditRule(row)">配置</el-button>
+            <el-button link type="primary" size="small" @click="handleGenerateNext(row)">发号</el-button>
+            <el-button link type="warning" size="small" @click="handleResetCounter(row)">重置</el-button>
+            <el-button link type="primary" size="small" @click="handleEditRule(row)">配置</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -271,7 +272,7 @@ onMounted(() => {
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="日期格式 (Date Pattern)">
+            <el-form-item label="日期格式">
               <el-input v-model="editingRule.datePattern" placeholder="如 yyyyMMdd 或 yyyy" />
             </el-form-item>
           </el-col>

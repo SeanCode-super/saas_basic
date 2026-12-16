@@ -158,35 +158,12 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="fc-kpi-grid">
-      <div class="fc-kpi-card" @click="statusFilter = 'ALL'">
-        <span class="kpi-label">总报备记录</span>
-        <span class="kpi-val">{{ stats.total }}</span>
-      </div>
-      <div class="fc-kpi-card green" @click="statusFilter = 'ACTIVE'">
-        <span class="kpi-label">有效保护中</span>
-        <span class="kpi-val">{{ stats.active }}</span>
-      </div>
-      <div class="fc-kpi-card amber" @click="statusFilter = 'EXPIRING_SOON'">
-        <span class="kpi-label">48h 即将到期</span>
-        <span class="kpi-val">{{ stats.expiring }}</span>
-      </div>
-      <div class="fc-kpi-card red" @click="statusFilter = 'EXPIRED'">
-        <span class="kpi-label">已过期需续报</span>
-        <span class="kpi-val">{{ stats.expired }}</span>
-      </div>
-      <div class="fc-kpi-card blue" @click="statusFilter = 'VISITED'">
-        <span class="kpi-label">已到访确客</span>
-        <span class="kpi-val">{{ stats.visited }}</span>
-      </div>
-    </div>
-
     <div class="fc-toolbar">
       <el-input
         v-model="keyword"
-        placeholder="搜索楼盘名称 / 客户姓名 / 脱敏手机 / 渠道顾问 / 报备对接人"
+        placeholder="搜索楼盘 / 客户 / 手机号 / 顾问"
         clearable
-        style="width: 340px"
+        style="width: 260px"
       />
       <el-radio-group v-model="statusFilter" size="small">
         <el-radio-button value="ALL">全部 ({{ stats.total }})</el-radio-button>
@@ -198,38 +175,42 @@ onMounted(() => {
     </div>
 
     <el-table v-loading="loading" :data="filteredRows" border stripe style="width: 100%">
-      <el-table-column label="报备楼盘与对接人" min-width="200">
+      <el-table-column label="报备楼盘与对接人" min-width="155" show-overflow-tooltip>
         <template #default="{ row }">
           <div class="cell-main">{{ row.projectName }}</div>
           <div class="cell-sub">对接：{{ row.filingContactName || "-" }} {{ row.filingContactPhone || "" }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="客户信息" min-width="150">
+      <el-table-column label="客户信息" min-width="120" show-overflow-tooltip>
         <template #default="{ row }">
           <div class="cell-main">{{ row.customerName || "-" }}</div>
           <div class="cell-sub">{{ row.customerPhoneMasked || "未留号码" }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="渠道顾问" min-width="130">
+      <el-table-column label="渠道顾问" width="112" show-overflow-tooltip>
         <template #default="{ row }">
           <div class="cell-main">{{ row.advisorName || "-" }}</div>
           <div class="cell-sub">{{ row.advisorPhone || "" }}</div>
         </template>
       </el-table-column>
-      <el-table-column prop="expectedVisitAt" label="预计到访" width="150" />
-      <el-table-column label="保护期倒计时" width="175">
+      <el-table-column label="预计到访" width="124">
+        <template #default="{ row }">
+          <span>{{ row.expectedVisitAt ? String(row.expectedVisitAt).replace("T", " ").slice(0, 16) : "-" }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="保护期状态" width="152">
         <template #default="{ row }">
           <el-tag :type="tagType(row.effectiveStatus)" size="small">
             {{ row.statusLabel }} · {{ row.countdownText }}
           </el-tag>
-          <div class="cell-sub" style="margin-top: 4px">至 {{ row.expiresAt }}</div>
+          <div class="cell-sub" style="margin-top: 4px">至 {{ row.expiresAt ? String(row.expiresAt).replace("T", " ").slice(5, 16) : "-" }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="240" fixed="right">
+      <el-table-column label="操作" width="186" align="center">
         <template #default="{ row }">
-          <el-button size="small" type="primary" link @click="copyText(row.filingText)">复制微信文案</el-button>
-          <el-button v-if="row.effectiveStatus !== 'VISITED'" size="small" type="warning" link @click="handleRenew(row)">续报备</el-button>
-          <el-button v-if="row.effectiveStatus !== 'VISITED'" size="small" type="success" link @click="handleVisited(row)">确认到访</el-button>
+          <el-button size="small" type="primary" link @click="copyText(row.filingText)">复制文案</el-button>
+          <el-button v-if="row.effectiveStatus !== 'VISITED'" size="small" type="warning" link @click="handleRenew(row)">续报</el-button>
+          <el-button v-if="row.effectiveStatus !== 'VISITED'" size="small" type="success" link @click="handleVisited(row)">确客</el-button>
         </template>
       </el-table-column>
     </el-table>

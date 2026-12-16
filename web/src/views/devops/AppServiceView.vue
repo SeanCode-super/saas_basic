@@ -33,6 +33,7 @@ import {
 } from "@element-plus/icons-vue";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
 import DevopsArtifactPanel from "./components/DevopsArtifactPanel.vue";
+import { formatEnumLabel, maskHostPath } from "@/utils/display-format";
 import {
   fetchAppServices,
   startAppService,
@@ -124,7 +125,7 @@ const SERVICE_TEMPLATES: ServiceTemplate[] = [
     serviceType: "JAR",
     driverType: "HOST_PROCESS",
     defaultPort: 8086,
-    workDir: "/Users/shenzhidan/ideaProject/saas_basics/server",
+    workDir: "./server",
     startCmdTpl: (code, port) => `java -Dfile.encoding=UTF-8 -Dserver.port=${port} -jar ${code}/target/${code}-0.1.0-SNAPSHOT.jar`,
     buildCmdTpl: (code) => `mvn clean package -DskipTests -pl ${code} -am`,
     healthUrlTpl: (code, port) => `http://127.0.0.1:${port}/actuator/health`,
@@ -140,7 +141,7 @@ const SERVICE_TEMPLATES: ServiceTemplate[] = [
     serviceType: "NODE",
     driverType: "HOST_PROCESS",
     defaultPort: 9528,
-    workDir: "/Users/shenzhidan/ideaProject/saas_basics/web",
+    workDir: "./web",
     startCmdTpl: (code, port) => `npm run dev -- --port ${port}`,
     buildCmdTpl: () => `npm run build`,
     healthUrlTpl: (code, port) => `http://127.0.0.1:${port}`,
@@ -156,7 +157,7 @@ const SERVICE_TEMPLATES: ServiceTemplate[] = [
     serviceType: "SCRIPT",
     driverType: "HOST_PROCESS",
     defaultPort: 8000,
-    workDir: "/Users/shenzhidan/ideaProject/saas_basics",
+    workDir: ".",
     startCmdTpl: (code, port) => `python3 -m uvicorn app:app --host 0.0.0.0 --port ${port}`,
     buildCmdTpl: () => `pip install -r requirements.txt`,
     healthUrlTpl: (code, port) => `http://127.0.0.1:${port}/docs`,
@@ -172,7 +173,7 @@ const SERVICE_TEMPLATES: ServiceTemplate[] = [
     serviceType: "SCRIPT",
     driverType: "HOST_PROCESS",
     defaultPort: 8090,
-    workDir: "/Users/shenzhidan/ideaProject/saas_basics",
+    workDir: ".",
     startCmdTpl: (code, port) => `./${code} -port ${port}`,
     buildCmdTpl: (code) => `go build -o ${code} main.go`,
     healthUrlTpl: (code, port) => `http://127.0.0.1:${port}/health`,
@@ -204,7 +205,7 @@ const SERVICE_TEMPLATES: ServiceTemplate[] = [
     serviceType: "SCRIPT",
     driverType: "HOST_PROCESS",
     defaultPort: 8088,
-    workDir: "/Users/shenzhidan/ideaProject/saas_basics",
+    workDir: ".",
     startCmdTpl: () => ``,
     buildCmdTpl: () => ``,
     healthUrlTpl: (code, port) => `http://127.0.0.1:${port}`,
@@ -1046,7 +1047,7 @@ onUnmounted(() => {
               <div class="title-line">
                 <h2 class="main-title">服务编排与发布中台</h2>
                 <el-tag type="primary" size="small" effect="plain" class="driver-tag">
-                  双模驱动 · 敏捷 DevOps
+                  进程 / 容器双模驱动
                 </el-tag>
               </div>
             </div>
@@ -1113,7 +1114,7 @@ onUnmounted(() => {
             <span>编排驱动引擎</span>
           </div>
           <div class="stat-val text-engine">
-            ProcessTree + Docker
+            进程 + 容器
           </div>
         </div>
       </div>
@@ -1179,7 +1180,7 @@ onUnmounted(() => {
                 <div class="name-row">
                   <h3 class="service-name-text">{{ service.serviceName }}</h3>
                   <el-tag size="small" type="info" class="code-tag font-mono">{{ service.serviceCode }}</el-tag>
-                  <el-tag size="small" type="primary" effect="plain" class="driver-tag">{{ service.driverType }}</el-tag>
+                  <el-tag size="small" type="primary" effect="plain" class="driver-tag">{{ formatEnumLabel(service.driverType) }}</el-tag>
                 </div>
                 <div class="service-remark-text" :title="service.remark">
                   {{ service.remark || '暂无描述' }}
@@ -1223,8 +1224,8 @@ onUnmounted(() => {
               <span class="cell-label">端口 / 探针</span>
               <div class="cell-val">
                 <span class="font-mono font-bold">{{ service.port ? `:${service.port}` : '无' }}</span>
-                <el-tag v-if="service.portListening" type="success" size="small" effect="dark" class="port-tag">LISTENING</el-tag>
-                <el-tag v-else type="info" size="small" effect="plain" class="port-tag">STOPPED</el-tag>
+                <el-tag v-if="service.portListening" type="success" size="small" effect="plain" class="port-tag">监听中</el-tag>
+                <el-tag v-else type="info" size="small" effect="plain" class="port-tag">未监听</el-tag>
               </div>
             </div>
 
@@ -1265,12 +1266,12 @@ onUnmounted(() => {
               </div>
             </template>
             <template v-else>
-              <div class="strip-left" :title="service.workDir">
+              <div class="strip-left" :title="maskHostPath(service.workDir)">
                 <el-icon class="mr-1 text-slate-400"><Folder /></el-icon>
-                <span class="font-mono strip-text">{{ service.workDir }}</span>
+                <span class="font-mono strip-text">{{ maskHostPath(service.workDir) }}</span>
               </div>
               <div class="strip-right font-mono" v-if="service.artifactPath">
-                {{ service.artifactPath.split('/').pop() }}
+                制品已配置
               </div>
             </template>
           </div>

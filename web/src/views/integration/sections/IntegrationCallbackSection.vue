@@ -14,6 +14,7 @@ import {
 } from "@element-plus/icons-vue";
 import BaseCard from "@/components/base/BaseCard.vue";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
+import { formatDateTime } from "@/utils/display-format";
 import {
   createWebhookSubscription,
   deleteWebhookSubscription,
@@ -176,8 +177,8 @@ onMounted(() => {
         <div class="telemetry-divider" />
         <div class="telemetry-item">
           <span class="telemetry-icon purple"><el-icon><Key /></el-icon></span>
-          <span class="telemetry-label">协议 & 签名</span>
-          <strong class="telemetry-val">CloudEvents 1.0 · HMAC-SHA256</strong>
+          <span class="telemetry-label">签名方式</span>
+          <strong class="telemetry-val">标准事件签名</strong>
         </div>
       </div>
 
@@ -185,12 +186,9 @@ onMounted(() => {
         <el-button type="primary" size="small" :icon="Plus" @click="createDialogVisible = true">
           新建订阅
         </el-button>
-        <el-button link size="small" :icon="Refresh" :loading="loading" @click="loadWebhookCenter">
-          刷新
-        </el-button>
         <el-button link type="primary" size="small" @click="policyExpanded = !policyExpanded">
           <el-icon><Setting /></el-icon>
-          <span>{{ policyExpanded ? '收起投递策略' : '配置投递策略' }}</span>
+          <span>{{ policyExpanded ? '收起策略' : '投递策略' }}</span>
         </el-button>
       </div>
     </div>
@@ -210,10 +208,7 @@ onMounted(() => {
         <BaseCard tone="soft">
           <template #header>
             <div class="panel-header-flex">
-              <div>
-                <h4 style="margin: 0; font-size: 14px; font-weight: 600; color: #0f172a">Webhook 回调投递策略与重试基准</h4>
-                <p style="margin: 2px 0 0; font-size: 12px; color: #64748b">所有对外 Webhook 投递实行 CloudEvents 1.0 信封格式、SSRF 出站防护与 X-Webhook-Signature-256 验签。</p>
-              </div>
+              <h4 style="margin: 0; font-size: 14px; font-weight: 600; color: #0f172a">回调投递策略与重试基准</h4>
               <el-button type="primary" size="small" @click="savePolicy('回调投递策略已保存')">保存回调策略</el-button>
             </div>
           </template>
@@ -228,9 +223,9 @@ onMounted(() => {
               </el-form-item>
             </div>
             <div class="policy-toggle-stack">
-              <el-switch v-model="webhookPolicy.signRequest" active-text="启用 HMAC-SHA256 请求签名 (X-Webhook-Signature-256)" />
-              <el-switch v-model="webhookPolicy.deduplicateEvent" active-text="启用 24 小时 CloudEvents ID 幂等去重" />
-              <el-switch v-model="webhookPolicy.deadLetterQueue" active-text="重试衰竭后自动存入死信队列 (DLQ)" />
+              <el-switch v-model="webhookPolicy.signRequest" active-text="启用请求签名校验" />
+              <el-switch v-model="webhookPolicy.deduplicateEvent" active-text="启用 24 小时事件幂等去重" />
+              <el-switch v-model="webhookPolicy.deadLetterQueue" active-text="重试失败后转入失败重试队列" />
             </div>
           </el-form>
         </BaseCard>
@@ -241,39 +236,32 @@ onMounted(() => {
     <el-card shadow="never" class="table-card">
       <template #header>
         <div class="panel-header-flex">
-          <div>
-            <h3 style="margin: 0; font-size: 15px; font-weight: 700; color: #0f172a">CloudEvents 1.0 出站订阅配置</h3>
-            <p style="margin: 2px 0 0; font-size: 12px; color: #64748b">管理租户级 Webhook 接收端点与签名密钥，支持一键发起实时 Ping 测试投递。</p>
-          </div>
+          <h3 style="margin: 0; font-size: 15px; font-weight: 700; color: #0f172a">回调订阅配置</h3>
           <el-tag size="small" type="info">{{ subscriptions.length }} 个活跃订阅</el-tag>
         </div>
       </template>
 
-      <el-table :data="subscriptions" stripe style="width: 100%" empty-text="暂无 Webhook 订阅，点击右上角「新建订阅」快速接入">
-        <el-table-column prop="subscriptionName" label="订阅名称" min-width="150" />
-        <el-table-column prop="targetUrl" label="目标端点 URL" min-width="240">
+      <el-table :data="subscriptions" stripe style="width: 100%" empty-text="暂无回调订阅，点击右上角「新建订阅」快速接入">
+        <el-table-column prop="subscriptionName" label="订阅名称" min-width="116" show-overflow-tooltip />
+        <el-table-column prop="targetUrl" label="接收地址" min-width="180" show-overflow-tooltip>
           <template #default="{ row }">
             <code class="mono-url">{{ row.targetUrl }}</code>
           </template>
         </el-table-column>
-        <el-table-column prop="eventTypes" label="订阅事件" min-width="170">
+        <el-table-column prop="eventTypes" label="订阅事件" min-width="136" show-overflow-tooltip>
           <template #default="{ row }">
             <el-tag size="small" type="primary">{{ row.eventTypes }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="maskedSecret" label="签名密钥" width="140">
+        <el-table-column prop="maskedSecret" label="签名密钥" width="112" show-overflow-tooltip>
           <template #default="{ row }">
             <code class="mono-url">{{ row.maskedSecret }}</code>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="180" align="center">
+        <el-table-column label="操作" width="130" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" :icon="Promotion" @click="handleSendTest(row)">
-              测试事件
-            </el-button>
-            <el-button link type="danger" size="small" :icon="Delete" @click="handleDeleteSub(row)">
-              删除
-            </el-button>
+            <el-button link type="primary" size="small" @click="handleSendTest(row)">测试</el-button>
+            <el-button link type="danger" size="small" @click="handleDeleteSub(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -283,44 +271,41 @@ onMounted(() => {
     <el-card shadow="never" class="table-card">
       <template #header>
         <div class="panel-header-flex">
-          <div>
-            <h3 style="margin: 0; font-size: 15px; font-weight: 700; color: #0f172a">实时事件投递与死信补偿队列</h3>
-            <p style="margin: 2px 0 0; font-size: 12px; color: #64748b">监控对外下发 CloudEvents 1.0 投递流水，支持对失败或死信事件发起一键重投补偿。</p>
-          </div>
+          <h3 style="margin: 0; font-size: 15px; font-weight: 700; color: #0f172a">实时投递与失败重试队列</h3>
           <el-tag size="small" :type="failedOrDeadLetterCount > 0 ? 'danger' : 'success'" effect="plain">
             待补偿 {{ failedOrDeadLetterCount }} 件
           </el-tag>
         </div>
       </template>
 
-      <el-table :data="webhookEvents" stripe style="width: 100%" empty-text="暂无投递流水，可通过上方订阅「测试事件」触发 CloudEvents 1.0 实时投递">
-        <el-table-column prop="eventType" label="事件类型" width="190">
+      <el-table :data="webhookEvents" stripe style="width: 100%" empty-text="暂无投递流水，可通过上方订阅「测试」触发实时投递">
+        <el-table-column prop="eventType" label="事件类型" min-width="130" show-overflow-tooltip>
           <template #default="{ row }">
             <el-tag size="small" type="primary">{{ row.eventType }}</el-tag>
           </template>
         </el-table-column>
 
-        <el-table-column prop="targetUrl" label="目标接收端点" min-width="240">
+        <el-table-column prop="targetUrl" label="接收地址" min-width="175" show-overflow-tooltip>
           <template #default="{ row }">
             <code class="mono-url">{{ row.targetUrl }}</code>
           </template>
         </el-table-column>
 
-        <el-table-column prop="deliveredAt" label="最近投递时间" width="180">
+        <el-table-column prop="deliveredAt" label="最近投递" width="122" show-overflow-tooltip>
           <template #default="{ row }">
-            <span style="font-size: 12px; color: #475569">{{ row.deliveredAt || row.createdAt }}</span>
+            <span style="font-size: 12px; color: #475569">{{ formatDateTime(row.deliveredAt || row.createdAt, false) }}</span>
           </template>
         </el-table-column>
 
-        <el-table-column prop="status" label="状态" width="120" align="center">
+        <el-table-column prop="status" label="状态" width="82" align="center">
           <template #default="{ row }">
-            <el-tag v-if="row.status === 'SUCCESS'" size="small" type="success">投递成功</el-tag>
-            <el-tag v-else-if="row.status === 'DEAD_LETTER'" size="small" type="danger" effect="dark">进入死信</el-tag>
+            <el-tag v-if="row.status === 'SUCCESS'" size="small" type="success">成功</el-tag>
+            <el-tag v-else-if="row.status === 'DEAD_LETTER'" size="small" type="danger" effect="dark">死信</el-tag>
             <el-tag v-else size="small" type="warning">待补偿</el-tag>
           </template>
         </el-table-column>
 
-        <el-table-column prop="httpStatus" label="响应码 / 耗时" width="130" align="center">
+        <el-table-column prop="httpStatus" label="响应 / 耗时" width="106" align="center">
           <template #default="{ row }">
             <span :style="{ color: row.httpStatus >= 200 && row.httpStatus < 300 ? '#10b981' : '#ef4444', fontWeight: 'bold' }">
               {{ row.httpStatus }} ({{ row.durationMs }}ms)
@@ -328,18 +313,16 @@ onMounted(() => {
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" width="110" align="center">
+        <el-table-column label="操作" width="84" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" :icon="Refresh" @click="handleReplay(row)">
-              重投补偿
-            </el-button>
+            <el-button link type="primary" size="small" @click="handleReplay(row)">重投</el-button>
           </template>
         </el-table-column>
       </el-table>
     </el-card>
 
     <!-- Create Subscription WorkspacePanel -->
-    <WorkspacePanel v-model="createDialogVisible" title="新建 CloudEvents 1.0 Webhook 订阅" width="540px">
+    <WorkspacePanel v-model="createDialogVisible" title="新建回调订阅" width="540px">
       <el-form label-position="top">
         <el-form-item label="订阅名称">
           <el-input v-model="subForm.subscriptionName" placeholder="例如：ERP 客户同步事件订阅" />

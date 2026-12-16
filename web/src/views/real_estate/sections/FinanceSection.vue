@@ -485,48 +485,36 @@ onMounted(initData);
 
     <el-alert v-if="dataIssue" :title="dataIssue" type="error" :closable="false"/>
 
-    <!-- 视角 1：我的佣金（顾问默认） -->
+    <!-- 视角 1：我的佣金（顾问默认，仅在存在数据时展示净额摘要，不堆砌空/零卡片） -->
     <template v-if="viewMode === 'MY_COMMISSIONS'">
-      <el-row :gutter="12" style="margin-bottom: 14px">
-        <el-col :xs="24" :sm="8">
-          <el-card shadow="never">
-            <div class="re-muted">本页佣金净额</div>
-            <div class="re-kpi">{{ myCommissionTotals.join(" / ") || "暂无计提" }}</div>
-          </el-card>
-        </el-col>
-        <el-col :xs="24" :sm="8">
-          <el-card shadow="never">
-            <div class="re-muted">待处理欠款/退佣结余</div>
-            <div class="re-kpi">{{ deficits.filter(d=>Number(d.remainingDeficitAmount)>0).length }} 笔</div>
-          </el-card>
-        </el-col>
-        <el-col :xs="24" :sm="8">
-          <el-card shadow="never">
-            <div class="re-muted">进行中的佣金异议</div>
-            <div class="re-kpi">{{ pendingDisputeCount }} 条</div>
-          </el-card>
-        </el-col>
-      </el-row>
-
       <el-card shadow="never" style="margin-bottom: 14px">
-        <template #header><strong>我的佣金明细</strong></template>
+        <template #header>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+            <strong>我的佣金明细</strong>
+            <div v-if="myCommissionTotals.length || pendingDisputeCount > 0 || deficits.some(d => Number(d.remainingDeficitAmount) > 0)" style="display: flex; gap: 12px; font-size: 13px; color: #475569;">
+              <span v-if="myCommissionTotals.length">本页净额：<strong>{{ myCommissionTotals.join(" / ") }}</strong></span>
+              <span v-if="deficits.some(d => Number(d.remainingDeficitAmount) > 0)">待处理退佣/欠款：<strong>{{ deficits.filter(d => Number(d.remainingDeficitAmount) > 0).length }} 笔</strong></span>
+              <span v-if="pendingDisputeCount > 0">处理中异议：<strong>{{ pendingDisputeCount }} 条</strong></span>
+            </div>
+          </div>
+        </template>
         <el-table v-loading="loading" :data="pagedLedgers" empty-text="实收按方案计提后，这里会列出你的贡献角色、金额和账期。" size="small" border>
-          <el-table-column prop="id" label="明细编号" width="90" />
-          <el-table-column label="成交单" width="110"><template #default="{row}">
-            <el-button v-if="canVisit('contracts/orders')" link type="primary" @click="router.push('/apps/real_estate/contracts/orders/'+row.orderId)">成交单 #{{row.orderId}}</el-button>
+          <el-table-column prop="id" label="编号" width="68" align="center" />
+          <el-table-column label="成交单" width="96"><template #default="{row}">
+            <el-button v-if="canVisit('contracts/orders')" link type="primary" @click="router.push('/apps/real_estate/contracts/orders/'+row.orderId)">#{{row.orderId}}</el-button>
             <span v-else>#{{row.orderId}}</span>
           </template></el-table-column>
-          <el-table-column label="贡献角色" width="110"><template #default="{row}">{{ledgerLabel(row.contributionRole)}}</template></el-table-column>
-          <el-table-column label="类型" width="120"><template #default="{row}">{{ledgerLabel(row.ledgerType)}}</template></el-table-column>
-          <el-table-column label="佣金金额" width="145">
+          <el-table-column label="贡献角色" width="92"><template #default="{row}">{{ledgerLabel(row.contributionRole)}}</template></el-table-column>
+          <el-table-column label="类型" width="92"><template #default="{row}">{{ledgerLabel(row.ledgerType)}}</template></el-table-column>
+          <el-table-column label="佣金金额" width="116">
             <template #default="{ row }">{{ ledgerMoney(row.commissionAmount,row.currency) }}</template>
           </el-table-column>
-          <el-table-column prop="settlementMonth" label="账期" width="100" />
-          <el-table-column label="状态" width="110"><template #default="{row}">{{ledgerLabel(row.settlementStatus)}}</template></el-table-column>
-          <el-table-column prop="note" label="说明" min-width="180" />
-          <el-table-column label="操作" width="110" fixed="right">
+          <el-table-column prop="settlementMonth" label="账期" width="84" />
+          <el-table-column label="状态" width="84"><template #default="{row}">{{ledgerLabel(row.settlementStatus)}}</template></el-table-column>
+          <el-table-column prop="note" label="说明" min-width="120" show-overflow-tooltip />
+          <el-table-column label="操作" width="86" align="center">
             <template #default="{ row }">
-              <el-button v-if="permit('commission_self')" size="small" link @click="openDisputeFromLedger(row)">提出异议</el-button>
+              <el-button v-if="permit('commission_self')" size="small" link @click="openDisputeFromLedger(row)">异议</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -557,7 +545,7 @@ onMounted(initData);
       <el-row v-if="overview" :gutter="10" style="margin-bottom: 14px">
         <el-col :xs="12" :md="6">
           <el-card shadow="never">
-            <div class="re-muted">签约 GMV / 认购 GMV</div>
+            <div class="re-muted">签约额 / 认购额</div>
             <div class="re-kpi-sm">{{ formatExactMoney(overview.signedGmv) }}</div>
             <div class="re-muted">认购：{{ formatExactMoney(overview.subscribedGmv) }}</div>
           </el-card>

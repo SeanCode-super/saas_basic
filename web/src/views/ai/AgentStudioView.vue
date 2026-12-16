@@ -14,6 +14,7 @@ import {
 import BaseCard from "@/components/base/BaseCard.vue";
 import ControlSurface from "@/components/platform/ControlSurface.vue";
 import AgentWorkflowDesigner from "./components/AgentWorkflowDesigner.vue";
+import { formatEnumLabel } from "@/utils/display-format";
 import {
   chatWithAgent,
   deleteAgent,
@@ -214,10 +215,10 @@ onMounted(() => {
   <ControlSurface title="AI 智能体编排工坊">
     <template #actions>
       <el-radio-group v-model="studioMode" size="small">
-        <el-radio-button value="workflow">可视化 DAG 编排画布</el-radio-button>
+        <el-radio-button value="workflow">流程编排画布</el-radio-button>
         <el-radio-button value="sandbox">单智能体沙盒</el-radio-button>
       </el-radio-group>
-      <el-button :icon="Setting" @click="router.push('/system/ai-models')">全模型网关配置</el-button>
+      <el-button :icon="Setting" @click="router.push('/system/ai-models')">模型配置</el-button>
       <el-button :icon="RefreshRight" :loading="loading" @click="loadAll">刷新</el-button>
       <el-button v-if="studioMode === 'sandbox'" type="primary" :icon="Plus" @click="resetNewAgent">新建智能体</el-button>
     </template>
@@ -259,7 +260,7 @@ onMounted(() => {
               />
             </div>
             <div class="agent-tags">
-              <el-tag size="small" type="success">{{ ag.status === 'PUBLISHED' ? '已发布' : ag.status }}</el-tag>
+              <el-tag size="small" type="success">{{ formatEnumLabel(ag.status) }}</el-tag>
               <span class="runs-text">调用 {{ ag.runCount }} 次 · {{ ag.toolCodes.length }} 工具</span>
             </div>
           </div>

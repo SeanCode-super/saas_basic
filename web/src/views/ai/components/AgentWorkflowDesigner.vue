@@ -11,6 +11,7 @@ import {
   VideoPlay
 } from "@element-plus/icons-vue";
 import BaseCard from "@/components/base/BaseCard.vue";
+import { formatEnumLabel } from "@/utils/display-format";
 import {
   deleteAgentWorkflow,
   executeAgentWorkflow,
@@ -465,7 +466,7 @@ onMounted(() => {
       <div class="ribbon-left">
         <el-input v-model="form.workflowName" placeholder="编排流程名称" style="width: 220px" size="small" />
         <el-tag size="small" :type="form.status === 'PUBLISHED' ? 'success' : 'info'">
-          {{ form.status }} · v{{ form.publishedVersion }}
+          {{ formatEnumLabel(form.status) }} · v{{ form.publishedVersion }}
         </el-tag>
         <el-select v-model="form.defaultModelId" placeholder="默认主模型" size="small" filterable style="width: 220px">
           <el-option
@@ -487,10 +488,9 @@ onMounted(() => {
         </el-select>
       </div>
       <div class="ribbon-actions">
-        <el-button size="small" @click="handleAutoLayout">自动整理画布</el-button>
-        <el-button size="small" :icon="RefreshRight" :loading="loading" @click="loadAll">刷新</el-button>
+        <el-button size="small" @click="handleAutoLayout">整理画布</el-button>
         <el-button size="small" type="info" plain :icon="VideoPlay" :loading="executing" @click="handleRun(true)">
-          结构试跑 (Dry-Run)
+          结构试跑
         </el-button>
         <el-button size="small" type="success" :icon="VideoPlay" :loading="executing" @click="handleRun(false)">
           实跑联调
@@ -521,7 +521,7 @@ onMounted(() => {
               <el-button link type="danger" size="small" :icon="Delete" @click.stop="handleDelete(wf)" />
             </div>
             <div class="wf-card-meta">
-              <el-tag size="small" :type="wf.status === 'PUBLISHED' ? 'success' : 'info'">{{ wf.status }}</el-tag>
+              <el-tag size="small" :type="wf.status === 'PUBLISHED' ? 'success' : 'info'">{{ formatEnumLabel(wf.status) }}</el-tag>
               <span>{{ wf.graph?.nodes?.length || 0 }} 节点 · {{ wf.runCount }} 次</span>
             </div>
           </div>
@@ -618,7 +618,7 @@ onMounted(() => {
               <template v-if="node.type === 'LLM'">
                 <div class="node-sub-pill">🤖 {{ node.config.modelId || form.defaultModelId }}</div>
                 <div v-if="node.config.fallbackModelIds?.length" class="node-sub-meta">
-                  备选: {{ node.config.fallbackModelIds.join(" → ") }}
+                  备选: {{ node.config.fallbackModelIds.join(" / ") }}
                 </div>
               </template>
               <template v-else-if="node.type === 'CONDITION'">
@@ -635,7 +635,7 @@ onMounted(() => {
               </template>
 
               <div v-if="traceByNodeId[node.id]" class="node-trace-pill">
-                {{ traceByNodeId[node.id].status }} · {{ traceByNodeId[node.id].latencyMs }}ms
+                {{ formatEnumLabel(traceByNodeId[node.id].status) }} · {{ traceByNodeId[node.id].latencyMs }}ms
                 <span v-if="traceByNodeId[node.id].fallbackUsed">(降级)</span>
               </div>
             </div>
@@ -719,13 +719,13 @@ onMounted(() => {
                     <el-option v-for="m in models" :key="m.modelId" :label="m.modelId" :value="m.modelId" />
                   </el-select>
                 </el-form-item>
-                <el-form-item label="温度 Temperature">
+                <el-form-item label="回答发散度">
                   <el-slider v-model="selectedNode.config.temperature" :min="0" :max="1.5" :step="0.1" />
                 </el-form-item>
-                <el-form-item label="System Prompt 系统指令">
+                <el-form-item label="系统指令">
                   <el-input v-model="selectedNode.config.systemPrompt" type="textarea" :rows="3" />
                 </el-form-item>
-                <el-form-item label="User Prompt 模板（可引用上游变量）">
+                <el-form-item label="提问模板（可引用上游变量）">
                   <el-input v-model="selectedNode.config.userPromptTemplate" type="textarea" :rows="4" />
                 </el-form-item>
               </template>
@@ -804,7 +804,7 @@ onMounted(() => {
                     <el-option label="PUT" value="PUT" />
                   </el-select>
                 </el-form-item>
-                <el-form-item label="目标 URL（受 SSRF 防护校验）">
+                <el-form-item label="目标地址（安全出站校验）">
                   <el-input v-model="selectedNode.config.url" />
                 </el-form-item>
                 <el-form-item v-if="selectedNode.config.method !== 'GET'" label="JSON Body 模板">
@@ -861,9 +861,9 @@ onMounted(() => {
 
           <div v-if="activeRun" class="run-result-card">
             <div class="run-summary-head">
-              <el-tag :type="activeRun.status === 'SUCCEEDED' ? 'success' : 'danger'">{{ activeRun.status }}</el-tag>
+              <el-tag :type="activeRun.status === 'SUCCEEDED' ? 'success' : 'danger'">{{ formatEnumLabel(activeRun.status) }}</el-tag>
               <code>{{ activeRun.runNo }}</code>
-              <span>{{ activeRun.totalTokens }} Tokens · {{ activeRun.totalLatencyMs }}ms</span>
+              <span>{{ activeRun.totalTokens }} 字元 · {{ activeRun.totalLatencyMs }}ms</span>
             </div>
             <pre class="output-pre">{{ JSON.stringify(activeRun.outputs, null, 2) }}</pre>
 
@@ -878,11 +878,11 @@ onMounted(() => {
               >
                 <div class="trace-row-top">
                   <strong>{{ tr.nodeLabel }}</strong>
-                  <el-tag size="small" :type="tr.status === 'SUCCEEDED' ? 'success' : 'danger'">{{ tr.status }}</el-tag>
+                  <el-tag size="small" :type="tr.status === 'SUCCEEDED' ? 'success' : 'danger'">{{ formatEnumLabel(tr.status) }}</el-tag>
                 </div>
                 <div class="trace-row-meta">
                   <span>{{ tr.modelId || tr.nodeType }}</span>
-                  <span>{{ tr.latencyMs }}ms · {{ tr.promptTokens + tr.completionTokens }} tok</span>
+                  <span>{{ tr.latencyMs }}ms · {{ tr.promptTokens + tr.completionTokens }} 字元</span>
                 </div>
               </div>
             </div>
@@ -899,10 +899,10 @@ onMounted(() => {
           <div v-for="r in runs" :key="r.runNo" class="history-item">
             <div class="trace-row-top">
               <code>{{ r.runNo }}</code>
-              <el-tag size="small" :type="r.status === 'SUCCEEDED' ? 'success' : 'danger'">{{ r.status }}</el-tag>
+              <el-tag size="small" :type="r.status === 'SUCCEEDED' ? 'success' : 'danger'">{{ formatEnumLabel(r.status) }}</el-tag>
             </div>
             <div class="trace-row-meta">
-              <span>{{ r.executedNodes }} 节点 · {{ r.totalTokens }} Tokens</span>
+              <span>{{ r.executedNodes }} 节点 · {{ r.totalTokens }} 字元</span>
               <span>{{ r.totalLatencyMs }}ms</span>
             </div>
           </div>

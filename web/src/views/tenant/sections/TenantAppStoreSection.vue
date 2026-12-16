@@ -93,9 +93,9 @@ const selectedStatus = ref("ALL");
 
 const isolationLabelMap: Record<string, string> = {
   PLATFORM: "平台模式",
-  SHARED_SCHEMA: "共享 Schema (行级隔离)",
-  ISOLATED_SCHEMA: "独立 Schema (表级隔离)",
-  DEDICATED_DATABASE: "独立数据库 (物理隔离)",
+  SHARED_SCHEMA: "共享库隔离",
+  ISOLATED_SCHEMA: "独立表隔离",
+  DEDICATED_DATABASE: "独享库隔离",
   ...(props.isolationModeLabelMap || {})
 };
 
@@ -123,19 +123,20 @@ const categoryLabelMap: Record<string, string> = {
 };
 
 const appRouteMap: Record<string, string> = {
-  dashboard: "/dashboard/workbench",
-  tenant: "/tenant/overview",
-  iam: "/iam/users",
-  workflow: "/workflow/definitions",
-  crm: "/crm/leads",
-  erp: "/erp/products",
-  file: "/file/upload",
-  scheduler: "/scheduler/jobs",
-  codegen: "/codegen",
-  audit: "/audit/logs",
-  integration: "/integration/gateways",
-  system: "/system/dicts",
-  report: "/integration/openapp"
+  dashboard: "/dashboard",
+  tenant: "/tenant/ledger",
+  iam: "/iam/user",
+  workflow: "/workflow",
+  crm: "/crm/customer",
+  erp: "/erp/product",
+  file: "/file/storage",
+  scheduler: "/scheduler/strategy",
+  codegen: "/codegen/ai-builder",
+  audit: "/audit/trail",
+  integration: "/integration/pay",
+  system: "/system/locale",
+  report: "/integration/openapp",
+  real_estate: "/apps/real_estate/work/today"
 };
 
 const iconComponentMap: Record<string, any> = {
@@ -534,7 +535,7 @@ onMounted(() => {
         class="clean-matrix-table"
       >
         <!-- Col 1: App Identity -->
-        <el-table-column label="应用服务" min-width="240">
+        <el-table-column label="应用服务" min-width="180" show-overflow-tooltip>
           <template #default="{ row }">
             <div class="table-app-cell">
               <div class="app-icon-badge" :class="`icon-${row.category.toLowerCase()}`">
@@ -551,26 +552,26 @@ onMounted(() => {
         </el-table-column>
 
         <!-- Col 2: Core Capability / Position -->
-        <el-table-column label="核心功能定位" min-width="320">
+        <el-table-column label="功能说明" min-width="220" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="app-summary-desc">{{ row.description }}</span>
           </template>
         </el-table-column>
 
         <!-- Col 3: Package Baseline Status -->
-        <el-table-column label="套餐预设" width="130" align="center">
+        <el-table-column label="套餐预设" width="104" align="center">
           <template #default="{ row }">
             <span v-if="row.isIncludedInPlan" class="package-included-pill">
-              <el-icon class="mr-1 text-success"><Check /></el-icon> 套餐标配
+              <el-icon class="mr-1 text-success"><Check /></el-icon> 标配
             </span>
             <span v-else class="package-addon-pill">
-              增购 / 特许
+              增购
             </span>
           </template>
         </el-table-column>
 
         <!-- Col 4: Authorization Switch (Instant Trigger) -->
-        <el-table-column label="企业授权状态" width="160" align="center">
+        <el-table-column label="授权状态" width="112" align="center">
           <template #default="{ row }">
             <div class="switch-cell-wrapper">
               <el-switch
@@ -586,11 +587,11 @@ onMounted(() => {
         </el-table-column>
 
         <!-- Col 5: Direct Launch / Action -->
-        <el-table-column label="操作" width="160" align="center">
+        <el-table-column label="操作" width="112" align="center">
           <template #default="{ row }">
             <el-button v-if="row.installedRevision && row.installedRevision < row.latestRevision"
-                       link type="primary" :disabled="catalogLoading" @click="upgradeApplication(row)">
-              升至 v{{ row.latestRevision }}
+                       link type="primary" size="small" :disabled="catalogLoading" @click="upgradeApplication(row)">
+              升级
             </el-button>
             <el-button
               v-if="row.status === 'ENABLED'"
@@ -599,7 +600,7 @@ onMounted(() => {
               size="small"
               @click="navigateToApp(row)"
             >
-              进入 <el-icon class="ml-1"><ArrowRight /></el-icon>
+              进入
             </el-button>
             <span v-else class="text-disabled-cell">--</span>
           </template>

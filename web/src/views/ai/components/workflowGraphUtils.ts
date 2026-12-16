@@ -61,47 +61,47 @@ export const WORKFLOW_NODE_PALETTE: NodePaletteMeta[] = [
   },
   {
     type: "KNOWLEDGE_RAG",
-    label: "知识库 RAG",
+    label: "知识库检索",
     group: "tool",
-    badge: "RAG",
+    badge: "知识",
     color: "#059669",
-    description: "BM25 + 向量混合检索企业知识库",
+    description: "混合检索企业知识库并附出处",
     defaultConfig: { kbIds: [], queryTemplate: "{{input.query}}", topK: 3 }
   },
   {
     type: "TOOL_MCP",
-    label: "工具 / MCP",
+    label: "扩展工具",
     group: "tool",
-    badge: "MCP",
+    badge: "工具",
     color: "#0891b2",
-    description: "调用 NL2SQL / CRM / 外部 MCP JSON-RPC 工具",
+    description: "调用数据查询、业务与扩展工具",
     defaultConfig: { toolCode: "nl2sql_query", queryTemplate: "{{input.query}}" }
   },
   {
     type: "SUB_AGENT",
     label: "子智能体",
     group: "model",
-    badge: "AGENT",
+    badge: "协同",
     color: "#4f46e5",
-    description: "嵌套调用已发布的数字员工 Agent",
+    description: "嵌套调用已发布的数字员工",
     defaultConfig: { agentId: null, messageTemplate: "{{input.query}}" }
   },
   {
     type: "HTTP_REQUEST",
-    label: "HTTP 调用",
+    label: "接口调用",
     group: "tool",
-    badge: "HTTP",
+    badge: "接口",
     color: "#ea580c",
-    description: "SSRF 防护的外部 Webhook/REST API 调用",
+    description: "安全调用外部接口与回调地址",
     defaultConfig: { method: "GET", url: "https://api.example.com/status", bodyTemplate: "{}" }
   },
   {
     type: "LOOP",
     label: "循环迭代",
     group: "control",
-    badge: "LOOP",
+    badge: "循环",
     color: "#db2777",
-    description: "对数组变量执行有界 FOR_EACH 模板处理",
+    description: "按列表逐项循环处理内容",
     defaultConfig: { listVariable: "input.items", itemTemplate: "- {{item}}" }
   },
   {

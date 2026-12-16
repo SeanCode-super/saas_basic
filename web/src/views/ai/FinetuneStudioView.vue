@@ -13,6 +13,7 @@ import {
 import BaseCard from "@/components/base/BaseCard.vue";
 import ControlSurface from "@/components/platform/ControlSurface.vue";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
+import { formatEnumLabel } from "@/utils/display-format";
 import {
   addFinetuneSample,
   exportFinetuneJsonl,
@@ -208,16 +209,16 @@ onMounted(() => {
         <span class="eval-eyebrow">最新微调基准评估 · {{ latestJob.jobName }} ({{ latestJob.outputModelId }})</span>
         <div class="eval-metrics">
           <div class="metric-item">
-            <span>基座准确率 (Baseline)</span>
+            <span>基座准确率</span>
             <strong>{{ (latestJob.baselineAccuracy * 100).toFixed(1) }}%</strong>
           </div>
-          <div class="metric-arrow">→</div>
+          <div class="metric-arrow">/</div>
           <div class="metric-item is-highlight">
-            <span>微调后准确率 (LoRA r={{ latestJob.loraRank }})</span>
+            <span>微调后准确率 (r={{ latestJob.loraRank }})</span>
             <strong>{{ (latestJob.evalAccuracy * 100).toFixed(1) }}%</strong>
           </div>
           <div class="metric-item">
-            <span>最终 Train Loss</span>
+            <span>最终训练损失</span>
             <strong>{{ latestJob.trainLoss }}</strong>
           </div>
         </div>
@@ -249,16 +250,16 @@ onMounted(() => {
             :key="ds.id"
             class="ds-card"
             :class="{ 'is-active': ds.id === activeDatasetId }"
-            :title="ds.remark || ds.datasetName"
+            :title="(ds.remark || ds.datasetName || '').replace(/\bNL2SQL\b/gi, '智能取数')"
             @click="selectDataset(ds.id)"
           >
             <div class="ds-title">
-              <strong>{{ ds.datasetName }}</strong>
-              <el-tag size="small">{{ ds.taskType }}</el-tag>
+              <strong>{{ (ds.datasetName || "").replace(/\bNL2SQL\b/gi, "智能取数") }}</strong>
+              <el-tag size="small">{{ formatEnumLabel(ds.taskType) }}</el-tag>
             </div>
             <div class="ds-meta">
               <span>总样本 {{ ds.sampleCount }} · 已核准 {{ ds.approvedCount }}</span>
-              <code>{{ ds.formatType }}</code>
+              <code>{{ formatEnumLabel(ds.formatType) }}</code>
             </div>
           </div>
         </div>
@@ -273,28 +274,28 @@ onMounted(() => {
           </el-radio-group>
 
           <div v-if="activeTab === 'samples' && activeDataset" class="tool-btns">
-            <el-button size="small" :icon="MagicStick" @click="handleHarvestNl2Sql">采集 NL2SQL 历史</el-button>
+            <el-button size="small" :icon="MagicStick" @click="handleHarvestNl2Sql">采集历史取数样本</el-button>
             <el-button size="small" :icon="Plus" @click="sampleDialogVisible = true">手工标注样本</el-button>
             <el-button size="small" type="primary" plain :icon="Download" @click="handleExportJsonl('ALPACA')">
-              导出 Alpaca JSONL
+              导出标准指令集
             </el-button>
             <el-button size="small" plain :icon="Download" @click="handleExportJsonl('SHAREGPT')">
-              ShareGPT JSONL
+              导出对话集
             </el-button>
           </div>
         </div>
 
         <el-table v-if="activeTab === 'samples'" v-loading="loading" :data="samples" stripe>
-          <el-table-column prop="instruction" label="系统指令" min-width="124" show-overflow-tooltip />
-          <el-table-column prop="inputText" label="业务输入" min-width="112" show-overflow-tooltip />
-          <el-table-column prop="outputText" label="期望输出" min-width="126" show-overflow-tooltip />
-          <el-table-column label="脱敏 / 来源" width="122" show-overflow-tooltip>
+          <el-table-column prop="instruction" label="系统指令" min-width="115" show-overflow-tooltip />
+          <el-table-column prop="inputText" label="业务输入" min-width="105" show-overflow-tooltip />
+          <el-table-column prop="outputText" label="期望输出" min-width="115" show-overflow-tooltip />
+          <el-table-column label="脱敏 / 来源" width="112" show-overflow-tooltip>
             <template #default="{ row }">
               <el-tag size="small" type="warning" v-if="row.desensitized">已脱敏</el-tag>
-              <div class="sub-txt">{{ row.sourceType }}</div>
+              <div class="sub-txt">{{ formatEnumLabel(row.sourceType) }}</div>
             </template>
           </el-table-column>
-          <el-table-column label="审核状态" width="94" align="center">
+          <el-table-column label="状态" width="76" align="center">
             <template #default="{ row }">
               <el-tag
                 size="small"
@@ -304,38 +305,38 @@ onMounted(() => {
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="134" align="center">
+          <el-table-column label="操作" width="108" align="center">
             <template #default="{ row }">
-              <el-button link type="success" :icon="Check" @click="handleReviewSample(row, 'APPROVED')">核准</el-button>
-              <el-button link type="danger" :icon="Close" @click="handleReviewSample(row, 'REJECTED')">剔除</el-button>
+              <el-button link type="success" size="small" @click="handleReviewSample(row, 'APPROVED')">核准</el-button>
+              <el-button link type="danger" size="small" @click="handleReviewSample(row, 'REJECTED')">剔除</el-button>
             </template>
           </el-table-column>
         </el-table>
 
         <el-table v-else v-loading="loading" :data="jobs" stripe>
-          <el-table-column prop="jobName" label="训练任务" min-width="190">
+          <el-table-column prop="jobName" label="训练任务" min-width="145" show-overflow-tooltip>
             <template #default="{ row }">
               <strong>{{ row.jobName }}</strong>
-              <div class="sub-txt">产出模型: <code>{{ row.outputModelId }}</code></div>
+              <div class="sub-txt">产出: <code>{{ row.outputModelId }}</code></div>
             </template>
           </el-table-column>
-          <el-table-column prop="baseModel" label="基座模型" width="170" />
-          <el-table-column label="LoRA 超参" width="170">
+          <el-table-column prop="baseModel" label="基座模型" min-width="120" show-overflow-tooltip />
+          <el-table-column label="训练参数" width="120" show-overflow-tooltip>
             <template #default="{ row }">
-              {{ row.tuningMethod }} · r={{ row.loraRank }} · {{ row.epochs }} epochs
+              {{ formatEnumLabel(row.tuningMethod) }} · r={{ row.loraRank }} · {{ row.epochs }}轮
             </template>
           </el-table-column>
-          <el-table-column label="A/B 准确率对比" width="190">
+          <el-table-column label="准确率对比" width="136">
             <template #default="{ row }">
               <span>{{ (row.baselineAccuracy * 100).toFixed(1) }}%</span>
-              <span style="margin: 0 6px; color: #94a3b8;">→</span>
-              <strong style="color: #059669;">{{ row.status === "VERIFIED" ? (row.evalAccuracy * 100).toFixed(1) + "%" : "未核验" }}</strong>
+              <span style="margin: 0 5px; color: #94a3b8;">/</span>
+              <strong style="color: #059669;">{{ row.status === "VERIFIED" ? (row.evalAccuracy * 100).toFixed(1) + "%" : "待核验" }}</strong>
             </template>
           </el-table-column>
-          <el-table-column prop="trainLoss" label="Train Loss" width="100" />
-          <el-table-column prop="status" label="状态" width="110">
+          <el-table-column prop="trainLoss" label="训练损失" width="80" />
+          <el-table-column prop="status" label="状态" width="80" align="center">
             <template #default="{ row }">
-              <el-tag size="small" type="success">{{ row.status }}</el-tag>
+              <el-tag size="small" type="success">{{ formatEnumLabel(row.status) }}</el-tag>
             </template>
           </el-table-column>
         </el-table>

@@ -1561,7 +1561,7 @@ onMounted(() => {
           />
 
           <el-tooltip
-            :content="route.path.startsWith('/apps/real_estate') && !authStore.isSuperAdmin ? '顾问 AI 实战副驾驶（秒回外挂 / 客户对练）' : 'AI 大模型智能助手'"
+            :content="route.path.startsWith('/apps/real_estate') && !authStore.isSuperAdmin ? '顾问 AI 实战副驾驶（客户话术 / 对练）' : 'AI 智能助手'"
             placement="bottom"
           >
             <button
@@ -1648,11 +1648,9 @@ onMounted(() => {
         <div id="sb-workspace-stage" class="console-shell__stage">
           <main class="console-shell__workspace">
             <router-view v-slot="{ Component }">
-              <Transition name="sb-page-flow" mode="out-in">
-                <KeepAlive :max="8">
-                  <component :is="Component" :key="`${routeViewKey}::${viewRefreshSeed}`" />
-                </KeepAlive>
-              </Transition>
+              <KeepAlive :max="8">
+                <component :is="Component" :key="`${routeViewKey}::${viewRefreshSeed}`" />
+              </KeepAlive>
             </router-view>
           </main>
         </div>

@@ -373,7 +373,6 @@ onMounted(() => {
       </div>
 
       <div class="status-actions">
-        <el-button size="small" :icon="RefreshRight" :loading="transportLoading" @click="loadTransportOverview">刷新</el-button>
         <el-button size="small" :icon="Document" @click="handleExportDossier">导出报告</el-button>
       </div>
     </div>
@@ -386,7 +385,6 @@ onMounted(() => {
             <span class="card-icon blue"><el-icon><Lock /></el-icon></span>
             <div>
               <h3 class="card-title">接口传输加密</h3>
-              <span class="card-badge-algo">X25519 · AES-256-GCM</span>
             </div>
           </div>
           <div class="card-actions">
@@ -482,7 +480,7 @@ onMounted(() => {
                 <el-switch v-model="transportForm.encryptQuery" size="small" />
               </div>
               <div class="toggle-item">
-                <span>防重放拦截 (Timestamp + Nonce)</span>
+                <span>防重放拦截</span>
                 <el-switch v-model="transportForm.replayProtection" size="small" />
               </div>
               <div class="toggle-item">

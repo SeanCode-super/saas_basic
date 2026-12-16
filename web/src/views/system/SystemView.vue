@@ -54,6 +54,7 @@ import RegistryImportDialog from "@/components/platform/RegistryImportDialog.vue
 import ModuleWorkbench from "@/components/platform/ModuleWorkbench.vue";
 import type { ProTableColumn } from "@/components/pro/ProTable.vue";
 import { useAuthStore } from "@/stores/modules/auth";
+import { formatEnumLabel } from "@/utils/display-format";
 import { useLocaleStore } from "@/stores/modules/locale";
 import { useDictStore } from "@/stores/modules/dict";
 import { useModuleSection } from "@/hooks/useModuleSection";
@@ -258,32 +259,32 @@ const operatingBlueprint = [
 ];
 
 const columns: ProTableColumn[] = [
-  { prop: "group", label: "分组", minWidth: 120 },
-  { prop: "key", label: "配置键", minWidth: 240 },
-  { prop: "name", label: "配置名称", minWidth: 200 },
-  { prop: "value", label: "配置值", minWidth: 180 },
-  { prop: "valueType", label: "值类型", minWidth: 120 },
-  { prop: "status", label: "状态", minWidth: 100, slot: "status" }
+  { prop: "group", label: "分组", minWidth: 100 },
+  { prop: "key", label: "配置键", minWidth: 185 },
+  { prop: "name", label: "配置名称", minWidth: 155 },
+  { prop: "value", label: "配置值", minWidth: 155 },
+  { prop: "valueType", label: "值类型", minWidth: 88, formatter: (row) => formatEnumLabel(row.valueType) },
+  { prop: "status", label: "状态", minWidth: 82, slot: "status" }
 ];
 
 const portalClientColumns: ProTableColumn[] = [
-  { prop: "clientId", label: "Client ID", minWidth: 240 },
-  { prop: "clientName", label: "客户端名称", minWidth: 160 },
-  { prop: "tenantCode", label: "租户编码", minWidth: 120 },
-  { prop: "themeCode", label: "主题", minWidth: 120 },
-  { prop: "captchaMode", label: "验证码", minWidth: 100 },
-  { prop: "isDefault", label: "默认门户", minWidth: 100, slot: "defaultClient" },
-  { prop: "status", label: "状态", minWidth: 100, slot: "status" }
+  { prop: "clientId", label: "应用标识", minWidth: 160 },
+  { prop: "clientName", label: "应用名称", minWidth: 135 },
+  { prop: "tenantCode", label: "租户编码", minWidth: 100 },
+  { prop: "themeCode", label: "主题", minWidth: 96 },
+  { prop: "captchaMode", label: "验证码", minWidth: 88, formatter: (row) => formatEnumLabel(row.captchaMode) },
+  { prop: "isDefault", label: "默认门户", minWidth: 86, slot: "defaultClient" },
+  { prop: "status", label: "状态", minWidth: 82, slot: "status" }
 ];
 
 const portalTerminalColumns: ProTableColumn[] = [
-  { prop: "terminalCode", label: "Terminal", minWidth: 140 },
-  { prop: "terminalName", label: "终端名称", minWidth: 160 },
-  { prop: "portalClientId", label: "Client", minWidth: 100 },
-  { prop: "terminalType", label: "终端类型", minWidth: 120 },
-  { prop: "themeCode", label: "主题", minWidth: 120 },
-  { prop: "captchaMode", label: "验证码", minWidth: 100 },
-  { prop: "status", label: "状态", minWidth: 100, slot: "status" }
+  { prop: "terminalCode", label: "终端编码", minWidth: 115 },
+  { prop: "terminalName", label: "终端名称", minWidth: 130 },
+  { prop: "portalClientId", label: "所属应用", minWidth: 90 },
+  { prop: "terminalType", label: "终端类型", minWidth: 92, formatter: (row) => formatEnumLabel(row.terminalType) },
+  { prop: "themeCode", label: "主题", minWidth: 96 },
+  { prop: "captchaMode", label: "验证码", minWidth: 88, formatter: (row) => formatEnumLabel(row.captchaMode) },
+  { prop: "status", label: "状态", minWidth: 82, slot: "status" }
 ];
 const dictTypeColumns: ProTableColumn[] = [
   { prop: "dictCode", label: "字典编码", minWidth: 180 },
@@ -992,6 +993,7 @@ onMounted(loadData);
 </script>
 
 <template>
+  <div class="sb-module-root">
   <ModuleWorkbench
     v-if="isOverviewSection"
     eyebrow="系统中心"
@@ -1384,4 +1386,5 @@ onMounted(loadData);
       <el-button type="primary" :loading="submitting" @click="handleSavePortalTerminal">保存终端</el-button>
     </template>
   </WorkspacePanel>
+  </div>
 </template>

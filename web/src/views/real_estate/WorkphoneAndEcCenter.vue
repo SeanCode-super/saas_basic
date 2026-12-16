@@ -615,10 +615,10 @@ onMounted(() => {
       </div>
       <div class="re-wp-head-actions">
         <el-button type="primary" @click="openHubUploadAudio">上传录音</el-button>
-        <el-button type="success" plain @click="openHubImportWechat">导入微信（截图/文本）</el-button>
-        <el-button type="primary" plain @click="copilotDrawerVisible = true">秒回外挂</el-button>
+        <el-button type="success" plain @click="openHubImportWechat">导入微信记录</el-button>
+        <el-button type="primary" plain @click="copilotDrawerVisible = true">话术助手</el-button>
         <el-button v-if="isTeamManager" plain :loading="syncing" @click="handleSimulatedSync('STANDARD')">
-          同步 EC / 工作机
+          同步工作机
         </el-button>
         <el-button @click="reloadAll">刷新</el-button>
       </div>
@@ -660,47 +660,45 @@ onMounted(() => {
     </el-row>
 
     <el-tabs v-model="activeTab" class="re-wp-tabs">
-      <!-- Tab 0: 按客户维度聚合：全阶段录音逐一剖析 & 跨阶段合并研判 -->
-      <el-tab-pane label="🧠 按客户合并剖析" name="customers">
+      <!-- Tab 0: 按客户维度聚合 -->
+      <el-tab-pane label="按客户合并剖析" name="customers">
         <el-table :data="customerAudioGroups" size="small" border>
-          <el-table-column label="客户姓名 / 电话" min-width="180">
+          <el-table-column label="客户姓名 / 电话" min-width="155" show-overflow-tooltip>
             <template #default="{ row }">
               <el-button link type="primary" @click="openCustomerAudioSynthesis(row)">
                 <strong>{{ row.customerName }}</strong>
               </el-button>
-              <div class="muted">{{ row.phoneMasked || "-" }} · 归属：{{ row.ownerUserName }}</div>
+              <div class="muted">{{ row.phoneMasked || "-" }} · {{ row.ownerUserName }}</div>
             </template>
           </el-table-column>
-          <el-table-column label="全渠道留痕构成" width="310">
+          <el-table-column label="留痕构成" width="215">
             <template #default="{ row }">
-              <div style="display: flex; gap: 6px; flex-wrap: wrap">
-                <el-tag size="small" type="primary" effect="plain">电话 {{ row.callCount }}</el-tag>
-                <el-tag size="small" type="warning" effect="plain">带看 {{ row.visitOnsiteCount }}</el-tag>
-                <el-tag size="small" type="danger" effect="plain">谈单 {{ row.negotiationCount }}</el-tag>
-                <el-tag size="small" type="success" effect="plain">微信 {{ row.wechatMsgCount || 0 }}</el-tag>
+              <div style="display: flex; gap: 4px; flex-wrap: wrap">
+                <el-tag size="small" type="primary" effect="plain">电话{{ row.callCount }}</el-tag>
+                <el-tag size="small" type="warning" effect="plain">带看{{ row.visitOnsiteCount }}</el-tag>
+                <el-tag size="small" type="danger" effect="plain">谈单{{ row.negotiationCount }}</el-tag>
+                <el-tag size="small" type="success" effect="plain">微信{{ row.wechatMsgCount || 0 }}</el-tag>
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="累计录音 / 总时长" width="150">
+          <el-table-column label="录音 / 时长" width="124">
             <template #default="{ row }">
               <strong>{{ row.totalAudios }} 段</strong> · {{ formatDuration(row.totalDurationSec) }}
             </template>
           </el-table-column>
-          <el-table-column label="合并研判状态" width="165">
+          <el-table-column label="研判状态" width="110" align="center">
             <template #default="{ row }">
-              <el-tag v-if="row.hasSynthesis" size="small" type="success" effect="light">
-                ✅ 已落库 ({{ row.synthesisAiSource.replace("LLM:", "") }})
-              </el-tag>
-              <el-tag v-else size="small" type="info" effect="plain">点击即刻合并研判</el-tag>
+              <el-tag v-if="row.hasSynthesis" size="small" type="success" effect="light">已研判</el-tag>
+              <el-tag v-else size="small" type="info" effect="plain">待研判</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="最近录音时间" width="160">
+          <el-table-column label="最近时间" width="132">
             <template #default="{ row }">{{ formatTime(row.latestStartedAt) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="210" fixed="right">
+          <el-table-column label="操作" width="128" align="center">
             <template #default="{ row }">
-              <el-button size="small" type="primary" @click="openCustomerAudioSynthesis(row)">
-                🧠 逐一剖析与合并研判
+              <el-button size="small" type="primary" link @click="openCustomerAudioSynthesis(row)">
+                查看与合并研判
               </el-button>
             </template>
           </el-table-column>
@@ -844,7 +842,7 @@ onMounted(() => {
             <template #default="{ row }">
               <div>
                 <strong>{{ row.advisorName }}</strong>
-                <span class="muted">{{ row.senderRole === "ADVISOR" ? " 发出 → " : " ← 收到 " }}</span>
+                <span class="muted">{{ row.senderRole === "ADVISOR" ? " 发出 " : " 收到 " }}</span>
                 <el-button v-if="row.opportunityId" link type="primary" @click="openCustomerComm(row.opportunityId, row.customerName)">
                   {{ row.customerWechatNick || row.customerName }}
                 </el-button>
@@ -961,15 +959,15 @@ onMounted(() => {
         <ReExternalChannelsPanel />
       </el-tab-pane>
 
-      <!-- Tab 5: EC 开放平台双推与回调地址配置向导（仅总管理侧/平台超管可见） -->
-      <el-tab-pane v-if="isCompanyAdmin" label="EC双推与回调地址配置" name="ec_config">
+      <!-- Tab 5: EC 开放平台接入与质检配置（仅总管理侧/平台超管可见） -->
+      <el-tab-pane v-if="isCompanyAdmin" label="接入与回调配置" name="ec_config">
         <el-row :gutter="16">
           <el-col :xs="24" :lg="13">
             <el-card shadow="never">
               <template #header>
-                <strong>1. EC 开放平台 (`open.workec.com`) 双推同步与质检参数</strong>
+                <strong>1. EC 开放平台双推同步与质检参数</strong>
               </template>
-              <el-form label-width="145px" size="default" :disabled="!isCompanyAdmin">
+              <el-form label-width="136px" size="default" :disabled="!isCompanyAdmin">
                 <el-form-item label="接入模式">
                   <el-radio-group v-model="configForm.providerMode">
                     <el-radio value="EC_DUAL_SYNC">EC 开放平台 + 天枢双推并行（推荐）</el-radio>
@@ -977,18 +975,18 @@ onMounted(() => {
                     <el-radio value="WECOM_DIRECT">企微会话存档直连</el-radio>
                   </el-radio-group>
                 </el-form-item>
-                <el-form-item label="EC 企业ID (corpId)">
-                  <el-input v-model="configForm.ecCorpId" placeholder="在 EC 管理后台 -> 开发设置 -> 开放平台获取 corpId" />
+                <el-form-item label="EC 企业编号">
+                  <el-input v-model="configForm.ecCorpId" placeholder="在 EC 管理后台的开放平台设置中获取企业编号" />
                 </el-form-item>
-                <el-form-item label="EC 应用ID (appId)">
-                  <el-input v-model="configForm.ecAppId" placeholder="输入 EC 自建应用 appId" />
+                <el-form-item label="EC 应用编号">
+                  <el-input v-model="configForm.ecAppId" placeholder="输入 EC 自建应用编号" />
                 </el-form-item>
-                <el-form-item label="EC 密钥 (appSecret)">
+                <el-form-item label="EC 应用密钥">
                   <el-input
                     v-model="configForm.ecAppSecret"
                     type="password"
                     show-password
-                    :placeholder="config?.ecAppSecretMasked ? `已配置 (${config.ecAppSecretMasked})，不修改请留空` : '输入 EC appSecret'"
+                    :placeholder="config?.ecAppSecretMasked ? `已配置 (${config.ecAppSecretMasked})，不修改请留空` : '输入 EC 应用密钥'"
                   />
                 </el-form-item>
                 <el-form-item label="双系统并行转发">
@@ -1065,7 +1063,7 @@ onMounted(() => {
                 <strong>3. 三步配通指南（不影响原 EC 正常使用）</strong>
               </template>
               <ol class="guide-steps">
-                <li><strong>复制上方地址</strong>：部署公网域名后，复制第①条地址填入 EC 管理后台「开发设置 → Webhook 推送」（通话记录与跟进事件）。</li>
+                <li><strong>复制上方地址</strong>：部署公网域名后，复制第①条地址填入 EC 管理后台「开发设置 / 回调推送」（通话记录与跟进事件）。</li>
                 <li><strong>对齐员工工作机</strong>：在「定制工作机与离职交接」Tab 中把销售的 <code>EC坐席ID / 工作手机号 / 工作微信号</code> 与本系统账号绑定。</li>
                 <li><strong>双边无损运行</strong>：销售继续正常使用手里的定制手机打电话、聊微信，EC 原软件照常留存，同时所有录音与聊天毫秒级抄送进天枢客户档案！</li>
               </ol>

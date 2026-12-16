@@ -677,15 +677,15 @@ onMounted(() => {
           <el-icon :size="28"><Cpu /></el-icon>
         </div>
         <div class="hero-title-group">
-          <h1 class="hero-heading">AI 智能模型网关与 M3 安全治理中心</h1>
+          <h1 class="hero-heading">AI 模型网关与安全配置</h1>
         </div>
       </div>
       <div class="hero-right">
         <el-button :icon="Refresh" circle :loading="loading" @click="loadData" title="刷新状态" />
-        <el-button plain @click="router.push('/ai/finetune')">模型微调工坊</el-button>
+        <el-button plain @click="router.push('/ai/finetune')">模型微调</el-button>
         <el-button plain @click="router.push('/ai/agents')">智能体工坊</el-button>
         <el-button type="warning" plain :icon="Lock" :loading="rotatingVault" @click="handleRotateAllVaultKeys">
-          Vault 密钥轮换
+          轮换托管密钥
         </el-button>
         <el-button type="primary" :icon="Plus" class="glow-button" @click="handleAddProvider">
           新建服务商
@@ -703,12 +703,12 @@ onMounted(() => {
           <el-icon :size="20"><Lock /></el-icon>
         </div>
         <div class="stat-content">
-          <span class="stat-label">Vault 加密托管服务商</span>
+          <span class="stat-label">加密托管服务商</span>
           <div class="stat-number-row">
             <span class="stat-num">{{ encryptedProvidersCount }}</span>
             <span class="stat-unit">/ {{ providers.length }} 家</span>
           </div>
-          <span class="stat-foot">已配凭证: {{ totalKeyConfigured }} 家 (AES-256-GCM)</span>
+          <span class="stat-foot">已配凭证: {{ totalKeyConfigured }} 家（已加密）</span>
         </div>
       </div>
 
@@ -717,12 +717,12 @@ onMounted(() => {
           <el-icon :size="20"><Tools /></el-icon>
         </div>
         <div class="stat-content">
-          <span class="stat-label">MCP &amp; 平台受控工具</span>
+          <span class="stat-label">平台受控工具</span>
           <div class="stat-number-row">
             <span class="stat-num">{{ aiTools.filter((t) => t.whitelisted).length }}</span>
             <span class="stat-unit">/ {{ aiTools.length }} 个放行</span>
           </div>
-          <span class="stat-foot">MCP 服务器: {{ mcpServers.length }} 个 (默认全拒绝)</span>
+          <span class="stat-foot">外部工具服务: {{ mcpServers.length }} 个</span>
         </div>
       </div>
 
@@ -731,12 +731,12 @@ onMounted(() => {
           <el-icon :size="20"><Coin /></el-icon>
         </div>
         <div class="stat-content">
-          <span class="stat-label">租户本月 Token 用量</span>
+          <span class="stat-label">本月额度用量</span>
           <div class="stat-number-row">
             <span class="stat-num">{{ tenantQuota?.usedTokensMonth || 0 }}</span>
             <span class="stat-unit">({{ tenantQuota?.usagePercent || 0 }}%)</span>
           </div>
-          <span class="stat-foot">限额 {{ ((tenantQuota?.monthlyTokenLimit || 5000000) / 10000).toFixed(0) }}w · RPM {{ tenantQuota?.rpmLimit || 60 }}</span>
+          <span class="stat-foot">月限额 {{ ((tenantQuota?.monthlyTokenLimit || 5000000) / 10000).toFixed(0) }}万 · 限流 {{ tenantQuota?.rpmLimit || 60 }}次/分</span>
         </div>
       </div>
 
@@ -745,12 +745,12 @@ onMounted(() => {
           <el-icon :size="20"><Tickets /></el-icon>
         </div>
         <div class="stat-content">
-          <span class="stat-label">待人工审批高危 ToolCall</span>
+          <span class="stat-label">待审高危调用</span>
           <div class="stat-number-row">
             <span class="stat-num">{{ pendingApprovals.length }}</span>
             <span class="stat-unit">条待审</span>
           </div>
-          <span class="stat-foot">主推模型: {{ defaultModel?.modelId || defaultProvider?.providerCode || "deepseek-chat" }}</span>
+          <span class="stat-foot">默认模型: {{ defaultModel?.modelId || defaultProvider?.providerCode || "deepseek-chat" }}</span>
         </div>
       </div>
     </div>
@@ -761,33 +761,33 @@ onMounted(() => {
         <div class="tab-pills">
           <button class="tab-pill" :class="{ active: activeTab === 'providers' }" @click="activeTab = 'providers'">
             <el-icon><Connection /></el-icon>
-            服务商与 Vault 凭据
+            服务商与凭据
             <span class="pill-badge">{{ providers.length }}</span>
           </button>
           <button class="tab-pill" :class="{ active: activeTab === 'models' }" @click="activeTab = 'models'">
             <el-icon><Cpu /></el-icon>
-            模型编排目录
+            模型目录
             <span class="pill-badge">{{ models.length }}</span>
           </button>
           <button class="tab-pill" :class="{ active: activeTab === 'mcp' }" @click="activeTab = 'mcp'">
             <el-icon><Tools /></el-icon>
-            MCP 与工具白名单
+            工具白名单
             <span class="pill-badge">{{ aiTools.length }}</span>
           </button>
           <button class="tab-pill" :class="{ active: activeTab === 'runs' }" @click="activeTab = 'runs'">
             <el-icon><Tickets /></el-icon>
-            Run 状态机与审批
+            调用审批记录
             <span class="pill-badge">{{ pendingApprovals.length }}</span>
           </button>
           <button class="tab-pill" :class="{ active: activeTab === 'prompts' }" @click="activeTab = 'prompts'">
             <el-icon><Document /></el-icon>
-            Prompt 版本库
+            提示词版本库
             <span class="pill-badge">{{ prompts.length }}</span>
           </button>
         </div>
         <div class="tab-quick-actions">
           <el-button size="small" type="primary" plain :icon="Promotion" @click="openLaunchRunDialog()">
-            发起受控 Run
+            发起受控试跑
           </el-button>
           <el-button size="small" type="danger" plain :icon="Lightning" @click="openLaunchRunDialog('platform.cache.evict')">
             高危审批演练
@@ -798,28 +798,28 @@ onMounted(() => {
       <!-- Tab 1: Providers & Credential Vault -->
       <div v-if="activeTab === 'providers'" class="tab-pane-content">
         <el-table :data="providers" style="width: 100%" v-loading="loading" row-key="id">
-          <el-table-column prop="providerName" label="服务商名称" min-width="205">
+          <el-table-column prop="providerName" label="服务商" min-width="155" show-overflow-tooltip>
             <template #default="{ row }">
               <div class="name-cell">
                 <span class="provider-title">{{ row.providerName }}</span>
                 <div class="provider-badges">
-                  <el-tag v-if="row.isDefault === 1" size="small" type="success" effect="dark">首选默认</el-tag>
+                  <el-tag v-if="row.isDefault === 1" size="small" type="success" effect="plain">默认</el-tag>
                   <el-tag size="small" type="info" effect="plain">{{ row.providerCode }}</el-tag>
                 </div>
               </div>
             </template>
           </el-table-column>
 
-          <el-table-column prop="baseUrl" label="API Base URL" min-width="220">
+          <el-table-column prop="baseUrl" label="接口地址" min-width="165" show-overflow-tooltip>
             <template #default="{ row }">
               <div class="url-copy-row">
                 <code class="url-code">{{ row.baseUrl }}</code>
-                <el-button :icon="DocumentCopy" link size="small" @click="copyText(row.baseUrl)" title="复制URL" />
+                <el-button :icon="DocumentCopy" link size="small" @click="copyText(row.baseUrl)" title="复制地址" />
               </div>
             </template>
           </el-table-column>
 
-          <el-table-column label="Vault 加密凭据状态" min-width="220">
+          <el-table-column label="凭据状态" min-width="165">
             <template #default="{ row }">
               <div class="key-status-cell">
                 <template v-if="row.hasApiKey">
@@ -829,25 +829,22 @@ onMounted(() => {
                   </span>
                   <div class="provider-badges">
                     <el-tag size="small" :type="row.encryptedAtRest ? 'success' : 'warning'" effect="plain">
-                      {{ row.encryptedAtRest ? `🔐 AES-256-GCM (${row.keyVersion})` : "明文待轮换" }}
-                    </el-tag>
-                    <el-tag v-if="row.cipherDigest" size="small" type="info" effect="plain">
-                      #{{ row.cipherDigest.slice(0, 8) }}
+                      {{ row.encryptedAtRest ? `已加密托管 (${row.keyVersion})` : "明文待轮换" }}
                     </el-tag>
                   </div>
                 </template>
-                <span v-else class="key-missing">● 演示模式 (未配Key)</span>
+                <span v-else class="key-missing">未配置密钥</span>
               </div>
             </template>
           </el-table-column>
 
-          <el-table-column prop="modelCount" label="挂载模型" width="90" align="center">
+          <el-table-column prop="modelCount" label="模型" width="66" align="center">
             <template #default="{ row }">
               <el-badge :value="row.modelCount || 0" type="primary" />
             </template>
           </el-table-column>
 
-          <el-table-column prop="status" label="状态" width="90" align="center">
+          <el-table-column prop="status" label="状态" width="72" align="center">
             <template #default="{ row }">
               <el-tag :type="row.status === 'ENABLED' ? 'success' : 'danger'" size="small">
                 {{ row.status === "ENABLED" ? "启用" : "停用" }}
@@ -855,28 +852,13 @@ onMounted(() => {
             </template>
           </el-table-column>
 
-          <el-table-column label="管理操作" width="295" fixed="right" align="center">
+          <el-table-column label="操作" width="218" align="center">
             <template #default="{ row }">
               <div class="action-btn-group">
-                <el-button
-                  size="small"
-                  type="primary"
-                  plain
-                  @click="handleDiscoverModels(row)"
-                >
-                  发现模型
-                </el-button>
-                <el-button
-                  size="small"
-                  type="warning"
-                  plain
-                  :loading="testingMap[`${row.id}_default`]"
-                  @click="runTestConnection(row.id)"
-                >
-                  测试
-                </el-button>
-                <el-button size="small" :icon="Edit" link type="primary" @click="handleEditProvider(row)">编辑</el-button>
-                <el-button size="small" :icon="Delete" link type="danger" @click="handleDeleteProvider(row)">删除</el-button>
+                <el-button size="small" type="primary" link @click="handleDiscoverModels(row)">发现</el-button>
+                <el-button size="small" type="warning" link :loading="testingMap[`${row.id}_default`]" @click="runTestConnection(row.id)">测试</el-button>
+                <el-button size="small" link type="primary" @click="handleEditProvider(row)">编辑</el-button>
+                <el-button size="small" link type="danger" @click="handleDeleteProvider(row)">删除</el-button>
               </div>
             </template>
           </el-table-column>

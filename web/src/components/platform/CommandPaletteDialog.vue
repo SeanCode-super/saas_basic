@@ -81,8 +81,8 @@ const allCommands: CommandItem[] = [
     id: "action-ai-copilot",
     appCode: "ai_center",
     category: "FAST_ACTION",
-    title: "AI 数据副驾驶 (NL2SQL 驾驶舱)",
-    subtitle: "用自然语言查询业务库，自动生成 ECharts 图表、脱敏数据与分析报告",
+    title: "AI 数据问答",
+    subtitle: "用自然语言查询业务数据，自动生成图表、脱敏明细与分析报告",
     icon: DataAnalysis,
     action: () => void router.push("/ai/data-copilot")
   },
@@ -90,8 +90,8 @@ const allCommands: CommandItem[] = [
     id: "action-ai-knowledge",
     appCode: "ai_center",
     category: "FAST_ACTION",
-    title: "AI 企业知识库与合同合审 (RAG)",
-    subtitle: "DOCX/XLSX/MD 切分入库、混合检索带页码引用问答及合同合规扫描",
+    title: "企业知识库与合同审查",
+    subtitle: "文档切分入库、混合检索带页码引用问答及合同合规扫描",
     icon: Collection,
     action: () => void router.push("/ai/knowledge")
   },
@@ -99,8 +99,8 @@ const allCommands: CommandItem[] = [
     id: "action-ai-agents",
     appCode: "ai_center",
     category: "FAST_ACTION",
-    title: "智能体工坊 (Agent Studio)",
-    subtitle: "编排专属数字员工人设、挂载知识库与 MCP 工具权限及实时沙盒联调",
+    title: "AI 智能体编排工坊",
+    subtitle: "编排专属数字员工人设、挂载知识库与扩展工具及实时沙盒联调",
     icon: Service,
     action: () => void router.push("/ai/agents")
   },
@@ -108,8 +108,8 @@ const allCommands: CommandItem[] = [
     id: "action-ai-finetune",
     appCode: "ai_center",
     category: "FAST_ACTION",
-    title: "模型微调与评测 (LoRA Studio)",
-    subtitle: "自动采集脱敏样本、导出 Alpaca/ShareGPT JSONL 与 A/B 准确率评估",
+    title: "AI 模型微调工坊",
+    subtitle: "采集脱敏样本、导出标准训练集与准确率对比评估",
     icon: DataLine,
     action: () => void router.push("/ai/finetune")
   },
@@ -117,7 +117,7 @@ const allCommands: CommandItem[] = [
     id: "action-download-center",
     appCode: "file",
     category: "FAST_ACTION",
-    title: "数据导出与下载中心 (Export Center)",
+    title: "数据导出与下载中心",
     subtitle: "SXSSF 流式导出 Excel / CSV / 水印报告、模板管理与大文件异步下载",
     icon: Download,
     action: () => void router.push("/file/download-center")
@@ -569,7 +569,7 @@ function executeCommand(cmd: CommandItem) {
               >
                 {{ node.name }}
               </el-tag>
-              <span v-if="idx < workflowBlueprintNodes.length - 1" style="color: #94a3b8; font-size: 12px;">→</span>
+              <span v-if="idx < workflowBlueprintNodes.length - 1" style="color: #94a3b8; font-size: 12px;">/</span>
             </template>
           </div>
 

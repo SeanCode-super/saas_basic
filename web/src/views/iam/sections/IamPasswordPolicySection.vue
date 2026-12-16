@@ -24,14 +24,13 @@ function asPasswordPolicyRows(rows: object[]) {
 </script>
 
 <template>
-  <div class="governance-grid">
+  <div class="iam-full-section">
     <ProTable
       :columns="passwordPolicyColumns"
       :data="passwordPolicies"
       :loading="loading"
       selectable
-      title="密码策略中心"
-      subtitle="密码复杂度、过期周期、历史复用和临时密码窗口都应归入统一生命周期控制面。"
+      title="密码策略"
     >
       <template #toolbar>
         <el-button
@@ -85,26 +84,5 @@ function asPasswordPolicyRows(rows: object[]) {
         </el-button>
       </template>
     </ProTable>
-
-    <BaseCard>
-      <template #header>
-        <div class="header-stack">
-          <h3>密码生命周期控制面</h3>
-          <p>密码策略不止复杂度，还需要控制历史复用、有效期、临时密码窗口和首次登录改密。</p>
-        </div>
-      </template>
-      <div class="policy-stack">
-        <article v-for="item in passwordPolicies" :key="item.id" class="policy-row">
-          <div>
-            <strong>{{ item.policyName }}</strong>
-            <p>{{ summarizePasswordRules(item) }}</p>
-          </div>
-          <div class="policy-meta">
-            <span>{{ item.passwordExpireDays }} 天过期</span>
-            <code>历史 {{ item.passwordHistoryLimit }} 次 / 临时密码 {{ item.tempPasswordExpireHours }} 小时</code>
-          </div>
-        </article>
-      </div>
-    </BaseCard>
   </div>
 </template>

@@ -1031,7 +1031,7 @@ onMounted(() => {
       <template #footer>
         <div class="drawer-footer-row">
           <el-button type="primary" link :icon="ArrowRight" @click="handleGoToFullAuthPage">
-            在独立全屏应用授权页中管理此企业 ↗
+            在独立应用授权页中管理此企业
           </el-button>
           <el-button @click="appAuthDrawerVisible = false">关闭</el-button>
         </div>

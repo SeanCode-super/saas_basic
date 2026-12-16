@@ -202,9 +202,8 @@ onMounted(() => {
           <span class="toolbar-title">交付质量门禁</span>
           <el-tag :type="scanScore >= 80 ? 'success' : scanScore >= 60 ? 'warning' : 'danger'" size="default" effect="light" class="gate-score-pill">
             <el-icon><CircleCheck /></el-icon>
-            门禁评分 {{ scanScore }}/100 · {{ passedCount }}/{{ checkResults.length }} 通过
+            评分 {{ scanScore }}/100 · {{ passedCount }}/{{ checkResults.length }} 通过
           </el-tag>
-          <span class="gate-summary-text">实时读取数据库元数据，检测审计列、租户隔离、字典绑定与查询契约</span>
         </div>
 
         <div class="toolbar-actions">
@@ -213,7 +212,7 @@ onMounted(() => {
             size="small"
             filterable
             placeholder="选择检测数据表"
-            style="width: 220px"
+            style="width: 210px"
             @change="handleRunScan"
           >
             <el-option
@@ -224,11 +223,10 @@ onMounted(() => {
             />
           </el-select>
           <el-button link type="primary" size="small" :icon="policyExpanded ? ArrowUp : Setting" @click="policyExpanded = !policyExpanded">
-            {{ policyExpanded ? '收起门禁规则' : '门禁策略设置' }}
+            {{ policyExpanded ? '收起策略' : '门禁策略' }}
           </el-button>
-          <el-button :icon="Refresh" plain size="small" :loading="scanning" @click="loadMetadataAndScan">刷新表元数据</el-button>
           <el-button type="primary" :icon="Search" size="small" :loading="scanning" @click="handleRunScan">
-            {{ scanning ? '元数据检测中...' : '开始门禁检测' }}
+            {{ scanning ? '检测中...' : '开始检测' }}
           </el-button>
         </div>
       </div>
@@ -288,23 +286,22 @@ onMounted(() => {
         </div>
 
         <el-table v-loading="scanning" :data="checkResults" border stripe style="width: 100%">
-          <el-table-column prop="id" label="规则编号" width="105" align="center" />
-          <el-table-column prop="name" label="门禁检查项" width="170" />
-          <el-table-column prop="dimension" label="评估维度" width="115" align="center">
+          <el-table-column prop="id" label="编号" width="80" align="center" />
+          <el-table-column prop="name" label="检查项" width="136" show-overflow-tooltip />
+          <el-table-column prop="dimension" label="维度" width="90" align="center">
             <template #default="{ row }">
               <el-tag size="small">{{ row.dimension }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="status" label="状态" width="95" align="center">
+          <el-table-column prop="status" label="状态" width="80" align="center">
             <template #default="{ row }">
               <el-tag :type="row.status === 'PASSED' ? 'success' : row.status === 'WARNING' ? 'warning' : 'danger'" size="small">
-                <el-icon v-if="row.status === 'PASSED'"><CircleCheck /></el-icon>
                 {{ row.status === 'PASSED' ? '通过' : row.status === 'WARNING' ? '待完善' : '未通过' }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="detail" label="检测结果描述" min-width="260" show-overflow-tooltip />
-          <el-table-column prop="recommendation" label="架构基准建议" min-width="240" show-overflow-tooltip />
+          <el-table-column prop="detail" label="检测结果" min-width="180" show-overflow-tooltip />
+          <el-table-column prop="recommendation" label="基准建议" min-width="180" show-overflow-tooltip />
         </el-table>
       </div>
     </el-card>

@@ -35,6 +35,7 @@ const props = withDefaults(
     compact?: boolean;
     pagination?: boolean;
     pageSize?: number;
+    exportable?: boolean;
     dimensions?: DimensionAxisConfig[];
     dimensionStorageKey?: string;
   }>(),
@@ -45,7 +46,8 @@ const props = withDefaults(
     emptyDescription: "调整筛选条件或新增记录。",
     compact: false,
     pagination: true,
-    pageSize: 10
+    pageSize: 10,
+    exportable: true
   }
 );
 
@@ -242,7 +244,7 @@ function exportRows(rows: object[], mode: "selected" | "current") {
             size="small"
             @click="slicePanelOpen = !slicePanelOpen"
           >
-            多维切片{{ activeDimensionCount > 0 ? ` (${activeDimensionCount})` : "" }}
+            筛选{{ activeDimensionCount > 0 ? ` (${activeDimensionCount})` : "" }}
           </el-button>
           <el-tooltip
             :content="themeStore.tableDensity === 'compact' ? '切换为舒适行高' : '切换为紧凑高密度'"
@@ -286,7 +288,7 @@ function exportRows(rows: object[], mode: "selected" | "current") {
               </div>
             </div>
           </el-popover>
-          <el-tooltip v-if="slicedData.length" content="导出当前数据" placement="top">
+          <el-tooltip v-if="props.exportable && slicedData.length" content="导出当前数据" placement="top">
             <el-button :icon="Download" aria-label="导出当前数据" @click="exportRows(slicedData, 'current')" />
           </el-tooltip>
           <slot name="toolbar" />
@@ -334,6 +336,7 @@ function exportRows(rows: object[], mode: "selected" | "current") {
         :align="column.align ?? (column.numeric ? 'right' : undefined)"
         :class-name="column.numeric || column.align === 'right' ? 'is-tabular' : undefined"
         :fixed="column.fixed"
+        :show-overflow-tooltip="!column.slot"
       >
         <template v-if="column.slot" #default="scope">
           <slot :name="column.slot" v-bind="scope" />

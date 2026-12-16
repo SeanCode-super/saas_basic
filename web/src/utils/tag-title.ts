@@ -30,6 +30,14 @@ const APP_PATH_PREFIX_ALIAS: Record<string, string> = {
   "print-center": "report_print"
 };
 
+const GENERIC_SECTION_LABELS = new Set(["总览", "概览", "列表", "配置", "设置", "管理", "日志", "监控"]);
+
+function stripTechParens(label: string): string {
+  return label
+    .replace(/\s*\((?:NL2SQL|RAG|Agent Studio|CRM|ERP|IAM|SSO)\)\s*/gi, "")
+    .trim();
+}
+
 export function resolveRouteTagTitle(params: {
   path: string;
   query?: Record<string, unknown>;
@@ -44,7 +52,7 @@ export function resolveRouteTagTitle(params: {
   const normalizedQuery = normalizeQuery(params.query);
   const queryTab = normalizedQuery.view || normalizedQuery.tab;
 
-  // 1. 优先查模块 Taxonomy（识别模块简称 · 子区名）
+  // 1. 优先查模块 Taxonomy（仅在子区名过于泛化时拼接模块简称，保持页签简洁统一）
   const segments = cleanPath.replace(/^\/+/, "").split("/").filter(Boolean);
   const firstSegment = segments[0] || "";
   const candidateAppCode = APP_PATH_PREFIX_ALIAS[firstSegment] || firstSegment;
@@ -59,17 +67,17 @@ export function resolveRouteTagTitle(params: {
         query: normalizedQuery,
         path: cleanPath
       });
-      const subLabel = secMeta.label;
+      const subLabel = stripTechParens(secMeta.label || "");
       if (subLabel && subLabel !== "控制面" && subLabel !== taxonomy.title) {
-        if (subLabel.includes(taxonomy.badge) || subLabel.includes(taxonomy.title.slice(0, 2))) {
-          return subLabel;
+        if (GENERIC_SECTION_LABELS.has(subLabel)) {
+          return `${taxonomy.badge} · ${subLabel}`;
         }
-        return `${taxonomy.badge} · ${subLabel}`;
+        return subLabel;
       }
     }
   }
 
-  // 2. 尝试动态菜单树匹配父模块 + 子功能名
+  // 2. 尝试动态菜单树匹配子功能名
   if (params.navigation?.length) {
     const match = findMenuMatch(params.navigation, cleanPath, normalizedQuery);
     if (match?.section?.title) {
@@ -77,17 +85,19 @@ export function resolveRouteTagTitle(params: {
         const record = cleanPath.slice(match.section.path.length + 1);
         return /^[1-9]\d*$/.test(record) ? match.section.title + " #" + record : match.section.title;
       }
-      const parentPrefix = taxonomy?.badge || match.app?.title;
-      const childTitle = match.section.title;
-      if (parentPrefix && childTitle !== parentPrefix && !childTitle.includes(parentPrefix)) {
-        return `${parentPrefix} · ${childTitle}`;
+      const childTitle = stripTechParens(match.section.title);
+      if (GENERIC_SECTION_LABELS.has(childTitle)) {
+        const parentPrefix = taxonomy?.badge || match.app?.title;
+        if (parentPrefix && childTitle !== parentPrefix) {
+          return `${parentPrefix} · ${childTitle}`;
+        }
       }
       return childTitle;
     }
     if (match?.app?.title) {
-      return match.app.title;
+      return stripTechParens(match.app.title);
     }
   }
 
-  return params.routeTitle || "新标签";
+  return stripTechParens(params.routeTitle || "新标签") || "新标签";
 }

@@ -623,8 +623,8 @@ watch(activeTab, (t) => {
         v-model="activeTab"
         :options="[
           { label: '一句话AI代办', value: 'agent' },
-          { label: '秒回外挂', value: 'reply' },
-          { label: '30秒战前卡', value: 'battle', disabled: !opportunityId },
+          { label: '话术助手', value: 'reply' },
+          { label: '跟进速览', value: 'battle', disabled: !opportunityId },
           { label: '零打字回写', value: 'crm', disabled: !opportunityId },
           { label: '算价方案卡', value: 'proposal', disabled: !opportunityId },
           { label: '实战对练', value: 'roleplay' }

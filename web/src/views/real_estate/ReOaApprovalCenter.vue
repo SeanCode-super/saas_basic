@@ -360,35 +360,7 @@ onMounted(loadAll);
 
 <template>
   <section v-loading="loading" class="re-oa-center">
-    <!-- 顶部 4 项审批汇总指标卡 -->
-    <el-row :gutter="12" style="margin-bottom: 14px">
-      <el-col :xs="12" :sm="6">
-        <el-card shadow="never" class="re-stat-card" :class="{ active: activeTab === 'todo' }" @click="activeTab = 'todo'">
-          <div class="re-stat-label">{{ canReviewOa ? "待我审批" : "待我办理" }}</div>
-          <div class="re-stat-num danger">{{ summaryCounts.todo }}</div>
-        </el-card>
-      </el-col>
-      <el-col :xs="12" :sm="6">
-        <el-card shadow="never" class="re-stat-card" :class="{ active: activeTab === 'mine' }" @click="activeTab = 'mine'">
-          <div class="re-stat-label">我发起的申请</div>
-          <div class="re-stat-num primary">{{ summaryCounts.mine }}</div>
-        </el-card>
-      </el-col>
-      <el-col :xs="12" :sm="6">
-        <el-card shadow="never" class="re-stat-card" @click="activeTab = 'all'; ledgerStatusFilter = 'APPROVED'">
-          <div class="re-stat-label">已通过台账</div>
-          <div class="re-stat-num success">{{ summaryCounts.approved }}</div>
-        </el-card>
-      </el-col>
-      <el-col :xs="12" :sm="6">
-        <el-card shadow="never" class="re-stat-card" @click="activeTab = 'all'; ledgerStatusFilter = 'REJECTED'">
-          <div class="re-stat-label">已驳回记录</div>
-          <div class="re-stat-num warning">{{ summaryCounts.rejected }}</div>
-        </el-card>
-      </el-col>
-    </el-row>
-
-    <!-- 标准快捷发起申请入口栏（5 大房产门店高频审批类型，各有独立规范表单） -->
+    <!-- 标准快捷发起申请入口栏（上方标签页已带完整计数，移除重复全零统计卡片） -->
     <el-card shadow="never" style="margin-bottom: 14px">
       <div class="re-launch-bar">
         <div class="re-launch-left">
@@ -399,7 +371,6 @@ onMounted(loadAll);
           <el-button size="small" plain @click="openApply('SEAL_USE')">案场用印</el-button>
           <el-button size="small" plain @click="openApply('TRAVEL_APPLY')">公出审批</el-button>
         </div>
-        <el-button size="small" @click="loadAll">刷新审批</el-button>
       </div>
     </el-card>
 
@@ -455,11 +426,11 @@ onMounted(loadAll);
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="title" label="审批事项" min-width="200" show-overflow-tooltip />
-          <el-table-column prop="applicantName" label="申请人" width="105" />
-          <el-table-column prop="summary" label="详情摘要" min-width="190" show-overflow-tooltip />
-          <el-table-column prop="createdAt" label="提交时间" width="150" />
-          <el-table-column label="审批办理" width="145" fixed="right">
+          <el-table-column prop="title" label="审批事项" min-width="170" show-overflow-tooltip />
+          <el-table-column prop="applicantName" label="申请人" width="96" show-overflow-tooltip />
+          <el-table-column prop="summary" label="详情摘要" min-width="160" show-overflow-tooltip />
+          <el-table-column prop="createdAt" label="提交时间" width="136" />
+          <el-table-column label="办理" width="120" align="center">
             <template #default="{ row }">
               <template v-if="(row.source === 'BIZ' && canTeamApprove) || (row.source === 'OA' && canReviewOa && !row.workflowInstanceId)">
                 <el-button size="small" link type="success" @click="handleApproveTodo(row, true)">同意</el-button>

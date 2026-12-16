@@ -17,6 +17,7 @@ import {
 import BaseCard from "@/components/base/BaseCard.vue";
 import ControlSurface from "@/components/platform/ControlSurface.vue";
 import ExportDialog from "@/components/platform/ExportDialog.vue";
+import { formatEnumLabel } from "@/utils/display-format";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
 import {
   approveExportTask,
@@ -300,9 +301,7 @@ onUnmounted(() => {
 
 <template>
   <ControlSurface
-    title="数据导出与下载中心"
-    description="流式防 OOM Excel / CSV / 二进制 PDF 报表队列 · 敏感审批风控、防伪水印追溯与 L2 定时自动报表"
-    badge="Enterprise Export"
+    title="导出与下载中心"
   >
     <template #actions>
       <el-button :icon="RefreshRight" :loading="loading" @click="loadAll(false)">刷新</el-button>
@@ -353,20 +352,19 @@ onUnmounted(() => {
       </div>
 
       <el-table v-if="activeTab === 'tasks'" v-loading="loading" :data="filteredTasks" stripe>
-        <el-table-column prop="taskName" label="导出任务名称" min-width="200">
+        <el-table-column prop="taskName" label="导出任务" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">
             <div class="task-name-cell">
               <strong>{{ row.taskName }}</strong>
               <div class="task-meta">
-                <code>{{ row.sourceCode }}</code>
-                <span v-if="row.operatorName"> · {{ row.operatorName }}</span>
+                <span v-if="row.operatorName">{{ row.operatorName }}</span>
                 <span v-if="row.approveReason"> · {{ row.approveReason }}</span>
               </div>
             </div>
           </template>
         </el-table-column>
 
-        <el-table-column prop="exportFormat" label="格式" width="90">
+        <el-table-column prop="exportFormat" label="格式" width="76" align="center">
           <template #default="{ row }">
             <el-tag
               :type="row.exportFormat === 'PDF' ? 'danger' : row.exportFormat === 'HTML_REPORT' ? 'success' : 'primary'"
@@ -377,35 +375,33 @@ onUnmounted(() => {
           </template>
         </el-table-column>
 
-        <el-table-column label="安全水印与追溯码" min-width="195">
+        <el-table-column label="追溯码" width="128" show-overflow-tooltip>
           <template #default="{ row }">
             <div class="trace-cell">
               <el-tag size="small" effect="plain" class="trace-tag" @click="copyText(row.traceCode, '追溯码')">
                 {{ row.traceCode }} <el-icon><DocumentCopy /></el-icon>
               </el-tag>
-              <el-tag v-if="row.desensitized" size="small" type="warning" effect="plain">
-                <el-icon><Lock /></el-icon> 已脱敏
-              </el-tag>
+              <el-tag v-if="row.desensitized" size="small" type="warning" effect="plain">脱敏</el-tag>
             </div>
           </template>
         </el-table-column>
 
-        <el-table-column label="行数 / 体积" width="110">
+        <el-table-column label="规模" width="88">
           <template #default="{ row }">
             <div>{{ row.totalRows }} 行</div>
             <div class="sub-text">{{ formatBytes(row.fileSize) }}</div>
           </template>
         </el-table-column>
 
-        <el-table-column label="状态与进度" width="135">
+        <el-table-column label="状态" width="96" align="center">
           <template #default="{ row }">
             <el-tag size="small" :type="formatStatusTagType(row.status)">
               {{
                 row.status === "PENDING_APPROVAL"
-                  ? "待风控审批"
+                  ? "待审批"
                   : row.status === "REJECTED"
-                  ? "审批已驳回"
-                  : row.status
+                  ? "已驳回"
+                  : formatEnumLabel(row.status)
               }}
             </el-tag>
             <el-progress
@@ -417,29 +413,29 @@ onUnmounted(() => {
           </template>
         </el-table-column>
 
-        <el-table-column label="创建时间" width="160">
+        <el-table-column label="创建时间" width="126">
           <template #default="{ row }">
             <span>{{ formatTime(row.createdAt) }}</span>
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" width="165" fixed="right">
+        <el-table-column label="操作" width="106" align="center">
           <template #default="{ row }">
             <template v-if="row.status === 'PENDING_APPROVAL'">
-              <el-button type="success" link :icon="Check" @click="handleApproveTask(row)">通过</el-button>
-              <el-button type="warning" link :icon="Close" @click="handleRejectTask(row)">驳回</el-button>
+              <el-button type="success" link size="small" @click="handleApproveTask(row)">通过</el-button>
+              <el-button type="warning" link size="small" @click="handleRejectTask(row)">驳回</el-button>
             </template>
             <el-button
               v-if="row.status === 'COMPLETED'"
               type="primary"
               link
-              :icon="Download"
+              size="small"
               :loading="downloadingId === row.id"
               @click="handleDownload(row)"
             >
               下载
             </el-button>
-            <el-button type="danger" link :icon="Delete" @click="handleDeleteTask(row)">删除</el-button>
+            <el-button type="danger" link size="small" @click="handleDeleteTask(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>

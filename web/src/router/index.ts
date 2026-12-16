@@ -141,7 +141,7 @@ export const router = createRouter({
           name: "ai-data-copilot",
           component: () => import("@/views/ai/AiDataCopilotView.vue"),
           meta: {
-            title: "AI 数据副驾驶 (NL2SQL)",
+            title: "AI 数据副驾驶",
             hidden: true
           }
         },
@@ -150,7 +150,7 @@ export const router = createRouter({
           name: "ai-knowledge-base",
           component: () => import("@/views/ai/KnowledgeBaseView.vue"),
           meta: {
-            title: "AI 企业知识库 (RAG)",
+            title: "AI 企业知识库",
             hidden: true
           }
         },
@@ -159,7 +159,7 @@ export const router = createRouter({
           name: "ai-agent-studio",
           component: () => import("@/views/ai/AgentStudioView.vue"),
           meta: {
-            title: "智能体工坊 (Agent Studio)",
+            title: "智能体工坊",
             hidden: true
           }
         },
@@ -177,10 +177,35 @@ export const router = createRouter({
           name: "file-download-center",
           component: () => import("@/views/export/DownloadCenterView.vue"),
           meta: {
-            title: "数据导出与下载中心",
+            title: "导出与下载中心",
             hidden: true
           }
-        }
+        },
+        {
+          path: "system/trash",
+          name: "system-trash",
+          component: () => import("@/views/system/SystemView.vue"),
+          props: { section: "trash" },
+          meta: {
+            title: "数据回收站",
+            hidden: true
+          }
+        },
+        { path: "agent-studio", redirect: "/ai/agents" },
+        { path: "ai-copilot", redirect: "/ai/data-copilot" },
+        { path: "knowledge-base", redirect: "/ai/knowledge" },
+        { path: "finetune-studio", redirect: "/ai/finetune" },
+        { path: "ai-models", redirect: "/system/ai-models" },
+        { path: "monitor", redirect: "/server-monitor" },
+        { path: "tenant", redirect: "/tenant/ledger" },
+        { path: "system", redirect: "/system/security" },
+        { path: "file", redirect: "/file/storage" },
+        { path: "integration", redirect: "/integration/pay" },
+        { path: "scheduler", redirect: "/scheduler/strategy" },
+        { path: "codegen", redirect: "/codegen/ai-builder" },
+        { path: "audit", redirect: "/audit/trail" },
+        { path: "crm", redirect: "/crm/customer" },
+        { path: "erp", redirect: "/erp/product" }
       ]
     },
     {

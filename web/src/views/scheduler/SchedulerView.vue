@@ -342,6 +342,7 @@ onMounted(() => {
 </script>
 
 <template>
+  <div class="sb-module-root">
   <ModuleWorkbench
     v-if="isOverviewSection"
     eyebrow="调度中心"
@@ -433,4 +434,5 @@ onMounted(() => {
       :edit-alarm="editAlarm"
     />
   </ControlSurface>
+  </div>
 </template>

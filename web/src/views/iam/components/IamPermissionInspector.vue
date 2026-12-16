@@ -367,7 +367,7 @@ const inspectedMenuGroups = computed(() => {
 
           <!-- Trace log -->
           <div class="trace-section">
-            <div class="trace-title">决策追踪日志 (Decision Trace Log)：</div>
+            <div class="trace-title">决策追踪日志：</div>
             <div class="trace-steps">
               <div v-for="(step, idx) in simulationResult.decisionTrace" :key="idx" class="trace-line">
                 {{ step }}
@@ -377,7 +377,7 @@ const inspectedMenuGroups = computed(() => {
 
           <!-- SQL Spec -->
           <div class="sql-spec-section">
-            <div class="sql-title">底层动态 SQL 改写条件 (MyBatis-Plus AST)：</div>
+            <div class="sql-title">数据权限过滤条件：</div>
             <div class="sql-code">{{ simulationResult.simulatedSqlCondition }}</div>
           </div>
         </div>

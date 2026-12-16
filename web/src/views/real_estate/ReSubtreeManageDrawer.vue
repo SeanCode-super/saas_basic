@@ -776,7 +776,7 @@ onUnmounted(() => {
           <div v-if="dossier" class="re-kpi-grid">
             <div class="re-kpi-box">
               <div class="re-kpi-title">
-                <span>时段签约 GMV</span>
+                <span>时段签约总额</span>
                 <span v-if="dossier.comparison" class="re-delta" :class="deltaClass(dossier.comparison.gmvDeltaPct)">
                   {{ formatDelta(dossier.comparison.gmvDeltaPct) }}
                 </span>
@@ -840,7 +840,7 @@ onUnmounted(() => {
                 {{ dossier.comparison?.prevPeriodLabel || dossier.periodLabel }}
               </div>
               <div v-if="dossier.comparison" class="re-muted">
-                上期 GMV {{ formatExactMoney(dossier.comparison.prevSignedGmv) }}
+                上期签约 {{ formatExactMoney(dossier.comparison.prevSignedGmv) }}
               </div>
             </div>
           </div>
@@ -1364,7 +1364,7 @@ onUnmounted(() => {
             <el-button type="primary" :loading="actionBusy" @click="handleCreateSubDept">立即创建</el-button>
           </div>
           <div class="re-muted" style="margin-top: 8px">
-            支持无限层级建树（集团 → 区域 → 城市 → 门店 → 案场小组），创建后立即生效并自动归属当前管辖子树。
+            支持无限层级建树（集团 / 区域 / 城市 / 门店 / 案场小组），创建后立即生效并自动归属当前管辖子树。
           </div>
         </el-card>
 

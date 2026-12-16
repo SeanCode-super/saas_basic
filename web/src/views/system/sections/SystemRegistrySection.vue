@@ -86,7 +86,7 @@ const queryModel = computed({
         <template #label>
           <span class="tab-label">
             <el-icon><Grid /></el-icon>
-            <span>门户应用 Client</span>
+            <span>门户应用</span>
             <el-badge :value="portalClients.length" type="success" class="tab-badge" />
           </span>
         </template>
@@ -94,15 +94,14 @@ const queryModel = computed({
         <div class="tab-content-wrap">
           <ProTable
             title=""
-            subtitle="管理前台门户、移动端及开放网关的 Client 身份凭证、个性化主题与认证策略绑定。"
             :loading="loading"
             :columns="portalClientColumns"
             :data="portalClients"
-            empty-title="当前暂无门户 Client 注册信息"
-            empty-description="点击上方「新增 Client」接入第一个门户应用。"
+            empty-title="暂无门户应用"
+            empty-description="点击上方「新增应用」接入第一个门户应用。"
           >
             <template #toolbar>
-              <el-button type="primary" :icon="Plus" @click="openCreatePortalClient">新增 Client</el-button>
+              <el-button type="primary" :icon="Plus" @click="openCreatePortalClient">新增应用</el-button>
             </template>
             <template #status="{ row }">
               <BaseStatusTag :status="row.status" />
@@ -125,7 +124,7 @@ const queryModel = computed({
         <template #label>
           <span class="tab-label">
             <el-icon><Monitor /></el-icon>
-            <span>接入终端 Terminal</span>
+            <span>接入终端</span>
             <el-badge :value="portalTerminals.length" type="warning" class="tab-badge" />
           </span>
         </template>
@@ -133,11 +132,10 @@ const queryModel = computed({
         <div class="tab-content-wrap">
           <ProTable
             title=""
-            subtitle="定义浏览器、移动 App、小程序及开放终端类型的接入策略、验证码模式与默认入口。"
             :loading="loading"
             :columns="portalTerminalColumns"
             :data="portalTerminals"
-            empty-title="当前暂无接入终端注册"
+            empty-title="暂无接入终端"
             empty-description="点击上方「新增终端」配置终端类型与安全规则。"
           >
             <template #toolbar>

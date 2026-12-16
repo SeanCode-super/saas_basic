@@ -19,6 +19,7 @@ import ModuleWorkbench from "@/components/platform/ModuleWorkbench.vue";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
 import ProTable, { type ProTableColumn } from "@/components/pro/ProTable.vue";
 import type { DimensionAxisConfig } from "@/utils/dimension-slice";
+import { formatDateTime, formatEnumLabel } from "@/utils/display-format";
 import {
   deleteErpProduct,
   fetchErpInventory,
@@ -183,16 +184,16 @@ const erpSummary = computed(() => [
   { label: "实时库存总估值", value: `¥ ${inventoryTotalValue.value.toLocaleString()}` }
 ]);
 
-// Columns & 5D Slice Dimensions
+// Columns & Slice Dimensions
 const inventoryColumns: ProTableColumn[] = [
-  { prop: "productCode", label: "物料编码", width: 128 },
-  { prop: "productName", label: "物料全称", minWidth: 180, slot: "productName" },
-  { prop: "warehouseName", label: "所属仓库", width: 156 },
-  { prop: "stockQuantity", label: "当前总在库", width: 112, align: "center", numeric: true, slot: "stockQuantity" },
-  { prop: "lockedQuantity", label: "锁定库存", width: 96, align: "center", numeric: true },
-  { prop: "availableQuantity", label: "可用库存", width: 100, align: "center", numeric: true, slot: "availableQuantity" },
-  { prop: "health", label: "库存健康度", width: 130, align: "center", slot: "health" },
-  { prop: "totalValue", label: "库存估值", width: 132, numeric: true, slot: "totalValue" }
+  { prop: "productCode", label: "编码", width: 100 },
+  { prop: "productName", label: "物料名称", minWidth: 136, slot: "productName" },
+  { prop: "warehouseName", label: "仓库", width: 110 },
+  { prop: "stockQuantity", label: "总在库", width: 84, align: "center", numeric: true, slot: "stockQuantity" },
+  { prop: "lockedQuantity", label: "锁定", width: 68, align: "center", numeric: true },
+  { prop: "availableQuantity", label: "可用", width: 72, align: "center", numeric: true, slot: "availableQuantity" },
+  { prop: "health", label: "健康度", width: 96, align: "center", slot: "health" },
+  { prop: "totalValue", label: "库存估值", width: 102, numeric: true, slot: "totalValue" }
 ];
 
 const inventoryDimensions: DimensionAxisConfig[] = [
@@ -209,31 +210,35 @@ const inventoryDimensions: DimensionAxisConfig[] = [
 ];
 
 const productColumns: ProTableColumn[] = [
-  { prop: "productCode", label: "物料编码", width: 150 },
-  { prop: "productName", label: "物料名称", minWidth: 180 },
-  { prop: "category", label: "分类", width: 120 },
-  { prop: "specification", label: "规格型号", minWidth: 150 },
-  { prop: "unit", label: "单位", width: 72, align: "center" },
-  { prop: "purchasePrice", label: "采购指导价", width: 124, numeric: true, slot: "purchasePrice" },
-  { prop: "salePrice", label: "指导售价", width: 124, numeric: true, slot: "salePrice" },
-  { prop: "minStock", label: "安全警戒值", width: 106, align: "center", numeric: true },
-  { prop: "actions", label: "操作", width: 96, align: "center", slot: "actions" }
+  { prop: "productCode", label: "编码", width: 102 },
+  { prop: "productName", label: "物料名称", minWidth: 126 },
+  { prop: "category", label: "分类", width: 88, slot: "category" },
+  { prop: "specification", label: "规格型号", minWidth: 108 },
+  { prop: "unit", label: "单位", width: 56, align: "center" },
+  { prop: "purchasePrice", label: "采购价", width: 88, numeric: true, slot: "purchasePrice" },
+  { prop: "salePrice", label: "指导价", width: 88, numeric: true, slot: "salePrice" },
+  { prop: "minStock", label: "预警值", width: 70, align: "center", numeric: true },
+  { prop: "actions", label: "操作", width: 64, align: "center", slot: "actions" }
 ];
 
 const productDimensions: DimensionAxisConfig[] = [
-  { key: "category", label: "物料分类" },
+  {
+    key: "category",
+    label: "物料分类",
+    accessor: (row) => formatEnumLabel(row.category)
+  },
   { key: "unit", label: "计量单位" }
 ];
 
 const purchaseColumns: ProTableColumn[] = [
-  { prop: "orderNo", label: "采购单号", width: 180 },
-  { prop: "supplierName", label: "供货单位", minWidth: 180 },
-  { prop: "warehouseName", label: "收货仓库", minWidth: 155 },
-  { prop: "totalAmount", label: "订单标的总额", width: 140, numeric: true, slot: "totalAmount" },
-  { prop: "status", label: "履约状态", width: 126, align: "center", slot: "status" },
-  { prop: "remark", label: "采购说明", minWidth: 160 },
-  { prop: "createdAt", label: "制单时间", width: 170 },
-  { prop: "actions", label: "操作", width: 165, align: "center", slot: "actions" }
+  { prop: "orderNo", label: "采购单号", width: 118 },
+  { prop: "supplierName", label: "供货单位", minWidth: 116 },
+  { prop: "warehouseName", label: "收货仓库", width: 96, slot: "warehouseName" },
+  { prop: "totalAmount", label: "订单金额", width: 100, numeric: true, slot: "totalAmount" },
+  { prop: "status", label: "状态", width: 82, align: "center", slot: "status" },
+  { prop: "remark", label: "说明", minWidth: 96 },
+  { prop: "createdAt", label: "制单时间", width: 116, slot: "createdAt" },
+  { prop: "actions", label: "操作", width: 122, align: "center", slot: "actions" }
 ];
 
 const purchaseDimensions: DimensionAxisConfig[] = [
@@ -249,16 +254,16 @@ const purchaseDimensions: DimensionAxisConfig[] = [
 ];
 
 const recordColumns: ProTableColumn[] = [
-  { prop: "recordNo", label: "流水单号", width: 180 },
-  { prop: "recordType", label: "业务类型", width: 116, align: "center", slot: "recordType" },
-  { prop: "productName", label: "物料名称", minWidth: 170 },
-  { prop: "warehouseName", label: "执行仓库", width: 156 },
-  { prop: "beforeQuantity", label: "变动前", width: 92, align: "center", numeric: true },
-  { prop: "changeQuantity", label: "变动数量", width: 100, align: "center", numeric: true, slot: "changeQuantity" },
-  { prop: "afterQuantity", label: "变动后", width: 92, align: "center", numeric: true },
-  { prop: "operatorName", label: "操作人", width: 110 },
-  { prop: "remark", label: "操作备注", minWidth: 160 },
-  { prop: "createdAt", label: "记录时间", width: 170 }
+  { prop: "recordNo", label: "流水单号", width: 110 },
+  { prop: "recordType", label: "业务类型", width: 84, align: "center", slot: "recordType" },
+  { prop: "productName", label: "物料名称", minWidth: 108 },
+  { prop: "warehouseName", label: "仓库", width: 94 },
+  { prop: "beforeQuantity", label: "变动前", width: 64, align: "center", numeric: true },
+  { prop: "changeQuantity", label: "变动量", width: 68, align: "center", numeric: true, slot: "changeQuantity" },
+  { prop: "afterQuantity", label: "变动后", width: 64, align: "center", numeric: true },
+  { prop: "operatorName", label: "操作人", width: 76 },
+  { prop: "remark", label: "备注", minWidth: 92 },
+  { prop: "createdAt", label: "记录时间", width: 116, slot: "createdAt" }
 ];
 
 const movementLabels: Record<string, string> = {
@@ -377,23 +382,24 @@ async function handleStockIn(order: ErpPurchaseOrderRow) {
 
 <template>
   <div class="erp-container">
-    <ControlSurface
-      badge="ERP"
+    <ModuleWorkbench
+      eyebrow="ERP"
       :title="activeSectionMeta.label"
       :description="activeSectionMeta.description"
+      :summary="erpSummary"
     >
       <template #actions>
-        <el-button v-if="activeTab !== 'records'" @click="router.push('/erp/records')">出入库流水台账</el-button>
+        <el-button v-if="activeTab !== 'records'" @click="router.push('/erp/records')">出入库流水</el-button>
         <el-button v-else @click="router.push('/erp/inventory')">返回实时库存</el-button>
         <el-button :icon="Download" @click="erpExportVisible = true">安全导出</el-button>
-        <el-button :icon="RefreshRight" :loading="loading" @click="loadAll">刷新数据</el-button>
+        <el-button :icon="RefreshRight" :loading="loading" @click="loadAll">刷新</el-button>
         <el-button
           v-if="activeTab === 'products'"
           type="primary"
           :icon="Plus"
           @click="openAddProductDialog"
         >
-          新增物料档案
+          新增物料
         </el-button>
         <el-button
           v-else-if="activeTab === 'purchase'"
@@ -401,137 +407,138 @@ async function handleStockIn(order: ErpPurchaseOrderRow) {
           :icon="DocumentAdd"
           @click="openPurchaseEditor()"
         >
-          新建采购订单
+          新建采购单
         </el-button>
       </template>
 
-      <div class="module-section-stack">
-        <ModuleWorkbench
-          eyebrow="ERP"
-          :title="activeSectionMeta.label"
-          :description="activeSectionMeta.description"
-          :summary="erpSummary"
-        >
-          <!-- 1. 实时多仓库存看板 -->
-          <ProTable
-            v-if="activeTab === 'inventory'"
-            title="多仓实时库存明细"
-            row-key="id"
-            :columns="inventoryColumns"
-            :data="filteredInventory"
-            :loading="loading"
-            :dimensions="inventoryDimensions"
-            dimension-storage-key="erp-inventory"
-            empty-title="暂无库存记录"
-            empty-description="请调整多维切片或关键词筛选。"
-          >
-            <template #search>
-              <el-input
-                v-model="inventorySearch"
-                placeholder="搜索物料编码、物料名称、仓库..."
-                :prefix-icon="Search"
-                clearable
-                style="width: 320px;"
-              />
-            </template>
-            <template #productName="{ row }">
-              <strong>{{ row.productName }}</strong>
-              <div class="text-muted">{{ row.specification }}</div>
-            </template>
-            <template #stockQuantity="{ row }">
-              <span class="stock-badge">{{ row.stockQuantity }} {{ row.unit }}</span>
-            </template>
-            <template #availableQuantity="{ row }">
-              <strong class="text-success">{{ row.availableQuantity }}</strong>
-            </template>
-            <template #health="{ row }">
-              <el-tag v-if="row.isLowStock" type="danger" size="small" :icon="WarningFilled">
-                低于预警线 ({{ row.minStock }})
-              </el-tag>
-              <el-tag v-else type="success" size="small" :icon="CircleCheck">充足</el-tag>
-            </template>
-            <template #totalValue="{ row }">
-              ¥ {{ (row.totalValue || 0).toLocaleString() }}
-            </template>
-          </ProTable>
+      <!-- 1. 实时多仓库存看板 -->
+      <ProTable
+        v-if="activeTab === 'inventory'"
+        title="多仓实时库存明细"
+        row-key="id"
+        :columns="inventoryColumns"
+        :data="filteredInventory"
+        :loading="loading"
+        :exportable="false"
+        :dimensions="inventoryDimensions"
+        dimension-storage-key="erp-inventory"
+        empty-title="暂无库存记录"
+        empty-description="请调整筛选条件或关键词。"
+      >
+        <template #search>
+          <el-input
+            v-model="inventorySearch"
+            placeholder="搜索物料编码、名称、仓库..."
+            :prefix-icon="Search"
+            clearable
+            style="width: 280px;"
+          />
+        </template>
+        <template #productName="{ row }">
+          <strong>{{ row.productName }}</strong>
+          <div class="text-muted">{{ row.specification }}</div>
+        </template>
+        <template #stockQuantity="{ row }">
+          <span class="stock-badge">{{ row.stockQuantity }} {{ row.unit }}</span>
+        </template>
+        <template #availableQuantity="{ row }">
+          <strong class="text-success">{{ row.availableQuantity }}</strong>
+        </template>
+        <template #health="{ row }">
+          <el-tag v-if="row.isLowStock" type="danger" size="small" :icon="WarningFilled">
+            低于预警 ({{ row.minStock }})
+          </el-tag>
+          <el-tag v-else type="success" size="small" :icon="CircleCheck">充足</el-tag>
+        </template>
+        <template #totalValue="{ row }">
+          ¥ {{ (row.totalValue || 0).toLocaleString() }}
+        </template>
+      </ProTable>
 
-          <!-- 2. 商品物料档案 -->
-          <ProTable
-            v-else-if="activeTab === 'products'"
-            title="物料商品主档案"
-            row-key="id"
-            :columns="productColumns"
-            :data="filteredProducts"
-            :loading="loading"
-            :dimensions="productDimensions"
-            dimension-storage-key="erp-products"
-          >
-            <template #search>
-              <el-input
-                v-model="productSearch"
-                placeholder="搜索物料编码、名称、分类..."
-                :prefix-icon="Search"
-                clearable
-                style="width: 320px;"
-              />
-            </template>
-            <template #purchasePrice="{ row }">¥ {{ row.purchasePrice?.toFixed(2) }}</template>
-            <template #salePrice="{ row }">¥ {{ row.salePrice?.toFixed(2) }}</template>
-            <template #actions="{ row }">
-              <el-button link type="danger" @click="handleDeleteProduct(row.id)">删除</el-button>
-            </template>
-          </ProTable>
+      <!-- 2. 商品物料档案 -->
+      <ProTable
+        v-else-if="activeTab === 'products'"
+        title="物料商品主档案"
+        row-key="id"
+        :columns="productColumns"
+        :data="filteredProducts"
+        :loading="loading"
+        :exportable="false"
+        :dimensions="productDimensions"
+        dimension-storage-key="erp-products"
+      >
+        <template #search>
+          <el-input
+            v-model="productSearch"
+            placeholder="搜索物料编码、名称、分类..."
+            :prefix-icon="Search"
+            clearable
+            style="width: 280px;"
+          />
+        </template>
+        <template #category="{ row }">
+          <span>{{ formatEnumLabel(row.category) }}</span>
+        </template>
+        <template #purchasePrice="{ row }">¥ {{ row.purchasePrice?.toFixed(2) }}</template>
+        <template #salePrice="{ row }">¥ {{ row.salePrice?.toFixed(2) }}</template>
+        <template #actions="{ row }">
+          <el-button link type="danger" size="small" @click="handleDeleteProduct(row.id)">删除</el-button>
+        </template>
+      </ProTable>
 
-          <!-- 3. 采购履约管理 -->
-          <ProTable
-            v-else-if="activeTab === 'purchase'"
-            title="采购订单履约台账"
-            row-key="id"
-            :columns="purchaseColumns"
-            :data="purchaseOrders"
-            :loading="loading"
-            :dimensions="purchaseDimensions"
-            dimension-storage-key="erp-purchase"
-          >
-            <template #totalAmount="{ row }">¥ {{ row.totalAmount?.toLocaleString() }}</template>
-            <template #status="{ row }">
-              <el-tag v-if="row.status === 'IN_STORAGE'" type="success">已入库完成</el-tag>
-              <el-tag v-else-if="row.status === 'PENDING' && (!row.warehouseId || !row.items.length)" type="warning">待核对</el-tag>
-              <el-tag v-else-if="row.status === 'PENDING'" type="info">待入库</el-tag>
-              <el-tag v-else type="info">{{ row.status === 'CANCELLED' ? '已取消' : row.status }}</el-tag>
-            </template>
-            <template #actions="{ row }">
-              <el-button size="small" @click="openPurchaseEditor(row)">
-                {{ row.status === 'PENDING' && (!row.warehouseId || !row.items.length) && authStore.hasPermission('erp:purchase:confirm') ? '核对明细' : '查看明细' }}
-              </el-button>
-              <el-button v-if="row.status === 'PENDING' && row.warehouseId && row.items.length" type="primary" size="small"
-                :loading="receivingId === row.id" @click="handleStockIn(row)">入库</el-button>
-            </template>
-          </ProTable>
+      <!-- 3. 采购履约管理 -->
+      <ProTable
+        v-else-if="activeTab === 'purchase'"
+        title="采购订单履约台账"
+        row-key="id"
+        :columns="purchaseColumns"
+        :data="purchaseOrders"
+        :loading="loading"
+        :exportable="false"
+        :dimensions="purchaseDimensions"
+        dimension-storage-key="erp-purchase"
+      >
+        <template #warehouseName="{ row }">{{ row.warehouseName || "-" }}</template>
+        <template #totalAmount="{ row }">¥ {{ row.totalAmount?.toLocaleString() }}</template>
+        <template #status="{ row }">
+          <el-tag v-if="row.status === 'IN_STORAGE'" size="small" type="success">已入库</el-tag>
+          <el-tag v-else-if="row.status === 'PENDING' && (!row.warehouseId || !row.items.length)" size="small" type="warning">待核对</el-tag>
+          <el-tag v-else-if="row.status === 'PENDING'" size="small" type="info">待入库</el-tag>
+          <el-tag v-else size="small" type="info">{{ formatEnumLabel(row.status) }}</el-tag>
+        </template>
+        <template #createdAt="{ row }">{{ formatDateTime(row.createdAt, false) }}</template>
+        <template #actions="{ row }">
+          <el-button link type="primary" size="small" @click="openPurchaseEditor(row)">
+            {{ row.status === 'PENDING' && (!row.warehouseId || !row.items.length) && authStore.hasPermission('erp:purchase:confirm') ? '核对' : '明细' }}
+          </el-button>
+          <el-button v-if="row.status === 'PENDING' && row.warehouseId && row.items.length" link type="success" size="small"
+            :loading="receivingId === row.id" @click="handleStockIn(row)">入库</el-button>
+        </template>
+      </ProTable>
 
-          <!-- 4. 出入库台账审计 -->
-          <ProTable
-            v-else
-            title="出入库流水审计台账"
-            row-key="id"
-            :columns="recordColumns"
-            :data="records"
-            :loading="loading"
-            :dimensions="recordDimensions"
-            dimension-storage-key="erp-records"
-          >
-            <template #recordType="{ row }">
-              <el-tag>{{ movementLabels[row.recordType] ?? row.recordType }}</el-tag>
-            </template>
-            <template #changeQuantity="{ row }">
-              <strong :class="row.changeQuantity > 0 ? 'text-success' : 'text-danger'">
-                {{ row.changeQuantity > 0 ? `+${row.changeQuantity}` : row.changeQuantity }}
-              </strong>
-            </template>
-          </ProTable>
-        </ModuleWorkbench>
-      </div>
-    </ControlSurface>
+      <!-- 4. 出入库台账审计 -->
+      <ProTable
+        v-else
+        title="出入库流水审计台账"
+        row-key="id"
+        :columns="recordColumns"
+        :data="records"
+        :loading="loading"
+        :exportable="false"
+        :dimensions="recordDimensions"
+        dimension-storage-key="erp-records"
+      >
+        <template #recordType="{ row }">
+          <el-tag size="small">{{ movementLabels[row.recordType] ?? row.recordType }}</el-tag>
+        </template>
+        <template #changeQuantity="{ row }">
+          <strong :class="row.changeQuantity > 0 ? 'text-success' : 'text-danger'">
+            {{ row.changeQuantity > 0 ? `+${row.changeQuantity}` : row.changeQuantity }}
+          </strong>
+        </template>
+        <template #createdAt="{ row }">{{ formatDateTime(row.createdAt, false) }}</template>
+      </ProTable>
+    </ModuleWorkbench>
 
     <!-- 新建物料 WorkspacePanel -->
     <WorkspacePanel v-model="productDialogVisible" title="录入物料商品档案" width="600px">

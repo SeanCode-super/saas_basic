@@ -278,49 +278,48 @@ onMounted(() => {
       <template #header>
         <div class="panel-header-flex">
           <div>
-            <h3>待审批租户开通工单队列</h3>
-            <p>门户或渠道提交的租户入驻申请在此进行双人合规复核与自动沙箱初始化。</p>
+            <h3>租户开通工单</h3>
           </div>
           <div class="header-right-actions">
-            <el-tag size="small" type="warning" effect="dark">
+            <el-tag size="small" type="warning" effect="plain">
               待处理 {{ applications.filter(a => a.status === 'PENDING').length }} 单
             </el-tag>
             <el-button size="small" type="primary" :icon="Plus" @click="openCreateApplication">
-              登记入驻申请
+              登记入驻
             </el-button>
             <el-button link type="primary" size="small" @click="showPolicySettings = !showPolicySettings">
-              {{ showPolicySettings ? '收起治理基线与通知设置' : '配置开通基线与通知模板' }}
+              {{ showPolicySettings ? '收起设置' : '基线与通知设置' }}
             </el-button>
           </div>
         </div>
       </template>
 
       <el-table :data="applications" stripe style="width: 100%">
-        <el-table-column prop="appliedAt" label="申请时间" width="170" />
-        <el-table-column prop="tenantName" label="申请企业名称" min-width="180" />
-        <el-table-column prop="tenantCode" label="拟用编码" width="130">
+        <el-table-column prop="appliedAt" label="申请时间" width="146" />
+        <el-table-column prop="tenantName" label="申请企业" min-width="140" show-overflow-tooltip />
+        <el-table-column prop="tenantCode" label="编码" width="104" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="mono-code">{{ row.tenantCode }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="contactName" label="申请联系人" width="150">
+        <el-table-column prop="contactName" label="联系人" width="136" show-overflow-tooltip>
           <template #default="{ row }">
             <span>{{ row.contactName }} ({{ row.contactMobile }})</span>
           </template>
         </el-table-column>
-        <el-table-column prop="packageTier" label="申请套餐" width="160" />
-        <el-table-column prop="status" label="审批状态" width="110" align="center">
+        <el-table-column prop="packageTier" label="申请套餐" width="116" show-overflow-tooltip />
+        <el-table-column prop="status" label="状态" width="90" align="center">
           <template #default="{ row }">
-            <el-tag v-if="row.status === 'PENDING'" size="small" type="warning">待合规审批</el-tag>
-            <el-tag v-else-if="row.status === 'APPROVED'" size="small" type="success">审批通过</el-tag>
+            <el-tag v-if="row.status === 'PENDING'" size="small" type="warning">待审批</el-tag>
+            <el-tag v-else-if="row.status === 'APPROVED'" size="small" type="success">已通过</el-tag>
             <el-tag v-else size="small" type="danger">已驳回</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="160" align="center">
+        <el-table-column label="操作" width="116" align="center">
           <template #default="{ row }">
             <template v-if="row.status === 'PENDING'">
-              <el-button link type="primary" :icon="Check" @click="handleApprove(row)">通过</el-button>
-              <el-button link type="danger" :icon="Close" @click="handleReject(row)">驳回</el-button>
+              <el-button link type="primary" size="small" @click="handleApprove(row)">通过</el-button>
+              <el-button link type="danger" size="small" @click="handleReject(row)">驳回</el-button>
             </template>
             <span v-else class="archived-label">
               {{ row.auditReason ? `已归档 (${row.auditReason})` : "已归档" }}
@@ -338,7 +337,6 @@ onMounted(() => {
           <template #header>
             <div class="panel-header">
               <h3>开通治理基线</h3>
-              <p>统一定义自助注册、试用时长、审批模式和控制台自动开通基线。</p>
             </div>
           </template>
 

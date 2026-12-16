@@ -90,7 +90,7 @@ const pageColumns:Record<string,string[]> = {
   "visits/records":["opportunity","project","due","arrived","people","status"],
   "matching/waitlist":["opportunity","kind","title","due","fundsDate","deadline","gapDays","evidence","status"],
   "funds/accounts":["orderNo","project","kind","due","amount","received","developerReceived","currency","status"],
-  "funds/receipts":["orderNo","kind","legalEntity","voucher","amount","currency","channel","receivedAt","status"],
+  "funds/receipts":["orderNo","kind","legalEntity","voucher","amount","channel","receivedAt","status"],
   "funds/invoices":["voucher","orderNo","kind","refundRoute","counterparty","authorization","amount","currency","due","status","paymentVoucher","paidAt"],
   "funds/partners":["voucher","orderNo","kind","counterparty","amount","currency","due","status","paymentVoucher","paidAt"],
   "funds/expenses":["project","period","legalEntity","budget","spent","remaining","currency"],
@@ -313,7 +313,7 @@ defineExpose({ reload: load });
 </script>
 <template>
   <section class="re-queue">
-    <header><h2>{{title}}</h2><div class="re-queue-actions">
+    <header v-if="!props.embedded || props.heading"><h2 v-if="!props.embedded">{{title}}</h2><h3 v-else style="margin:0;font-size:15px">{{title}}</h3><div class="re-queue-actions">
       <el-button v-if="key==='team/coaching' && permitted('team')" type="primary" @click="open('coach')">指派辅导</el-button>
       <el-button v-if="['team/roster','analytics/targets'].includes(key) && permitted('team')" @click="open('target')">设置目标</el-button>
       <el-button v-if="['oa/notices','oa/training'].includes(key) && permitted('oa_review')" type="primary" @click="open('notice')">{{key==='oa/training'?'安排培训':'发布公告'}}</el-button>
@@ -330,7 +330,7 @@ defineExpose({ reload: load });
         <el-button @click="open('finance',undefined,'OFFSET')">登记非现金抵扣</el-button>
       </template>
       <el-button v-if="key==='funds/expenses' && permitted('cash_review')" type="primary" @click="open('budget')">设置项目预算</el-button>
-      <el-button v-if="!props.heading" @click="load">刷新</el-button>
+      <el-button v-if="!props.embedded && !props.heading" @click="load">刷新</el-button>
     </div></header>
     <ReGovernanceSettings v-if="['settings/privacy','settings/integrations'].includes(key)" :section="key.split('/')[1]"/>
     <el-alert v-if="error" type="error" :title="error" :closable="false"/>

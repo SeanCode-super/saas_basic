@@ -20,6 +20,7 @@ import ProjectWorkbench from "./ProjectWorkbench.vue";
 import { useAuthStore } from "@/stores/modules/auth";
 import BaseCard from "@/components/base/BaseCard.vue";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
+import { formatDateTime, formatEnumLabel } from "@/utils/display-format";
 import {
   designAiApp,
   publishAiApp,
@@ -264,7 +265,7 @@ onMounted(() => {
       <BaseCard class="ai-prompt-card">
         <div class="ai-header-zone">
           <div class="ai-title-wrap">
-            <span class="ai-chip">✨ AI Agent 智能驱动</span>
+            <span class="ai-chip">AI 智能应用构建</span>
             <h2 class="ai-main-title">自然语言需求一键生成企业应用</h2>
           </div>
 
@@ -281,7 +282,7 @@ onMounted(() => {
 
         <!-- 场景快捷预设 -->
         <div class="quick-scenarios-container">
-          <span class="quick-title">⚡ 常用业务场景一键载入：</span>
+          <span class="quick-title">常用业务场景一键载入：</span>
           <div class="scenario-chips">
             <el-button
               v-for="sc in quickScenarios"
@@ -430,7 +431,7 @@ onMounted(() => {
           <template #header>
             <div class="flex-between">
               <div>
-                <strong>✨ 实时界面交互预览 (Live Preview)</strong>
+                <strong>实时界面交互预览</strong>
               </div>
               <el-tag type="info" size="small">样例渲染</el-tag>
             </div>
@@ -488,7 +489,7 @@ onMounted(() => {
               class="publish-btn"
               @click="handlePublishApp"
             >
-              {{ publishing ? "正在执行 DDL 建表并挂载菜单..." : "🚀 确认无误，一键构建并发布上线" }}
+              {{ publishing ? "正在执行建表并挂载菜单..." : "确认无误，一键构建并发布上线" }}
             </el-button>
           </div>
         </div>
@@ -503,9 +504,6 @@ onMounted(() => {
             <div>
               <strong>已发布上线业务应用</strong>
             </div>
-            <el-button :icon="RefreshRight" :loading="loadingPublished" @click="loadPublishedApps">
-              刷新
-            </el-button>
           </div>
         </template>
 
@@ -516,39 +514,42 @@ onMounted(() => {
           stripe
           style="width: 100%"
         >
-          <el-table-column prop="id" label="ID" width="70" align="center" />
-          <el-table-column prop="modelName" label="应用名称" min-width="160">
+          <el-table-column prop="modelName" label="应用名称" min-width="136" show-overflow-tooltip>
             <template #default="{ row }">
               <strong>{{ row.modelName }}</strong>
               <div class="text-muted text-xs">{{ row.description || "无业务描述" }}</div>
             </template>
           </el-table-column>
-          <el-table-column prop="modelCode" label="模型代码" width="160">
+          <el-table-column prop="modelCode" label="模型代码" min-width="104" show-overflow-tooltip>
             <template #default="{ row }">
-              <el-tag effect="plain">{{ row.modelCode }}</el-tag>
+              <el-tag size="small" effect="plain">{{ row.modelCode }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="tableName" label="物理数据库表" min-width="180">
+          <el-table-column prop="tableName" label="物理数据表" min-width="116" show-overflow-tooltip>
             <template #default="{ row }">
               <code>{{ row.tableName }}</code>
             </template>
           </el-table-column>
-          <el-table-column prop="category" label="所属分类" width="120" align="center" />
-          <el-table-column label="字段数量" width="100" align="center">
+          <el-table-column prop="category" label="分类" width="84" align="center">
             <template #default="{ row }">
-              <span class="field-count-pill">{{ row.fields?.length || 0 }} 项</span>
+              <span>{{ formatEnumLabel(row.category) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="createdAt" label="构建时间" width="180" align="center" />
-          <el-table-column label="操作" min-width="180" align="center">
+          <el-table-column label="字段" width="60" align="center">
             <template #default="{ row }">
-              <el-button type="primary" size="small" :icon="Right" @click="goToApp(row.modelCode)">
-                进入应用
-              </el-button>
-              <el-button size="small" @click="openFieldEditor(row)">加字段</el-button>
-              <el-button type="danger" size="small" :icon="Delete" @click="handleDeleteModel(row)">
-                下线
-              </el-button>
+              <span class="field-count-pill">{{ row.fields?.length || 0 }}项</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="createdAt" label="构建时间" width="118" align="center">
+            <template #default="{ row }">
+              <span>{{ formatDateTime(row.createdAt, false) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="144" align="center">
+            <template #default="{ row }">
+              <el-button link type="primary" size="small" @click="goToApp(row.modelCode)">进入</el-button>
+              <el-button link size="small" @click="openFieldEditor(row)">加字段</el-button>
+              <el-button link type="danger" size="small" @click="handleDeleteModel(row)">下线</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -601,17 +602,17 @@ onMounted(() => {
         </span>
       </template>
     </WorkspacePanel>
+    <el-dialog :model-value="!!fieldTarget" title="新增可选字段" width="min(420px, 96vw)" @close="fieldTarget = undefined">
+      <el-form label-position="top">
+        <el-form-item label="字段名称"><el-input v-model="fieldDraft.fieldName" maxlength="64" /></el-form-item>
+        <el-form-item label="字段编码"><el-input v-model="fieldDraft.fieldCode" placeholder="小写字母、数字、下划线" /></el-form-item>
+        <el-form-item label="类型"><el-select v-model="fieldDraft.type">
+          <el-option label="文本" value="TEXT" /><el-option label="数值" value="NUMBER" /><el-option label="日期" value="DATE" />
+        </el-select></el-form-item>
+      </el-form>
+      <template #footer><el-button type="primary" :loading="savingField" @click="saveField">发布字段</el-button></template>
+    </el-dialog>
   </div>
-  <el-dialog :model-value="!!fieldTarget" title="新增可选字段" width="min(420px, 96vw)" @close="fieldTarget = undefined">
-    <el-form label-position="top">
-      <el-form-item label="字段名称"><el-input v-model="fieldDraft.fieldName" maxlength="64" /></el-form-item>
-      <el-form-item label="字段编码"><el-input v-model="fieldDraft.fieldCode" placeholder="小写字母、数字、下划线" /></el-form-item>
-      <el-form-item label="类型"><el-select v-model="fieldDraft.type">
-        <el-option label="文本" value="TEXT" /><el-option label="数值" value="NUMBER" /><el-option label="日期" value="DATE" />
-      </el-select></el-form-item>
-    </el-form>
-    <template #footer><el-button type="primary" :loading="savingField" @click="saveField">发布字段</el-button></template>
-  </el-dialog>
 </template>
 
 <style scoped lang="scss">

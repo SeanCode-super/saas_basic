@@ -1,4 +1,4 @@
-import { computed, watch } from "vue";
+import { computed, onActivated, onDeactivated, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 export interface ModuleSectionItem {
@@ -23,6 +23,19 @@ export function useModuleSection(
   const mode = options?.mode ?? "query";
   const basePath = normalizeBasePath(options?.basePath);
   const validKeys = new Set(items.map((item) => item.key));
+  let isActive = true;
+
+  onActivated(() => {
+    isActive = true;
+  });
+  onDeactivated(() => {
+    isActive = false;
+  });
+
+  function belongsToModule(path: string) {
+    if (!basePath) return false;
+    return path === basePath || path.startsWith(`${basePath}/`);
+  }
 
   const activeSection = computed(() => {
     return resolveSectionKey({
@@ -59,7 +72,7 @@ export function useModuleSection(
   watch(
     () => route.fullPath,
     () => {
-      if (mode !== "path" || !basePath) {
+      if (!isActive || mode !== "path" || !basePath || !belongsToModule(route.path)) {
         return;
       }
       const next = resolveSectionKey({

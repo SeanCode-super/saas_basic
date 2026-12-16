@@ -307,9 +307,8 @@ function resolveTagCustomStyle(color?: string) {
                     size="default"
                     clearable
                     :prefix-icon="Search"
-                    style="width: 280px;"
+                    style="width: 240px;"
                   />
-                  <span class="items-count-text">共 {{ filteredDictItems.length }} 个明细项</span>
                 </div>
               </div>
 
@@ -323,19 +322,19 @@ function resolveTagCustomStyle(color?: string) {
                   stripe
                   class="dict-item-table"
                 >
-                  <el-table-column prop="itemValue" label="字典键值" min-width="120">
+                  <el-table-column prop="itemValue" label="字典键值" min-width="96" show-overflow-tooltip>
                     <template #default="{ row }">
                       <code class="dict-value-code">{{ row.itemValue }}</code>
                     </template>
                   </el-table-column>
 
-                  <el-table-column prop="itemLabel" label="标签名称" min-width="130">
+                  <el-table-column prop="itemLabel" label="标签名称" min-width="104" show-overflow-tooltip>
                     <template #default="{ row }">
                       <span class="dict-label-text">{{ row.itemLabel }}</span>
                     </template>
                   </el-table-column>
 
-                  <el-table-column label="样式回显" min-width="120" align="center">
+                  <el-table-column label="样式预览" width="104" align="center">
                     <template #default="{ row }">
                       <el-tag
                         :type="resolveTagType(row.itemColor || row.itemTag)"
@@ -348,42 +347,23 @@ function resolveTagCustomStyle(color?: string) {
                     </template>
                   </el-table-column>
 
-                  <el-table-column prop="itemColor" label="颜色" min-width="110" align="center">
-                    <template #default="{ row }">
-                      <div v-if="row.itemColor" class="dict-color-cell">
-                        <span class="dict-color-dot" :style="{ backgroundColor: resolveColorHex(row.itemColor) }" />
-                        <span class="dict-color-text">{{ row.itemColor }}</span>
-                      </div>
-                      <span v-else class="text-placeholder">-</span>
-                    </template>
-                  </el-table-column>
+                  <el-table-column prop="sortNo" label="排序" width="60" align="center" />
 
-                  <el-table-column prop="itemTag" label="样式标签" min-width="100" align="center">
-                    <template #default="{ row }">
-                      <el-tag v-if="row.itemTag" size="small" effect="plain" type="info">
-                        {{ row.itemTag }}
-                      </el-tag>
-                      <span v-else class="text-placeholder">-</span>
-                    </template>
-                  </el-table-column>
-
-                  <el-table-column prop="sortNo" label="排序" width="75" align="center" />
-
-                  <el-table-column prop="defaultItem" label="默认" width="85" align="center">
+                  <el-table-column prop="defaultItem" label="默认" width="72" align="center">
                     <template #default="{ row }">
                       <el-tag :type="row.defaultItem ? 'success' : 'info'" size="small" effect="light">
-                        {{ row.defaultItem ? "默认项" : "普通" }}
+                        {{ row.defaultItem ? "默认" : "普通" }}
                       </el-tag>
                     </template>
                   </el-table-column>
 
-                  <el-table-column prop="status" label="状态" width="85" align="center">
+                  <el-table-column prop="status" label="状态" width="72" align="center">
                     <template #default="{ row }">
                       <BaseStatusTag :status="row.status" />
                     </template>
                   </el-table-column>
 
-                  <el-table-column label="操作" min-width="140" align="center">
+                  <el-table-column label="操作" width="126" align="center">
                     <template #default="{ row }">
                       <div class="table-actions-nowrap">
                         <el-button link type="primary" size="small" @click="editDictItem(row)">编辑</el-button>
@@ -416,9 +396,8 @@ function resolveTagCustomStyle(color?: string) {
                   </template>
                 </el-table>
 
-                <!-- 企业级标准分页器 -->
+                <!-- 分页器 -->
                 <div class="dict-pagination-bar">
-                  <span class="pagination-info">共 {{ filteredDictItems.length }} 条记录</span>
                   <el-pagination
                     v-model:current-page="currentPage"
                     v-model:page-size="pageSize"
@@ -461,14 +440,14 @@ function resolveTagCustomStyle(color?: string) {
             </div>
 
             <el-form label-position="top" class="policy-form-grid">
-              <el-form-item label="系统默认语言 (Default Locale)">
+              <el-form-item label="系统默认语言">
                 <el-select v-model="localePolicy.defaultLocale" style="width: 100%">
                   <el-option label="中文（简体）- zh-CN" value="zh-CN" />
                   <el-option label="English (United States) - en-US" value="en-US" />
                 </el-select>
               </el-form-item>
 
-              <el-form-item label="兜底回退语言 (Fallback Locale)">
+              <el-form-item label="兜底回退语言">
                 <el-select v-model="localePolicy.fallbackLocale" style="width: 100%">
                   <el-option label="中文（简体）- zh-CN" value="zh-CN" />
                   <el-option label="English (United States) - en-US" value="en-US" />

@@ -17,6 +17,7 @@ import {
 import { fetchLoginLogs, fetchOperationLogDiff, fetchOperationLogs } from "@/api/modules/audit";
 import type { LoginLog, OperationLog, OperationLogDiffResponse } from "@/api/modules/audit";
 import ExportDialog from "@/components/platform/ExportDialog.vue";
+import { formatDateTime, formatEnumLabel } from "@/utils/display-format";
 
 defineProps<{
   auditPolicy: {
@@ -113,8 +114,29 @@ function exportCsv(type: "operations" | "logins") {
   auditExportVisible.value = true;
 }
 
+const MODULE_LABELS: Record<string, string> = {
+  iam: "身份权限",
+  tenant: "租户中心",
+  system: "系统设置",
+  file: "文件中心",
+  integration: "外部集成",
+  scheduler: "任务调度",
+  codegen: "应用生成",
+  audit: "安全审计",
+  workflow: "审批流程",
+  crm: "客户管理",
+  erp: "进销存",
+  ai: "AI 能力",
+  real_estate: "房产业务"
+};
+
+function formatAuditModule(mod?: string): string {
+  if (!mod) return "-";
+  return MODULE_LABELS[mod.toLowerCase()] || formatEnumLabel(mod);
+}
+
 onMounted(() => {
-  loadOperationLogs();
+  void Promise.all([loadOperationLogs(), loadLoginLogs()]);
 });
 </script>
 
@@ -135,64 +157,64 @@ onMounted(() => {
           <div class="filter-group">
             <el-input
               v-model="opFilter.bizModule"
-              placeholder="业务模块 (如: iam, tenant)"
+              placeholder="按模块筛选"
               clearable
-              style="width: 200px"
+              style="width: 150px"
               @keyup.enter="loadOperationLogs"
             />
             <el-input
               v-model="opFilter.operationType"
-              placeholder="动作代码 (如: UPDATE, DELETE)"
+              placeholder="按动作筛选"
               clearable
-              style="width: 210px"
+              style="width: 150px"
               @keyup.enter="loadOperationLogs"
             />
             <el-button type="primary" :icon="Search" @click="loadOperationLogs">查询</el-button>
             <el-button :icon="Refresh" @click="opFilter.bizModule = ''; opFilter.operationType = ''; loadOperationLogs()">重置</el-button>
           </div>
           <div class="action-group">
-            <el-button :icon="Download" plain @click="exportCsv('operations')">安全导出 (Excel/PDF)</el-button>
+            <el-button :icon="Download" plain @click="exportCsv('operations')">导出</el-button>
             <el-button :icon="Refresh" :loading="loadingOperations" @click="loadOperationLogs">刷新</el-button>
           </div>
         </div>
 
         <el-table :data="operationLogs" stripe v-loading="loadingOperations" style="width: 100%" max-height="620">
-          <el-table-column prop="occurredAt" label="操作时间" width="180">
+          <el-table-column prop="occurredAt" label="操作时间" width="152">
             <template #default="{ row }">
-              <span class="mono-text">{{ row.occurredAt?.replace('T', ' ')?.substring(0, 19) }}</span>
+              <span class="mono-text">{{ formatDateTime(row.occurredAt) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="operatorName" label="操作人" width="120">
+          <el-table-column prop="operatorName" label="操作人" width="108" show-overflow-tooltip>
             <template #default="{ row }">
-              <el-tag size="small" type="info" effect="plain">{{ row.operatorName || `UID #${row.operatorUserId}` }}</el-tag>
+              <el-tag size="small" type="info" effect="plain">{{ row.operatorName || `用户 #${row.operatorUserId}` }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="bizModule" label="所属模块" width="100">
+          <el-table-column prop="bizModule" label="模块" width="88">
             <template #default="{ row }">
-              <el-tag size="small" type="primary">{{ row.bizModule }}</el-tag>
+              <el-tag size="small" type="primary">{{ formatAuditModule(row.bizModule) }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="operationType" label="操作动作" width="168">
+          <el-table-column prop="operationType" label="操作动作" width="124" show-overflow-tooltip>
             <template #default="{ row }">
               <el-tag size="small" :type="row.operationType?.includes('DELETE') ? 'danger' : row.operationType?.includes('UPDATE') ? 'warning' : 'success'">
-                {{ row.operationType }}
+                {{ formatEnumLabel(row.operationType) }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="业务对象" min-width="180">
+          <el-table-column label="业务对象" min-width="140" show-overflow-tooltip>
             <template #default="{ row }">
-              <span class="mono-text">{{ row.bizType || '-' }}: {{ row.bizId || '-' }}</span>
+              <span class="mono-text">{{ formatEnumLabel(row.bizType) }}: {{ row.bizId || '-' }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="success" label="执行结果" width="100" align="center">
+          <el-table-column prop="success" label="结果" width="70" align="center">
             <template #default="{ row }">
               <el-tag v-if="row.success" size="small" type="success" effect="light">成功</el-tag>
               <el-tag v-else size="small" type="danger" effect="light">失败</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="90" align="center">
+          <el-table-column label="操作" width="72" align="center">
             <template #default="{ row }">
-              <el-button link type="primary" :icon="View" @click="openDetail(row)">详情</el-button>
+              <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -225,43 +247,43 @@ onMounted(() => {
             <el-button :icon="Refresh" @click="loginFilter.username = ''; loginFilter.success = ''; loadLoginLogs()">重置</el-button>
           </div>
           <div class="action-group">
-            <el-button :icon="Download" plain @click="exportCsv('logins')">安全导出 (Excel/PDF)</el-button>
+            <el-button :icon="Download" plain @click="exportCsv('logins')">导出</el-button>
             <el-button :icon="Refresh" :loading="loadingLogins" @click="loadLoginLogs">刷新</el-button>
           </div>
         </div>
 
         <el-table :data="loginLogs" stripe v-loading="loadingLogins" style="width: 100%" max-height="620">
-          <el-table-column prop="occurredAt" label="登录时间" width="180">
+          <el-table-column prop="occurredAt" label="登录时间" width="152">
             <template #default="{ row }">
-              <span class="mono-text">{{ row.occurredAt?.replace('T', ' ')?.substring(0, 19) }}</span>
+              <span class="mono-text">{{ formatDateTime(row.occurredAt) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="username" label="登录账号" width="150" />
-          <el-table-column prop="loginType" label="认证方式" width="130">
+          <el-table-column prop="username" label="登录账号" width="124" show-overflow-tooltip />
+          <el-table-column prop="loginType" label="认证方式" width="96">
             <template #default="{ row }">
-              <el-tag size="small" effect="plain">{{ row.loginType || 'PASSWORD' }}</el-tag>
+              <el-tag size="small" effect="plain">{{ formatEnumLabel(row.loginType || 'PASSWORD') }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="loginIp" label="客户端 IP" width="150">
+          <el-table-column prop="loginIp" label="客户端 IP" width="126" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="mono-text">{{ row.loginIp }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="success" label="认证结果" width="110" align="center">
+          <el-table-column prop="success" label="结果" width="84" align="center">
             <template #default="{ row }">
-              <el-tag v-if="row.success" size="small" type="success">登录成功</el-tag>
-              <el-tag v-else size="small" type="danger">失败拦截</el-tag>
+              <el-tag v-if="row.success" size="small" type="success">成功</el-tag>
+              <el-tag v-else size="small" type="danger">拦截</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="failReason" label="失败原因 / 响应状态" min-width="180">
+          <el-table-column prop="failReason" label="说明" min-width="120" show-overflow-tooltip>
             <template #default="{ row }">
               <span v-if="row.failReason" style="color: #ef4444; font-size: 13px;">{{ row.failReason }}</span>
               <span v-else style="color: #64748b; font-size: 13px;">凭证核验通过</span>
             </template>
           </el-table-column>
-          <el-table-column label="详情" width="80" align="center">
+          <el-table-column label="详情" width="64" align="center">
             <template #default="{ row }">
-              <el-button link type="primary" :icon="View" @click="openDetail(row)">查看</el-button>
+              <el-button link type="primary" size="small" @click="openDetail(row)">查看</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -309,10 +331,10 @@ onMounted(() => {
         <el-descriptions :column="1" border>
           <el-descriptions-item label="记录 ID">{{ activeLogDetail.id }}</el-descriptions-item>
           <el-descriptions-item label="租户 ID">{{ activeLogDetail.tenantId }}</el-descriptions-item>
-          <el-descriptions-item label="时间戳">{{ activeLogDetail.occurredAt }}</el-descriptions-item>
+          <el-descriptions-item label="操作时间">{{ formatDateTime(activeLogDetail.occurredAt) }}</el-descriptions-item>
           <el-descriptions-item label="操作/登录人">{{ activeLogDetail.operatorName || activeLogDetail.username }}</el-descriptions-item>
-          <el-descriptions-item v-if="activeLogDetail.bizModule" label="业务模块">{{ activeLogDetail.bizModule }}</el-descriptions-item>
-          <el-descriptions-item v-if="activeLogDetail.operationType" label="动作代码">{{ activeLogDetail.operationType }}</el-descriptions-item>
+          <el-descriptions-item v-if="activeLogDetail.bizModule" label="业务模块">{{ formatAuditModule(activeLogDetail.bizModule) }}</el-descriptions-item>
+          <el-descriptions-item v-if="activeLogDetail.operationType" label="操作动作">{{ formatEnumLabel(activeLogDetail.operationType) }}</el-descriptions-item>
           <el-descriptions-item v-if="activeLogDetail.bizType" label="对象类型">{{ activeLogDetail.bizType }}</el-descriptions-item>
           <el-descriptions-item v-if="activeLogDetail.bizId" label="对象标识">{{ activeLogDetail.bizId }}</el-descriptions-item>
           <el-descriptions-item v-if="activeLogDetail.loginIp" label="客户端 IP">{{ activeLogDetail.loginIp }}</el-descriptions-item>

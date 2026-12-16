@@ -131,7 +131,7 @@ watch(() => props.opportunityId, loadQuotes, { immediate: true });
         <template #header>
           <div class="re-card-header">
             <strong>贷款与购置税费测算参数（纯商贷 / 公积金 / 组合贷 · 等额本息 / 等额本金）</strong>
-            <el-button size="small" type="primary" plain @click="emit('goShare')">去生成家庭选房单 →</el-button>
+            <el-button size="small" type="primary" plain @click="emit('goShare')">去生成家庭选房单</el-button>
           </div>
         </template>
         <el-form inline size="small">

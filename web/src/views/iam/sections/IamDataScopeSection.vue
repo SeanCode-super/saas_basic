@@ -732,11 +732,11 @@ async function batchUpdateRules(rows: IamDataPermissionRuleRow[], status: "ENABL
         </el-radio-group>
       </div>
       <div class="data-scope-header__priority">
-        <span class="priority-pill priority-pill--l1">L1 超管破窗</span>
-        <span class="priority-arrow">→</span>
-        <span class="priority-pill priority-pill--l2">L2 资源 5D 规则</span>
-        <span class="priority-arrow">→</span>
-        <span class="priority-pill priority-pill--l3">L3 角色默认范围</span>
+        <span class="priority-pill priority-pill--l1">优先级：超管全局</span>
+        <span class="priority-arrow">/</span>
+        <span class="priority-pill priority-pill--l2">资源明细规则</span>
+        <span class="priority-arrow">/</span>
+        <span class="priority-pill priority-pill--l3">角色默认范围</span>
       </div>
     </div>
 
@@ -750,7 +750,6 @@ async function batchUpdateRules(rows: IamDataPermissionRuleRow[], status: "ENABL
         dimension-storage-key="iam-data-scope-rules"
         selectable
         title="数据权限规则"
-        subtitle="面向业务主管与管理员，通过可视化勾选配置个人、部门、上下级及自定义数据访问边界。"
       >
         <template #toolbar>
           <el-button
@@ -806,7 +805,6 @@ async function batchUpdateRules(rows: IamDataPermissionRuleRow[], status: "ENABL
         :loading="loading"
         selectable
         title="标准数据范围模板"
-        subtitle="内置可复用范围类型，直接决定角色绑定的默认数据边界。"
       >
         <template #toolbar>
           <el-button

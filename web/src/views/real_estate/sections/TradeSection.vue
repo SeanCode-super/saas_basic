@@ -592,7 +592,7 @@ onMounted(initData);
       <h2>{{pageLabel || "交易进度"}}</h2>
       <div class="re-toolbar">
         <ReTradeSourceSelect kind="project" v-model="selectedProjectId" clearable placeholder="全部在售项目" style="width: 210px"/>
-        <el-button v-if="!handle" @click="emit('goOpening')">开盘认筹与无主认领 →</el-button>
+        <el-button v-if="!handle" @click="emit('goOpening')">开盘认筹与无主认领</el-button>
         <el-button @click="loadTradeData">刷新台账</el-button>
       </div>
     </div>
@@ -635,18 +635,18 @@ onMounted(initData);
               </div>
             </template>
           </el-table-column>
-          <el-table-column prop="orderNo" label="成交单号" min-width="140" />
-          <el-table-column label="客户 / 项目" min-width="190">
+          <el-table-column prop="orderNo" label="成交单号" min-width="116" show-overflow-tooltip />
+          <el-table-column label="客户 / 项目" min-width="160" show-overflow-tooltip>
             <template #default="{ row }">
               <div>{{ oppLabel(row.opportunityId) }}</div>
               <div class="re-muted">{{ projectLabel(row.projectId) }} · {{ row.unitLabel || '房号 #'+row.unitId }}</div>
             </template>
           </el-table-column>
-          <el-table-column label="成交总价" width="145">
+          <el-table-column label="成交总价" width="112">
             <template #default="{ row }">{{ money(row.agreedTotalPrice,row.currency) }}</template>
           </el-table-column>
-          <el-table-column label="付款方式" width="110"><template #default="{row}">{{methodName(row.paymentMethod)}}</template></el-table-column>
-          <el-table-column label="当前环节" width="145">
+          <el-table-column label="付款方式" width="88"><template #default="{row}">{{methodName(row.paymentMethod)}}</template></el-table-column>
+          <el-table-column label="当前环节" width="112">
             <template #default="{ row }">
               <el-tag size="small" :type="row.orderStatus === 'SIGNED' ? 'success' : row.orderStatus === 'CANCELLED' ? 'danger' : 'warning'">
                 {{ orderStatusText(row.orderStatus) }}
@@ -654,7 +654,7 @@ onMounted(initData);
               <div v-if="row.mortgageStage" class="re-muted" style="font-size: 11px">按揭：{{ row.mortgageStage }}</div>
             </template>
           </el-table-column>
-          <el-table-column label="办理" min-width="340" fixed="right">
+          <el-table-column label="办理" min-width="210">
             <template #default="{ row }">
               <el-button v-if="row.quoteId && allowed('contracts/quotes')" link @click="sourceRoute('contracts/quotes',row.quoteId,row)">来源报价</el-button>
               <el-button v-if="handle && ['buyers','changes'].includes(page) && allowed('contracts/orders')" link @click="sourceRoute('contracts/orders',row.id,row)">来源成交单</el-button>
@@ -809,7 +809,7 @@ onMounted(initData);
                 type="primary"
                 @click="triggerQuoteFromHold(row)"
               >
-                据此房发起报价 →
+                据此房发起报价
               </el-button>
             </template>
           </el-table-column>
@@ -821,9 +821,9 @@ onMounted(initData);
       <el-tab-pane v-if="showTab('quotes')" :label="`报价与双方案比价 (${quotes.length})`" name="quotes">
         <div class="re-toolbar" style="margin-bottom: 10px">
           <el-button v-if="canTrade" type="primary" @click="openQuoteModal">生成报价单</el-button>
-          <el-button type="success" plain @click="quoteSheetVisible = true">全成本置业计划书（含税费/车位/物业/水电）</el-button>
+          <el-button type="success" plain @click="quoteSheetVisible = true">置业计划书</el-button>
           <el-button :disabled="selectedQuoteRows.length !== 2" @click="runCompareQuotes">
-            对比勾选的两份报价（{{ selectedQuoteRows.length }}/2）
+            对比所选报价（{{ selectedQuoteRows.length }}/2）
           </el-button>
         </div>
         <el-alert v-if="compareResult" type="info" :closable="true" style="margin-bottom: 10px" @close="compareResult = null">
@@ -831,25 +831,25 @@ onMounted(initData);
           实付差额 {{ formatExactMoney(compareResult.payableDiff) }} · 名义优惠 {{ formatExactMoney(compareResult.benefitValueA) }} / {{ formatExactMoney(compareResult.benefitValueB) }}，相差 {{ formatExactMoney(compareResult.benefitDifference) }} · {{ compareResult.recommendation }}
         </el-alert>
         <el-table :data="pagedQuotes" size="small" border @selection-change="(rows: any[]) => (selectedQuoteRows = rows)">
-          <el-table-column type="selection" width="44" />
-          <el-table-column prop="id" label="报价ID" width="75" />
-          <el-table-column label="客户" min-width="160">
+          <el-table-column type="selection" width="42" />
+          <el-table-column prop="id" label="单号" width="66" align="center" />
+          <el-table-column label="客户" min-width="140" show-overflow-tooltip>
             <template #default="{ row }">{{ oppLabel(row.opportunityId) }}</template>
           </el-table-column>
-          <el-table-column label="表价" width="130">
+          <el-table-column label="表价" width="110">
             <template #default="{ row }">{{ money(row.listTotalPrice,row.currency) }}</template>
           </el-table-column>
-          <el-table-column label="优惠减免" width="120">
+          <el-table-column label="优惠减免" width="102">
             <template #default="{ row }">{{ money(row.discountAmount,row.currency) }}</template>
           </el-table-column>
-          <el-table-column label="实付总价" width="135">
+          <el-table-column label="实付总价" width="114">
             <template #default="{ row }">{{ money(row.payableTotalPrice,row.currency) }}</template>
           </el-table-column>
-          <el-table-column label="审批状态" width="125"><template #default="{row}">{{({APPROVED:"已批准",REJECTED:"已退回",PENDING_APPROVAL:"待审批"} as Record<string,string>)[row.approvalStatus] || row.approvalStatus}}</template></el-table-column>
-          <el-table-column label="操作" width="220" fixed="right">
+          <el-table-column label="审批状态" width="94" align="center"><template #default="{row}">{{({APPROVED:"已批准",REJECTED:"已退回",PENDING_APPROVAL:"待审批"} as Record<string,string>)[row.approvalStatus] || row.approvalStatus}}</template></el-table-column>
+          <el-table-column label="操作" width="166" align="center">
             <template #default="{ row }">
               <template v-if="canManage && row.approvalStatus === 'PENDING_APPROVAL'">
-                <el-button size="small" link type="success" @click="handleApproveQuote(row, true)">审批通过</el-button>
+                <el-button size="small" link type="success" @click="handleApproveQuote(row, true)">通过</el-button>
                 <el-button size="small" link type="danger" @click="handleApproveQuote(row, false)">驳回</el-button>
               </template>
               <el-button
@@ -859,7 +859,7 @@ onMounted(initData);
                 type="primary"
                 @click="openSubscribeFromQuote(row)"
               >
-                填买受人并转认购 →
+                转认购
               </el-button>
             </template>
           </el-table-column>
@@ -888,7 +888,7 @@ onMounted(initData);
       <el-descriptions :column="1" v-if="reviewOrder && reviewProposal">
         <el-descriptions-item label="客户原署名">{{parseBuyersDisplay(reviewOrder.buyerInfoJson)}}</el-descriptions-item>
         <el-descriptions-item label="申请署名">{{reviewProposal.buyerInfoJson?parseBuyersDisplay(reviewProposal.buyerInfoJson):"沿用原署名"}}</el-descriptions-item>
-        <el-descriptions-item label="付款方式">{{methodName(reviewOrder.paymentMethod)}} → {{methodName(reviewProposal.paymentMethod)}}</el-descriptions-item>
+        <el-descriptions-item label="付款方式">{{methodName(reviewOrder.paymentMethod)}} 改为 {{methodName(reviewProposal.paymentMethod)}}</el-descriptions-item>
         <el-descriptions-item v-if="reviewProposal.downPaymentRatio" label="申请首付比例">{{reviewProposal.downPaymentRatio*100}}%</el-descriptions-item>
         <el-descriptions-item v-if="reviewProposal.disposition" label="处置申请">{{reviewProposal.disposition==='FORFEIT_DEPOSIT'?'没收定金并退订':reviewProposal.disposition==='EXTEND'?'延长签约期限':'解除认购或合同'}}</el-descriptions-item>
         <el-descriptions-item label="申请原因">{{reviewRequest?.reason}}</el-descriptions-item>

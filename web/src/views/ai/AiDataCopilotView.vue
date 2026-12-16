@@ -26,6 +26,26 @@ import {
   type Nl2SqlSchemaTable
 } from "@/api/modules/ai";
 import { executeSyncExport } from "@/api/modules/export";
+import { formatDateTime, formatEnumLabel } from "@/utils/display-format";
+
+function formatDataCell(val: unknown): string {
+  if (val === undefined || val === null || val === "") return "-";
+  const raw = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(raw)) {
+    return formatDateTime(raw, false);
+  }
+  if (/^[A-Z][A-Z0-9_]{1,}$/.test(raw)) {
+    return formatEnumLabel(raw);
+  }
+  return raw;
+}
+
+function localizeInsightText(text: string): string {
+  return text.replace(/\b[A-Z][A-Z0-9_]{2,}\b/g, (token) => {
+    const mapped = formatEnumLabel(token);
+    return mapped === token ? token : mapped;
+  });
+}
 
 const route = useRoute();
 const router = useRouter();
@@ -120,7 +140,7 @@ function renderChart() {
   const yField = res.chartSeriesField;
   const xLabel = res.columnLabels[xField] || xField;
   const yLabel = res.columnLabels[yField] || yField;
-  const categories = res.rows.map((r) => String(r[xField] ?? "-"));
+  const categories = res.rows.map((r) => formatDataCell(r[xField]));
   const values = res.rows.map((r) => Number(r[yField] ?? 0));
 
   if (res.recommendedChartType === "PIE") {
@@ -291,31 +311,35 @@ onUnmounted(() => {
             </div>
 
             <div v-if="result.insights.length" class="insights-banner">
-              <div class="insights-title">💡 AI 自动数据洞察</div>
+              <div class="insights-title">AI 自动数据洞察</div>
               <ul>
-                <li v-for="(ins, i) in result.insights" :key="i">{{ ins }}</li>
+                <li v-for="(ins, i) in result.insights" :key="i">{{ localizeInsightText(ins) }}</li>
               </ul>
             </div>
 
             <el-tabs v-model="activeResultTab">
-              <el-tab-pane v-if="result.chartSeriesField" label="智能可视化图表" name="chart">
+              <el-tab-pane v-if="result.chartSeriesField" label="可视化图表" name="chart">
                 <div ref="chartContainerRef" class="chart-canvas" />
               </el-tab-pane>
 
-              <el-tab-pane label="结构化数据明细" name="table">
+              <el-tab-pane label="数据明细" name="table">
                 <el-table :data="result.rows" stripe max-height="420">
                   <el-table-column
                     v-for="col in result.columns"
                     :key="col"
                     :prop="col"
                     :label="result.columnLabels[col] || col"
-                    min-width="130"
+                    min-width="110"
                     show-overflow-tooltip
-                  />
+                  >
+                    <template #default="{ row }">
+                      <span>{{ formatDataCell(row[col]) }}</span>
+                    </template>
+                  </el-table-column>
                 </el-table>
               </el-tab-pane>
 
-              <el-tab-pane label="多租户安全 SQL 与执行校验" name="sql">
+              <el-tab-pane label="查询语句与校验" name="sql">
                 <div class="sql-viewer">
                   <div class="sql-toolbar">
                     <span>命中数据表：<code>{{ result.tableNames.join(", ") }}</code></span>
@@ -327,7 +351,7 @@ onUnmounted(() => {
             </el-tabs>
 
             <div v-if="result.followUpSuggestions.length" class="follow-ups">
-              <span class="chip-label">🔗 继续追问：</span>
+              <span class="chip-label">继续追问：</span>
               <el-tag
                 v-for="fq in result.followUpSuggestions"
                 :key="fq"
@@ -345,14 +369,14 @@ onUnmounted(() => {
       <aside class="copilot-sidebar">
         <BaseCard>
           <template #header>
-            <div class="side-title"><el-icon><Cpu /></el-icon> 可用多租户 Schema ({{ schemas.length }})</div>
+            <div class="side-title"><el-icon><Cpu /></el-icon> 可用数据表 ({{ schemas.length }})</div>
           </template>
           <div class="schema-list">
             <div v-for="tbl in schemas" :key="tbl.tableName" class="schema-item" @click="runQuery(`查询 ${tbl.tableLabel} 最新情况`)">
               <div class="schema-name">{{ tbl.tableLabel }}</div>
               <div class="schema-meta">
                 <code>{{ tbl.tableName }}</code>
-                <el-tag size="small">{{ tbl.domain }}</el-tag>
+                <el-tag size="small">{{ formatEnumLabel(tbl.domain) }}</el-tag>
               </div>
             </div>
           </div>
@@ -365,7 +389,7 @@ onUnmounted(() => {
           <div class="history-list">
             <div v-for="h in historyList" :key="h.id" class="history-item" @click="runQuery(h.rawCommand)">
               <div class="history-cmd">{{ h.rawCommand }}</div>
-              <div class="history-meta">{{ h.intentCode }} · {{ h.rowCount }}行 · {{ h.latencyMs }}ms</div>
+              <div class="history-meta">{{ formatEnumLabel(h.intentCode) }} · {{ h.rowCount }}行 · {{ h.latencyMs }}ms</div>
             </div>
           </div>
         </BaseCard>

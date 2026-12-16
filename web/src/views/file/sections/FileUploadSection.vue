@@ -16,6 +16,7 @@ import type { FileObjectRow, FileUploadRouteRow, FileUploadSessionRow, StorageAv
 import { useAuthStore } from "@/stores/modules/auth";
 import { copyFileObjectLink, fileObjectLink, handleFileObjectDownload } from "../file-object-actions";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
+import { formatEnumLabel } from "@/utils/display-format";
 
 const props = defineProps<{
   uploadPolicy: {
@@ -249,41 +250,40 @@ function handlePreview(row: FileObjectRow) {
 
       <div v-if="activeFileTab === 'objects'">
         <el-table :data="objectRows" border stripe v-loading="Boolean(loading)" style="width: 100%">
-          <el-table-column prop="fileName" label="文件名" min-width="180">
+          <el-table-column prop="fileName" label="文件名" min-width="165" show-overflow-tooltip>
             <template #default="{ row }">
-              <div style="display: flex; align-items: center; gap: 8px">
-                <el-icon style="color: #2563eb"><Document /></el-icon>
-                <span style="font-weight: 500; color: #0f172a">{{ row.fileName }}</span>
+              <div style="display: flex; align-items: center; gap: 6px; min-width: 0" :title="row.objectKey || row.fileName">
+                <el-icon style="color: #2563eb; flex-shrink: 0"><Document /></el-icon>
+                <span style="font-weight: 500; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ row.fileName }}</span>
               </div>
             </template>
           </el-table-column>
-          <el-table-column prop="bizType" label="业务类型" width="140">
+          <el-table-column prop="bizType" label="业务类型" width="96" align="center">
             <template #default="{ row }">
-              <el-tag size="small" effect="plain">{{ row.bizType || 'COMMON' }}</el-tag>
+              <el-tag size="small" effect="plain">{{ formatEnumLabel(row.bizType || 'COMMON') }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="targetDir" label="落盘目录" min-width="140">
+          <el-table-column prop="targetDir" label="目录" width="110" show-overflow-tooltip>
             <template #default="{ row }">
               <el-tag v-if="row.targetDir" size="small" type="success" effect="light">/{{ row.targetDir }}</el-tag>
-              <span v-else style="color: #64748b">--</span>
+              <span v-else style="color: #64748b">-</span>
             </template>
           </el-table-column>
-          <el-table-column prop="uploadMode" label="上传方式" width="130">
+          <el-table-column prop="uploadMode" label="上传方式" width="98" align="center">
             <template #default="{ row }">
-              <span>{{ row.uploadMode || '--' }}</span>
+              <span>{{ formatEnumLabel(row.uploadMode) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="objectKey" label="对象 Key / 物理路径" min-width="230" show-overflow-tooltip />
-          <el-table-column prop="fileSize" label="大小" width="100">
+          <el-table-column prop="fileSize" label="大小" width="82" align="right">
             <template #default="{ row }">
-              <span>{{ row.fileSize ? (Number(row.fileSize) / 1024).toFixed(1) + ' KB' : '--' }}</span>
+              <span>{{ row.fileSize ? (Number(row.fileSize) / 1024).toFixed(1) + ' KB' : '-' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" min-width="180">
+          <el-table-column label="操作" width="144" align="center">
             <template #default="{ row }">
-              <el-button link type="primary" :icon="View" @click="handlePreview(row)">预览</el-button>
-              <el-button link type="primary" :icon="CopyDocument" @click="copyFileObjectLink(row)">直链</el-button>
-              <el-button link type="success" :icon="Download" @click="handleFileObjectDownload(row)">下载</el-button>
+              <el-button link type="primary" size="small" @click="handlePreview(row)">预览</el-button>
+              <el-button link type="primary" size="small" @click="copyFileObjectLink(row)">直链</el-button>
+              <el-button link type="success" size="small" @click="handleFileObjectDownload(row)">下载</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -291,34 +291,34 @@ function handlePreview(row: FileObjectRow) {
 
       <div v-else>
         <el-table :data="uploadSessions" border stripe v-loading="Boolean(loading)" style="width: 100%">
-          <el-table-column prop="sessionCode" label="会话编码" min-width="190" />
-          <el-table-column prop="fileName" label="目标文件名" min-width="180">
+          <el-table-column prop="fileName" label="文件名" min-width="170" show-overflow-tooltip>
             <template #default="{ row }">
-              <span style="font-weight: 600; color: #0f172a">{{ row.fileName }}</span>
+              <span style="font-weight: 600; color: #0f172a" :title="row.objectKey">{{ row.fileName }}</span>
+              <div style="font-size: 11px; color: #64748b">{{ row.sessionCode }}</div>
             </template>
           </el-table-column>
-          <el-table-column prop="objectKey" label="目标路径 Key" min-width="200" show-overflow-tooltip />
-          <el-table-column prop="uploadMode" label="模式" width="130">
+          <el-table-column prop="uploadMode" label="上传方式" width="106" align="center">
             <template #default="{ row }">
-              <el-tag size="small">{{ row.uploadMode }}</el-tag>
+              <el-tag size="small" effect="plain">{{ formatEnumLabel(row.uploadMode) }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="status" label="会话状态" width="110">
+          <el-table-column prop="status" label="状态" width="90" align="center">
             <template #default="{ row }">
               <el-tag :type="row.status === 'COMPLETED' ? 'success' : 'warning'" size="small">
                 {{ row.status === 'COMPLETED' ? '已完成' : '待合并' }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" min-width="130">
+          <el-table-column label="操作" width="118" align="center">
             <template #default="{ row }">
               <el-button
                 link
                 type="primary"
+                size="small"
                 :disabled="row.status === 'COMPLETED'"
                 @click="completeUpload(row)"
               >
-                {{ row.status === 'COMPLETED' ? '已完成' : '确认完成上传' }}
+                {{ row.status === 'COMPLETED' ? '已完成' : '确认完成' }}
               </el-button>
             </template>
           </el-table-column>

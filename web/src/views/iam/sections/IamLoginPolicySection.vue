@@ -24,14 +24,13 @@ function asLoginPolicyRows(rows: object[]) {
 </script>
 
 <template>
-  <div class="governance-grid">
+  <div class="iam-full-section">
     <ProTable
       :columns="loginPolicyColumns"
       :data="loginPolicies"
       :loading="loading"
       selectable
-      title="登录策略中心"
-      subtitle="把失败阈值、设备信任、会话时长和 MFA 统一纳入登录入口治理。"
+      title="登录策略"
     >
       <template #toolbar>
         <el-button
@@ -85,26 +84,5 @@ function asLoginPolicyRows(rows: object[]) {
         </el-button>
       </template>
     </ProTable>
-
-    <BaseCard>
-      <template #header>
-        <div class="header-stack">
-          <h3>登录控制面</h3>
-          <p>登录策略负责入口安全，不只是“能不能登录”，还包括失败阈值、锁定时长、设备信任和 MFA。</p>
-        </div>
-      </template>
-      <div class="policy-stack">
-        <article v-for="item in loginPolicies" :key="item.id" class="policy-row">
-          <div>
-            <strong>{{ item.policyName }}</strong>
-            <p>{{ summarizeLoginChannels(item) }}，会话 {{ item.sessionTimeoutMinutes }} 分钟，失败 {{ item.maxFailedCount }} 次锁定</p>
-          </div>
-          <div class="policy-meta">
-            <span>{{ item.forceMfa ? "强制 MFA" : "按需 MFA" }}</span>
-            <code>{{ item.deviceTrustDays }} 天设备信任</code>
-          </div>
-        </article>
-      </div>
-    </BaseCard>
   </div>
 </template>

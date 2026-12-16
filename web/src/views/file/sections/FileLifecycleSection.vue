@@ -29,15 +29,15 @@ const dialogVisible = ref(false);
 const isEditing = ref(false);
 
 const columns: ProTableColumn[] = [
-  { prop: "policyCode", label: "策略编码", minWidth: 150 },
-  { prop: "policyName", label: "策略名称", minWidth: 160 },
-  { prop: "fileScope", label: "适用范围", minWidth: 110 },
-  { prop: "retentionDays", label: "热期保留", minWidth: 100 },
-  { prop: "archiveAfterDays", label: "冷归档", minWidth: 100 },
-  { prop: "deleteAfterDays", label: "彻底删除", minWidth: 100 },
-  { prop: "versionRetentionCount", label: "版本上限", minWidth: 90 },
-  { prop: "deduplicateEnabled", label: "去重治理", minWidth: 100 },
-  { prop: "status", label: "状态", minWidth: 90 }
+  { prop: "policyName", label: "策略名称", minWidth: 120 },
+  { prop: "fileScope", label: "范围", minWidth: 88, slot: "fileScope" },
+  { prop: "retentionDays", label: "热期", minWidth: 70, slot: "retentionDays" },
+  { prop: "archiveAfterDays", label: "归档", minWidth: 70, slot: "archiveAfterDays" },
+  { prop: "deleteAfterDays", label: "清理", minWidth: 76, slot: "deleteAfterDays" },
+  { prop: "versionRetentionCount", label: "版本", minWidth: 66, slot: "versionRetentionCount" },
+  { prop: "deduplicateEnabled", label: "去重", minWidth: 74, slot: "deduplicateEnabled" },
+  { prop: "status", label: "状态", minWidth: 74, slot: "status" },
+  { prop: "actions", label: "操作", minWidth: 66, slot: "actions" }
 ];
 
 function openCreateModal() {
@@ -83,13 +83,11 @@ function formatScope(scope: any) {
     <!-- Main Policies ProTable -->
     <el-card shadow="never" class="lifecycle-card">
       <ProTable
-        title="生命周期治理策略台账"
-        subtitle="自动化执行文件对象的冷热分级、版本保留数管控、沉降归档与过期销毁规则。"
+        title="生命周期治理策略"
         :loading="loading"
         :columns="columns"
         :data="lifecycleRows"
-        empty-title="暂无生命周期策略规则"
-        empty-description="点击右上角「新建策略」添加第一条生命周期规则。"
+        empty-title="暂无生命周期策略"
       >
         <template #toolbar>
           <el-button type="primary" :icon="Plus" @click="openCreateModal">新建策略</el-button>

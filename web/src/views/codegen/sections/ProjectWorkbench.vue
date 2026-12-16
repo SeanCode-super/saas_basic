@@ -183,7 +183,7 @@ onMounted(async()=>{
       <el-input v-if="reviewing || !design" v-model="draft" type="textarea" :rows="16" aria-label="业务蓝图 JSON" />
       <template v-if="design">
         <h4>{{ design.name }}</h4><p>{{ design.description }}</p>
-        <dl><dt>角色与数据范围</dt><dd>{{ design.roles.join('；') }}</dd><dt>业务流程</dt><dd>{{ design.workflow.join(' → ') }}</dd></dl>
+        <dl><dt>角色与数据范围</dt><dd>{{ design.roles.join('；') }}</dd><dt>业务流程</dt><dd>{{ design.workflow.join(' / ') }}</dd></dl>
         <el-table :data="design.pages" empty-text="暂无页面"><el-table-column label="页面"><template #default="{row}"><el-input v-if="reviewing" :model-value="row.label" aria-label="页面名称" @change="renamePage(row.key,$event)" /><span v-else>{{ row.label }}</span></template></el-table-column>
           <el-table-column label="业务操作"><template #default="{row}">{{ actionLabels(row) }}</template></el-table-column>
           <el-table-column prop="path" label="查询接口" /><el-table-column prop="evidence" label="源码依据" show-overflow-tooltip /></el-table>

@@ -118,6 +118,7 @@ onMounted(() => {
 </script>
 
 <template>
+  <div class="sb-module-root">
   <ModuleWorkbench
     v-if="isOverviewSection"
     eyebrow="审计中心"
@@ -187,4 +188,5 @@ onMounted(() => {
       :save-policy="savePolicy"
     />
   </ControlSurface>
+  </div>
 </template>

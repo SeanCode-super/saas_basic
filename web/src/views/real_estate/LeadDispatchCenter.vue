@@ -295,29 +295,7 @@ onMounted(() => {
       </div>
     </header>
 
-    <!-- KPI 统计卡片 -->
-    <div class="ld-kpi-grid">
-      <div class="ld-kpi-card" :class="{ active: statusTab === 'ALL' }" @click="statusTab = 'ALL'">
-        <div class="ld-kpi-label">累计下发客资</div>
-        <div class="ld-kpi-value">{{ ledger.totalDispatched }}</div>
-        <div class="ld-kpi-sub">今日新增 {{ ledger.todayDispatched }} 条</div>
-      </div>
-      <div class="ld-kpi-card is-warn" :class="{ active: statusTab === 'UNCONTACTED' }" @click="statusTab = 'UNCONTACTED'">
-        <div class="ld-kpi-label">待首次跟进</div>
-        <div class="ld-kpi-value">{{ ledger.uncontactedCount }}</div>
-      </div>
-      <div class="ld-kpi-card is-ok" :class="{ active: statusTab === 'FOLLOWING' }" @click="statusTab = 'FOLLOWING'">
-        <div class="ld-kpi-label">活跃跟进中</div>
-        <div class="ld-kpi-value">{{ ledger.activeFollowingCount }}</div>
-        <div class="ld-kpi-sub">已签约成交 {{ ledger.dealCount }} 组</div>
-      </div>
-      <div class="ld-kpi-card is-danger" :class="{ active: statusTab === 'OVERDUE' }" @click="statusTab = 'OVERDUE'">
-        <div class="ld-kpi-label">逾期未跟进</div>
-        <div class="ld-kpi-value">{{ ledger.overdueCount }}</div>
-      </div>
-    </div>
-
-    <!-- 筛选与追踪台账 -->
+    <!-- 筛选与追踪台账（顶部状态胶囊已自带完整计数，移除重复统计卡片） -->
     <el-card shadow="never" class="ld-table-card">
       <div class="ld-filter-bar">
         <div class="ld-pills">
@@ -350,7 +328,7 @@ onMounted(() => {
       </div>
 
       <el-table v-loading="loading" :data="pagedDispatchItems" class="ld-table" @row-click="openProgressDrawer">
-        <el-table-column label="客户与资源来源" min-width="230">
+        <el-table-column label="客户与来源" min-width="175" show-overflow-tooltip>
           <template #default="{ row }">
             <div class="ld-title">{{ row.title }}</div>
             <div class="ld-sub">
@@ -360,7 +338,7 @@ onMounted(() => {
           </template>
         </el-table-column>
 
-        <el-table-column label="接收销售" width="160">
+        <el-table-column label="接收销售" width="120" show-overflow-tooltip>
           <template #default="{ row }">
             <div class="ld-owner">
               <strong>{{ row.ownerUserName }}</strong>
@@ -370,40 +348,40 @@ onMounted(() => {
           </template>
         </el-table-column>
 
-        <el-table-column label="下发人与时间" width="165">
+        <el-table-column label="下发人与时间" width="132" show-overflow-tooltip>
           <template #default="{ row }">
             <div class="ld-dispatcher">{{ row.dispatcherUserName }}</div>
-            <div class="ld-sub-text">{{ row.dispatchedAt || "-" }}</div>
+            <div class="ld-sub-text">{{ row.dispatchedAt ? String(row.dispatchedAt).replace("T", " ").slice(0, 16) : "-" }}</div>
           </template>
         </el-table-column>
 
-        <el-table-column label="当前进度与跟进" min-width="210">
+        <el-table-column label="当前进度" min-width="160">
           <template #default="{ row }">
             <div class="ld-progress-head">
               <el-tag size="small" :type="stageTagType(row.stage)" effect="plain">{{ stageLabel(row.stage) }}</el-tag>
-              <span class="ld-count-text">跟进 {{ row.followUpCount }} 次 · 带看 {{ row.visitCount }} 次</span>
+              <span class="ld-count-text">跟进{{ row.followUpCount }} · 带看{{ row.visitCount }}</span>
             </div>
-            <div v-if="row.followUpCount === 0" class="ld-uncontacted">尚未首次联系跟进</div>
+            <div v-if="row.followUpCount === 0" class="ld-uncontacted">尚未首次联系</div>
             <div v-else class="ld-followup-summary" :title="row.lastFollowUpSummary">
-              {{ row.lastFollowUpAt }} · {{ row.lastFollowUpSummary || "已录入跟进记录" }}
+              {{ row.lastFollowUpSummary || "已录入跟进记录" }}
             </div>
           </template>
         </el-table-column>
 
-        <el-table-column label="下一步计划" min-width="190">
+        <el-table-column label="下一步计划" min-width="145" show-overflow-tooltip>
           <template #default="{ row }">
-            <div class="ld-next-text">{{ row.nextAction || "待安排下一步计划" }}</div>
+            <div class="ld-next-text">{{ row.nextAction || "待安排计划" }}</div>
             <div v-if="row.nextActionDueAt" class="ld-sub-text">
               <el-tag v-if="row.overdue" size="small" type="danger" effect="dark" style="margin-right: 4px">已逾期</el-tag>
-              <span>截止 {{ row.nextActionDueAt }}</span>
+              <span>{{ String(row.nextActionDueAt).replace("T", " ").slice(5, 16) }}</span>
             </div>
           </template>
         </el-table-column>
 
-        <el-table-column label="管理操作" width="190" fixed="right">
+        <el-table-column label="操作" width="138" align="center">
           <template #default="{ row }">
             <div class="ld-actions">
-              <el-button size="small" link type="primary" @click.stop="openProgressDrawer(row)">进度详情</el-button>
+              <el-button size="small" link type="primary" @click.stop="openProgressDrawer(row)">详情</el-button>
               <el-button size="small" link type="warning" @click.stop="handleNudge(row)">催办</el-button>
               <el-button size="small" link type="success" @click.stop="openReassignDialog(row)">改派</el-button>
             </div>
@@ -542,7 +520,7 @@ onMounted(() => {
                 <el-tag size="small" :type="h.dispatchType === 'REASSIGN' ? 'warning' : 'primary'" effect="light">
                   {{ h.dispatchType === "REASSIGN" ? "改派" : "首次下发" }}
                 </el-tag>
-                <strong>{{ h.dispatcherUserName }}</strong> → <strong>{{ h.targetUserName }}</strong>
+                <strong>{{ h.dispatcherUserName }}</strong> 派给 <strong>{{ h.targetUserName }}</strong>
                 <span class="ld-sub-text">（{{ h.targetDeptName }}）</span>
               </div>
               <div v-if="h.dispatchNote" class="ld-history-note">说明：{{ h.dispatchNote }}</div>

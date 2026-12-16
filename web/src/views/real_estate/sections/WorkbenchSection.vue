@@ -853,8 +853,15 @@ onMounted(async () => {
         <el-alert v-if="!handle && notifError" :title="notifError" type="error" :closable="false"><el-button link @click="loadRemindersAndConflicts">重新读取</el-button></el-alert>
 
         <el-card v-if="showLeave && (handle || delegations.length > 0)" shadow="never" style="margin-bottom: 12px">
-          <template #header><strong>我的请假与临时代班状态</strong></template>
-          <el-empty v-if="!delegations.length" description="当前没有请假代班申请"/>
+          <template #header>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <strong>我的请假与临时代班状态</strong>
+              <el-button type="primary" size="small" @click="openLeaveModal">+ 发起请假代班</el-button>
+            </div>
+          </template>
+          <el-empty v-if="!delegations.length" description="当前没有请假代班申请">
+            <el-button type="primary" plain size="small" @click="openLeaveModal">立即发起请假代班</el-button>
+          </el-empty>
           <div v-for="d in delegations" :key="d.id" class="re-notif-item">
             <div>
               <span>接手人 #{{ d.delegateUserId }} · 至 {{ String(d.endAt || "").slice(0, 16).replace("T", " ") }}</span>

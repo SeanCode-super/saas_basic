@@ -48,10 +48,11 @@ describe("dimension-slice engine", () => {
 });
 
 describe("resolveRouteTagTitle", () => {
-  it("resolves home route and disambiguates multi-section routes", () => {
+  it("resolves home route and keeps self-explanatory tab titles concise", () => {
     expect(resolveRouteTagTitle({ path: "/dashboard" })).toBe("控制台首页");
-    expect(resolveRouteTagTitle({ path: "/tenant/package" })).toBe("租户 · 套餐配额");
-    expect(resolveRouteTagTitle({ path: "/iam/data-scope" })).toBe("IAM · 数据权限");
-    expect(resolveRouteTagTitle({ path: "/erp", query: { tab: "purchase" } })).toBe("ERP · 采购履约管理");
+    expect(resolveRouteTagTitle({ path: "/tenant/package" })).toBe("套餐配额");
+    expect(resolveRouteTagTitle({ path: "/iam/data-scope" })).toBe("数据权限");
+    expect(resolveRouteTagTitle({ path: "/erp", query: { tab: "purchase" } })).toBe("采购履约管理");
+    expect(resolveRouteTagTitle({ path: "/tenant/overview" })).toBe("租户总览");
   });
 });

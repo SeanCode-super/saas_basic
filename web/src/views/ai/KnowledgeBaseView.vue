@@ -189,7 +189,7 @@ async function handleCreateKb() {
 
 function triggerFilePick() {
   if (storageStatus.value && !storageStatus.value.configured) {
-    ElMessage.warning(storageStatus.value.message || "当前未配置可用文件存储源，请先前往「文件中心 -> 存储策略」配置");
+    ElMessage.warning(storageStatus.value.message || "当前未配置可用文件存储源，请先前往「文件中心 - 存储策略」配置");
     return;
   }
   if (!activeKbId.value) {

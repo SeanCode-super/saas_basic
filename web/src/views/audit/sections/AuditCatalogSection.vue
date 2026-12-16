@@ -88,30 +88,29 @@ function exportCatalog() {
     <el-table v-loading="loading" :data="filteredList" stripe style="width: 100%">
       <el-table-column prop="riskLevel" label="风险定级" width="130">
         <template #default="{ row }">
-          <el-tag v-if="row.riskLevel === 'P0_CRITICAL'" size="small" type="danger" effect="dark">P0 极高危</el-tag>
-          <el-tag v-else-if="row.riskLevel === 'P1_HIGH'" size="small" type="warning" effect="dark">P1 高危</el-tag>
-          <el-tag v-else size="small" type="info" effect="plain">P2 中危</el-tag>
+          <el-tag v-if="row.riskLevel === 'P0_CRITICAL'" size="small" type="danger" effect="plain">极高危</el-tag>
+          <el-tag v-else-if="row.riskLevel === 'P1_HIGH'" size="small" type="warning" effect="plain">高危</el-tag>
+          <el-tag v-else size="small" type="info" effect="plain">中危</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="code" label="动作权限代码" min-width="190">
+      <el-table-column prop="name" label="敏感动作" min-width="165" show-overflow-tooltip>
         <template #default="{ row }">
-          <span class="mono-code">{{ row.code }}</span>
+          <div style="font-weight: 500" :title="row.code">{{ row.name }}</div>
         </template>
       </el-table-column>
-      <el-table-column prop="name" label="动作业务定义" min-width="210" />
-      <el-table-column prop="category" label="所属领域" width="110">
+      <el-table-column prop="category" label="领域" width="84" align="center">
         <template #default="{ row }">
-          <el-tag size="small" type="info">{{ row.category }}</el-tag>
+          <el-tag size="small" type="info" effect="plain">{{ ({ TENANT: "租户", IAM: "权限", SYSTEM: "系统", DATA: "数据", EXPORT: "导出", FINANCE: "财务" } as Record<string, string>)[row.category] || row.category }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="requireApproval" label="审批要求" width="120" align="center">
+      <el-table-column prop="requireApproval" label="审批" width="88" align="center">
         <template #default="{ row }">
-          <el-tag v-if="row.requireApproval" size="small" type="danger" effect="plain">需主管审批</el-tag>
-          <span v-else style="color: #64748b; font-size: 12px;">直接执行</span>
+          <el-tag v-if="row.requireApproval" size="small" type="danger" effect="plain">需审批</el-tag>
+          <span v-else style="color: #64748b; font-size: 12px;">直行</span>
         </template>
       </el-table-column>
-      <el-table-column prop="maskingPolicy" label="数据脱敏口径" min-width="180" />
-      <el-table-column prop="retentionDays" label="留存天数" width="100" align="right">
+      <el-table-column prop="maskingPolicy" label="脱敏策略" min-width="126" show-overflow-tooltip />
+      <el-table-column prop="retentionDays" label="留存" width="76" align="right">
         <template #default="{ row }">
           <span class="mono-code">{{ row.retentionDays }} 天</span>
         </template>

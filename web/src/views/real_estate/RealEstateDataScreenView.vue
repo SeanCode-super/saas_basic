@@ -316,7 +316,7 @@ async function renderActiveCharts() {
         textStyle: { color: pal.tooltipText, fontSize: 12 }
       },
       legend: {
-        data: ["签约 GMV", "实收回款", "带看量"],
+        data: ["签约总额", "实收回款", "带看量"],
         top: 0,
         right: 8,
         textStyle: { color: pal.text, fontSize: 12 },
@@ -345,7 +345,7 @@ async function renderActiveCharts() {
       ],
       series: [
         {
-          name: "签约 GMV",
+          name: "签约总额",
           type: "bar",
           barMaxWidth: 26,
           data: overview.value.trend.map((t) => Number(t.signedGmv || 0)),
@@ -862,7 +862,7 @@ onUnmounted(() => {
         <section v-if="askDataOpen" v-loading="askDataLoading" class="re-ai-brief-panel">
           <header class="re-ai-brief__head">
             <div class="re-ai-brief__title-wrap">
-              <span class="re-ai-badge"><el-icon><DataAnalysis /></el-icon> 老板自然语言问数 (NL2SQL)</span>
+              <span class="re-ai-badge"><el-icon><DataAnalysis /></el-icon> 智能经营问数</span>
               <span v-if="askDataResult" class="re-ai-source">{{ askDataResult.intentCategory }} · {{ askDataResult.rows.length }} 条实时记录</span>
             </div>
             <button type="button" class="re-ghost-btn" @click="askDataOpen = false">收起</button>
@@ -878,7 +878,7 @@ onUnmounted(() => {
           </div>
           <div class="re-ask-chips">
             <button
-              v-for="q in (askDataResult?.suggestedFollowUps || ['本月签约 GMV 和目标达成率是多少？', '哪些销售员带看高但还没签约？', '各项目去化率和可售余量对比？', '当前资金回款与退佣风险如何？'])"
+              v-for="q in (askDataResult?.suggestedFollowUps || ['本月签约总额和目标达成率是多少？', '哪些销售员带看高但还没签约？', '各项目去化率和可售余量对比？', '当前资金回款与退佣风险如何？'])"
               :key="q"
               type="button"
               class="re-ghost-btn"
@@ -901,7 +901,7 @@ onUnmounted(() => {
           <section class="re-kpi-grid">
             <article class="re-kpi-card accent-cyan re-craft-card">
               <div class="re-kpi-top">
-                <span class="re-kpi-label">签约 GMV</span>
+                <span class="re-kpi-label">签约总额</span>
                 <span class="re-kpi-tag">核心营收</span>
               </div>
               <strong class="re-kpi-value re-tabular">{{ formatExactMoney(springSignedGmv) }}</strong>
@@ -1005,7 +1005,7 @@ onUnmounted(() => {
             <section class="re-panel">
               <header class="re-panel__head">
                 <div>
-                  <h3 class="re-panel__title">近 6 个月签约 GMV vs 实收回款与带看趋势</h3>
+                  <h3 class="re-panel__title">近 6 个月签约额与实收回款、带看趋势</h3>
                   <p class="re-panel__sub">主单去重口径 · 实时同步财务实收与案场带看动能</p>
                 </div>
                 <span class="re-panel__badge">{{ periodMonth }}</span>
@@ -1023,7 +1023,7 @@ onUnmounted(() => {
               <div ref="gaugeChartEl" class="re-chart re-chart--gauge" />
               <div class="re-gauge-metrics">
                 <div class="re-gauge-metric">
-                  <span>已签约 GMV</span>
+                  <span>已签约额</span>
                   <strong>{{ formatExactMoney(overview.kpis.signedGmv) }}</strong>
                 </div>
                 <div class="re-gauge-metric">
@@ -1143,7 +1143,7 @@ onUnmounted(() => {
               <div class="re-kpi-foot"><span>主单去重口径</span></div>
             </article>
             <article class="re-kpi-card accent-emerald">
-              <div class="re-kpi-top"><span class="re-kpi-label">团队签约 GMV</span></div>
+              <div class="re-kpi-top"><span class="re-kpi-label">团队签约总额</span></div>
               <strong class="re-kpi-value">{{ formatExactMoney(teamSummary.totalGmv) }}</strong>
               <div class="re-kpi-foot"><span>实时聚合团队业绩</span></div>
             </article>

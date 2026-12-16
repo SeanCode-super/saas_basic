@@ -142,7 +142,7 @@ watch(() => props.opportunityId, loadDetail, { immediate: true });
             <div class="re-card-header">
               <strong>全家购房硬性红线（修改后自动联动重算）</strong>
               <el-button size="small" link type="primary" @click="emit('openCustomer', opportunityId)">
-                查看完整客户档案 →
+                查看完整客户档案
               </el-button>
             </div>
           </template>
@@ -170,7 +170,7 @@ watch(() => props.opportunityId, loadDetail, { immediate: true });
             </el-form-item>
             <div class="re-needs-actions">
               <el-button type="primary" :loading="savingHard" @click="saveHardCriteria">保存硬条件并重算推荐</el-button>
-              <el-button type="success" plain @click="emit('goRecommend')">按当前需求看 AI 好房 →</el-button>
+              <el-button type="success" plain @click="emit('goRecommend')">按当前需求看 AI 好房</el-button>
             </div>
           </el-form>
         </el-card>
@@ -185,7 +185,7 @@ watch(() => props.opportunityId, loadDetail, { immediate: true });
               type="warning"
               :closable="false"
               :title="`分歧：${c.topic || '成员意见不一致'}`"
-              :description="`原表述：${c.priorStatement} → 最新：${c.latestStatement}（${c.dateLabel}）`"
+              :description="`原表述：${c.priorStatement} 更新为：${c.latestStatement}（${c.dateLabel}）`"
               style="margin-bottom: 6px"
             />
           </div>

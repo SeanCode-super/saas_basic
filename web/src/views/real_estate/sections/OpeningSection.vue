@@ -230,7 +230,7 @@ onMounted(initData);
       <h2>{{pageLabel || "开盘认筹与认领"}}</h2>
       <div class="re-toolbar">
         <ReTradeSourceSelect kind="project" v-model="selectedProjectId" clearable placeholder="全部在售项目" style="width: 210px"/>
-        <el-button v-if="!handle" @click="emit('goTrade')">返回交易进度 →</el-button>
+        <el-button v-if="!handle" @click="emit('goTrade')">返回交易进度</el-button>
         <el-button @click="loadOpeningData">刷新</el-button>
       </div>
     </div>

@@ -242,62 +242,59 @@ async function handleSaveRoute() {
       </template>
 
       <el-table :data="storageRows" border stripe v-loading="Boolean(loading)" style="width: 100%">
-        <el-table-column prop="storageCode" label="编码" min-width="120" />
-        <el-table-column prop="storageName" label="存储源名称" min-width="180">
+        <el-table-column prop="storageName" label="存储源" min-width="145" show-overflow-tooltip>
           <template #default="{ row }">
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
               <span style="font-weight: 600; color: #0f172a">{{ row.storageName }}</span>
-              <el-tag v-if="row.isDefault && row.status === 'ENABLED'" size="small" type="success" effect="dark">默认生效</el-tag>
+              <el-tag v-if="row.isDefault && row.status === 'ENABLED'" size="small" type="success" effect="plain">默认</el-tag>
             </div>
+            <div style="font-size: 11px; color: #64748b">{{ row.storageCode }}</div>
           </template>
         </el-table-column>
-        <el-table-column prop="storageType" label="存储引擎" width="100">
+        <el-table-column prop="storageType" label="类型" width="76" align="center">
           <template #default="{ row }">
-            <el-tag size="small" effect="plain">{{ row.storageType }}</el-tag>
+            <el-tag size="small" effect="plain">{{ row.storageType === 'LOCAL' ? '本地' : row.storageType }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="uploadMode" label="上传方式" min-width="140">
+        <el-table-column prop="uploadMode" label="上传方式" width="96">
           <template #default="{ row }">
             <span>{{ formatUploadMode(row.uploadMode) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="根目录 / Endpoint" min-width="180" show-overflow-tooltip>
+        <el-table-column label="存储路径" min-width="135" show-overflow-tooltip>
           <template #default="{ row }">
             <code class="path-code">{{ row.storageType === 'LOCAL' ? (row.basePath || row.endpoint) : row.endpoint }}</code>
           </template>
         </el-table-column>
-        <el-table-column prop="defaultFolder" label="默认文件夹" min-width="130">
-          <template #default="{ row }">
-            <el-tag size="small" type="info" effect="light">/{{ row.defaultFolder || 'uploads' }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="status" label="状态" width="90">
+        <el-table-column prop="status" label="状态" width="68" align="center">
           <template #default="{ row }">
             <el-tag :type="row.status === 'ENABLED' ? 'success' : 'info'" size="small">
               {{ row.status === 'ENABLED' ? '启用' : '停用' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" min-width="290">
+        <el-table-column label="操作" width="210" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" :icon="Edit" @click="openEditModal(row)">编辑</el-button>
-            <el-button link type="success" :icon="Connection" @click="handlePingTest(row)">探测</el-button>
+            <el-button link type="primary" size="small" @click="openEditModal(row)">编辑</el-button>
+            <el-button link type="success" size="small" @click="handlePingTest(row)">探测</el-button>
             <el-button
               v-if="!(row.isDefault && row.status === 'ENABLED')"
               link
               type="warning"
+              size="small"
               @click="setDefaultStorage(row)"
             >
-              设为默认
+              默认
             </el-button>
             <el-button
               link
+              size="small"
               :type="row.status === 'ENABLED' ? 'info' : 'success'"
               @click="toggleStorageStatus(row)"
             >
               {{ row.status === 'ENABLED' ? '停用' : '启用' }}
             </el-button>
-            <el-button link type="danger" :icon="Delete" @click="deleteStorage(row)">删除</el-button>
+            <el-button link type="danger" size="small" @click="deleteStorage(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -308,45 +305,45 @@ async function handleSaveRoute() {
       <template #header>
         <div class="panel-header-row">
           <div class="header-left-box">
-            <h3 class="panel-title">业务目录路由与上传方式维护</h3>
+            <h3 class="panel-title">业务目录路由与上传方式</h3>
           </div>
-          <el-button size="small" type="primary" plain :icon="Plus" @click="openCreateRouteModal">新增目录规则</el-button>
+          <el-button size="small" type="primary" plain :icon="Plus" @click="openCreateRouteModal">新增规则</el-button>
         </div>
       </template>
 
       <el-table :data="uploadRoutes" border stripe v-loading="Boolean(loading)" style="width: 100%">
-        <el-table-column prop="bizType" label="业务标识 (BizType)" min-width="150">
+        <el-table-column prop="routeName" label="规则名称" min-width="135" show-overflow-tooltip>
           <template #default="{ row }">
-            <code class="path-code">{{ row.bizType }}</code>
+            <div style="font-weight: 500">{{ row.routeName }}</div>
+            <div style="font-size: 11px; color: #64748b">{{ row.bizType }}</div>
           </template>
         </el-table-column>
-        <el-table-column prop="routeName" label="规则名称" min-width="150" />
-        <el-table-column prop="targetDir" label="目标上传目录" min-width="170">
+        <el-table-column prop="targetDir" label="上传目录" min-width="115" show-overflow-tooltip>
           <template #default="{ row }">
             <el-tag type="primary" effect="plain" size="small">/{{ row.targetDir }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="uploadMode" label="上传方式" min-width="140">
+        <el-table-column prop="uploadMode" label="上传方式" width="102">
           <template #default="{ row }">
-            <span>{{ row.uploadMode ? formatUploadMode(row.uploadMode) : '跟随默认存储源' }}</span>
+            <span>{{ row.uploadMode ? formatUploadMode(row.uploadMode) : '跟随默认' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="限制策略" min-width="170" show-overflow-tooltip>
+        <el-table-column label="限制策略" min-width="116" show-overflow-tooltip>
           <template #default="{ row }">
             <span>{{ row.maxFileMb ? `${row.maxFileMb}MB` : '默认上限' }}{{ row.allowedExts ? ` · ${row.allowedExts}` : '' }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="status" label="状态" width="90">
+        <el-table-column prop="status" label="状态" width="68" align="center">
           <template #default="{ row }">
             <el-tag :type="row.status === 'ENABLED' ? 'success' : 'info'" size="small">
               {{ row.status === 'ENABLED' ? '启用' : '停用' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" min-width="140">
+        <el-table-column label="操作" width="104" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" :icon="Edit" @click="openEditRouteModal(row)">编辑</el-button>
-            <el-button link type="danger" :icon="Delete" @click="deleteUploadRoute(row)">删除</el-button>
+            <el-button link type="primary" size="small" @click="openEditRouteModal(row)">编辑</el-button>
+            <el-button link type="danger" size="small" @click="deleteUploadRoute(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>

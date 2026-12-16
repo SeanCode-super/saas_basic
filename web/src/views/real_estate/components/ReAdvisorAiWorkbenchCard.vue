@@ -82,7 +82,7 @@ onMounted(() => void load());
           <Sparkles :size="16" class="re-lucide-icon" />
         </div>
         <div class="ad-title">
-          <span>今日 AI 赚钱行动清单 · {{ queue?.dateLabel || "今日" }}</span>
+          <span>今日重点客户行动清单 · {{ queue?.dateLabel || "今日" }}</span>
           <span class="ad-live-pill">
             <ReMicroMotionBadge variant="ai-wave" label="AI 副驾驶" />
           </span>
@@ -95,16 +95,16 @@ onMounted(() => void load());
         </el-button>
         <el-button size="small" type="primary" plain @click="openToolkit('reply')">
           <MessageSquareText :size="13" class="re-lucide-icon" style="margin-right: 4px" />
-          微信/谈单秒回外挂
+          谈单话术助手
         </el-button>
         <el-button size="small" plain @click="openFloorPlanStudio">
           <PenTool :size="13" class="re-lucide-icon" style="margin-right: 4px" />
           <Film :size="13" class="re-lucide-icon" style="margin-right: 4px" />
-          户型画笔 / 动态GIF
+          户型画笔 / 动图
         </el-button>
         <el-button size="small" plain @click="openToolkit('roleplay')">
           <Swords :size="13" class="re-lucide-icon" style="margin-right: 4px" />
-          真实客户实战对练
+          客户实战对练
         </el-button>
         <el-button size="small" @click="load">
           <RefreshCw :size="13" class="re-lucide-icon" style="margin-right: 4px" />
@@ -130,10 +130,10 @@ onMounted(() => void load());
           <div class="ad-goal"><span class="k">今日动作</span>{{ item.actionGoal }}</div>
         </div>
         <div class="ad-ops">
-          <el-button size="small" type="primary" plain @click="openToolkit('battle', item)">30秒战前卡</el-button>
-          <el-button size="small" plain @click="openToolkit('reply', item)">秒回外挂</el-button>
-          <el-button size="small" plain @click="openToolkit('crm', item)">回写CRM</el-button>
-          <el-button size="small" plain @click="openToolkit('proposal', item)">算价方案卡</el-button>
+          <el-button size="small" type="primary" plain @click="openToolkit('battle', item)">跟进速览</el-button>
+          <el-button size="small" plain @click="openToolkit('reply', item)">话术建议</el-button>
+          <el-button size="small" plain @click="openToolkit('crm', item)">同步记录</el-button>
+          <el-button size="small" plain @click="openToolkit('proposal', item)">算价方案</el-button>
           <el-button size="small" link type="primary" @click="copyScript(item.readyWechatScript, item.customerName)">
             <Copy :size="12" class="re-lucide-icon" style="margin-right: 3px" />
             复制微信

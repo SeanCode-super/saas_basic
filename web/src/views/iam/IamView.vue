@@ -349,7 +349,7 @@ onMounted(async () => {
         plain
         @click="goToOrganizationCenter"
       >
-        前往组织与成员中心 →
+        前往组织与成员中心
       </el-button>
       <el-button
         v-if="activeHub === 'identity'"

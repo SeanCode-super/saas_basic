@@ -24,14 +24,12 @@ const filterAction = ref("");
 const filterSuccess = ref<string>("");
 
 const columns: ProTableColumn[] = [
-  { prop: "id", label: "日志 ID", minWidth: 80 },
-  { prop: "fileId", label: "文件对象", minWidth: 120 },
-  { prop: "accessType", label: "访问动作", minWidth: 110 },
-  { prop: "operatorUserId", label: "操作人 ID", minWidth: 100 },
-  { prop: "operatorIp", label: "来源 IP", minWidth: 140 },
-  { prop: "success", label: "访问结果", minWidth: 100 },
-  { prop: "occurredAt", label: "发生时间", minWidth: 180 },
-  { prop: "remark", label: "审计说明", minWidth: 160 }
+  { prop: "fileId", label: "文件", minWidth: 88, slot: "fileId" },
+  { prop: "accessType", label: "动作", minWidth: 76, slot: "accessType" },
+  { prop: "operatorIp", label: "来源 IP", minWidth: 112, slot: "operatorIp" },
+  { prop: "success", label: "结果", minWidth: 72, slot: "success" },
+  { prop: "occurredAt", label: "时间", minWidth: 146, slot: "occurredAt" },
+  { prop: "remark", label: "说明", minWidth: 130 }
 ];
 
 const totalLogs = computed(() => props.accessLogs.length);
@@ -67,15 +65,15 @@ async function handleSaveLog() {
 function resolveActionBadge(action: any) {
   switch (action) {
     case "DOWNLOAD":
-      return { label: "下载 (DOWNLOAD)", type: "success" };
+      return { label: "下载", type: "success" };
     case "PREVIEW":
-      return { label: "预览 (PREVIEW)", type: "primary" };
+      return { label: "预览", type: "primary" };
     case "SHARE":
-      return { label: "分享 (SHARE)", type: "warning" };
+      return { label: "分享", type: "warning" };
     case "UPLOAD":
-      return { label: "上传 (UPLOAD)", type: "info" };
+      return { label: "上传", type: "info" };
     default:
-      return { label: String(action), type: "info" };
+      return { label: String(action || "-"), type: "info" };
   }
 }
 </script>
@@ -86,18 +84,18 @@ function resolveActionBadge(action: any) {
     <el-card shadow="never" class="audit-table-card">
       <div class="audit-filter-bar">
         <div class="filter-inputs">
-          <el-select v-model="filterAction" placeholder="筛选访问动作" clearable style="width: 160px">
+          <el-select v-model="filterAction" placeholder="筛选访问动作" clearable style="width: 140px">
             <el-option label="全部动作" value="" />
-            <el-option label="预览 (PREVIEW)" value="PREVIEW" />
-            <el-option label="下载 (DOWNLOAD)" value="DOWNLOAD" />
-            <el-option label="分享 (SHARE)" value="SHARE" />
-            <el-option label="上传 (UPLOAD)" value="UPLOAD" />
+            <el-option label="预览" value="PREVIEW" />
+            <el-option label="下载" value="DOWNLOAD" />
+            <el-option label="分享" value="SHARE" />
+            <el-option label="上传" value="UPLOAD" />
           </el-select>
 
-          <el-select v-model="filterSuccess" placeholder="筛选访问结果" clearable style="width: 140px">
+          <el-select v-model="filterSuccess" placeholder="筛选结果" clearable style="width: 120px">
             <el-option label="全部结果" value="" />
-            <el-option label="成功 (Success)" value="true" />
-            <el-option label="失败 (Failed)" value="false" />
+            <el-option label="成功" value="true" />
+            <el-option label="失败" value="false" />
           </el-select>
         </div>
 
@@ -106,12 +104,10 @@ function resolveActionBadge(action: any) {
 
       <ProTable
         title=""
-        subtitle="记录全量对象存储的文件读写、外链分享、下载取证与安全溯源审计流水。"
         :loading="loading"
         :columns="columns"
         :data="filteredLogs"
-        empty-title="暂无文件访问审计记录"
-        empty-description="任何预览、下载或操作行为均会自动在此记录审计凭据。"
+        empty-title="暂无文件访问记录"
       >
         <template #fileId="{ row }">
           <el-tag size="small" type="info" effect="plain">FILE #{{ row.fileId }}</el-tag>

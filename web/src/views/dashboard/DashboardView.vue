@@ -2,6 +2,7 @@
 import { computed, onActivated, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import {
+  ArrowDown,
   CircleCheck,
   Cpu,
   Monitor,
@@ -396,22 +397,30 @@ onActivated(() => {
         <el-button type="primary" size="small" :icon="Monitor" @click="router.push('/real-estate-screen')">
           全屏经营大屏
         </el-button>
-        <el-button size="small" type="primary" plain @click="openFloorPlanStudio">
-          <PenTool :size="13" class="re-lucide-icon" style="margin-right: 4px" />
-          户型讲盘画笔 / GIF
-        </el-button>
-        <el-button size="small" plain @click="openPublicFloorPlanPreview">
-          <ExternalLink :size="13" class="re-lucide-icon" style="margin-right: 4px" />
-          C端户型品鉴页
-        </el-button>
         <el-button size="small" :icon="Trophy" @click="router.push('/apps/real_estate/analytics/rankings')">
           销售龙虎榜
         </el-button>
-        <el-button v-if="isPlatformScope" size="small" :icon="Plus" @click="quickTenantVisible = true">
-          新建租户
-        </el-button>
-        <el-button size="small" :icon="User" @click="quickUserVisible = true">录入账号</el-button>
-        <el-button size="small" :icon="Cpu" @click="openHealthProbe">健康巡检</el-button>
+        <el-dropdown trigger="click" @command="(cmd: string) => {
+          if (cmd === 'annotator') openFloorPlanStudio();
+          else if (cmd === 'publicPlan') openPublicFloorPlanPreview();
+          else if (cmd === 'tenant') quickTenantVisible = true;
+          else if (cmd === 'user') quickUserVisible = true;
+          else if (cmd === 'probe') openHealthProbe();
+        }">
+          <el-button size="small" plain>
+            更多快捷操作
+            <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+          </el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="annotator">户型讲盘画笔 / 动图</el-dropdown-item>
+              <el-dropdown-item command="publicPlan">客户户型品鉴页</el-dropdown-item>
+              <el-dropdown-item v-if="isPlatformScope" divided command="tenant">新建租户空间</el-dropdown-item>
+              <el-dropdown-item :divided="!isPlatformScope" command="user">快捷录入账号</el-dropdown-item>
+              <el-dropdown-item command="probe">系统健康巡检</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
     </header>
 
@@ -425,7 +434,7 @@ onActivated(() => {
     <section class="exec-kpi-grid">
       <article class="exec-kpi-card re-craft-card re-craft-enter" @click="router.push('/apps/real_estate/analytics/group')">
         <div class="exec-kpi-card__top">
-          <div class="exec-kpi-card__label">当月签约 GMV</div>
+          <div class="exec-kpi-card__label">当月签约额</div>
           <span class="exec-kpi-icon is-blue"><TrendingUp :size="14" class="re-lucide-icon" /></span>
         </div>
         <div class="exec-kpi-card__value is-primary re-tabular">{{ formatExactMoney(springSignedGmv) }}</div>
@@ -591,7 +600,7 @@ onActivated(() => {
     <section class="exec-platform-section">
       <div class="exec-section-label">平台底层治理与基础设施态势</div>
       <div class="exec-platform-grid">
-        <article class="exec-plat-card" @click="router.push(isPlatformScope ? '/tenant/list' : '/iam/users')">
+        <article class="exec-plat-card" @click="router.push(isPlatformScope ? '/tenant/ledger' : '/iam/user')">
           <div class="exec-plat-card__head">
             <span>{{ isPlatformScope ? "多租户与席位规模" : "企业组织与席位" }}</span>
             <el-tag size="small" type="info" effect="plain">组织治理</el-tag>
@@ -606,10 +615,10 @@ onActivated(() => {
           </div>
         </article>
 
-        <article class="exec-plat-card" @click="router.push('/audit/operation')">
+        <article class="exec-plat-card" @click="router.push('/audit/trail')">
           <div class="exec-plat-card__head">
             <span>数据安全与合规审计</span>
-            <el-tag size="small" type="success" effect="plain">RTT {{ gatewayLatencyMs }}ms</el-tag>
+            <el-tag size="small" type="success" effect="plain">响应 {{ gatewayLatencyMs }}ms</el-tag>
           </div>
           <div class="exec-plat-card__num">
             {{ reSecurity?.totalAuditEvents30d ?? operationLogs.length }} <small>次审计</small>
@@ -620,19 +629,19 @@ onActivated(() => {
           </div>
         </article>
 
-        <article class="exec-plat-card" @click="router.push('/ai/models')">
+        <article class="exec-plat-card" @click="router.push('/system/ai-models')">
           <div class="exec-plat-card__head">
             <span>AI 算力与任务调度</span>
             <el-tag size="small" type="primary" effect="plain">{{ aiModels.length }} 模型 · {{ schedulerJobs.length }} 任务</el-tag>
           </div>
-          <div class="exec-plat-card__num">{{ totalAiTokens.toLocaleString() }} <small>Tokens</small></div>
+          <div class="exec-plat-card__num">{{ totalAiTokens.toLocaleString() }} <small>字符量</small></div>
           <div class="exec-plat-card__foot">
-            <span>JVM 余量 {{ jvmFreePct }}%</span>
-            <span>API 计量 {{ meteringSummary?.totalApiCalls ?? 0 }}</span>
+            <span>内存余量 {{ jvmFreePct }}%</span>
+            <span>接口调用 {{ meteringSummary?.totalApiCalls ?? 0 }}</span>
           </div>
         </article>
 
-        <article class="exec-plat-card" @click="router.push('/tenant/quotas')">
+        <article class="exec-plat-card" @click="router.push('/tenant/package')">
           <div class="exec-plat-card__head">
             <span>配额使用与账单健康</span>
             <el-tag size="small" type="warning" effect="plain">{{ tenantBills.length }} 期账单</el-tag>
@@ -1186,7 +1195,7 @@ onActivated(() => {
   color: #059669;
 }
 
-@media (max-width: 1280px) {
+@media (max-width: 1080px) {
   .exec-kpi-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

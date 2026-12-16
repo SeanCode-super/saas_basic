@@ -106,14 +106,13 @@ onMounted(() => {
       <template #header>
         <div class="panel-header">
           <div class="header-left">
-            <h3>黑名单治理与访问阻断</h3>
-            <p>统一管理异常 IP、失陷账号、恶意设备指纹与违规租户，并在网关层执行阻断。</p>
+            <h3>黑名单访问阻断</h3>
           </div>
           <div class="header-right">
             <el-switch
               v-model="riskPolicy.blacklistEnabled"
-              active-text="全局黑名单阻断引擎生效"
-              @change="savePolicy('黑名单治理引擎策略已更新')"
+              active-text="启用黑名单阻断"
+              @change="savePolicy('黑名单策略已更新')"
             />
           </div>
         </div>
@@ -141,26 +140,26 @@ onMounted(() => {
         stripe
         style="width: 100%"
       >
-        <el-table-column prop="type" label="封禁类型" width="120">
+        <el-table-column prop="type" label="类型" width="88">
           <template #default="{ row }">
             <el-tag v-if="row.type === 'IP'" size="small" type="danger">IP 封禁</el-tag>
             <el-tag v-else-if="row.type === 'USER'" size="small" type="warning">账号锁定</el-tag>
-            <el-tag v-else-if="row.type === 'DEVICE'" size="small" type="info">设备指纹</el-tag>
-            <el-tag v-else size="small" type="danger">租户沙箱</el-tag>
+            <el-tag v-else-if="row.type === 'DEVICE'" size="small" type="info">设备</el-tag>
+            <el-tag v-else size="small" type="danger">租户</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="targetValue" label="拦截目标值" min-width="180">
+        <el-table-column prop="targetValue" label="拦截目标" min-width="126" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="mono-target">{{ row.targetValue }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="reason" label="封禁原因与规则触发" min-width="220" />
-        <el-table-column prop="blockedAt" label="阻断时间" width="170" />
-        <el-table-column prop="expireAt" label="有效期至" width="170" />
-        <el-table-column prop="operator" label="操作人" width="140" />
-        <el-table-column label="操作" width="110" align="center">
+        <el-table-column prop="reason" label="封禁原因" min-width="145" show-overflow-tooltip />
+        <el-table-column prop="blockedAt" label="阻断时间" width="128" show-overflow-tooltip />
+        <el-table-column prop="expireAt" label="有效期至" width="110" show-overflow-tooltip />
+        <el-table-column prop="operator" label="操作人" width="82" show-overflow-tooltip />
+        <el-table-column label="操作" width="76" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" :icon="Unlock" @click="handleUnblock(row)">解除封禁</el-button>
+            <el-button link type="primary" size="small" @click="handleUnblock(row)">解封</el-button>
           </template>
         </el-table-column>
       </el-table>

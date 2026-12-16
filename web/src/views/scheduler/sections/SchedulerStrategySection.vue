@@ -12,6 +12,7 @@ import ProTable from "@/components/pro/ProTable.vue";
 import type { ProTableColumn } from "@/components/pro/ProTable.vue";
 import BaseStatusTag from "@/components/base/BaseStatusTag.vue";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
+import { formatEnumLabel } from "@/utils/display-format";
 
 const props = defineProps<{
   schedulerPolicy: {
@@ -43,12 +44,11 @@ const jobDialogVisible = ref(false);
 const isEditingJob = ref(false);
 
 const jobColumns: ProTableColumn[] = [
-  { prop: "code", label: "任务编码", minWidth: 160 },
-  { prop: "name", label: "任务名称", minWidth: 180 },
-  { prop: "jobType", label: "类型", minWidth: 110 },
-  { prop: "executorId", label: "执行器 ID", minWidth: 110 },
-  { prop: "handlerName", label: "处理器名称", minWidth: 190 },
-  { prop: "status", label: "状态", minWidth: 100 }
+  { prop: "name", label: "任务名称", minWidth: 145 },
+  { prop: "jobType", label: "类型", minWidth: 88, slot: "jobType" },
+  { prop: "handlerName", label: "处理器", minWidth: 155, slot: "handlerName" },
+  { prop: "status", label: "状态", minWidth: 74, slot: "status" },
+  { prop: "actions", label: "操作", minWidth: 168, slot: "actions" }
 ];
 
 function openCreateJobModal() {
@@ -86,24 +86,24 @@ async function handleSavePolicy() {
     <div class="strategy-radar-bar">
       <div class="radar-metrics">
         <div class="radar-item">
-          <span class="radar-label">补偿重试</span>
+          <span class="radar-label">补偿重试：</span>
           <strong>{{ schedulerPolicy.maxRetryCount }} 次</strong>
         </div>
         <div class="radar-divider" />
         <div class="radar-item">
-          <span class="radar-label">Misfire 策略</span>
-          <strong>{{ schedulerPolicy.misfirePolicy === 'FIRE_NOW' ? '立即补偿执行' : '跳过本次' }}</strong>
+          <span class="radar-label">漏触发策略：</span>
+          <strong>{{ formatEnumLabel(schedulerPolicy.misfirePolicy) }}</strong>
         </div>
         <div class="radar-divider" />
         <div class="radar-item">
-          <span class="radar-label">执行器路由</span>
-          <strong>{{ schedulerPolicy.workerRoute }}</strong>
+          <span class="radar-label">执行路由：</span>
+          <strong>{{ formatEnumLabel(schedulerPolicy.workerRoute) }}</strong>
         </div>
         <div class="radar-divider" />
         <div class="radar-item">
-          <span class="radar-label">并发互斥锁</span>
+          <span class="radar-label">并发控制：</span>
           <el-tag size="small" :type="schedulerPolicy.blockConcurrent ? 'success' : 'info'">
-            {{ schedulerPolicy.blockConcurrent ? '禁止同一任务并发' : '允许并发' }}
+            {{ schedulerPolicy.blockConcurrent ? '排他阻塞' : '允许并发' }}
           </el-tag>
         </div>
       </div>
@@ -115,20 +115,18 @@ async function handleSavePolicy() {
 
     <!-- Main Job Management ProTable -->
     <ProTable
-      title="调度任务台账"
-      subtitle="集中管理后台异步任务、定时执行器、任务处理器及执行状态。"
+      title="调度任务"
       :loading="loading"
       :columns="jobColumns"
       :data="jobs"
-      empty-title="当前暂无调度任务"
-      empty-description="点击上方「新增任务」按钮创建第一条调度任务。"
+      empty-title="暂无调度任务"
     >
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreateJobModal">新增任务</el-button>
       </template>
 
       <template #jobType="{ row }">
-        <el-tag size="small" type="info" effect="plain">{{ row.jobType }}</el-tag>
+        <el-tag size="small" type="info" effect="plain">{{ formatEnumLabel(row.jobType) }}</el-tag>
       </template>
 
       <template #handlerName="{ row }">

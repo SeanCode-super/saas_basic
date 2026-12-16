@@ -19,6 +19,7 @@ import {
   type RePurchaseSituation
 } from "@/api/modules/real-estate";
 import { useAuthStore } from "@/stores/modules/auth";
+import { useMenuStore } from "@/stores/modules/menu";
 import { useRealEstateStore } from "@/stores/modules/real-estate";
 import { useReWorkPage } from "../useReWorkPage";
 import { familyShareNotes, revisitQuestions, summarizeShareReactions } from "@/utils/re-share-feedback";
@@ -32,6 +33,7 @@ import { useClientPagination } from "../components/useTablePagination";
 
 const router = useRouter();
 const authStore = useAuthStore();
+const menuStore = useMenuStore();
 const store = useRealEstateStore();
 const { page, handle, pageLabel } = useReWorkPage();
 
@@ -45,12 +47,22 @@ const canTrade = computed(() => authStore.hasPermission("biz_real_estate:trade")
 
 type MatchStepKey = "needs" | "recommendations" | "compare" | "shares" | "waitlist";
 const STEPS: Array<{ key: MatchStepKey; label: string }> = [
-  { key: "needs", label: "1. 客户购房需求" },
-  { key: "recommendations", label: "2. AI 好房推荐" },
-  { key: "compare", label: "3. 对比与费用测算" },
-  { key: "shares", label: "4. 家庭选房单" },
-  { key: "waitlist", label: "5. 候补与置换计划" }
+  { key: "needs", label: "客户购房需求" },
+  { key: "recommendations", label: "AI 好房推荐" },
+  { key: "compare", label: "对比与费用测算" },
+  { key: "shares", label: "家庭选房单" },
+  { key: "waitlist", label: "候补与置换计划" }
 ];
+
+const visibleSteps = computed(() => {
+  const allowedPaths = new Set(
+    menuStore.enabledMenus
+      .filter((m) => m.appCode === "real_estate" && m.visible && m.menuType === "MENU")
+      .map((m) => m.routePath)
+  );
+  const filtered = STEPS.filter((s) => allowedPaths.has(`/apps/real_estate/matching/${s.key}`));
+  return filtered.length ? filtered : STEPS.filter((s) => s.key === activeStep.value);
+});
 
 const activeStep = computed<MatchStepKey>(() => {
   const p = page.value as MatchStepKey;
@@ -305,14 +317,14 @@ onMounted(initData);
         <h2>{{ pageLabel || "帮客户选房" }}</h2>
         <div class="re-step-strip">
           <el-button
-            v-for="s in STEPS"
+            v-for="(s, idx) in visibleSteps"
             :key="s.key"
             size="small"
             :type="activeStep === s.key ? 'primary' : 'default'"
             :plain="activeStep !== s.key"
             @click="goStep(s.key)"
           >
-            {{ s.label }}
+            {{ idx + 1 }}. {{ s.label }}
           </el-button>
         </div>
       </div>
@@ -372,7 +384,7 @@ onMounted(initData);
               <el-tag v-for="q in (situation?.nextVerificationItems || []).slice(0, 2)" :key="q" type="warning" effect="plain">
                 待补充：{{ q }}
               </el-tag>
-              <el-button size="small" link type="primary" @click="goStep('needs')">修改需求标准 →</el-button>
+              <el-button size="small" link type="primary" @click="goStep('needs')">修改需求标准</el-button>
             </div>
           </div>
           <el-alert v-if="matchResult?.disclaimer" :title="matchResult.disclaimer" type="info" :closable="false" style="margin-top: 8px" />
@@ -458,7 +470,7 @@ onMounted(initData);
                   去横向对比与月供测算（{{ selectedCandidates.length }}）
                 </el-button>
                 <el-button v-if="activeStep !== 'shares'" size="small" type="primary" plain :disabled="selectedCandidates.length < 1" @click="goStep('shares')">
-                  去生成家庭选房单 →
+                  去生成家庭选房单
                 </el-button>
               </div>
             </div>

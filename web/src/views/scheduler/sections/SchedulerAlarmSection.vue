@@ -31,13 +31,13 @@ const dialogVisible = ref(false);
 const isEditing = ref(false);
 
 const columns: ProTableColumn[] = [
-  { prop: "jobName", label: "所属调度任务", minWidth: 150 },
-  { prop: "alarmCode", label: "告警编码", minWidth: 160 },
-  { prop: "alarmName", label: "告警名称", minWidth: 160 },
-  { prop: "channelType", label: "通知渠道", minWidth: 110 },
-  { prop: "triggerRule", label: "触发规则", minWidth: 120 },
-  { prop: "silenceMinutes", label: "静默周期", minWidth: 100 },
-  { prop: "status", label: "状态", minWidth: 90 }
+  { prop: "jobName", label: "调度任务", minWidth: 118, slot: "jobName" },
+  { prop: "alarmName", label: "告警名称", minWidth: 124 },
+  { prop: "channelType", label: "渠道", minWidth: 96, slot: "channelType" },
+  { prop: "triggerRule", label: "触发条件", minWidth: 100, slot: "triggerRule" },
+  { prop: "silenceMinutes", label: "静默", minWidth: 74, slot: "silenceMinutes" },
+  { prop: "status", label: "状态", minWidth: 72, slot: "status" },
+  { prop: "actions", label: "操作", minWidth: 76, slot: "actions" }
 ];
 
 const totalAlarms = computed(() => props.alarms.length);
@@ -114,8 +114,7 @@ function resolveTriggerBadge(rule: any) {
     <!-- Main Alarm Rules ProTable -->
     <el-card shadow="never" class="alarm-table-card">
       <ProTable
-        title="调度告警规则台账"
-        subtitle="统一收敛任务失败、超时阻断、漏触发异常告警出口，保障调度任务链路高可靠运行。"
+        title="调度告警规则"
         :columns="columns"
         :data="formattedAlarms"
         empty-title="当前暂无告警规则"
@@ -150,7 +149,7 @@ function resolveTriggerBadge(rule: any) {
         </template>
 
         <template #actions="{ row }">
-          <el-button link type="primary" size="small" @click="handleEditAlarm(row)">编辑规则</el-button>
+          <el-button link type="primary" size="small" @click="handleEditAlarm(row)">编辑</el-button>
         </template>
       </ProTable>
     </el-card>

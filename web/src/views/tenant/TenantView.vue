@@ -85,9 +85,9 @@ const isolationPolicy = reactive({
 
 const isolationModeLabelMap: Record<string, string> = {
   PLATFORM: "平台模式",
-  SHARED_SCHEMA: "共享 Schema",
-  ISOLATED_SCHEMA: "独立 Schema",
-  DEDICATED_DATABASE: "独立数据库"
+  SHARED_SCHEMA: "共享库隔离",
+  ISOLATED_SCHEMA: "独立表隔离",
+  DEDICATED_DATABASE: "独享库隔离"
 };
 
 const sectionItems = [
@@ -129,28 +129,28 @@ function handleNavigateSection(section: string, params?: Record<string, any>) {
 }
 
 const columns: ProTableColumn[] = [
-  { prop: "tenantCode", label: "租户编码", minWidth: 120 },
-  { prop: "tenantName", label: "租户名称", minWidth: 180 },
+  { prop: "tenantCode", label: "租户编码", minWidth: 100 },
+  { prop: "tenantName", label: "租户名称", minWidth: 140 },
   {
     prop: "packageName",
     label: "订阅套餐",
-    minWidth: 120,
+    minWidth: 100,
     slot: "package"
   },
   {
     prop: "expireAt",
-    label: "履约到期 / 倒计时",
-    minWidth: 170,
+    label: "到期时间",
+    minWidth: 132,
     slot: "expireAt"
   },
   {
     prop: "isolationMode",
     label: "隔离模式",
-    minWidth: 130,
+    minWidth: 100,
     formatter: (row) => isolationModeLabelMap[String(row.isolationMode ?? "")] ?? String(row.isolationMode ?? "--")
   },
-  { prop: "status", label: "生命周期状态", minWidth: 120, slot: "status" },
-  { prop: "actions", label: "操作", minWidth: 260, slot: "actions" }
+  { prop: "status", label: "状态", minWidth: 84, slot: "status" },
+  { prop: "actions", label: "操作", minWidth: 196, slot: "actions" }
 ];
 
 const schema = computed(() => [
@@ -325,6 +325,7 @@ onMounted(loadData);
 </script>
 
 <template>
+  <div class="sb-module-root">
   <ControlSurface
     eyebrow="租户中心"
     :title="activeSectionMeta.label"
@@ -332,7 +333,7 @@ onMounted(loadData);
   >
     <template #actions>
       <BaseRefreshButton :loading="loading" @click="loadData" />
-      <el-button type="primary" :icon="Plus" @click="openCreateDialog">新建租户空间</el-button>
+      <el-button v-if="currentSection !== 'ledger'" type="primary" :icon="Plus" @click="openCreateDialog">新建租户空间</el-button>
     </template>
 
     <div class="module-section-stack">
@@ -450,4 +451,5 @@ onMounted(loadData);
     :loading="importing"
     @confirm="handleImport"
   />
+  </div>
 </template>

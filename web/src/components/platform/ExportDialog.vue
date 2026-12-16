@@ -308,7 +308,7 @@ watch(
           <span class="mode-label">执行方式：</span>
           <el-radio-group v-model="deliveryMode" size="small">
             <el-radio value="sync">立即流式下载 (≤5000行)</el-radio>
-            <el-radio value="async">后台异步排队 (大批量→下载中心)</el-radio>
+            <el-radio value="async">后台异步排队（大批量生成至下载中心）</el-radio>
           </el-radio-group>
         </div>
       </div>

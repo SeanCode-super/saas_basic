@@ -43,6 +43,7 @@ import {
   type ThreadDumpItem
 } from "@/api/modules/server-monitor";
 import type { ApiCatalogSnapshot } from "@/api/modules/system/types";
+import { maskHostPath } from "@/utils/display-format";
 
 const loading = ref(false);
 const autoRefreshSeconds = ref(5);
@@ -374,7 +375,7 @@ onUnmounted(() => {
               {{ monitorData ? "已读取指标" : "暂无数据" }}
             </el-tag>
           </div>
-          <div class="inst-role">单体宿主底座 (Host App)</div>
+          <div class="inst-role">核心业务主服务</div>
           <div class="inst-meta-grid">
             <div class="meta-cell">
               <span class="val font-mono">8080</span>
@@ -382,7 +383,7 @@ onUnmounted(() => {
             </div>
             <div class="meta-cell">
               <span class="val font-mono">{{ formatBytes(monitorData?.jvm?.heapUsedBytes) }}</span>
-              <span class="lbl">JVM 堆已用</span>
+              <span class="lbl">堆内存已用</span>
             </div>
             <div class="meta-cell">
               <span class="val font-mono">{{ monitorData?.jvm?.threadCount || 0 }}</span>
@@ -444,11 +445,13 @@ onUnmounted(() => {
           <div class="inst-top">
             <div class="inst-title">
               <el-icon color="#e6a23c"><Coin /></el-icon>
-              <span>MySQL 9.7 Database</span>
+              <span>MySQL 主数据库</span>
             </div>
-            <el-tag size="small" type="success" effect="dark">ONLINE</el-tag>
+            <el-tag size="small" :type="monitorData?.dbPool ? 'success' : 'info'" effect="plain">
+              {{ monitorData?.dbPool ? "在线" : "待采集" }}
+            </el-tag>
           </div>
-          <div class="inst-role">多租户关系存储底座 (HikariCP 驱动)</div>
+          <div class="inst-role">多租户关系数据存储</div>
           <div class="inst-meta-grid">
             <div class="meta-cell">
               <span class="val font-mono">3306</span>
@@ -476,15 +479,15 @@ onUnmounted(() => {
           <div class="inst-top">
             <div class="inst-title">
               <el-icon color="#f56c6c"><Lightning /></el-icon>
-              <span>Redis / Native Cache</span>
+              <span>缓存与消息总线</span>
             </div>
-            <el-tag v-if="monitorData?.redis?.available" size="small" type="success" effect="dark">ONLINE</el-tag>
-            <el-tag v-else size="small" type="info" effect="plain">IN-MEMORY</el-tag>
+            <el-tag v-if="monitorData?.redis?.available" size="small" type="success" effect="plain">在线</el-tag>
+            <el-tag v-else size="small" type="info" effect="plain">内置缓存</el-tag>
           </div>
-          <div class="inst-role">缓存与实时事件信令中枢</div>
+          <div class="inst-role">缓存与实时事件通道</div>
           <div class="inst-meta-grid">
             <div class="meta-cell">
-              <span class="val font-mono">{{ monitorData?.redis?.version || "Native" }}</span>
+              <span class="val font-mono">{{ monitorData?.redis?.version || "内置引擎" }}</span>
               <span class="lbl">引擎版本</span>
             </div>
             <div class="meta-cell">
@@ -516,17 +519,14 @@ onUnmounted(() => {
                 <div class="inner-header">
                   <span class="inner-title">
                     <el-icon color="#409eff"><Tickets /></el-icon>
-                    工作流引擎单体运行机制与优势
+                    工作流引擎运行状态
                   </span>
-                  <el-tag type="success" size="small">Spring In-Process</el-tag>
+                  <el-tag type="success" size="small">进程内直连</el-tag>
                 </div>
                 <div class="wf-banner mb-3">
                   <div class="wf-banner-title">
                     <el-icon color="#67c23a"><CircleCheck /></el-icon>
-                    <span>单体部署特性：同 JVM 进程内高内聚运行</span>
-                  </div>
-                  <div class="wf-banner-desc">
-                    流程模型校验、状态机流转、任务退回驳回与业务代码共享同一个 Spring 上下文，享有<strong>零 RPC 网络调用损耗</strong>与<strong>Spring 本地 ACID 事务强一致性保证</strong>。
+                    <span>同进程高内聚运行，支持本地强一致事务</span>
                   </div>
                 </div>
 
@@ -553,9 +553,15 @@ onUnmounted(() => {
                 <div class="inner-header">
                   <span class="inner-title">
                     <el-icon color="#67c23a"><Share /></el-icon>
-                    单体架构 10 大托管子系统运行状态矩阵
+                    托管子系统运行状态
                   </span>
-                  <el-tag type="info" size="small">全部正常运行中</el-tag>
+                  <el-tag :type="monitorData?.appStatus?.modules?.length ? 'success' : 'info'" size="small">
+                    {{
+                      monitorData?.appStatus?.modules?.length
+                        ? `已纳管 ${monitorData.appStatus.modules.length} 个模块`
+                        : loading ? "正在采集..." : "暂未采集到模块数据"
+                    }}
+                  </el-tag>
                 </div>
 
                 <el-table
@@ -566,27 +572,27 @@ onUnmounted(() => {
                   style="width: 100%;"
                   height="320px"
                 >
-                  <el-table-column prop="moduleName" label="系统模块" min-width="150">
+                  <el-table-column prop="moduleName" label="系统模块" min-width="112" show-overflow-tooltip>
                     <template #default="{ row }">
                       <strong>{{ row.moduleName }}</strong>
                       <div class="text-muted font-mono" style="font-size: 11px;">{{ row.moduleCode }}</div>
                     </template>
                   </el-table-column>
-                  <el-table-column prop="status" label="运行状态" width="100" align="center">
+                  <el-table-column prop="status" label="状态" width="76" align="center">
                     <template #default="{ row }">
                       <el-tag v-if="row.status === 'HEALTHY' || row.status === 'UP'" type="success" size="small">
                         正常
                       </el-tag>
-                      <el-tag v-else-if="row.status === 'UNVERIFIED'" type="info" size="small">未单独检测</el-tag>
+                      <el-tag v-else-if="row.status === 'UNVERIFIED'" type="info" size="small">未检测</el-tag>
                       <el-tag v-else type="danger" size="small">{{ row.status }}</el-tag>
                     </template>
                   </el-table-column>
-                  <el-table-column prop="mode" label="部署形态" width="120" align="center">
+                  <el-table-column prop="mode" label="部署形态" width="84" align="center">
                     <template #default="{ row }">
                       <el-tag size="small" type="info" effect="plain">{{ row.mode }}</el-tag>
                     </template>
                   </el-table-column>
-                  <el-table-column prop="description" label="职能说明" min-width="220" show-overflow-tooltip />
+                  <el-table-column prop="description" label="职能说明" min-width="140" show-overflow-tooltip />
                 </el-table>
               </div>
             </el-col>
@@ -731,20 +737,20 @@ onUnmounted(() => {
                   <el-tag type="info" size="small">{{ monitorData?.disks?.length || 0 }} 个挂载卷</el-tag>
                 </div>
                 <el-table :data="monitorData?.disks || []" stripe size="small" border style="width: 100%;">
-                  <el-table-column prop="dirName" label="挂载盘符" min-width="160" show-overflow-tooltip />
-                  <el-table-column prop="sysTypeName" label="文件系统" width="100" align="center" />
-                  <el-table-column prop="totalBytes" label="总容量" width="110" align="right">
+                  <el-table-column prop="dirName" label="挂载盘符" min-width="80" show-overflow-tooltip />
+                  <el-table-column prop="sysTypeName" label="类型" width="60" align="center" />
+                  <el-table-column prop="totalBytes" label="总容量" width="74" align="right">
                     <template #default="{ row }">{{ formatBytes(row.totalBytes) }}</template>
                   </el-table-column>
-                  <el-table-column prop="usedBytes" label="已占用" width="110" align="right">
+                  <el-table-column prop="usedBytes" label="已用" width="74" align="right">
                     <template #default="{ row }">{{ formatBytes(row.usedBytes) }}</template>
                   </el-table-column>
-                  <el-table-column prop="freeBytes" label="可用空间" width="110" align="right">
+                  <el-table-column prop="freeBytes" label="可用" width="74" align="right">
                     <template #default="{ row }">
                       <span class="text-success">{{ formatBytes(row.freeBytes) }}</span>
                     </template>
                   </el-table-column>
-                  <el-table-column label="使用率" width="140" align="center">
+                  <el-table-column label="使用率" width="96" align="center">
                     <template #default="{ row }">
                       <el-progress
                         :percentage="Math.min(row.usageRate, 100)"
@@ -770,7 +776,7 @@ onUnmounted(() => {
                   </el-descriptions-item>
                   <el-descriptions-item label="宿主操作系统">{{ monitorData?.sys?.osName }}</el-descriptions-item>
                   <el-descriptions-item label="项目部署目录">
-                    <span class="font-mono text-muted text-break">{{ monitorData?.sys?.userDir }}</span>
+                    <span class="font-mono text-muted text-break">{{ maskHostPath(monitorData?.sys?.userDir) }}</span>
                   </el-descriptions-item>
                 </el-descriptions>
               </div>
@@ -806,7 +812,7 @@ onUnmounted(() => {
                     size="small"
                     class="mr-1 mb-1 font-mono"
                   >
-                    {{ arg }}
+                    {{ maskHostPath(arg) }}
                   </el-tag>
                   <span v-if="!monitorData?.jvm?.jvmArguments?.length" class="text-muted">无附加 JVM 参数</span>
                 </div>

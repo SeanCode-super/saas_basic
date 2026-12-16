@@ -11,6 +11,7 @@ import {
   Promotion
 } from "@element-plus/icons-vue";
 import BaseCard from "@/components/base/BaseCard.vue";
+import { formatDateTime, formatEnumLabel } from "@/utils/display-format";
 import {
   fetchMessageChannels,
   sendTestSms,
@@ -234,7 +235,7 @@ onMounted(loadData);
           @click="activeTab = 'sms'"
         >
           <el-icon><ChatDotRound /></el-icon>
-          <span>短信发送测试 (SMS Gateway)</span>
+          <span>短信发送</span>
         </button>
         <button
           type="button"
@@ -243,7 +244,7 @@ onMounted(loadData);
           @click="activeTab = 'mail'"
         >
           <el-icon><Message /></el-icon>
-          <span>邮件发送测试 (Mail Gateway)</span>
+          <span>邮件发送</span>
         </button>
         <button
           type="button"
@@ -252,7 +253,7 @@ onMounted(loadData);
           @click="activeTab = 'bot'"
         >
           <el-icon><Promotion /></el-icon>
-          <span>群机器人推送 (企微 / 钉钉 / 飞书)</span>
+          <span>群机器人推送</span>
         </button>
         <button
           type="button"
@@ -261,7 +262,7 @@ onMounted(loadData);
           @click="activeTab = 'logs'"
         >
           <el-icon><Position /></el-icon>
-          <span>分发审计台账 (Audit Logs)</span>
+          <span>分发审计台账</span>
           <span v-if="messageLogs.length" class="badge-count">{{ messageLogs.length }}</span>
         </button>
       </div>
@@ -271,8 +272,8 @@ onMounted(loadData);
         <div class="panel-two-cols">
           <BaseCard title="短信通道配置与下发调试">
             <el-form label-position="top" class="custom-form">
-              <el-form-item label="分发通道 (SPI Provider)" required>
-                <el-radio-group v-model="smsForm.channelCode">
+              <el-form-item label="分发通道" required>
+                <el-radio-group v-model="smsForm.channelCode" class="channel-radio-group">
                   <el-radio-button
                     v-for="ch in channelsData.smsChannels"
                     :key="ch.channelCode"
@@ -287,16 +288,16 @@ onMounted(loadData);
                 <el-form-item label="目标手机号码" required>
                   <el-input v-model="smsForm.phone" placeholder="如 13800138000" clearable />
                 </el-form-item>
-                <el-form-item label="短信签名 (SignName)">
+                <el-form-item label="短信签名">
                   <el-input v-model="smsForm.signName" placeholder="如 【SaaS底座】" />
                 </el-form-item>
               </div>
 
               <div class="form-row-2">
-                <el-form-item label="模板编码 (TemplateCode)">
+                <el-form-item label="模板编码">
                   <el-input v-model="smsForm.templateCode" placeholder="如 SMS_AUTH_CODE" />
                 </el-form-item>
-                <el-form-item label="动态参数 (JSON Format)">
+                <el-form-item label="动态参数">
                   <el-input
                     v-model="rawSmsParams"
                     type="textarea"
@@ -319,7 +320,7 @@ onMounted(loadData);
             </el-form>
           </BaseCard>
 
-          <BaseCard title="短信实时回执 (Dispatch Result)">
+          <BaseCard title="短信实时回执">
             <div v-if="smsResult" class="result-box">
               <div class="result-status-line">
                 <el-tag :type="smsResult.success ? 'success' : 'danger'" effect="dark">
@@ -355,15 +356,15 @@ onMounted(loadData);
           <BaseCard title="邮件网关配置与投递调试">
             <el-form label-position="top" class="custom-form">
               <div class="form-row-2">
-                <el-form-item label="收件人邮箱 (To)" required>
+                <el-form-item label="收件人邮箱" required>
                   <el-input v-model="mailForm.to" placeholder="如 user@example.com" clearable />
                 </el-form-item>
-                <el-form-item label="抄送人邮箱 (CC)">
+                <el-form-item label="抄送人邮箱">
                   <el-input v-model="mailForm.cc" placeholder="可选，如 ops@example.com" clearable />
                 </el-form-item>
               </div>
 
-              <el-form-item label="邮件主题 (Subject)" required>
+              <el-form-item label="邮件主题" required>
                 <el-input v-model="mailForm.subject" placeholder="请输入邮件主题" />
               </el-form-item>
 
@@ -389,7 +390,7 @@ onMounted(loadData);
             </el-form>
           </BaseCard>
 
-          <BaseCard title="邮件投递回执 (Delivery Result)">
+          <BaseCard title="邮件投递回执">
             <div v-if="mailResult" class="result-box">
               <div class="result-status-line">
                 <el-tag :type="mailResult.success ? 'success' : 'danger'" effect="dark">
@@ -425,29 +426,29 @@ onMounted(loadData);
       <!-- TAB: BOT -->
       <div v-if="activeTab === 'bot'" class="tab-panel">
         <div class="panel-grid">
-          <BaseCard title="企业群机器人 Webhook 调度测试">
+          <BaseCard title="群机器人消息推送测试">
             <el-form label-position="top">
               <el-form-item label="群机器人渠道" required>
                 <el-radio-group v-model="botForm.botType">
-                  <el-radio-button value="WECHAT_WORK">企业微信群机器人</el-radio-button>
-                  <el-radio-button value="DINGTALK">钉钉群自定义机器人</el-radio-button>
-                  <el-radio-button value="FEISHU">飞书自定义机器人</el-radio-button>
+                  <el-radio-button value="WECHAT_WORK">企业微信</el-radio-button>
+                  <el-radio-button value="DINGTALK">钉钉</el-radio-button>
+                  <el-radio-button value="FEISHU">飞书</el-radio-button>
                 </el-radio-group>
               </el-form-item>
 
-              <el-form-item label="Webhook URL" required>
+              <el-form-item label="推送地址" required>
                 <el-input
                   v-model="botForm.webhookUrl"
                   placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..."
                   clearable
                 />
-                <span class="field-hint">支持企业微信、钉钉、飞书标准 Webhook 地址，若包含 mock 则自动触发安全沙箱仿真</span>
+                <span class="field-hint">支持企业微信、钉钉、飞书群机器人地址，含 mock 时走安全沙箱仿真</span>
               </el-form-item>
 
-              <el-form-item v-if="botForm.botType === 'DINGTALK' || botForm.botType === 'FEISHU'" label="安全加签密钥 (Secret)">
+              <el-form-item v-if="botForm.botType === 'DINGTALK' || botForm.botType === 'FEISHU'" label="安全加签密钥">
                 <el-input
                   v-model="botForm.secret"
-                  placeholder="选填：SEC... 或 飞书签名密钥"
+                  placeholder="选填：钉钉或飞书签名密钥"
                   type="password"
                   show-password
                 />
@@ -457,7 +458,7 @@ onMounted(loadData);
                 <el-input v-model="botForm.title" placeholder="请输入推送标题" />
               </el-form-item>
 
-              <el-form-item label="消息正文 (Markdown)" required>
+              <el-form-item label="消息正文" required>
                 <el-input
                   v-model="botForm.content"
                   type="textarea"
@@ -479,7 +480,7 @@ onMounted(loadData);
             </el-form>
           </BaseCard>
 
-          <BaseCard title="机器人派发回执 (Bot Delivery Result)">
+          <BaseCard title="机器人派发回执">
             <div v-if="botResult" class="result-box">
               <div class="result-status-line">
                 <el-tag :type="botResult.success ? 'success' : 'danger'" effect="dark">
@@ -547,35 +548,38 @@ onMounted(loadData);
             style="width: 100%"
             max-height="600"
           >
-            <el-table-column type="index" label="#" width="60" align="center" />
-            <el-table-column prop="type" label="消息类型" width="110" align="center">
+            <el-table-column prop="type" label="类型" width="74" align="center">
               <template #default="{ row }">
-                <el-tag :type="row.type === 'SMS' ? 'success' : row.type === 'MAIL' ? 'warning' : 'primary'" effect="plain">
-                  {{ row.type === 'SMS' ? '📱 短信' : row.type === 'MAIL' ? '✉️ 邮件' : '🤖 机器人' }}
+                <el-tag size="small" :type="row.type === 'SMS' ? 'success' : row.type === 'MAIL' ? 'warning' : 'primary'" effect="plain">
+                  {{ row.type === 'SMS' ? '短信' : row.type === 'MAIL' ? '邮件' : '机器人' }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="channel" label="路由通道" width="130" align="center">
+            <el-table-column prop="channel" label="通道" width="88" align="center">
               <template #default="{ row }">
-                <el-tag size="small" type="info" effect="dark">{{ row.channel }}</el-tag>
+                <el-tag size="small" type="info" effect="plain">{{ formatEnumLabel(row.channel) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="target" label="下发目标" width="160" />
-            <el-table-column prop="title" label="签名/主题" width="180" show-overflow-tooltip />
-            <el-table-column prop="content" label="正文/参数摘要" min-width="260" show-overflow-tooltip />
-            <el-table-column prop="costMillis" label="耗时" width="90" align="center">
+            <el-table-column prop="target" label="下发目标" min-width="110" show-overflow-tooltip />
+            <el-table-column prop="title" label="签名/主题" min-width="115" show-overflow-tooltip />
+            <el-table-column prop="content" label="正文摘要" min-width="135" show-overflow-tooltip />
+            <el-table-column prop="costMillis" label="耗时" width="68" align="center">
               <template #default="{ row }">
-                <span>{{ row.costMillis }} ms</span>
+                <span>{{ row.costMillis }}ms</span>
               </template>
             </el-table-column>
-            <el-table-column prop="status" label="状态" width="100" align="center">
+            <el-table-column prop="status" label="状态" width="66" align="center">
               <template #default="{ row }">
                 <el-tag :type="row.status === 'SUCCESS' ? 'success' : 'danger'" size="small">
-                  {{ row.status }}
+                  {{ formatEnumLabel(row.status) }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="sentAt" label="发生时间" width="180" align="center" />
+            <el-table-column prop="sentAt" label="发送时间" width="120" align="center">
+              <template #default="{ row }">
+                <span>{{ formatDateTime(row.sentAt, false) }}</span>
+              </template>
+            </el-table-column>
           </el-table>
         </BaseCard>
       </div>
@@ -644,11 +648,18 @@ onMounted(loadData);
 
 .workbench-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   background: var(--el-bg-color);
   padding: 10px 14px;
   border-radius: 8px;
   border: 1px solid var(--el-border-color-lighter);
+}
+
+.channel-radio-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .tab-btn {

@@ -15,6 +15,7 @@ import {
   type RiskRuleItem
 } from "@/api/modules/audit";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
+import { formatEnumLabel } from "@/utils/display-format";
 
 defineProps<{
   riskPolicy: {
@@ -93,11 +94,10 @@ onMounted(() => {
       <template #header>
         <div class="panel-header">
           <div class="header-left">
-            <h3>风险识别基线与规则引擎</h3>
-            <p>对高危行为（异常登录、权限提升、批量导出、跨租户探测）实行毫秒级策略决策。</p>
+            <h3>安全风险识别规则</h3>
           </div>
           <div class="header-right">
-            <el-button type="primary" :icon="Cpu" @click="simModalVisible = true">运行策略模拟器</el-button>
+            <el-button type="primary" :icon="Cpu" @click="simModalVisible = true">策略模拟</el-button>
           </div>
         </div>
       </template>
@@ -110,9 +110,9 @@ onMounted(() => {
               <el-tag
                 size="small"
                 :type="r.severity === 'CRITICAL' ? 'danger' : r.severity === 'HIGH' ? 'warning' : 'info'"
-                effect="dark"
+                effect="plain"
               >
-                {{ r.severity }}
+                {{ formatEnumLabel(r.severity) }}
               </el-tag>
               <strong>{{ r.name }}</strong>
             </div>
@@ -120,7 +120,7 @@ onMounted(() => {
           </div>
           <p class="rule-desc">{{ r.description || r.ruleExpr }}</p>
           <div class="rule-foot">
-            <span class="action-label">处置动作: <strong>{{ r.action }}</strong></span>
+            <span class="action-label">处置动作：<strong>{{ formatEnumLabel(r.action) }}</strong></span>
             <span class="mono-code">{{ r.code }}</span>
           </div>
         </div>

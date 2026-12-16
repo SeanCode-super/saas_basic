@@ -78,9 +78,9 @@ const sectionItems = [
   { key: "callback", label: "回调策略", description: "统一签名、重试、去重和死信队列策略。" },
   { key: "health", label: "健康检测", description: "监控连接可达性、异常补偿和平台健康信号。" },
   { key: "registry", label: "接入台账", description: "查看并管理数据源与接入对象台账。" },
-  { key: "message", label: "消息网关", description: "多渠道短信网关 (Aliyun/Tencent/Mock) 与 SMTP 邮件分发调度及审计。" },
-  { key: "openapp", label: "开放平台", description: "企业 Open API 应用接入、凭据托管与 HMAC-SHA256 签名鉴权网关。" },
-  { key: "pay", label: "统一支付", description: "聚合微信支付 Native 扫码、支付宝当面付与聚合收银台全景沙箱体验。" }
+  { key: "message", label: "消息网关", description: "多渠道短信、邮件与群机器人统一分发及审计。" },
+  { key: "openapp", label: "开放平台", description: "企业外部应用接入、凭证托管与签名鉴权网关。" },
+  { key: "pay", label: "统一支付", description: "聚合微信支付、支付宝与沙箱收银台对账。" }
 ];
 
 const { activeSection } = useModuleSection(sectionItems, {
@@ -129,15 +129,15 @@ const operatingBlueprint = [
 ];
 
 const columns: ProTableColumn[] = [
-  { prop: "code", label: "数据源编码", minWidth: 140 },
-  { prop: "name", label: "数据源名称", minWidth: 200 },
-  { prop: "type", label: "类型", minWidth: 120 },
-  { prop: "usageType", label: "用途", minWidth: 120 },
-  { prop: "host", label: "主机", minWidth: 160 },
-  { prop: "databaseName", label: "数据库", minWidth: 160 },
-  { prop: "testStatus", label: "测试状态", minWidth: 110, slot: "testStatus" },
-  { prop: "status", label: "状态", minWidth: 100, slot: "status" },
-  { prop: "actions", label: "连通探测", minWidth: 130, slot: "actions" }
+  { prop: "code", label: "编码", minWidth: 92 },
+  { prop: "name", label: "名称", minWidth: 112 },
+  { prop: "type", label: "类型", width: 82, slot: "type" },
+  { prop: "usageType", label: "用途", width: 82, slot: "usageType" },
+  { prop: "host", label: "主机", minWidth: 88 },
+  { prop: "databaseName", label: "数据库", minWidth: 88 },
+  { prop: "testStatus", label: "检测状态", width: 84, slot: "testStatus" },
+  { prop: "status", label: "状态", width: 66, slot: "status" },
+  { prop: "actions", label: "操作", width: 76, slot: "actions" }
 ];
 
 const schema = computed(() => [
@@ -369,6 +369,7 @@ onMounted(loadData);
 </script>
 
 <template>
+  <div class="sb-module-root">
   <ModuleWorkbench
     v-if="isOverviewSection"
     eyebrow="集成中心"
@@ -544,4 +545,5 @@ onMounted(loadData);
     :loading="importing"
     @confirm="handleImport"
   />
+  </div>
 </template>

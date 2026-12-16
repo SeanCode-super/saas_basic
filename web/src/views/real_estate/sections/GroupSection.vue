@@ -78,10 +78,10 @@ function renderDashboardChart() {
       type: "category",
       data: rows.length ? rows.map((r) => `门店 #${r.deptId}`) : ["总部汇总"]
     },
-    yAxis: { type: "value", name: "分摊GMV(元)" },
+    yAxis: { type: "value", name: "分摊签约额(元)" },
     series: [
       {
-        name: "去重分摊 GMV",
+        name: "去重分摊签约额",
         type: "bar",
         itemStyle: { color: "#2563eb", borderRadius: [4, 4, 0, 0] },
         data: rows.length ? rows.map((r) => Number(r.allocatedGmv || 0)) : [Number(consolidatedReport.value.deduplicatedSignedGmv || 0)]
@@ -432,7 +432,7 @@ onBeforeUnmount(() => {
             <el-card shadow="never">
               <template #header>
                 <div class="re-card-header">
-                  <strong>组织政策规则配置（集团 → 区域 → 门店逐级继承）</strong>
+                  <strong>组织政策规则配置（支持集团、区域、门店逐级继承）</strong>
                 </div>
               </template>
               <el-form label-width="105px" size="small">
@@ -577,7 +577,7 @@ onBeforeUnmount(() => {
           </el-col>
           <el-col :xs="12" :md="6">
             <el-card shadow="never">
-              <div class="re-muted">去重签约 GMV</div>
+              <div class="re-muted">去重签约额</div>
               <div class="re-kpi">{{ formatExactMoney(consolidatedReport.deduplicatedSignedGmv) }}</div>
             </el-card>
           </el-col>
@@ -598,7 +598,7 @@ onBeforeUnmount(() => {
         <el-row :gutter="14">
           <el-col :xs="24" :lg="14">
             <el-card shadow="never">
-              <template #header><strong>门店去重分摊 GMV 分布（联卖按分成比例拆分，杜绝重复统计）</strong></template>
+              <template #header><strong>门店去重分摊签约额分布（联卖按分成比例拆分，杜绝重复统计）</strong></template>
               <div ref="chartContainerRef" style="width: 100%; height: 280px" />
             </el-card>
           </el-col>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import {
   ElMessage,
   ElMessageBox
@@ -11,6 +11,7 @@ import {
   Delete,
   Check
 } from "@element-plus/icons-vue";
+import { formatDateTime, formatEnumLabel } from "@/utils/display-format";
 
 const props = defineProps<{
   schedulerPolicy: {
@@ -24,20 +25,32 @@ const props = defineProps<{
 
 const searchKw = ref("");
 const statusFilter = ref("ALL");
+const currentPage = ref(1);
+const pageSize = ref(20);
 const drawerVisible = ref(false);
 const selectedLog = ref<any>(null);
 
 const filteredLogs = computed(() => {
+  const kw = searchKw.value.trim().toLowerCase();
   return props.logs.filter((log: any) => {
     const matchKw =
-      !searchKw.value.trim() ||
-      String(log.executionNo || "").toLowerCase().includes(searchKw.value.toLowerCase()) ||
-      String(log.traceId || "").toLowerCase().includes(searchKw.value.toLowerCase()) ||
-      String(log.jobId || "").includes(searchKw.value);
+      !kw ||
+      String(log.executionNo || "").toLowerCase().includes(kw) ||
+      String(log.traceId || "").toLowerCase().includes(kw) ||
+      String(log.jobId || "").includes(kw);
 
     const matchStatus = statusFilter.value === "ALL" || log.runStatus === statusFilter.value;
     return matchKw && matchStatus;
   });
+});
+
+const pagedLogs = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value;
+  return filteredLogs.value.slice(start, start + pageSize.value);
+});
+
+watch([searchKw, statusFilter, () => props.logs.length], () => {
+  currentPage.value = 1;
 });
 
 function handleViewDetail(row: any) {
@@ -62,7 +75,7 @@ function handleClearLogs() {
         <div class="panel-header-row">
           <div class="header-left-box">
             <h3 class="panel-title">调度执行日志</h3>
-            <span class="panel-subtitle">共 {{ filteredLogs.length }} 条记录 · 包含链路 TraceID 与异常调用栈</span>
+            <span class="panel-subtitle">共 {{ filteredLogs.length }} 条</span>
           </div>
           <div class="panel-actions-wrap">
             <div class="retention-inline-box">
@@ -105,78 +118,85 @@ function handleClearLogs() {
         </div>
       </template>
 
-      <el-table :data="filteredLogs" border stripe v-loading="Boolean(loading)" style="width: 100%">
-        <el-table-column prop="executionNo" label="执行流水号" min-width="210">
+      <el-table :data="pagedLogs" border stripe v-loading="Boolean(loading)" style="width: 100%">
+        <el-table-column prop="executionNo" label="执行流水号" min-width="180" show-overflow-tooltip>
           <template #default="{ row }">
-            <code class="exec-no">{{ row.executionNo }}</code>
+            <code class="exec-no">{{ row.executionNo || "-" }}</code>
           </template>
         </el-table-column>
-        <el-table-column prop="jobId" label="任务 ID" width="90" align="center" />
-        <el-table-column prop="runStatus" label="执行状态" width="110">
+        <el-table-column prop="jobId" label="任务" width="76" align="center" />
+        <el-table-column prop="runStatus" label="状态" width="90" align="center">
           <template #default="{ row }">
             <el-tag
               :type="row.runStatus === 'SUCCESS' ? 'success' : row.runStatus === 'FAILED' ? 'danger' : 'info'"
               size="small"
             >
-              {{ row.runStatus }}
+              {{ formatEnumLabel(row.runStatus) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="durationMs" label="执行耗时" width="110">
+        <el-table-column prop="durationMs" label="耗时" width="88" align="right">
           <template #default="{ row }">
-            <span>{{ row.durationMs || 18 }} ms</span>
+            <span>{{ row.durationMs ?? 0 }} ms</span>
           </template>
         </el-table-column>
-        <el-table-column prop="traceId" label="分布式 Trace ID" min-width="190" show-overflow-tooltip>
+        <el-table-column prop="traceId" label="追踪标识" min-width="140" show-overflow-tooltip>
           <template #default="{ row }">
-            <span style="font-family: monospace; color: #64748b">{{ row.traceId || `TR-${Date.now()}` }}</span>
+            <span style="font-family: monospace; color: #64748b">{{ row.traceId || "-" }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="createdAt" label="触发时间" width="170">
+        <el-table-column prop="createdAt" label="触发时间" width="155">
           <template #default="{ row }">
-            <span>{{ row.createdAt || '2026-10-18 00:00:00' }}</span>
+            <span>{{ formatDateTime(row.createdAt || row.startedAt || row.finishedAt) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" min-width="160">
+        <el-table-column label="操作" width="136" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" :icon="View" @click="handleViewDetail(row)">详情与栈</el-button>
-            <el-button link type="warning" :icon="RefreshRight" @click="retryJob(row)">重新执行</el-button>
+            <el-button link type="primary" size="small" :icon="View" @click="handleViewDetail(row)">详情</el-button>
+            <el-button link type="warning" size="small" :icon="RefreshRight" @click="retryJob(row)">重试</el-button>
           </template>
         </el-table-column>
       </el-table>
+
+      <div v-if="filteredLogs.length > 0" class="log-pager-bar">
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[20, 50, 100]"
+          :total="filteredLogs.length"
+          layout="total, sizes, prev, pager, next"
+          background
+          small
+        />
+      </div>
     </el-card>
 
-    <!-- 执行日志透视抽屉 -->
-    <el-drawer v-model="drawerVisible" title="调度任务执行日志与调用栈透视" size="580px" destroy-on-close>
+    <!-- 执行日志详情抽屉 -->
+    <el-drawer v-model="drawerVisible" title="调度执行详情" size="560px" destroy-on-close>
       <div v-if="selectedLog" class="log-drawer-content">
         <div class="drawer-section">
-          <h4>执行元数据</h4>
+          <h4>执行概要</h4>
           <div class="meta-grid">
-            <div class="meta-item"><span class="k">执行流水号:</span><span class="v">{{ selectedLog.executionNo }}</span></div>
-            <div class="meta-item"><span class="k">任务 ID:</span><span class="v">{{ selectedLog.jobId }}</span></div>
-            <div class="meta-item"><span class="k">状态:</span><span class="v">{{ selectedLog.runStatus }}</span></div>
-            <div class="meta-item"><span class="k">Trace ID:</span><span class="v">{{ selectedLog.traceId }}</span></div>
+            <div class="meta-item"><span class="k">执行流水号:</span><span class="v">{{ selectedLog.executionNo || "-" }}</span></div>
+            <div class="meta-item"><span class="k">任务编号:</span><span class="v">{{ selectedLog.jobId ?? "-" }}</span></div>
+            <div class="meta-item"><span class="k">状态:</span><span class="v">{{ formatEnumLabel(selectedLog.runStatus) }}</span></div>
+            <div class="meta-item"><span class="k">追踪标识:</span><span class="v">{{ selectedLog.traceId || "-" }}</span></div>
+            <div class="meta-item"><span class="k">触发时间:</span><span class="v">{{ formatDateTime(selectedLog.createdAt || selectedLog.startedAt) }}</span></div>
+            <div class="meta-item"><span class="k">执行耗时:</span><span class="v">{{ selectedLog.durationMs ?? 0 }} ms</span></div>
           </div>
         </div>
 
         <div class="drawer-section mt-4">
-          <h4>标准输出日志 (Stdout)</h4>
+          <h4>执行输出</h4>
           <div class="stdout-box">
-            <pre><code>[INFO] [QuartzJobExecutor] Starting execution for job ID {{ selectedLog.jobId }}
-[INFO] [QuartzJobExecutor] Acquired distributed lock for executionNo {{ selectedLog.executionNo }}
-[INFO] [TaskHandler] Executing scheduled handler payload: tenantId=1, dryRun=false
-[INFO] [TaskHandler] Processed 128 multi-tenant records in 18ms
-[INFO] [QuartzJobExecutor] Completed successfully with exit code 0</code></pre>
+            <pre><code>{{ selectedLog.resultMessage || selectedLog.message || selectedLog.outputLog || "任务已按计划执行，无附加标准输出。" }}</code></pre>
           </div>
         </div>
 
-        <div v-if="selectedLog.runStatus === 'FAILED'" class="drawer-section mt-4">
-          <h4 style="color: #dc2626">异常堆栈信息 (Exception Stack Trace)</h4>
+        <div v-if="selectedLog.runStatus === 'FAILED' || selectedLog.errorMessage" class="drawer-section mt-4">
+          <h4 style="color: #dc2626">异常信息</h4>
           <div class="stdout-box error-box">
-            <pre><code>java.net.SocketTimeoutException: Read timed out
-    at java.base/sun.nio.ch.NioSocketImpl.timedRead(NioSocketImpl.java:283)
-    at com.saasbasics.platform.modules.scheduler.executor.QuartzJobExecutor.execute(QuartzJobExecutor.java:88)
-    at org.quartz.core.JobRunShell.run(JobRunShell.java:202)</code></pre>
+            <pre><code>{{ selectedLog.errorMessage || selectedLog.errorStack || "执行失败，未记录详细堆栈。" }}</code></pre>
           </div>
         </div>
       </div>
@@ -248,6 +268,12 @@ function handleClearLogs() {
   background: #f1f5f9;
   padding: 2px 6px;
   border-radius: 4px;
+}
+
+.log-pager-bar {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-end;
 }
 
 .log-drawer-content {

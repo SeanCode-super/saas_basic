@@ -214,7 +214,7 @@ onBeforeUnmount(() => {
         <div class="ma-title">
           <span>管理侧 AI 经营参谋</span>
           <span class="ma-engine-pill">
-            <ReMicroMotionBadge variant="ai-wave" label="RAG" />
+            <ReMicroMotionBadge variant="ai-wave" label="知识库联动" />
           </span>
           <span v-if="riskData" class="ma-health re-tabular" :class="riskData.healthScore >= 85 ? 'ok' : riskData.healthScore >= 65 ? 'warn' : 'bad'">
             健康度 {{ riskData.healthScore }}
@@ -253,7 +253,7 @@ onBeforeUnmount(() => {
               <el-dropdown-menu>
                 <el-dropdown-item v-for="h in briefingHistory.slice(0, 8)" :key="h.id" :command="h.id">
                   <span>{{ h.title }}</span>
-                  <span style="margin-left: 10px; font-size: 11px; color: #94a3b8">{{ h.createdAt?.slice(5, 16) || h.periodLabel }}</span>
+                  <span style="margin-left: 10px; font-size: 11px; color: #94a3b8">{{ h.createdAt ? h.createdAt.replace("T", " ").slice(5, 16) : h.periodLabel }}</span>
                 </el-dropdown-item>
               </el-dropdown-menu>
             </template>

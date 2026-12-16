@@ -586,14 +586,7 @@ function handleExportUsers() {
                     plain
                     @click="handleExportUsers"
                   >
-                    导出用户 Excel
-                  </el-button>
-                  <el-button
-                    :icon="Cpu"
-                    plain
-                    @click="openUserInspector(null)"
-                  >
-                    权限透视诊断器
+                    导出
                   </el-button>
                   <el-button
                     v-button-permission="{ code: 'iam_user:create', fallback: 'iam:user:write' }"
@@ -629,10 +622,10 @@ function handleExportUsers() {
               stripe
               @selection-change="handleUserSelectionChange"
             >
-              <el-table-column type="selection" width="46" align="center" />
+              <el-table-column type="selection" width="38" align="center" />
 
               <!-- User Profile -->
-              <el-table-column label="用户账号" min-width="220">
+              <el-table-column label="用户账号" min-width="140">
                 <template #default="{ row }">
                   <div class="user-profile-cell">
                     <div
@@ -641,10 +634,10 @@ function handleExportUsers() {
                     >
                       {{ (row.nickname || row.username || "U").slice(0, 1).toUpperCase() }}
                     </div>
-                    <div class="user-info-text">
-                      <div class="user-primary-row">
-                        <strong class="user-nickname">{{ row.nickname || row.username }}</strong>
-                        <span class="user-username-badge">@{{ row.username }}</span>
+                    <div class="user-info-text" style="min-width: 0">
+                      <div class="user-primary-row" style="flex-wrap: nowrap; min-width: 0">
+                        <strong class="user-nickname" style="white-space: nowrap; flex-shrink: 0">{{ row.nickname || row.username }}</strong>
+                        <span class="user-username-badge" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">@{{ row.username }}</span>
                       </div>
                       <div class="user-code-row">
                         <button
@@ -662,7 +655,7 @@ function handleExportUsers() {
               </el-table-column>
 
               <!-- User Type -->
-              <el-table-column label="身份类型" min-width="120">
+              <el-table-column label="身份类型" width="78" align="center">
                 <template #default="{ row }">
                   <el-tag
                     size="small"
@@ -676,7 +669,7 @@ function handleExportUsers() {
               </el-table-column>
 
               <!-- Bound Employee -->
-              <el-table-column label="实名员工归属" min-width="190">
+              <el-table-column label="员工归属" min-width="100" show-overflow-tooltip>
                 <template #default="{ row }">
                   <div v-if="Number(row.employeeId) > 0" class="employee-binding-cell">
                     <el-popover placement="top" :width="260" trigger="hover">
@@ -715,7 +708,7 @@ function handleExportUsers() {
               </el-table-column>
 
               <!-- Contact -->
-              <el-table-column label="联系方式" min-width="180">
+              <el-table-column label="联系方式" min-width="100" show-overflow-tooltip>
                 <template #default="{ row }">
                   <div class="contact-cell">
                     <div v-if="row.mobile" class="contact-item">
@@ -730,29 +723,30 @@ function handleExportUsers() {
               </el-table-column>
 
               <!-- Status -->
-              <el-table-column label="账号状态" width="96" align="center">
+              <el-table-column label="状态" width="62" align="center">
                 <template #default="{ row }">
                   <BaseStatusTag :status="String(row.status)" :type="row.status === 'ENABLED' ? 'success' : 'danger'" />
                 </template>
               </el-table-column>
 
               <!-- Actions -->
-              <el-table-column label="操作" width="225" fixed="right">
+              <el-table-column label="操作" width="126" align="center">
                 <template #default="{ row }">
                   <div class="action-cell">
                     <el-button
                       link
                       type="primary"
-                      :icon="Cpu"
+                      size="small"
                       title="透视与模拟诊断该用户的实际权限"
                       @click="openUserInspector(row)"
                     >
-                      透视诊断
+                      透视
                     </el-button>
                     <el-button
                       v-button-permission="{ code: 'iam_user:edit', fallback: 'iam:user:write' }"
                       link
                       type="primary"
+                      size="small"
                       @click="openUserEdit(row)"
                     >
                       编辑
@@ -760,6 +754,7 @@ function handleExportUsers() {
                     <el-button
                       v-button-permission="{ code: 'iam_user:toggle', fallback: 'iam:user:write' }"
                       link
+                      size="small"
                       :type="row.status === 'ENABLED' ? 'danger' : 'success'"
                       @click="toggleUser(row)"
                     >
@@ -960,8 +955,8 @@ function handleExportUsers() {
 
 .user-workspace-split {
   display: grid;
-  grid-template-columns: 270px minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: 14px;
   align-items: start;
 }
 

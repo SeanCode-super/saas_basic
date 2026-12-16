@@ -100,59 +100,59 @@ export const menuColumns: ProTableColumn[] = [
 ];
 
 export const dataScopeColumns: ProTableColumn[] = [
-  { prop: "scopeCode", label: "范围编码", minWidth: 160 },
-  { prop: "scopeName", label: "范围名称", minWidth: 180 },
-  { prop: "scopeType", label: "范围类型", minWidth: 140, formatter: (row) => localizeScopeType(String(row.scopeType ?? "")) },
-  { prop: "scopeRuleJson", label: "适用数据边界", minWidth: 260, formatter: (row) => summarizeScopeRule(String(row.scopeType ?? ""), String(row.scopeRuleJson ?? "")) },
-  { prop: "status", label: "状态", minWidth: 100, slot: "status" },
-  { prop: "actions", label: "操作", minWidth: 170, slot: "actions" }
+  { prop: "scopeCode", label: "范围编码", minWidth: 120 },
+  { prop: "scopeName", label: "范围名称", minWidth: 130 },
+  { prop: "scopeType", label: "范围类型", minWidth: 112, formatter: (row) => localizeScopeType(String(row.scopeType ?? "")) },
+  { prop: "scopeRuleJson", label: "适用数据边界", minWidth: 190, formatter: (row) => summarizeScopeRule(String(row.scopeType ?? ""), String(row.scopeRuleJson ?? "")) },
+  { prop: "status", label: "状态", minWidth: 78, slot: "status" },
+  { prop: "actions", label: "操作", minWidth: 116, slot: "actions" }
 ];
 
 export const menuPermissionColumns: ProTableColumn[] = [
-  { prop: "menuCode", label: "菜单编码", minWidth: 180 },
-  { prop: "subjectType", label: "授权维度", minWidth: 110, formatter: (row) => localizeSubjectType(String(row.subjectType ?? "")) },
-  { prop: "subjectLabel", label: "授权对象", minWidth: 180 },
-  { prop: "buttonCodesSummary", label: "按钮权限", minWidth: 220 },
-  { prop: "status", label: "状态", minWidth: 100, slot: "status" },
-  { prop: "actions", label: "操作", minWidth: 170, slot: "actions" }
+  { prop: "menuCode", label: "菜单编码", minWidth: 140 },
+  { prop: "subjectType", label: "授权维度", minWidth: 96, formatter: (row) => localizeSubjectType(String(row.subjectType ?? "")) },
+  { prop: "subjectLabel", label: "授权对象", minWidth: 140 },
+  { prop: "buttonCodesSummary", label: "按钮权限", minWidth: 170 },
+  { prop: "status", label: "状态", minWidth: 78, slot: "status" },
+  { prop: "actions", label: "操作", minWidth: 116, slot: "actions" }
 ];
 
 export const dataPermissionRuleColumns: ProTableColumn[] = [
-  { prop: "resourceCode", label: "数据资源", minWidth: 200 },
-  { prop: "subjectType", label: "授权维度", minWidth: 110, formatter: (row) => localizeSubjectType(String(row.subjectType ?? "")) },
-  { prop: "subjectLabel", label: "授权对象", minWidth: 180 },
-  { prop: "scopeType", label: "数据范围", minWidth: 160, slot: "scopeType" },
-  { prop: "configSummary", label: "生效范围明细", minWidth: 260, slot: "configSummary" },
-  { prop: "status", label: "状态", minWidth: 100, slot: "status" },
-  { prop: "actions", label: "操作", minWidth: 170, slot: "actions" }
+  { prop: "resourceCode", label: "数据资源", minWidth: 140 },
+  { prop: "subjectType", label: "维度", minWidth: 82, formatter: (row) => localizeSubjectType(String(row.subjectType ?? "")) },
+  { prop: "subjectLabel", label: "授权对象", minWidth: 125 },
+  { prop: "scopeType", label: "数据范围", minWidth: 118, slot: "scopeType" },
+  { prop: "configSummary", label: "生效范围明细", minWidth: 175, slot: "configSummary" },
+  { prop: "status", label: "状态", minWidth: 78, slot: "status" },
+  { prop: "actions", label: "操作", minWidth: 112, slot: "actions" }
 ];
 
 export const loginPolicyColumns: ProTableColumn[] = [
-  { prop: "policyCode", label: "策略编码", minWidth: 160 },
-  { prop: "policyName", label: "策略名称", minWidth: 180 },
+  { prop: "policyCode", label: "策略编码", minWidth: 120 },
+  { prop: "policyName", label: "策略名称", minWidth: 130 },
   {
     prop: "channels",
     label: "登录方式",
-    minWidth: 190,
+    minWidth: 150,
     formatter: (row) => summarizeLoginChannels(row as unknown as IamLoginPolicyRow)
   },
-  { prop: "sessionTimeoutMinutes", label: "会话超时(分)", minWidth: 130 },
-  { prop: "maxFailedCount", label: "失败阈值", minWidth: 110 },
-  { prop: "status", label: "状态", minWidth: 100, slot: "status" },
-  { prop: "actions", label: "操作", minWidth: 170, slot: "actions" }
+  { prop: "sessionTimeoutMinutes", label: "超时(分)", minWidth: 86 },
+  { prop: "maxFailedCount", label: "失败阈值", minWidth: 82 },
+  { prop: "status", label: "状态", minWidth: 78, slot: "status" },
+  { prop: "actions", label: "操作", minWidth: 116, slot: "actions" }
 ];
 
 export const passwordPolicyColumns: ProTableColumn[] = [
-  { prop: "policyCode", label: "策略编码", minWidth: 160 },
-  { prop: "policyName", label: "策略名称", minWidth: 180 },
+  { prop: "policyCode", label: "策略编码", minWidth: 120 },
+  { prop: "policyName", label: "策略名称", minWidth: 130 },
   {
     prop: "minLength",
     label: "口令规则",
-    minWidth: 240,
+    minWidth: 190,
     formatter: (row) => summarizePasswordRules(row as unknown as IamPasswordPolicyRow)
   },
-  { prop: "passwordExpireDays", label: "过期天数", minWidth: 110 },
-  { prop: "passwordHistoryLimit", label: "历史记忆", minWidth: 110 },
-  { prop: "status", label: "状态", minWidth: 100, slot: "status" },
-  { prop: "actions", label: "操作", minWidth: 170, slot: "actions" }
+  { prop: "passwordExpireDays", label: "过期(天)", minWidth: 86 },
+  { prop: "passwordHistoryLimit", label: "历史记忆", minWidth: 86 },
+  { prop: "status", label: "状态", minWidth: 78, slot: "status" },
+  { prop: "actions", label: "操作", minWidth: 116, slot: "actions" }
 ];

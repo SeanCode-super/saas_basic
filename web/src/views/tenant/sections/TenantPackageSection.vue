@@ -53,44 +53,73 @@ const form = reactive<TenantPackageSavePayload>({
 });
 
 const featureOptions = [
-  { label: "统一身份与权限中心 (iam)", value: "iam" },
-  { label: "多租户与计量中心 (tenant)", value: "tenant" },
-  { label: "系统中心与企业 SSO (system)", value: "system" },
-  { label: "进销存 ERP 供应链 (erp)", value: "erp" },
-  { label: "客户关系管理 CRM (crm)", value: "crm" },
-  { label: "可视化审批工作流 (workflow)", value: "workflow" },
-  { label: "分布式文件存储中心 (file)", value: "file" },
-  { label: "开放集成与智能中心 (integration)", value: "integration" },
-  { label: "分布式任务调度中心 (scheduler)", value: "scheduler" },
-  { label: "低代码与代码生成中心 (codegen)", value: "codegen" },
-  { label: "合规审计与风控中心 (audit)", value: "audit" },
-  { label: "报表设计与套打中心 (report)", value: "report" }
+  { label: "统一身份与权限中心", value: "iam" },
+  { label: "多租户与计量中心", value: "tenant" },
+  { label: "系统配置与安全中心", value: "system" },
+  { label: "进销存供应链", value: "erp" },
+  { label: "客户关系管理", value: "crm" },
+  { label: "审批与工作流", value: "workflow" },
+  { label: "文件存储与下载", value: "file" },
+  { label: "开放集成与消息", value: "integration" },
+  { label: "任务调度中心", value: "scheduler" },
+  { label: "应用与代码生成", value: "codegen" },
+  { label: "合规审计与风控", value: "audit" },
+  { label: "报表设计与套打", value: "report" },
+  { label: "房地产销售平台", value: "real_estate" }
 ];
 
+const PACKAGE_CODE_LABEL_MAP: Record<string, string> = {
+  BASIC: "基础版",
+  STANDARD: "标准版",
+  PROFESSIONAL: "专业版",
+  ENTERPRISE: "企业版",
+  SUPREME: "旗舰版"
+};
+
 const FEATURE_LABEL_MAP: Record<string, string> = {
-  iam: "身份权限 (iam)",
-  tenant: "租户计量 (tenant)",
-  system: "系统中心 (system)",
-  organization: "身份权限 (iam)",
-  erp: "ERP 中台 (erp)",
-  crm: "CRM 中台 (crm)",
-  workflow: "工作流 (workflow)",
-  ai_center: "开放与 AI (integration)",
-  file: "文件中心 (file)",
-  integration: "集成与 AI (integration)",
-  scheduler: "任务调度 (scheduler)",
-  codegen: "代码生成 (codegen)",
-  audit: "审计中心 (audit)",
-  report: "报表套打 (report)",
-  report_print: "报表套打 (report)",
-  "saas.iam.basic": "身份权限 (iam)",
-  "saas.org.basic": "身份权限 (iam)",
-  "saas.workflow.basic": "工作流 (workflow)",
-  "saas.file.basic": "文件中心 (file)",
-  "saas.scheduler.basic": "任务调度 (scheduler)",
-  "saas.audit.basic": "审计中心 (audit)",
-  "saas.codegen.basic": "代码生成 (codegen)",
-  "saas.integration.basic": "集成中心 (integration)"
+  iam: "身份与权限",
+  tenant: "租户与计量",
+  system: "系统设置",
+  organization: "身份与权限",
+  erp: "进销存",
+  crm: "客户管理",
+  workflow: "审批流程",
+  ai_center: "AI 能力中心",
+  file: "文件中心",
+  integration: "外部集成",
+  scheduler: "任务调度",
+  codegen: "应用生成",
+  audit: "安全审计",
+  report: "报表套打",
+  report_print: "报表套打",
+  real_estate: "房产销售",
+  dashboard: "经营总览",
+  "saas.dashboard.basic": "经营总览",
+  "saas.dashboard.all": "经营总览",
+  "saas.iam.basic": "身份与权限",
+  "saas.iam.all": "身份与权限",
+  "saas.org.basic": "身份与权限",
+  "saas.tenant.all": "租户与计量",
+  "saas.system.basic": "系统设置",
+  "saas.system.all": "系统设置",
+  "saas.workflow.basic": "审批流程",
+  "saas.workflow.all": "审批流程",
+  "saas.file.basic": "文件中心",
+  "saas.file.all": "文件中心",
+  "saas.scheduler.basic": "任务调度",
+  "saas.scheduler.all": "任务调度",
+  "saas.audit.basic": "安全审计",
+  "saas.audit.all": "安全审计",
+  "saas.codegen.basic": "应用生成",
+  "saas.codegen.all": "应用生成",
+  "saas.integration.basic": "外部集成",
+  "saas.integration.all": "外部集成",
+  "saas.crm.basic": "客户管理",
+  "saas.crm.all": "客户管理",
+  "saas.erp.basic": "进销存",
+  "saas.erp.all": "进销存",
+  "saas.ai.all": "AI 能力中心",
+  "saas.report.all": "报表套打"
 };
 
 const LEGACY_APP_CODE_MAP: Record<string, string> = {
@@ -98,13 +127,27 @@ const LEGACY_APP_CODE_MAP: Record<string, string> = {
   ai_center: "integration",
   report_print: "report",
   "saas.iam.basic": "iam",
+  "saas.iam.all": "iam",
   "saas.org.basic": "iam",
+  "saas.system.basic": "system",
+  "saas.system.all": "system",
   "saas.workflow.basic": "workflow",
+  "saas.workflow.all": "workflow",
   "saas.file.basic": "file",
+  "saas.file.all": "file",
   "saas.scheduler.basic": "scheduler",
+  "saas.scheduler.all": "scheduler",
   "saas.audit.basic": "audit",
+  "saas.audit.all": "audit",
   "saas.codegen.basic": "codegen",
-  "saas.integration.basic": "integration"
+  "saas.codegen.all": "codegen",
+  "saas.integration.basic": "integration",
+  "saas.integration.all": "integration",
+  "saas.crm.basic": "crm",
+  "saas.crm.all": "crm",
+  "saas.erp.basic": "erp",
+  "saas.erp.all": "erp",
+  "saas.report.all": "report"
 };
 
 function resolveErrorMessage(error: unknown, fallback: string): string {
@@ -300,16 +343,30 @@ function formatStorage(mb: number): string {
 function parseFeatures(jsonStr?: string): string[] {
   try {
     if (!jsonStr) return [];
-    if (jsonStr.includes("*")) return ["全部系统应用全量放行 (*)"];
+    if (jsonStr.includes("*")) return ["全部系统应用"];
     const list = JSON.parse(jsonStr);
     if (!Array.isArray(list)) return [];
-    return list.map((item) => {
-      const code = String(item);
-      return FEATURE_LABEL_MAP[code] ?? code;
-    });
+    const mapped = list
+      .map((item) => {
+        const code = String(item).trim();
+        if (!code) return "";
+        if (FEATURE_LABEL_MAP[code]) return FEATURE_LABEL_MAP[code];
+        const parts = code.split(".");
+        if (parts.length >= 2 && FEATURE_LABEL_MAP[parts[1]]) {
+          return FEATURE_LABEL_MAP[parts[1]];
+        }
+        return code;
+      })
+      .filter(Boolean);
+    return [...new Set(mapped)];
   } catch {
     return [];
   }
+}
+
+function formatPackageTier(code?: string): string {
+  if (!code) return "标准";
+  return PACKAGE_CODE_LABEL_MAP[code.toUpperCase()] || code;
 }
 
 onMounted(() => {
@@ -351,7 +408,7 @@ onMounted(() => {
         <div class="plan-card-header">
           <div class="plan-title-box">
             <span class="plan-name">{{ pkg.packageName }}</span>
-            <el-tag size="small" effect="plain" class="plan-code-tag">{{ pkg.packageCode }}</el-tag>
+            <el-tag size="small" effect="plain" class="plan-code-tag">{{ formatPackageTier(pkg.packageCode) }}</el-tag>
           </div>
           <el-tag :type="pkg.status === 'ENABLED' ? 'success' : 'info'" size="small">
             {{ pkg.status === 'ENABLED' ? '正常开放' : '已停用' }}

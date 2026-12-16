@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
+import { ArrowDown } from "@element-plus/icons-vue";
+import { formatEnumLabel } from "@/utils/display-format";
 import {entrySubmissionKey,originChannels,originLabel,type CandidateProject} from "../../../../../shared/real-estate/opportunity-entry";
 import {readRecapFields} from "../../../../../shared/real-estate/recap";
 import ReMoneyInput from "../ReMoneyInput.vue";
@@ -929,9 +931,9 @@ function displayOwnerName(name?: string): string {
 
 function resourceChannelSubtext(row: ReOpportunitySummary): string {
   if (row.originalSource && row.originalSource !== "UNKNOWN" && row.originalSource !== row.originChannel) {
-    return row.originalSource;
+    return formatEnumLabel(row.originalSource);
   }
-  return originLabel(row.originChannel);
+  return formatEnumLabel(originLabel(row.originChannel));
 }
 
 function acquisitionBadge(row: { sourceType?: string }): { label: string; type: "warning" | "info" } | null {
@@ -1002,33 +1004,38 @@ onMounted(async () => {
       <div class="re-toolbar">
         <el-input
           v-model="store.oppFilter.keyword"
-          placeholder="搜索客户称呼/需求/手机号"
+          placeholder="搜索客户/需求/手机号"
           clearable
-          style="width: 220px"
+          style="width: 190px"
           @keyup.enter="searchFromFirstPage"
           @clear="searchFromFirstPage"
         />
-        <el-select v-model="store.oppFilter.stage" clearable placeholder="全部阶段" style="width: 130px" @change="searchFromFirstPage">
+        <el-select v-model="store.oppFilter.stage" clearable placeholder="全部阶段" style="width: 118px" @change="searchFromFirstPage">
           <el-option v-for="s in STAGE_OPTIONS" :key="s.value" :label="s.label" :value="s.value" />
         </el-select>
         <el-button @click="searchFromFirstPage">查询</el-button>
-        <el-button
-          v-if="(!handle || ['opportunities','families'].includes(page)) && auth.hasPermission('biz_real_estate:create')"
-          type="warning"
-          plain
-          @click="aiLeadExtractVisible = true"
-        >✨ AI 聊天识客</el-button>
-        <el-button
-          v-if="(!handle || ['opportunities','families'].includes(page)) && auth.hasPermission('biz_real_estate:create')"
-          @click="customerImportVisible = true"
-        >Excel 批量导入</el-button>
-        <el-button
-          v-if="(!handle || ['opportunities','families'].includes(page)) && auth.hasPermission('biz_real_estate:manage')"
-          plain
-          type="warning"
-          @click="batchHandoverVisible = true"
-        >离职一键交接</el-button>
         <el-button v-if="(!handle || ['opportunities','families'].includes(page)) && auth.hasPermission('biz_real_estate:create')" type="primary" @click="createVisible = true">登记客户</el-button>
+        <el-dropdown
+          v-if="(!handle || ['opportunities','families'].includes(page)) && (auth.hasPermission('biz_real_estate:create') || auth.hasPermission('biz_real_estate:manage'))"
+          trigger="click"
+          @command="(cmd: string) => {
+            if (cmd === 'aiExtract') aiLeadExtractVisible = true;
+            else if (cmd === 'import') customerImportVisible = true;
+            else if (cmd === 'handover') batchHandoverVisible = true;
+          }"
+        >
+          <el-button plain>
+            更多
+            <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+          </el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-if="auth.hasPermission('biz_real_estate:create')" command="aiExtract">AI 聊天识客</el-dropdown-item>
+              <el-dropdown-item v-if="auth.hasPermission('biz_real_estate:create')" command="import">批量导入客户</el-dropdown-item>
+              <el-dropdown-item v-if="auth.hasPermission('biz_real_estate:manage')" divided command="handover">离职一键交接</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
     </div>
 
@@ -1054,7 +1061,7 @@ onMounted(async () => {
       </div>
 
       <el-table v-loading="loading" :data="filteredRows" class="re-customer-table" @row-click="selectOpportunity">
-        <el-table-column label="客户与购房需求" min-width="285">
+        <el-table-column label="客户与购房需求" min-width="200">
           <template #default="{ row }">
             <div class="re-customer-identity">
               <span class="re-customer-avatar">{{ (row.primaryCustomerName || row.title || "客").slice(0, 1) }}</span>
@@ -1073,7 +1080,7 @@ onMounted(async () => {
           </template>
         </el-table-column>
 
-        <el-table-column label="资源归属" width="165">
+        <el-table-column label="资源归属" width="112">
           <template #default="{ row }">
             <div class="re-cell-stack">
               <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
@@ -1089,13 +1096,13 @@ onMounted(async () => {
           </template>
         </el-table-column>
 
-        <el-table-column label="预算区间" width="176">
+        <el-table-column label="预算区间" width="124" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="re-budget-text re-tabular">{{ formatCompactBudget(row.budgetMin, row.budgetMax) }}</span>
           </template>
         </el-table-column>
 
-        <el-table-column label="当前进度与意向" width="136">
+        <el-table-column label="进度与意向" width="102">
           <template #default="{ row }">
             <div class="re-cell-stack">
               <el-tag size="small" :type="stageTagType(row.stage)" effect="plain">{{ stageLabel(row.stage) }}</el-tag>
@@ -1104,7 +1111,7 @@ onMounted(async () => {
           </template>
         </el-table-column>
 
-        <el-table-column label="下一步跟进与时间" min-width="215">
+        <el-table-column label="下一步跟进" min-width="156">
           <template #default="{ row }">
             <div class="re-next-action-text" :class="{ 'is-empty': !row.nextAction }">
               {{ row.nextAction || "待安排下一步跟进" }}
@@ -1116,21 +1123,35 @@ onMounted(async () => {
           </template>
         </el-table-column>
 
-        <el-table-column label="快捷操作" width="315" fixed="right">
+        <el-table-column label="操作" width="176">
           <template #default="{ row }">
-            <div class="re-row-actions">
-              <el-button size="small" link type="primary" @click.stop="openFromQueue(row.id)">详情</el-button>
-              <el-button size="small" link type="info" @click.stop="openDetail(row.id, 'timeline')">全流程</el-button>
-              <el-button size="small" link type="primary" @click.stop="openDetail(row.id, 'followups')">记跟进</el-button>
-              <el-button size="small" link type="success" @click.stop="emit('scheduleVisit', row.id)">约带看</el-button>
-              <el-button size="small" link type="warning" @click.stop="emit('goMatch', row.id)">选房</el-button>
-              <el-button
-                v-if="!row.summaryRestricted && auth.hasPermission('biz_real_estate:pool')"
-                size="small"
-                link
-                type="danger"
-                @click.stop="openDrop(row)"
-              >投入公海</el-button>
+            <div class="re-row-actions" @click.stop>
+              <el-button size="small" link type="primary" @click="openFromQueue(row.id)">详情</el-button>
+              <el-button size="small" link type="primary" @click="openDetail(row.id, 'followups')">跟进</el-button>
+              <el-button size="small" link type="success" @click="emit('scheduleVisit', row.id)">带看</el-button>
+              <el-dropdown
+                trigger="click"
+                @command="(cmd: string) => {
+                  if (cmd === 'timeline') openDetail(row.id, 'timeline');
+                  else if (cmd === 'match') emit('goMatch', row.id);
+                  else if (cmd === 'drop') openDrop(row);
+                }"
+              >
+                <el-button size="small" link type="info">更多</el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="timeline">全流程时间轴</el-dropdown-item>
+                    <el-dropdown-item command="match">智能选房</el-dropdown-item>
+                    <el-dropdown-item
+                      v-if="!row.summaryRestricted && auth.hasPermission('biz_real_estate:pool')"
+                      divided
+                      command="drop"
+                    >
+                      <span style="color: #dc2626">投入公海</span>
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </div>
           </template>
         </el-table-column>
@@ -1143,91 +1164,86 @@ onMounted(async () => {
       />
     </el-card>
 
-    <!-- 待接派单 & 公海领取 -->
-    <el-row v-else :gutter="14">
-      <el-col :xs="24" :lg="9">
-        <el-card shadow="never">
-          <template #header><strong>待接收派单与交接（{{ pendingAssignments.length }}）</strong></template>
-          <el-empty v-if="!pendingAssignments.length" description="暂无待确认接收的派单" />
-          <div v-for="pa in pendingAssignments" :key="pa.id" class="re-row-box">
-            <div>
-              <strong>机会 #{{ pa.opportunityId }}</strong> · {{ pa.transferMode }}
-              <div class="re-muted">{{ pa.reason || "公司派单转交" }}</div>
-            </div>
-            <div class="re-toolbar">
-              <el-button size="small" type="primary" @click="handleAssignment(pa.id, true)">接收客户</el-button>
-              <el-button size="small" @click="handleAssignment(pa.id, false)">婉拒退回</el-button>
-            </div>
+    <!-- 待接派单 & 公海领取（全宽排布，彻底避免公海表格被左右分栏挤窄） -->
+    <div v-else style="display: flex; flex-direction: column; gap: 12px;">
+      <el-card v-if="pendingAssignments.length > 0" shadow="never">
+        <template #header><strong>待接收派单与交接（{{ pendingAssignments.length }}）</strong></template>
+        <div v-for="pa in pendingAssignments" :key="pa.id" class="re-row-box">
+          <div>
+            <strong>客户机会 #{{ pa.opportunityId }}</strong> · {{ formatEnumLabel(pa.transferMode) }}
+            <div class="re-muted">{{ pa.reason || "公司派单转交" }}</div>
           </div>
-        </el-card>
-      </el-col>
-      <el-col :xs="24" :lg="15">
-        <el-card shadow="never">
-          <template #header>
-            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-              <div>
-                <strong>公海待抢客户（{{ poolTotal }} 位）</strong>
-              </div>
-              <el-button v-if="auth.isSuperAdmin" link @click="router.push({path:'/crm/customer',query:{pool:'people'}})">CRM 待领客户</el-button>
+          <div class="re-toolbar">
+            <el-button size="small" type="primary" @click="handleAssignment(pa.id, true)">接收客户</el-button>
+            <el-button size="small" @click="handleAssignment(pa.id, false)">婉拒退回</el-button>
+          </div>
+        </div>
+      </el-card>
+
+      <el-card shadow="never">
+        <template #header>
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+            <div>
+              <strong>公海待抢客户（{{ poolTotal }} 位）</strong>
             </div>
-          </template>
-          <div v-if="auth.hasPermission('biz_real_estate:manage') || auth.hasPermission('biz_real_estate:governance')" class="re-toolbar" style="margin-bottom:10px;"><el-input v-model="newPoolName" placeholder="新公海名称" style="max-width:220px;"/><el-button :disabled="!newPoolName.trim()" @click="addStorePool">建立门店公海</el-button></div>
-          <el-table :data="poolRows" size="small" border>
-            <el-table-column label="客户 / 需求" min-width="180">
-              <template #default="{ row }">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <span style="font-weight:600;">{{ row.title || row.opportunityCode }}</span>
-                  <el-tag v-if="row.aiScore" :type="row.aiScore >= 80 ? 'danger' : 'warning'" size="small" effect="dark">
-                    {{ row.aiScore >= 80 ? "🔥 " : "" }}{{ row.aiTag || "AI潜力" }} {{ row.aiScore }}分
-                  </el-tag>
-                </div>
-                <div class="re-muted" style="font-size:12px;">{{ row.opportunityCode }}</div>
-              </template>
-            </el-table-column>
-            <el-table-column label="原始来源" width="110">
-              <template #default="{ row }">
-                <el-tag :type="isPoolCardCompany(row) ? 'primary' : 'success'" size="small" effect="light">
-                  {{ isPoolCardCompany(row) ? "公司资源" : "自拓资源" }}
+            <el-button v-if="auth.isSuperAdmin" link @click="router.push({path:'/crm/customer',query:{pool:'people'}})">公共客户池</el-button>
+          </div>
+        </template>
+        <div v-if="auth.hasPermission('biz_real_estate:manage') || auth.hasPermission('biz_real_estate:governance')" class="re-toolbar" style="margin-bottom:10px;"><el-input v-model="newPoolName" placeholder="新公海名称" style="max-width:220px;"/><el-button :disabled="!newPoolName.trim()" @click="addStorePool">建立门店公海</el-button></div>
+        <el-table :data="poolRows" size="small" border>
+          <el-table-column label="客户与购房需求" min-width="190">
+            <template #default="{ row }">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span style="font-weight:600;" :title="row.opportunityCode">{{ row.title || "待跟进购房需求" }}</span>
+                <el-tag v-if="row.aiScore" :type="row.aiScore >= 80 ? 'danger' : 'warning'" size="small" effect="plain">
+                  {{ row.aiTag || "潜力评估" }} {{ row.aiScore }}分
                 </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="阶段 / 预算" width="140">
-              <template #default="{ row }">
-                <div>{{ stageLabel(row.stage) }}</div>
-                <div class="re-muted" style="font-size:12px;">{{ row.budgetBand || "预算面议" }}</div>
-              </template>
-            </el-table-column>
-            <el-table-column label="落海原因 & AI 破冰建议" min-width="210">
-              <template #default="{ row }">
-                <div>{{ row.dropReason || "主动释放至公海" }}</div>
-                <div v-if="row.aiHook" style="font-size:12px;color:#2563eb;margin-top:2px;">💡 {{ row.aiHook }}</div>
-                <div class="re-muted" style="font-size:12px;">原负责：{{ displayOwnerName(row.prevOwnerUserName) }} · {{ formatShortTime(row.droppedAt) }}</div>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="128" fixed="right">
-              <template #default="{ row }">
-                <el-tooltip
-                  v-if="row.claimableByMe === false"
-                  :content="row.reclaimBlockReason || '您刚释放该客户，冷却期内暂不可回领，其他同事可直接抢入'"
-                  placement="top"
-                >
-                  <el-tag size="small" type="info" effect="plain">
-                    冷却至 {{ formatShortTime(row.reclaimBlockedUntil) }}
-                  </el-tag>
-                </el-tooltip>
-                <el-button v-else size="small" type="primary" @click="claimFromPool(row.opportunityId)">立即抢入</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-          <ReTablePager
-            v-model:page="poolPage"
-            v-model:size="poolSize"
-            :total="poolTotal"
-            @change="loadOpportunities"
-          />
-        </el-card>
-      </el-col>
-    </el-row>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="来源" width="96">
+            <template #default="{ row }">
+              <el-tag :type="isPoolCardCompany(row) ? 'primary' : 'success'" size="small" effect="light">
+                {{ isPoolCardCompany(row) ? "公司资源" : "自拓资源" }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="阶段 / 预算" width="136">
+            <template #default="{ row }">
+              <div>{{ stageLabel(row.stage) }}</div>
+              <div class="re-muted" style="font-size:12px;">{{ row.budgetBand || "预算面议" }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="落海原因与破冰建议" min-width="220">
+            <template #default="{ row }">
+              <div>{{ row.dropReason || "主动释放至公海" }}</div>
+              <div v-if="row.aiHook" style="font-size:12px;color:#2563eb;margin-top:2px;">建议：{{ row.aiHook }}</div>
+              <div class="re-muted" style="font-size:12px;">原负责：{{ displayOwnerName(row.prevOwnerUserName) }} · {{ formatShortTime(row.droppedAt) }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="112">
+            <template #default="{ row }">
+              <el-tooltip
+                v-if="row.claimableByMe === false"
+                :content="row.reclaimBlockReason || '您刚释放该客户，冷却期内暂不可回领，其他同事可直接抢入'"
+                placement="top"
+              >
+                <el-tag size="small" type="info" effect="plain">
+                  冷却至 {{ formatShortTime(row.reclaimBlockedUntil) }}
+                </el-tag>
+              </el-tooltip>
+              <el-button v-else size="small" type="primary" @click="claimFromPool(row.opportunityId)">立即抢入</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <ReTablePager
+          v-model:page="poolPage"
+          v-model:size="poolSize"
+          :total="poolTotal"
+          @change="loadOpportunities"
+        />
+      </el-card>
+    </div>
 
     <!-- 客户闭环工作台抽屉 -->
     <ReAiDealCopilotDrawer

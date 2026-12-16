@@ -173,7 +173,7 @@ onMounted(async () => {
           <el-select v-model="reassignForm.fromUserId" placeholder="离职专员" style="width: 150px">
             <el-option v-for="id in [...new Set(tickets.filter(t=>t.ticketStatus!=='CLOSED').map(t=>t.handlerUserId))]" :key="id" :value="id" :label="store.teamUsers.find(u=>u.id===id)?.nickname || '原经办人 #'+id"/>
           </el-select>
-          <span>→</span>
+          <span>交接给</span>
           <el-select v-model="reassignForm.toUserId" placeholder="接手专员" style="width: 150px">
             <el-option v-for="u in store.teamUsers" :key="u.id" :label="u.nickname || u.username" :value="u.id" />
           </el-select>
@@ -186,17 +186,17 @@ onMounted(async () => {
     <el-row :gutter="14">
       <el-col :xs="24" :lg="handle ? 24 : 16">
         <el-card shadow="never">
-          <template #header><strong>{{pageLabel || "售后工单"}}（{{ tickets.length }}）</strong></template>
+          <template #header><strong>工单明细（{{ tickets.length }}）</strong></template>
           <el-table :data="pagedTickets" size="small" border>
-            <el-table-column prop="id" label="工单ID" width="75" />
-            <el-table-column label="关联成交单" width="135">
+            <el-table-column prop="id" label="工单编号" width="84" align="center" />
+            <el-table-column label="关联成交单" width="128">
               <template #default="{ row }">{{ orderNoLabel(row.orderId) }}</template>
             </el-table-column>
-            <el-table-column prop="ticketType" label="类型" width="120" />
-            <el-table-column prop="title" label="工单标题" min-width="180" />
-            <el-table-column prop="deedStage" label="当前节点" width="115" />
-            <el-table-column prop="ticketStatus" label="状态" width="105" />
-            <el-table-column label="操作" width="120" fixed="right">
+            <el-table-column prop="ticketType" label="类型" width="108" />
+            <el-table-column prop="title" label="工单标题" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="deedStage" label="当前节点" width="106" />
+            <el-table-column prop="ticketStatus" label="状态" width="96" />
+            <el-table-column label="操作" width="96" align="center">
               <template #default="{ row }">
                 <el-button v-if="row.ticketStatus !== 'CLOSED'" size="small" link type="primary" @click="openAdvanceModal(row)">
                   办理
