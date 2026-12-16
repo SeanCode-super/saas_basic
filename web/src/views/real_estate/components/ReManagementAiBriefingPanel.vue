@@ -2,6 +2,8 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
+import { BookOpen, Copy, Download, RefreshCw, ShieldAlert, Sparkles } from "@lucide/vue";
+import ReMicroMotionBadge from "@/components/real_estate/ReMicroMotionBadge.vue";
 import {
   getReMgmtBriefingDetail,
   getReMgmtLossAttribution,
@@ -202,11 +204,14 @@ onBeforeUnmount(() => {
     <div class="ma-header">
       <div>
         <div class="ma-title">
+          <Sparkles :size="15" class="re-lucide-icon" style="color: var(--sb-primary-color, #1677ff)" />
           管理侧 AI 经营参谋
-          <span v-if="riskData" class="ma-health" :class="riskData.healthScore >= 85 ? 'ok' : riskData.healthScore >= 65 ? 'warn' : 'bad'">
+          <span v-if="riskData" class="ma-health re-tabular" :class="riskData.healthScore >= 85 ? 'ok' : riskData.healthScore >= 65 ? 'warn' : 'bad'">
             风控健康度 {{ riskData.healthScore }} 分
           </span>
-          <span v-if="riskData?.highCount" class="ma-alert-pill">高危红灯 {{ riskData.highCount }} 项</span>
+          <span v-if="riskData?.highCount" class="ma-alert-pill">
+            <ReMicroMotionBadge variant="radar-pulse" :label="`高危红灯 ${riskData.highCount} 项`" />
+          </span>
         </div>
         <div class="ma-sub">基于管辖组织实时业绩、带看、回款与企业知识库 RAG，自动输出早晚会简报、丢单归因与异常风控督办</div>
       </div>
@@ -232,15 +237,22 @@ onBeforeUnmount(() => {
         <div class="ma-toolbar__right">
           <el-button v-if="briefingStreaming" size="small" type="danger" plain @click="stopBriefingStream">停止生成</el-button>
           <el-button size="small" type="primary" :loading="briefingStreaming" @click="runStreamBriefing">
+            <Sparkles :size="13" class="re-lucide-icon" style="margin-right: 4px" />
             流式生成简报
           </el-button>
-          <el-button v-if="briefingStreamMd" size="small" plain @click="copyWecomText">复制群播报稿</el-button>
-          <el-button v-if="briefingStreamMd" size="small" plain @click="downloadMarkdown">导出 Markdown</el-button>
+          <el-button v-if="briefingStreamMd" size="small" plain @click="copyWecomText">
+            <Copy :size="13" class="re-lucide-icon" style="margin-right: 4px" />
+            复制群播报稿
+          </el-button>
+          <el-button v-if="briefingStreamMd" size="small" plain @click="downloadMarkdown">
+            <Download :size="13" class="re-lucide-icon" style="margin-right: 4px" />
+            导出 Markdown
+          </el-button>
         </div>
       </div>
 
       <div v-if="briefingStage" class="ma-stage-bar">
-        <span class="ma-pulse-dot" />
+        <ReMicroMotionBadge variant="ai-wave" />
         <span>{{ briefingStage }}</span>
       </div>
 
@@ -256,7 +268,10 @@ onBeforeUnmount(() => {
       </div>
 
       <div v-if="briefingCitations.length" class="ma-cite-strip">
-        <span class="ma-cite-label">知识库引用依据：</span>
+        <span class="ma-cite-label">
+          <BookOpen :size="13" class="re-lucide-icon" style="margin-right: 4px" />
+          知识库引用依据：
+        </span>
         <span v-for="c in briefingCitations" :key="c.citationNo" class="ma-cite-tag">
           [{{ c.citationNo }}] 《{{ c.docName }}》P{{ c.pageNo }}
         </span>
@@ -283,7 +298,10 @@ onBeforeUnmount(() => {
     <div v-else-if="activeTab === 'loss'" v-loading="lossLoading" class="ma-body">
       <div class="ma-toolbar">
         <span class="ma-muted">{{ lossData?.scopeLabel || "管辖范围" }} · 周期 {{ lossData?.periodMonth || month || "本月" }}</span>
-        <el-button size="small" :loading="lossLoading" @click="loadLossAttribution">重新归因扫描</el-button>
+        <el-button size="small" :loading="lossLoading" @click="loadLossAttribution">
+          <RefreshCw :size="13" class="re-lucide-icon" style="margin-right: 4px" />
+          重新归因扫描
+        </el-button>
       </div>
 
       <template v-if="lossData">
@@ -344,8 +362,14 @@ onBeforeUnmount(() => {
     <!-- ==================== Tab 3: 异常风控与作弊预警雷达 ==================== -->
     <div v-else v-loading="riskLoading" class="ma-body">
       <div class="ma-toolbar">
-        <span class="ma-muted">{{ riskData?.summaryHeadline || "正在扫描飞单、撞单、刷跟进与超期占房风险…" }}</span>
-        <el-button size="small" :loading="riskLoading" @click="loadRiskRadar">重新风控扫描</el-button>
+        <span class="ma-muted" style="display: inline-flex; align-items: center; gap: 5px">
+          <ShieldAlert :size="14" class="re-lucide-icon" />
+          {{ riskData?.summaryHeadline || "正在扫描飞单、撞单、刷跟进与超期占房风险…" }}
+        </span>
+        <el-button size="small" :loading="riskLoading" @click="loadRiskRadar">
+          <RefreshCw :size="13" class="re-lucide-icon" style="margin-right: 4px" />
+          重新风控扫描
+        </el-button>
       </div>
 
       <template v-if="riskData">

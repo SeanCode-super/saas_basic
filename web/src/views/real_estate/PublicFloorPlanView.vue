@@ -2,6 +2,9 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { useRoute } from "vue-router";
 import { ElMessage } from "element-plus";
+import { Calendar, CheckCircle2, Home, MapPin, Maximize2, Sparkles } from "@lucide/vue";
+import { useSpringNumber } from "@/composables/useSpringNumber";
+import ReMicroMotionBadge from "@/components/real_estate/ReMicroMotionBadge.vue";
 import {
   getPublicFloorPlan,
   submitPublicFloorPlanInquiry,
@@ -20,6 +23,10 @@ const loading = ref(true);
 const errorMsg = ref("");
 const plan = ref<PublicFloorPlanView | null>(null);
 const zoomOpen = ref(false);
+
+const springStock = useSpringNumber(() => plan.value?.availableUnitCount ?? 0, { precision: 0 });
+const springArea = useSpringNumber(() => plan.value?.areaSqm ?? 0, { precision: 1 });
+const springEfficiency = useSpringNumber(() => plan.value?.efficiencyRate ?? 0, { precision: 1 });
 
 const submitting = ref(false);
 const submittedResult = ref<PublicFloorPlanInquiryResult | null>(null);
@@ -91,45 +98,63 @@ onMounted(load);
 
       <template v-else-if="plan">
         <!-- Hero Banner -->
-        <header class="pfp-hero">
+        <header class="pfp-hero re-craft-enter">
           <div class="pfp-hero-top">
-            <span class="pfp-badge">{{ plan.layoutCode }} 精选户型</span>
-            <span class="pfp-stock" v-if="plan.availableUnitCount > 0">当前在售 {{ plan.availableUnitCount }} 套</span>
+            <span class="pfp-badge">
+              <Home :size="13" class="re-lucide-icon" />
+              {{ plan.layoutCode }} 精选户型
+            </span>
+            <span class="pfp-stock re-tabular" v-if="plan.availableUnitCount > 0">
+              <ReMicroMotionBadge variant="live-dot" />
+              当前在售 {{ springStock }} 套
+            </span>
           </div>
           <h1>{{ plan.projectName }}</h1>
           <p class="pfp-sub">{{ plan.layoutName }} · {{ [plan.city, plan.district].filter(Boolean).join(" / ") }}</p>
           <div class="pfp-price-row">
-            <span class="pfp-price">{{ formatWanRange(plan.priceMin, plan.priceMax) }}</span>
-            <span class="pfp-addr" v-if="plan.address">{{ plan.address }}</span>
+            <span class="pfp-price re-tabular">{{ formatWanRange(plan.priceMin, plan.priceMax) }}</span>
+            <span class="pfp-addr" v-if="plan.address">
+              <MapPin :size="13" class="re-lucide-icon" />
+              {{ plan.address }}
+            </span>
           </div>
         </header>
 
         <!-- High-Res Floor Plan Card -->
-        <section class="pfp-card">
+        <section class="pfp-card re-craft-enter re-craft-delay-1">
           <div class="pfp-img-box" @click="zoomOpen = true">
             <img :src="plan.imageUrl || '/floor-plans/layout-3r2h2b.svg'" :alt="plan.layoutName" class="pfp-img" />
-            <span class="pfp-zoom-tip">点击高清放大查看细节</span>
+            <span class="pfp-zoom-tip">
+              <Maximize2 :size="13" class="re-lucide-icon" />
+              点击高清放大查看细节
+            </span>
           </div>
 
           <div class="pfp-specs">
             <div><span>居室结构</span><strong>{{ plan.roomStructure }}</strong></div>
-            <div><span>参考建面</span><strong>{{ plan.areaSqm ? `${plan.areaSqm}㎡` : "-" }}</strong></div>
+            <div><span>参考建面</span><strong class="re-tabular">{{ plan.areaSqm ? `${springArea}㎡` : "-" }}</strong></div>
             <div><span>采光朝向</span><strong>{{ plan.orientation || "南北通透" }}</strong></div>
-            <div><span>参考得房率</span><strong>{{ plan.efficiencyRate ? `${plan.efficiencyRate}%` : "-" }}</strong></div>
+            <div><span>参考得房率</span><strong class="re-tabular">{{ plan.efficiencyRate ? `${springEfficiency}%` : "-" }}</strong></div>
           </div>
 
           <div v-if="plan.highlights?.length" class="pfp-tags">
-            <span v-for="t in plan.highlights" :key="t" class="pfp-tag">{{ t }}</span>
+            <span v-for="t in plan.highlights" :key="t" class="pfp-tag">
+              <CheckCircle2 :size="12" class="re-lucide-icon" />
+              {{ t }}
+            </span>
           </div>
 
           <div v-if="plan.aiPitchScript" class="pfp-pitch">
-            <h3>户型核心亮点解读</h3>
+            <h3>
+              <Sparkles :size="14" class="re-lucide-icon" style="color: #2563eb" />
+              户型核心亮点解读
+            </h3>
             <p>{{ plan.aiPitchScript }}</p>
           </div>
         </section>
 
         <!-- Advisor & Direct Viewing Booking Form -->
-        <section class="pfp-card pfp-booking">
+        <section class="pfp-card pfp-booking re-craft-enter re-craft-delay-2">
           <div class="pfp-advisor-row">
             <div class="pfp-avatar">{{ (plan.advisorName || "顾").slice(0, 1) }}</div>
             <div>
@@ -177,6 +202,7 @@ onMounted(load);
               </el-col>
             </el-row>
             <el-button type="primary" size="large" style="width: 100%" :loading="submitting" @click="submitInquiry">
+              <Calendar :size="15" class="re-lucide-icon" style="margin-right: 6px" />
               预约看房并获取精准一房一价
             </el-button>
           </el-form>
@@ -225,6 +251,9 @@ onMounted(load);
 }
 
 .pfp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   background: rgba(147, 197, 253, 0.2);
   color: #bfdbfe;
   font-size: 12px;
@@ -234,6 +263,9 @@ onMounted(load);
 }
 
 .pfp-stock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: rgba(22, 163, 74, 0.25);
   color: #bbf7d0;
   font-size: 12px;
@@ -271,6 +303,9 @@ onMounted(load);
 }
 
 .pfp-addr {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 12px;
   color: #94a3b8;
 }
@@ -299,7 +334,9 @@ onMounted(load);
 }
 
 .pfp-zoom-tip {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   margin-top: 6px;
   font-size: 12px;
   color: #64748b;
@@ -346,6 +383,9 @@ onMounted(load);
 }
 
 .pfp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 12px;
   color: #1d4ed8;
   background: #eff6ff;
@@ -363,6 +403,9 @@ onMounted(load);
 }
 
 .pfp-pitch h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin: 0 0 6px;
   font-size: 14px;
   color: #0f172a;

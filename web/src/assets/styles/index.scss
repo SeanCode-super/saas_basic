@@ -1,6 +1,7 @@
 @use "./tokens";
 @use "./reset";
 @use "./workbench-sections";
+@use "./motion-craft";
 
 body {
   color: var(--sb-text-secondary);

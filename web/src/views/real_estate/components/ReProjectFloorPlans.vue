@@ -13,6 +13,8 @@ import {
   type ProjectFloorPlanItem
 } from "@/api/modules/real-estate-commercial";
 import ReSalesPosterDialog, { type PosterPayload } from "./ReSalesPosterDialog.vue";
+import ReFloorPlanAnnotator from "./ReFloorPlanAnnotator.vue";
+import { PenTool, ZoomIn } from "@lucide/vue";
 
 const props = withDefaults(
   defineProps<{
@@ -41,6 +43,7 @@ const activeFilter = ref<string>("ALL");
 // Lightbox / interactive viewer state
 const viewerVisible = ref(false);
 const activePlan = ref<ProjectFloorPlanItem | null>(null);
+const viewerMode = ref<"view" | "annotate">("view");
 const zoomScale = ref(1);
 
 // Poster dialog state
@@ -139,8 +142,9 @@ async function loadPlans() {
 
 watch(() => props.projectId, loadPlans, { immediate: true });
 
-function openViewer(plan: ProjectFloorPlanItem) {
+function openViewer(plan: ProjectFloorPlanItem, mode: "view" | "annotate" = "view") {
   activePlan.value = plan;
+  viewerMode.value = mode;
   zoomScale.value = 1;
   viewerVisible.value = true;
 }
@@ -349,7 +353,7 @@ async function handleDelete(plan: ProjectFloorPlanItem) {
 
     <!-- Floor Plan Card Grid -->
     <div v-else class="fp-grid" :class="{ 'is-single-col': compact }">
-      <article v-for="plan in filteredItems" :key="plan.id" class="fp-card">
+      <article v-for="plan in filteredItems" :key="plan.id" class="fp-card re-craft-card">
         <div class="fp-thumb-box" @click="openViewer(plan)">
           <img
             :src="plan.imageUrl || '/floor-plans/layout-3r2h2b.svg'"
@@ -385,8 +389,11 @@ async function handleDelete(plan: ProjectFloorPlanItem) {
           </div>
 
           <div class="fp-actions">
-            <el-button size="small" type="primary" plain @click="openViewer(plan)">
+            <el-button size="small" type="primary" plain @click="openViewer(plan, 'view')">
               高清看图与讲盘
+            </el-button>
+            <el-button size="small" plain @click="openViewer(plan, 'annotate')">
+              <PenTool :size="13" class="re-lucide-icon" style="margin-right: 4px" />画笔标注
             </el-button>
             <el-button
               size="small"
@@ -395,7 +402,7 @@ async function handleDelete(plan: ProjectFloorPlanItem) {
             >
               看同户型房源 ({{ plan.availableUnitCount }})
             </el-button>
-            <el-button size="small" link type="primary" @click="openPoster(plan)">生成海报</el-button>
+            <el-button size="small" link type="primary" @click="openPoster(plan)">海报 / 动态GIF</el-button>
             <template v-if="canEdit">
               <el-button size="small" link @click="openEditEditor(plan)">编辑</el-button>
               <el-button size="small" link type="danger" @click="handleDelete(plan)">删除</el-button>
@@ -418,12 +425,22 @@ async function handleDelete(plan: ProjectFloorPlanItem) {
           <div class="viewer-zoom-bar">
             <span>缩放 {{ Math.round(zoomScale * 100) }}%</span>
             <div class="viewer-zoom-btns">
-              <el-button size="small" @click="adjustZoom(-0.2)">缩小</el-button>
-              <el-button size="small" @click="zoomScale = 1">还原</el-button>
-              <el-button size="small" @click="adjustZoom(0.2)">放大</el-button>
+              <el-radio-group v-model="viewerMode" size="small" style="margin-right: 8px">
+                <el-radio-button value="view">
+                  <ZoomIn :size="13" class="re-lucide-icon" style="margin-right: 3px" />高清看图
+                </el-radio-button>
+                <el-radio-button value="annotate">
+                  <PenTool :size="13" class="re-lucide-icon" style="margin-right: 3px" />互动讲盘画笔
+                </el-radio-button>
+              </el-radio-group>
+              <template v-if="viewerMode === 'view'">
+                <el-button size="small" @click="adjustZoom(-0.2)">缩小</el-button>
+                <el-button size="small" @click="zoomScale = 1">还原</el-button>
+                <el-button size="small" @click="adjustZoom(0.2)">放大</el-button>
+              </template>
             </div>
           </div>
-          <div class="viewer-canvas">
+          <div v-if="viewerMode === 'view'" class="viewer-canvas">
             <img
               :src="activePlan.imageUrl || '/floor-plans/layout-3r2h2b.svg'"
               :alt="activePlan.layoutName"
@@ -431,6 +448,12 @@ async function handleDelete(plan: ProjectFloorPlanItem) {
               :style="{ transform: `scale(${zoomScale})` }"
             />
           </div>
+          <ReFloorPlanAnnotator
+            v-else
+            :image-url="activePlan.imageUrl || '/floor-plans/layout-3r2h2b.svg'"
+            :title="`${projectName || '精选项目'}_${activePlan.layoutName}`"
+            :highlights="activePlan.highlights"
+          />
         </div>
 
         <div class="viewer-side">

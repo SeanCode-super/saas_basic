@@ -40,6 +40,8 @@ import {
   type ReSecurityGovernance
 } from "@/api/modules/real-estate";
 import ReAiRoleplayDialog from "./ReAiRoleplayDialog.vue";
+import ReMicroMotionBadge from "@/components/real_estate/ReMicroMotionBadge.vue";
+import { useSpringNumber } from "@/composables/useSpringNumber";
 import { useAuthStore } from "@/stores/modules/auth";
 import { formatExactMoney } from "@/utils/re-money";
 
@@ -151,6 +153,13 @@ const totalCashReceived = computed(() => {
   if (!overview.value) return 0;
   return Number(overview.value.kpis.cashReceived || 0) + Number(overview.value.kpis.agencyFeeReceived || 0);
 });
+
+const springSignedGmv = useSpringNumber(() => Number(overview.value?.kpis.signedGmv || 0), { precision: 0 });
+const springAchievementPct = useSpringNumber(() => Number(overview.value?.kpis.achievementPct || 0), { precision: 1 });
+const springTotalCash = useSpringNumber(() => totalCashReceived.value, { precision: 0 });
+const springSignedOrders = useSpringNumber(() => Number(overview.value?.kpis.signedOrders || 0), { precision: 0 });
+const springPeriodVisits = useSpringNumber(() => Number(overview.value?.kpis.periodVisits || 0), { precision: 0 });
+const springOverdueCount = useSpringNumber(() => Number(overview.value?.kpis.overdueOpportunities || 0), { precision: 0 });
 
 const totalPendingCount = computed(() => {
   const p = overview.value?.pendingActions;
@@ -759,8 +768,8 @@ onUnmounted(() => {
             <span>{{ isFullscreen ? "退出全屏" : "全屏投屏" }}</span>
           </button>
           <div class="re-clock-pill">
-            <span class="re-clock-label">LIVE</span>
-            <span class="re-clock">{{ clockText }}</span>
+            <ReMicroMotionBadge variant="live-dot" label="LIVE" class="re-clock-label" />
+            <span class="re-clock re-tabular">{{ clockText }}</span>
           </div>
         </div>
       </header>
@@ -869,12 +878,12 @@ onUnmounted(() => {
         <template v-if="activeBoard === 'strategy' && overview">
           <!-- 核心 KPI 指标卡组 -->
           <section class="re-kpi-grid">
-            <article class="re-kpi-card accent-cyan">
+            <article class="re-kpi-card accent-cyan re-craft-card">
               <div class="re-kpi-top">
                 <span class="re-kpi-label">签约 GMV（主单去重）</span>
                 <span class="re-kpi-tag">核心营收</span>
               </div>
-              <strong class="re-kpi-value">{{ formatExactMoney(overview.kpis.signedGmv) }}</strong>
+              <strong class="re-kpi-value re-tabular">{{ formatExactMoney(springSignedGmv) }}</strong>
               <div class="re-kpi-foot">
                 <span>月度目标 {{ formatExactMoney(overview.kpis.targetSignedAmount) }}</span>
                 <div class="re-mini-bar">
@@ -883,35 +892,35 @@ onUnmounted(() => {
               </div>
             </article>
 
-            <article class="re-kpi-card accent-indigo">
+            <article class="re-kpi-card accent-indigo re-craft-card">
               <div class="re-kpi-top">
                 <span class="re-kpi-label">月度目标达成率</span>
                 <span class="re-kpi-tag">目标进度</span>
               </div>
-              <strong class="re-kpi-value">{{ overview.kpis.achievementPct }}%</strong>
+              <strong class="re-kpi-value re-tabular">{{ springAchievementPct }}%</strong>
               <div class="re-kpi-foot">
                 <span>目标签约 {{ overview.kpis.targetSignedUnits }} 套 · 已签 {{ overview.kpis.signedOrders }} 套</span>
               </div>
             </article>
 
-            <article class="re-kpi-card accent-emerald">
+            <article class="re-kpi-card accent-emerald re-craft-card">
               <div class="re-kpi-top">
                 <span class="re-kpi-label">当月实收回款</span>
                 <span class="re-kpi-tag">现金流</span>
               </div>
-              <strong class="re-kpi-value">{{ formatExactMoney(totalCashReceived) }}</strong>
+              <strong class="re-kpi-value re-tabular">{{ formatExactMoney(springTotalCash) }}</strong>
               <div class="re-kpi-foot">
                 <span>房款 {{ formatExactMoney(overview.kpis.cashReceived) }} · 代理费 {{ formatExactMoney(overview.kpis.agencyFeeReceived) }}</span>
               </div>
             </article>
 
-            <article class="re-kpi-card accent-blue">
+            <article class="re-kpi-card accent-blue re-craft-card">
               <div class="re-kpi-top">
                 <span class="re-kpi-label">签约 / 认购套数</span>
                 <span class="re-kpi-tag">案场成交</span>
               </div>
-              <strong class="re-kpi-value">
-                {{ overview.kpis.signedOrders }}
+              <strong class="re-kpi-value re-tabular">
+                {{ springSignedOrders }}
                 <small class="re-kpi-slash">/ {{ overview.kpis.subscribedOrders }}</small>
               </strong>
               <div class="re-kpi-foot">
@@ -919,23 +928,23 @@ onUnmounted(() => {
               </div>
             </article>
 
-            <article class="re-kpi-card accent-violet">
+            <article class="re-kpi-card accent-violet re-craft-card">
               <div class="re-kpi-top">
                 <span class="re-kpi-label">当月带看量</span>
                 <span class="re-kpi-tag">客源活跃</span>
               </div>
-              <strong class="re-kpi-value">{{ overview.kpis.periodVisits }}</strong>
+              <strong class="re-kpi-value re-tabular">{{ springPeriodVisits }}</strong>
               <div class="re-kpi-foot">
                 <span>活跃商机 {{ overview.kpis.activeOpportunities }} 组</span>
               </div>
             </article>
 
-            <article class="re-kpi-card accent-rose">
+            <article class="re-kpi-card accent-rose re-craft-card">
               <div class="re-kpi-top">
                 <span class="re-kpi-label">逾期预警客户</span>
                 <span class="re-kpi-tag is-danger">风控督办</span>
               </div>
-              <strong class="re-kpi-value is-danger">{{ overview.kpis.overdueOpportunities }}</strong>
+              <strong class="re-kpi-value is-danger re-tabular">{{ springOverdueCount }}</strong>
               <div class="re-kpi-foot">
                 <span>全局待干预事项 {{ totalPendingCount }} 项</span>
               </div>
@@ -1060,18 +1069,26 @@ onUnmounted(() => {
               <!-- 实时签约播报 -->
               <div class="re-sub-divider">
                 <span>最新实时签约播报</span>
+                <ReMicroMotionBadge
+                  v-if="overview.recentDeals.length"
+                  variant="live-dot"
+                  label="成交喜报实时推送"
+                  style="margin-left: 8px; color: #10b981"
+                />
               </div>
-              <el-table v-if="overview.recentDeals.length" :data="overview.recentDeals" size="small" class="re-screen-table" max-height="220">
-                <el-table-column prop="orderNo" label="成交单号" width="150" />
-                <el-table-column prop="projectName" label="项目" min-width="130" />
-                <el-table-column prop="unitLabel" label="房号" width="105" />
-                <el-table-column prop="deptName" label="归属组织" width="120" />
-                <el-table-column label="成交金额" width="130" align="right">
-                  <template #default="{ row }">
-                    <span class="re-money-cell">{{ formatExactMoney(row.amount) }}</span>
-                  </template>
-                </el-table-column>
-              </el-table>
+              <div v-if="overview.recentDeals.length" class="re-craft-enter">
+                <el-table :data="overview.recentDeals" size="small" class="re-screen-table" max-height="220">
+                  <el-table-column prop="orderNo" label="成交单号" width="150" />
+                  <el-table-column prop="projectName" label="项目" min-width="130" />
+                  <el-table-column prop="unitLabel" label="房号" width="105" />
+                  <el-table-column prop="deptName" label="归属组织" width="120" />
+                  <el-table-column label="成交金额" width="130" align="right">
+                    <template #default="{ row }">
+                      <span class="re-money-cell re-tabular">{{ formatExactMoney(row.amount) }}</span>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
               <div v-else class="re-empty-state">
                 <span class="re-empty-dot" />
                 <p>当前账期（{{ periodMonth }}）暂无实时签约成交播报，案场完成签约后将自动实时推送至此。</p>

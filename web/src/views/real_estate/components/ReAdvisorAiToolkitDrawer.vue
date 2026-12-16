@@ -3,6 +3,18 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import {
+  BookOpen,
+  Bot,
+  CheckCircle2,
+  Copy,
+  Image as ImageIcon,
+  Mic,
+  MicOff,
+  RefreshCw,
+  Sparkles
+} from "@lucide/vue";
+import ReMicroMotionBadge from "@/components/real_estate/ReMicroMotionBadge.vue";
+import {
   applyAdvisorCrmSync,
   executeAdvisorAgent,
   generateAdvisorProposalCard,
@@ -589,7 +601,9 @@ watch(activeTab, (t) => {
       <!-- 顶部企业知识库 RAG 挂载状态条 -->
       <div class="kb-bar">
         <div class="kb-bar__left">
-          <span class="kb-dot" :class="kbStatus?.ready ? 'on' : ''" />
+          <ReMicroMotionBadge v-if="kbStatus?.ready" variant="live-dot" />
+          <span v-else class="kb-dot" />
+          <BookOpen :size="13" class="re-lucide-icon" style="color: #0284c7" />
           <span class="kb-bar__txt">
             {{
               kbStatus?.ready
@@ -598,7 +612,10 @@ watch(activeTab, (t) => {
             }}
           </span>
         </div>
-        <el-button size="small" link type="primary" :loading="kbSyncing" @click="handleSyncKb">刷新索引</el-button>
+        <el-button size="small" link type="primary" :loading="kbSyncing" @click="handleSyncKb">
+          <RefreshCw :size="12" class="re-lucide-icon" style="margin-right: 3px" />
+          刷新索引
+        </el-button>
       </div>
 
       <!-- 顶部 6 模式切换（含全新 一句话 AI 代办 Agent） -->
@@ -618,13 +635,18 @@ watch(activeTab, (t) => {
       <div v-if="activeTab === 'agent'" class="tk-pane">
         <div class="tk-card">
           <div class="tk-head">
-            <span class="tk-lbl" style="margin: 0">一句话指令 · AI 自动编排并一键落库</span>
+            <span class="tk-lbl" style="margin: 0; display: inline-flex; align-items: center; gap: 6px">
+              <Bot :size="14" class="re-lucide-icon" style="color: #2563eb" />
+              一句话指令 · AI 自动编排并一键落库
+            </span>
             <el-button
               size="small"
               :type="voiceListening ? 'danger' : 'default'"
               plain
               @click="toggleVoiceDictation"
             >
+              <MicOff v-if="voiceListening" :size="13" class="re-lucide-icon" style="margin-right: 4px" />
+              <Mic v-else :size="13" class="re-lucide-icon" style="margin-right: 4px" />
               {{ voiceListening ? "停止口述…" : "语音口述" }}
             </el-button>
           </div>
@@ -652,6 +674,7 @@ watch(activeTab, (t) => {
               :loading="agentPlanning"
               @click="runAgentPlan"
             >
+              <Sparkles :size="13" class="re-lucide-icon" style="margin-right: 4px" />
               解析并生成执行方案
             </el-button>
           </div>
@@ -672,6 +695,7 @@ watch(activeTab, (t) => {
               :loading="agentExecuting"
               @click="runAgentExecute"
             >
+              <CheckCircle2 :size="14" class="re-lucide-icon" style="margin-right: 5px" />
               一键确认执行（{{ agentPlan.actions.filter((a) => a.selected).length }} 项）
             </el-button>
           </div>
@@ -876,6 +900,7 @@ watch(activeTab, (t) => {
                 :loading="replyLoading"
                 @click="runReplyCopilot"
               >
+                <Sparkles :size="13" class="re-lucide-icon" style="margin-right: 4px" />
                 流式生成 3 版回复
               </el-button>
             </div>
@@ -894,14 +919,19 @@ watch(activeTab, (t) => {
         <div v-if="replyStreaming || (replyStreamText && !replyData)" class="tk-card is-stream">
           <div class="tk-head">
             <span class="tk-lbl" style="margin: 0">{{ replyStreamStage || "AI 正在实时流式输出…" }}</span>
-            <span class="stream-pulse">实时流式</span>
+            <span class="stream-pulse">
+              <ReMicroMotionBadge variant="ai-wave" label="实时流式" />
+            </span>
           </div>
           <pre class="stream-pre">{{ replyStreamText }}<span v-if="replyStreaming" class="stream-cursor">|</span></pre>
         </div>
 
         <!-- 实时命中的企业房产知识库 RAG 引用出处 -->
         <div v-if="(replyData?.ragCitations?.length || replyStreamCitations.length)" class="tk-card">
-          <div class="tk-lbl">企业房产知识库 RAG 权威依据（杜绝政策幻觉）</div>
+          <div class="tk-lbl" style="display: inline-flex; align-items: center; gap: 5px">
+            <BookOpen :size="13" class="re-lucide-icon" style="color: #1677ff" />
+            企业房产知识库 RAG 权威依据（杜绝政策幻觉）
+          </div>
           <div class="rag-cite-list">
             <div v-for="c in (replyData?.ragCitations?.length ? replyData.ragCitations : replyStreamCitations)" :key="c.citationNo" class="rag-cite-item">
               <div class="rag-cite-head">
@@ -931,7 +961,10 @@ watch(activeTab, (t) => {
                   <strong style="font-size: 13.5px">{{ opt.styleLabel }}</strong>
                   <span class="tk-sub" style="margin-left: 8px">{{ opt.strategyTip }}</span>
                 </div>
-                <el-button size="small" type="primary" plain @click="copyText(opt.script, opt.styleLabel)">一键复制</el-button>
+                <el-button size="small" type="primary" plain @click="copyText(opt.script, opt.styleLabel)">
+                  <Copy :size="12" class="re-lucide-icon" style="margin-right: 4px" />
+                  一键复制
+                </el-button>
               </div>
               <div class="tk-quote">{{ opt.script }}</div>
             </div>
@@ -1043,7 +1076,8 @@ watch(activeTab, (t) => {
             复制发微信
           </el-button>
           <el-button v-if="propData" type="primary" size="small" plain @click="openProposalPoster">
-            生成微信算价海报
+            <ImageIcon :size="13" class="re-lucide-icon" style="margin-right: 4px" />
+            生成微信算价海报 / GIF
           </el-button>
         </div>
 

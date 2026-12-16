@@ -13,10 +13,12 @@
     "lint": "eslint . --ext .ts,.tsx,.vue --max-warnings 0",
     "lint:style": "stylelint \"src/**/*.{css,scss,vue}\"",
     "check": "npm run build && npm run lint && npm run lint:style && npm run test:run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:re": "playwright test e2e/real-estate-suite.spec.ts"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.2",
+    "@lucide/vue": "^1.93.0",
     "@noble/ciphers": "^2.4.0",
     "@noble/curves": "^2.4.0",
     "@noble/hashes": "^2.4.0",
@@ -32,6 +34,8 @@
     "axios": "^1.8.0",
     "echarts": "^5.6.0",
     "element-plus": "^2.10.0",
+    "gifenc": "^1.0.3",
+    "konva": "^10.14.0",
     "leaflet": "^1.9.4",
     "nprogress": "^0.2.0",
     "pinia": "^3.0.0",

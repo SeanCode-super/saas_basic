@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
+import { RefreshCw } from "@lucide/vue";
+import ReMicroMotionBadge from "@/components/real_estate/ReMicroMotionBadge.vue";
 import { listRecentVisitorRadar, type VisitorRadarItem } from "@/api/modules/real-estate-commercial";
 
 const props = withDefaults(
@@ -57,11 +59,14 @@ defineExpose({ refresh: load });
     <template #header>
       <div class="radar-head">
         <div class="radar-title-wrap">
-          <span class="radar-pulse" />
+          <ReMicroMotionBadge :variant="items.length ? 'radar-pulse' : 'live-dot'" />
           <strong>客户访客雷达</strong>
-          <span v-if="items.length" class="radar-count">近 {{ items.length }} 条实时动态</span>
+          <span v-if="items.length" class="radar-count re-tabular">近 {{ items.length }} 条实时动态</span>
         </div>
-        <el-button size="small" :loading="loading" @click="load">刷新</el-button>
+        <el-button size="small" :loading="loading" @click="load">
+          <RefreshCw :size="12" class="re-lucide-icon" style="margin-right: 4px" />
+          刷新
+        </el-button>
       </div>
     </template>
 

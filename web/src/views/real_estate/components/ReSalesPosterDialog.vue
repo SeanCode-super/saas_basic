@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import QRCode from "qrcode";
+import { GIFEncoder, applyPalette, quantize } from "gifenc";
+import { Copy, Download, Film, Image as ImageIcon } from "@lucide/vue";
 import { useAuthStore } from "@/stores/modules/auth";
 
 export interface PosterPayload {
@@ -33,10 +35,23 @@ const emit = defineEmits<{
 const authStore = useAuthStore();
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const rendering = ref(false);
+const gifGenerating = ref(false);
+const previewMode = ref<"png" | "gif">("png");
 const previewDataUrl = ref("");
+const gifPreviewUrl = ref("");
+const gifFileSizeKb = ref(0);
 const storageKey = computed(() => `re_advisor_card_${authStore.currentUser?.userId || "me"}`);
 const advisorPhoneInput = ref("");
 const advisorTitleInput = ref("资深置业顾问");
+
+function revokeGifUrl() {
+  if (gifPreviewUrl.value) {
+    URL.revokeObjectURL(gifPreviewUrl.value);
+    gifPreviewUrl.value = "";
+  }
+}
+
+onBeforeUnmount(revokeGifUrl);
 
 function loadSavedCardProfile() {
   try {
@@ -326,10 +341,229 @@ async function renderPoster() {
   }
 }
 
+async function generateDynamicGif(autoDownload = false) {
+  if (!props.payload) return;
+  gifGenerating.value = true;
+  previewMode.value = "gif";
+  try {
+    const p = props.payload;
+    const W = 450;
+    const H = 700;
+    const c = document.createElement("canvas");
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return;
+
+    let planImg: HTMLImageElement | null = null;
+    if (p.imageUrl) {
+      try {
+        planImg = await loadImage(p.imageUrl);
+      } catch {
+        planImg = null;
+      }
+    }
+
+    const shareTarget = p.shareUrl || `${window.location.origin}/public/re-floor-plan/1`;
+    const qrDataUrl = await QRCode.toDataURL(shareTarget, {
+      width: 196,
+      margin: 1,
+      errorCorrectionLevel: "M",
+      color: { dark: "#0f172a", light: "#ffffff" }
+    });
+    const qrImg = await loadImage(qrDataUrl);
+
+    const drawStepIndicator = (stepIdx: number) => {
+      for (let i = 0; i < 3; i++) {
+        const active = i === stepIdx;
+        drawRoundedRect(ctx, 180 + i * 32, H - 28, active ? 24 : 10, 6, 3, active ? "#1677ff" : "#cbd5e1");
+      }
+    };
+
+    const drawHeader = (badgeText: string) => {
+      const grad = ctx.createLinearGradient(0, 0, W, 148);
+      grad.addColorStop(0, "#0f172a");
+      grad.addColorStop(1, "#1e3a5f");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, 144);
+      drawRoundedRect(ctx, 24, 20, 140, 24, 12, "rgba(255,255,255,0.16)");
+      ctx.fillStyle = "#93c5fd";
+      ctx.font = "600 12px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+      ctx.fillText(badgeText, 36, 36);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 24px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+      ctx.fillText(p.projectName || "精选楼盘", 24, 80);
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "500 14px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+      ctx.fillText((p.headline || "").slice(0, 24), 24, 112);
+    };
+
+    const encoder = GIFEncoder();
+    const pushFrame = (delayMs: number) => {
+      const imgData = ctx.getImageData(0, 0, W, H);
+      const palette = quantize(imgData.data, 192, { format: "rgb565" });
+      const index = applyPalette(imgData.data, palette, "rgb565");
+      encoder.writeFrame(index, W, H, { palette, delay: delayMs, repeat: 0 });
+    };
+
+    // Frame 1: 主视觉与户型/价格冲击屏
+    ctx.fillStyle = "#f4f6f9";
+    ctx.fillRect(0, 0, W, H);
+    drawHeader("01 · 精选主推鉴赏");
+    drawRoundedRect(ctx, 20, 160, W - 40, 488, 16, "#ffffff", "#e2e8f0");
+    if (p.priceLabel) {
+      drawRoundedRect(ctx, 36, 178, W - 72, 46, 10, "#eff6ff", "#93c5fd");
+      ctx.fillStyle = "#1d4ed8";
+      ctx.font = "700 19px 'PingFang SC', sans-serif";
+      ctx.fillText(p.priceLabel, 50, 208);
+    }
+    if (planImg) {
+      drawRoundedRect(ctx, 36, 240, W - 72, 300, 12, "#f8fafc", "#e2e8f0");
+      const bw = W - 92;
+      const bh = 280;
+      const sc = Math.min(bw / planImg.width, bh / planImg.height);
+      const dw = planImg.width * sc;
+      const dh = planImg.height * sc;
+      ctx.drawImage(planImg, 46 + (bw - dw) / 2, 250 + (bh - dh) / 2, dw, dh);
+    } else {
+      drawRoundedRect(ctx, 36, 240, W - 72, 300, 12, "#0f172a");
+      ctx.fillStyle = "#93c5fd";
+      ctx.font = "600 15px 'PingFang SC', sans-serif";
+      ctx.fillText("专属一对一置业测算方案", 56, 330);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 26px 'PingFang SC', sans-serif";
+      drawWrappedText(ctx, p.headline || p.projectName, 56, 378, W - 112, 36, 3);
+    }
+    ctx.fillStyle = "#475569";
+    ctx.font = "600 14px 'PingFang SC', sans-serif";
+    ctx.fillText(`顾问：${advisorName.value} · 左右滑动或等待自动切换核心卖点`, 38, 588);
+    drawStepIndicator(0);
+    pushFrame(1350);
+
+    // Frame 2: 核心参数 + 卖点亮点拆解屏
+    ctx.fillStyle = "#f4f6f9";
+    ctx.fillRect(0, 0, W, H);
+    drawHeader("02 · 核心参数与卖点拆解");
+    drawRoundedRect(ctx, 20, 160, W - 40, 488, 16, "#ffffff", "#e2e8f0");
+    const metrics = (p.metrics || []).slice(0, 4);
+    const cols = 2;
+    const cellW = (W - 84) / cols;
+    metrics.forEach((m, idx) => {
+      const row = Math.floor(idx / cols);
+      const col = idx % cols;
+      const mx = 36 + col * (cellW + 12);
+      const my = 180 + row * 82;
+      drawRoundedRect(ctx, mx, my, cellW, 70, 10, "#f8fafc", "#e2e8f0");
+      ctx.fillStyle = "#64748b";
+      ctx.font = "500 12px 'PingFang SC', sans-serif";
+      ctx.fillText(m.label, mx + 12, my + 24);
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "700 17px 'PingFang SC', sans-serif";
+      ctx.fillText(m.value, mx + 12, my + 52);
+    });
+
+    let hy = 364;
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "700 16px 'PingFang SC', sans-serif";
+    ctx.fillText("核心必看卖点", 36, hy);
+    hy += 16;
+    for (const [idx, h] of (p.highlights || ["南北通透高得房率", "优质楼层可预约实地复看"]).slice(0, 4).entries()) {
+      drawRoundedRect(ctx, 36, hy, W - 72, 36, 8, "#eff6ff", "#bfdbfe");
+      ctx.fillStyle = "#1d4ed8";
+      ctx.font = "600 14px 'PingFang SC', sans-serif";
+      ctx.fillText(`${idx + 1}. ${h.slice(0, 22)}`, 48, hy + 23);
+      hy += 44;
+    }
+    if (p.pitchSummary) {
+      ctx.fillStyle = "#475569";
+      ctx.font = "400 13px 'PingFang SC', sans-serif";
+      drawWrappedText(ctx, p.pitchSummary, 36, Math.min(hy + 14, 560), W - 72, 20, 3);
+    }
+    drawStepIndicator(1);
+    pushFrame(1550);
+
+    // Frame 3: 专属顾问名片 + 真实 ISO 扫码预约屏
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(0, 0, W, H);
+    drawRoundedRect(ctx, 24, 28, W - 48, 622, 18, "#1e293b", "#334155");
+    ctx.fillStyle = "#93c5fd";
+    ctx.font = "600 14px 'PingFang SC', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("03 · 长按识别二维码 · 预约免费专车看房", W / 2, 70);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 24px 'PingFang SC', sans-serif";
+    ctx.fillText(p.projectName || "精选楼盘", W / 2, 114);
+    if (p.priceLabel) {
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "700 17px 'PingFang SC', sans-serif";
+      ctx.fillText(p.priceLabel, W / 2, 148);
+    }
+
+    drawRoundedRect(ctx, (W - 224) / 2, 178, 224, 224, 16, "#ffffff");
+    ctx.drawImage(qrImg, (W - 196) / 2, 192, 196, 196);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 22px 'PingFang SC', sans-serif";
+    ctx.fillText(`${advisorName.value} · ${advisorTitleInput.value || "资深置业顾问"}`, W / 2, 456);
+    ctx.fillStyle = "#93c5fd";
+    ctx.font = "600 16px 'PingFang SC', sans-serif";
+    ctx.fillText(
+      advisorPhoneInput.value.trim() ? `专线：${advisorPhoneInput.value.trim()}` : "免登录直达高清户型与一房一价表",
+      W / 2,
+      490
+    );
+
+    drawRoundedRect(ctx, 56, 524, W - 112, 48, 24, "#1677ff");
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 16px 'PingFang SC', sans-serif";
+    ctx.fillText("微信长按扫码 · 锁定专属渠道优惠", W / 2, 554);
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "400 11px 'PingFang SC', sans-serif";
+    ctx.fillText("面积与价格以案场最终公示及买卖合同为准", W / 2, 616);
+    ctx.textAlign = "left";
+    drawStepIndicator(2);
+    pushFrame(1900);
+
+    encoder.finish();
+    const bytes = encoder.bytes();
+    const copy = new Uint8Array(bytes.length);
+    copy.set(bytes);
+    const blob = new Blob([copy], { type: "image/gif" });
+    revokeGifUrl();
+    gifPreviewUrl.value = URL.createObjectURL(blob);
+    gifFileSizeKb.value = Math.max(1, Math.round(blob.size / 1024));
+
+    if (autoDownload) {
+      downloadGif();
+    } else {
+      ElMessage.success(`3帧循环动态卖点 GIF 已生成（${gifFileSizeKb.value} KB）`);
+    }
+  } catch (e: any) {
+    ElMessage.error(e?.message || "生成动态 GIF 失败");
+  } finally {
+    gifGenerating.value = false;
+  }
+}
+
+function downloadGif() {
+  if (!gifPreviewUrl.value) return;
+  const a = document.createElement("a");
+  a.href = gifPreviewUrl.value;
+  a.download = `${props.payload?.projectName || "楼盘"}-${props.payload?.headline || "动态卖点卡"}.gif`;
+  a.click();
+  ElMessage.success("动态卖点 GIF 已保存，可直接拖进微信聊天窗口发送");
+}
+
 watch(
   () => props.modelValue,
   (open) => {
-    if (open) loadSavedCardProfile();
+    if (open) {
+      previewMode.value = "png";
+      revokeGifUrl();
+      loadSavedCardProfile();
+    }
   }
 );
 
@@ -374,9 +608,34 @@ async function copyShareLink() {
     destroy-on-close
   >
     <div class="poster-layout">
-      <div class="poster-stage" v-loading="rendering">
-        <canvas ref="canvasRef" style="display: none" />
-        <img v-if="previewDataUrl" :src="previewDataUrl" alt="客户专属海报预览" class="poster-img" />
+      <div class="poster-stage-wrap">
+        <div class="poster-mode-bar">
+          <el-radio-group v-model="previewMode" size="small" @change="(m: any) => m === 'gif' && !gifPreviewUrl && generateDynamicGif(false)">
+            <el-radio-button value="png">
+              <ImageIcon :size="13" class="re-lucide-icon" style="margin-right: 4px" />高清 PNG 海报
+            </el-radio-button>
+            <el-radio-button value="gif">
+              <Film :size="13" class="re-lucide-icon" style="margin-right: 4px" />动态卖点 GIF（3帧）
+            </el-radio-button>
+          </el-radio-group>
+          <span v-if="previewMode === 'gif' && gifFileSizeKb" class="gif-size-tag">{{ gifFileSizeKb }} KB</span>
+        </div>
+
+        <div class="poster-stage" v-loading="rendering || gifGenerating">
+          <canvas ref="canvasRef" style="display: none" />
+          <img
+            v-if="previewMode === 'png' && previewDataUrl"
+            :src="previewDataUrl"
+            alt="客户专属海报预览"
+            class="poster-img"
+          />
+          <img
+            v-else-if="previewMode === 'gif' && gifPreviewUrl"
+            :src="gifPreviewUrl"
+            alt="动态卖点 GIF 卡片预览"
+            class="poster-img"
+          />
+        </div>
       </div>
 
       <div class="poster-controls">
@@ -397,20 +656,30 @@ async function copyShareLink() {
         </el-form>
 
         <div class="poster-tips">
-          <strong>转化用法</strong>
-          <p>保存高清 PNG 长图直接发客户微信或朋友圈，底部自带您的顾问名片与专属扫码看房码；客户打开选房链接后，系统访客雷达将实时推送浏览提醒给您。</p>
+          <strong>双模式微信转化用法</strong>
+          <p>支持导出高清 PNG 长图或纯浏览器 1 秒合成的 <strong>3 帧循环动态 GIF 卖点卡</strong>（主视觉 · 卖点参数 · 扫码预约），发微信群/私聊点击率更高；客户扫码后访客雷达将实时推送提醒。</p>
         </div>
 
         <div class="poster-btns">
           <el-button type="primary" style="width: 100%" @click="downloadPng">
-            保存高清 PNG 发微信
+            <Download :size="14" class="re-lucide-icon" style="margin-right: 6px" />保存高清 PNG 发微信
+          </el-button>
+          <el-button
+            type="success"
+            plain
+            style="width: 100%; margin-left: 0"
+            :loading="gifGenerating"
+            @click="gifPreviewUrl ? downloadGif() : generateDynamicGif(true)"
+          >
+            <Film :size="14" class="re-lucide-icon" style="margin-right: 6px" />
+            {{ gifPreviewUrl ? `下载动态卖点 GIF（${gifFileSizeKb}KB）` : "1秒生成并下载动态卖点 GIF" }}
           </el-button>
           <el-button
             v-if="payload?.shareUrl"
             style="width: 100%; margin-left: 0"
             @click="copyShareLink"
           >
-            复制带追踪的客户选房链接
+            <Copy :size="14" class="re-lucide-icon" style="margin-right: 6px" />复制带追踪的客户选房链接
           </el-button>
         </div>
       </div>
@@ -424,6 +693,29 @@ async function copyShareLink() {
   grid-template-columns: 360px 1fr;
   gap: 20px;
   align-items: start;
+}
+
+.poster-stage-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.poster-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gif-size-tag {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #059669;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  padding: 2px 8px;
+  border-radius: 99px;
 }
 
 .poster-stage {

@@ -92,6 +92,7 @@ declare module 'vue' {
     ProTable: typeof import('./../components/pro/ProTable.vue')['default']
     QuickLaunchpadPopover: typeof import('./../components/platform/QuickLaunchpadPopover.vue')['default']
     RegistryImportDialog: typeof import('./../components/platform/RegistryImportDialog.vue')['default']
+    ReMicroMotionBadge: typeof import('./../components/real_estate/ReMicroMotionBadge.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     SchemaForm: typeof import('./../components/pro/SchemaForm.vue')['default']
