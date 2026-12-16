@@ -899,7 +899,6 @@ async function batchUpdateRules(rows: IamDataPermissionRuleRow[], status: "ENABL
         <div v-else class="custom-scope-panel">
           <div class="custom-scope-header">
             <div class="custom-scope-title">天枢 5D 五轴可视化数据边界</div>
-            <div class="custom-scope-subtitle">按需勾选法人公司、部门树、岗位、人员，或叠加 ABAC 业务属性条件；底层自动编译为 JSqlParser 行级过滤 AST。</div>
           </div>
 
           <div class="custom-scope-fields">

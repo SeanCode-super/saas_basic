@@ -17,7 +17,6 @@
       </view>
       <view class="banner-texts">
         <text class="banner-title">多终端活跃会话管控</text>
-        <text class="banner-desc">实时监控当前账号在各终端的活跃登录状态。如发现异常或非本人操作设备，可立即强制下线。</text>
       </view>
     </view>
 

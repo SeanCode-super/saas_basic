@@ -288,7 +288,6 @@ onMounted(() => {
     <header class="ld-header">
       <div>
         <h2>客资管理</h2>
-        <p class="ld-subtitle">统一管理公司客户资源下发、销售接单响应与全链路跟进进度追踪</p>
       </div>
       <div class="ld-header-actions">
         <el-button :loading="loading" @click="loadAll">刷新台账</el-button>
@@ -306,7 +305,6 @@ onMounted(() => {
       <div class="ld-kpi-card is-warn" :class="{ active: statusTab === 'UNCONTACTED' }" @click="statusTab = 'UNCONTACTED'">
         <div class="ld-kpi-label">待首次跟进</div>
         <div class="ld-kpi-value">{{ ledger.uncontactedCount }}</div>
-        <div class="ld-kpi-sub">下发后尚未录入首次联系</div>
       </div>
       <div class="ld-kpi-card is-ok" :class="{ active: statusTab === 'FOLLOWING' }" @click="statusTab = 'FOLLOWING'">
         <div class="ld-kpi-label">活跃跟进中</div>
@@ -316,7 +314,6 @@ onMounted(() => {
       <div class="ld-kpi-card is-danger" :class="{ active: statusTab === 'OVERDUE' }" @click="statusTab = 'OVERDUE'">
         <div class="ld-kpi-label">逾期未跟进</div>
         <div class="ld-kpi-value">{{ ledger.overdueCount }}</div>
-        <div class="ld-kpi-sub">建议立即催办或改派销售</div>
       </div>
     </div>
 

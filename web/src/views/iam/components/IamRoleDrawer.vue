@@ -747,9 +747,6 @@ async function handleSaveAll() {
               <el-tag size="small" type="info" class="code-tag">{{ role?.roleCode }}</el-tag>
               <BaseStatusTag :status="String(role?.status)" :type="role?.status === 'ENABLED' ? 'success' : 'danger'" />
             </div>
-            <div class="role-desc">
-              三合一角色控制台：在此集中治理该角色的页面操作权限、数据行级访问边界与授权员工成员。
-            </div>
           </div>
         </div>
       </div>

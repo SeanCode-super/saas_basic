@@ -199,7 +199,6 @@ onPullDownRefresh(async () => {
     <view class="dp-header">
       <view>
         <text class="dp-title">公司客资派单与追踪</text>
-        <text class="dp-sub">下发线索、实时查看跟进进度、改派与催办</text>
       </view>
       <button class="dp-primary-btn" @click="showDispatchForm = !showDispatchForm">
         {{ showDispatchForm ? "收起派单" : "+ 下发客资" }}

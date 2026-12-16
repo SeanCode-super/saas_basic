@@ -188,9 +188,6 @@ onMounted(() => {
         <div class="panel-header-row">
           <div>
             <h3 class="panel-title">在线会话监控与治理</h3>
-            <p class="panel-subtitle">
-              实时监控 Redis / 数据库中全局签发的访问令牌及双令牌刷新链，支持会话实时审计与特权一键强退。
-            </p>
           </div>
           <div class="header-actions">
             <el-input

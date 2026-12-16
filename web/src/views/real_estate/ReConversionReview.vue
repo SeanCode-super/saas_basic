@@ -160,7 +160,6 @@ onMounted(() => {
     <div class="conv-header">
       <div>
         <h2 class="conv-title">AI 全链路转化漏斗与促单作战中心</h2>
-        <p class="conv-sub">贯通「建档 → 首联 → 报备 → 到访 → 算价锁房 → 认购签约」，自动抓取高潜卡点客资并生成一对一微信逼定方案</p>
       </div>
       <div class="conv-header-actions">
         <el-radio-group v-model="activeView" size="small">
@@ -205,7 +204,6 @@ onMounted(() => {
             <template #header>
               <div class="card-head-flex">
                 <strong>北京新房渠道 6 阶转化漏斗</strong>
-                <span class="muted-note">红色标记代表低于北京渠道行业基准率</span>
               </div>
             </template>
             <div class="funnel-list">
@@ -263,7 +261,6 @@ onMounted(() => {
           <div class="card-head-flex">
             <div>
               <strong>🎯 AI 高潜卡点客户促单清单（{{ filteredStalledLeads.length }} 组）</strong>
-              <span class="muted-note" style="margin-left: 8px;">直接复制一对一微信逼定话术，或一键向顾问派发 4 小时促单军令</span>
             </div>
             <div class="bucket-pills">
               <el-check-tag :checked="bucketFilter === 'ALL'" @change="bucketFilter = 'ALL'">

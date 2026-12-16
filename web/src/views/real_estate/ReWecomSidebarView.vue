@@ -148,7 +148,6 @@ onMounted(init);
       <header class="sb-header">
         <div>
           <strong>天枢 · 企微聊天侧边栏</strong>
-          <p>360px 窄屏随身外挂 · 边聊微信边逼单</p>
         </div>
         <el-button size="small" link type="primary" @click="router.push('/apps/real_estate/work/today')">
           返回工作台

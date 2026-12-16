@@ -21,14 +21,12 @@
           <AppIcon name="cpu" :size="16" color="#0284c7" />
         </view>
       </view>
-      <text class="banner-desc">现场拜访、客户需求纪要与商机推进入库留痕</text>
     </view>
 
     <!-- 快速录入区 -->
     <view class="form-card">
       <view class="card-head">
         <text class="card-section-title">✍️ 快速记录本次客户跟进</text>
-        <text class="card-tip">支持快捷常用语填充</text>
       </view>
 
       <view class="input-row">

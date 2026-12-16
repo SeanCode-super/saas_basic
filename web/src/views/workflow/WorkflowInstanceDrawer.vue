@@ -641,7 +641,6 @@ function resolveActionType(action: string): "primary" | "success" | "warning" | 
         <div class="section-card trace-card">
           <div class="section-card__header">
             <h4>BPMN 审批流转轨迹 (Execution Trace)</h4>
-            <span class="sub-hint">节点状态实时联动：绿色已通过 · 蓝色进行中 · 橙色退回</span>
           </div>
 
           <div class="trace-track">
@@ -673,7 +672,6 @@ function resolveActionType(action: string): "primary" | "success" | "warning" | 
         <div class="section-card">
           <div class="section-card__header">
             <h4>单据填报明细</h4>
-            <span>发起人真实填报数据</span>
           </div>
           <div class="form-values-grid">
             <div v-for="item in parsedFormData" :key="item.label" class="form-val-item">
@@ -687,7 +685,6 @@ function resolveActionType(action: string): "primary" | "success" | "warning" | 
         <div class="section-card">
           <div class="section-card__header">
             <h4>流转进度与审批时光轴</h4>
-            <span>全链路审计留痕</span>
           </div>
 
           <div class="timeline-wrapper">
@@ -723,7 +720,6 @@ function resolveActionType(action: string): "primary" | "success" | "warning" | 
               <h4>Flowable 工业级引擎轨迹</h4>
               <el-tag size="small" type="success" effect="plain">{{ flowableTrace.engineType }}</el-tag>
             </div>
-            <span class="sub-trace-text">OMG BPMN 2.0 规范节点执行时序与耗时</span>
           </div>
 
           <div class="flowable-trace-list">

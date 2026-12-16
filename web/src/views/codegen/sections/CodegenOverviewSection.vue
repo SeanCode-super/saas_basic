@@ -197,7 +197,6 @@ onMounted(() => {
         <div class="panel-header-row">
           <div>
             <h3 class="panel-title">代码生成工程台账</h3>
-            <p class="panel-subtitle">集中管理业务域基础根包、模块前缀与产物交付策略</p>
           </div>
           <div class="panel-actions">
             <el-button :icon="RefreshRight" :loading="loading" @click="loadProjects">刷新工程</el-button>

@@ -106,7 +106,6 @@ function navigateTo(path: string) {
           <div class="panel-header-row">
             <div>
               <h3 class="panel-title">系统基础控制面基线</h3>
-              <p class="panel-subtitle">安全边界、字典引擎、流水编号与动态参数的一体化治理。</p>
             </div>
           </div>
         </template>
@@ -149,7 +148,6 @@ function navigateTo(path: string) {
           <div class="panel-header-row">
             <div>
               <h3 class="panel-title">运行信号与热加载通道</h3>
-              <p class="panel-subtitle">底座提供零停机热加载与动态缓存驱逐能力。</p>
             </div>
           </div>
         </template>

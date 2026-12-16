@@ -128,7 +128,6 @@ onPullDownRefresh(async () => {
     <view class="hub-header">
       <view>
         <text class="hub-title">房产客户</text>
-        <text class="hub-sub">私海客户跟进、公司派单与公海认领</text>
       </view>
       <view class="hub-actions">
         <button v-if="canDispatch" class="hub-btn secondary" @click="openDispatch">客资管理</button>

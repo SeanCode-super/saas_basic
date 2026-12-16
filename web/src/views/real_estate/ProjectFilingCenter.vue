@@ -151,7 +151,6 @@ onMounted(() => {
     <div class="fc-header">
       <div>
         <h2 class="fc-title">项目报备与保护期预警中心</h2>
-        <p class="fc-sub">统一追踪全团队新房报备记录、48 小时到期预警、一键续报备与标准微信报备单复制</p>
       </div>
       <div class="fc-head-acts">
         <el-button @click="loadData">刷新台账</el-button>

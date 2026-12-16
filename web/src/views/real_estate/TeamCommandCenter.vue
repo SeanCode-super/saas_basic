@@ -542,7 +542,6 @@ onMounted(loadTreeAndOverview);
           <template #header>
             <div class="re-card-header">
               <strong>团队成员作战效能与四象限诊断（{{ overview.memberRankings.length }} 人）</strong>
-              <span class="re-muted">自动识别需陪访辅导与缺客源员工，点击右侧直接干预</span>
             </div>
           </template>
           <el-table :data="pagedMembers" size="small" border>

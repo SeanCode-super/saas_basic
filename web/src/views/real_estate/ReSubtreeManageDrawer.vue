@@ -881,8 +881,7 @@ onUnmounted(() => {
             <el-badge v-if="approvals.length > 0" :value="approvals.length" type="danger" style="margin-left: 4px" />
           </span>
         </template>
-        <div class="re-flex-between" style="margin-bottom: 10px">
-          <span class="re-muted">无需跳页，直接在本抽屉内一键审批该组织/员工的特批折扣、请假代班与跨店联卖申请</span>
+        <div class="re-flex-between" style="justify-content: flex-end; margin-bottom: 10px">
           <el-button size="small" @click="loadApprovals">刷新待批</el-button>
         </div>
         <el-table v-loading="loadingApprovals" :data="approvals" size="small" border max-height="480">
@@ -1155,8 +1154,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <div class="re-flex-between" style="margin-bottom: 10px">
-            <span class="re-muted">不可篡改敏感操作审计链：覆盖查号、调价、折扣特批、改派退公海、离职交接与权限下放</span>
+          <div class="re-flex-between" style="justify-content: flex-end; margin-bottom: 10px">
             <el-button size="small" @click="loadRiskAudit">刷新审计</el-button>
           </div>
 
@@ -1250,22 +1248,12 @@ onUnmounted(() => {
           type="info"
           show-icon
           :closable="false"
-          title="当前处于「组织级穿透」视角"
-          description="组织级月度目标批量拆解请直接使用指挥台顶部「拆解下发月度目标」按钮；若需调整单名顾问的个人月度指标或安排 1对1 陪访，请在指挥台成员表中点击该员工的「穿透管理」。"
+          title="组织级视角：请使用指挥台「拆解下发月度目标」，或点击成员「穿透管理」调整个人指标"
         />
       </el-tab-pane>
 
       <!-- Tab 8: 调岗、离职全量交接与四维权限下放 -->
       <el-tab-pane v-if="canTeam" label="人事权限" name="hr_scope">
-        <el-alert
-          type="warning"
-          show-icon
-          :closable="false"
-          style="margin-bottom: 12px"
-          title="分形权限天花板保护已开启"
-          description="任何级别管理者仅可对管辖子树内的部门或成员进行调岗、离职交接与授权，下放的折扣底线与可管范围严禁超过自身权限上限（后端强制拦截越权）。"
-        />
-
         <el-row :gutter="14">
           <el-col v-if="targetType === 'USER'" :span="11">
             <el-card shadow="never" style="margin-bottom: 12px">

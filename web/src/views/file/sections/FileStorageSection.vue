@@ -309,7 +309,6 @@ async function handleSaveRoute() {
         <div class="panel-header-row">
           <div class="header-left-box">
             <h3 class="panel-title">业务目录路由与上传方式维护</h3>
-            <span class="panel-subtitle">配置指定业务类型（如用户头像、AI知识库、合同附件）的目标目录；未匹配时落盘到默认文件夹</span>
           </div>
           <el-button size="small" type="primary" plain :icon="Plus" @click="openCreateRouteModal">新增目录规则</el-button>
         </div>

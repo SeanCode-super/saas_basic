@@ -170,7 +170,6 @@ function runPipelineTest() {
         <div class="panel-header-flex">
           <div class="header-title-box">
             <h3 class="compact-title">生效作业与链路挂载</h3>
-            <span class="compact-subtitle">支持在线发起即时单次执行拨测与链路追踪</span>
           </div>
           <span class="total-tag">共 {{ (jobs || []).length }} 个任务挂载</span>
         </div>

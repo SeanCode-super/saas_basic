@@ -164,13 +164,6 @@ onMounted(loadPlans);
 
 <template>
   <div v-loading="loading" class="re-waitlist-page">
-    <el-alert
-      type="info"
-      :closable="false"
-      title="规则说明：置换倒排用于监控旧房款到账与新房锁房/签约的时间差；候补登记按顺序排队提醒，绝不占用真实销控库存。"
-      style="margin-bottom: 12px"
-    />
-
     <el-tabs v-model="activeTab">
       <!-- Tab 1: 置换资金倒排时间表 -->
       <el-tab-pane :label="`置换资金倒排 (${replacementRows.length})`" name="REPLACEMENT">

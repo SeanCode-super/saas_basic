@@ -14,11 +14,7 @@
     <template v-else>
     <view v-if="definitionIssue" role="alert" class="page-intro">{{definitionIssue}}<button @click="loadDefinitions">重试</button></view>
     <view class="page-intro">
-      <view class="intro-badge">
-        <text>企业智能流程中心</text>
-      </view>
       <text class="intro-title">发起业务流程审批</text>
-      <text class="intro-desc">选择预设审批单模板，随时随地移动提单与自动流转</text>
     </view>
 
     <!-- 审批模板选择器 -->

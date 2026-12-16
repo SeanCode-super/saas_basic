@@ -125,7 +125,6 @@ watch(
               客户发言 {{ data.customerTalkPct }}%
             </div>
           </div>
-          <div class="hint">房产电销黄金比例：顾问 45%~55% / 客户 45%~55%（给足客户暴露真实抗性与需求的空间）</div>
         </el-card>
 
         <!-- 顾问侧 5 维 SOP 体检 -->

@@ -14,7 +14,6 @@
     <view class="notify-header-bar">
       <view class="header-left">
         <text class="page-title">消息与协同通知</text>
-        <text class="page-subtitle">及时掌握流程审批、安全告警与系统公告</text>
       </view>
       <view v-if="unreadCount + estateUnread > 0" class="mark-all-pill" @click="handleMarkAllRead">
         <AppIcon name="clean" :size="12" color="#0284c7" />

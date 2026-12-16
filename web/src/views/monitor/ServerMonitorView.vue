@@ -339,9 +339,6 @@ onUnmounted(() => {
               多应用就绪架构
             </el-tag>
           </div>
-          <p class="panel-subtitle">
-            聚合底座核心服务、嵌入式工作流引擎、宿主机硬件、JVM 虚拟机与连接池遥测指标，支持单体集成与微服务平滑演进。
-          </p>
         </div>
         <div class="header-actions">
           <div class="auto-refresh-box">

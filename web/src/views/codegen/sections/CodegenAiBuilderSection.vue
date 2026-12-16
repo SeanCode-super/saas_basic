@@ -266,10 +266,6 @@ onMounted(() => {
           <div class="ai-title-wrap">
             <span class="ai-chip">✨ AI Agent 智能驱动</span>
             <h2 class="ai-main-title">自然语言需求一键生成企业应用</h2>
-            <p class="ai-subtitle">
-              不懂编程也能开发！用日常中文描述您的业务台账、审批申请或管理需求，AI
-              自动完成物理表建表、多租户隔离、前端组件渲染与路由菜单挂载。
-            </p>
           </div>
 
           <div class="ai-model-selector">
@@ -308,8 +304,7 @@ onMounted(() => {
             placeholder="请在此输入您的应用需求。例如：我们需要一个办公耗材申领系统，包含品类、申领数量、部门、申领人、领用日期、发放状态..."
             class="main-prompt-input"
           />
-          <div class="prompt-action-bar">
-            <span class="tip-text">支持包含字段名、下拉选项枚举、是否必填等详细业务描述</span>
+          <div class="prompt-action-bar" style="justify-content: flex-end">
             <el-button
               type="primary"
               size="large"
@@ -366,7 +361,6 @@ onMounted(() => {
             <div class="flex-between">
               <div>
                 <strong>业务字段与输入组件映射</strong>
-                <span class="sub-tip">（AI 已自动配置字段物理存储类型、UI 输入控件与下拉字典选项）</span>
               </div>
               <el-button size="small" type="primary" :icon="Plus" @click="handleAddField">
                 添加自定义字段
@@ -437,7 +431,6 @@ onMounted(() => {
             <div class="flex-between">
               <div>
                 <strong>✨ 实时界面交互预览 (Live Preview)</strong>
-                <span class="sub-tip">（上线后的真实界面效果）</span>
               </div>
               <el-tag type="info" size="small">样例渲染</el-tag>
             </div>
@@ -509,7 +502,6 @@ onMounted(() => {
           <div class="flex-between">
             <div>
               <strong>已发布上线业务应用</strong>
-              <span class="sub-tip">（所有由 AI 工坊构建的多租户真实业务应用，已挂载至侧边栏导航）</span>
             </div>
             <el-button :icon="RefreshRight" :loading="loadingPublished" @click="loadPublishedApps">
               刷新

@@ -91,13 +91,6 @@ async function submitHandover() {
 
 <template>
   <el-dialog v-model="visible" title="防飞单 · 离职/调岗一键客户资产交接" width="720px" align-center destroy-on-close>
-    <el-alert
-      type="info"
-      :closable="false"
-      style="margin-bottom: 14px"
-      title="一键将离职或调岗顾问名下所有在途客户、未完成待办计划与已预约带看无缝移交接手人，并保留完整审计追踪记录。"
-    />
-
     <el-form label-width="96px" size="small">
       <el-row :gutter="12">
         <el-col :span="12">

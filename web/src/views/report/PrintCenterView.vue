@@ -152,7 +152,6 @@ onMounted(async () => {
           <div class="flex-between">
             <div>
               <h3 class="panel-title">企业级高保真套打与报表中心</h3>
-              <p class="panel-subtitle">支持中国式复杂单据（采购入库单、报销凭证、仓储面单）的高保真套打、条形码打印与印章渲染。</p>
             </div>
             <div class="flex-actions">
               <el-button type="primary" :icon="Printer" size="large" :disabled="(selectedTemplate === 'PURCHASE_IN' && !order) || (selectedTemplate === 'CONTRACT' && !contract)" @click="handlePrint">

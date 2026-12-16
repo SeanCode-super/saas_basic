@@ -660,7 +660,6 @@ onMounted(() => {
           <div class="user-roles-workspace">
             <div class="roles-section-header">
               <h4>当前拥有角色权限 ({{ userRolesList.length }})</h4>
-              <span class="header-hint">角色授予的菜单路由与功能操作将合并为此账号的最终准入范围。</span>
             </div>
 
             <div v-if="userRolesList.length" class="roles-cards-grid">

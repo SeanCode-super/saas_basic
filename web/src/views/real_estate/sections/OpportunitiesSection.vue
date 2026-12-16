@@ -1167,7 +1167,6 @@ onMounted(async () => {
             <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
               <div>
                 <strong>公海待抢客户（{{ poolTotal }} 位）</strong>
-                <span class="re-muted" style="font-size:12px;margin-left:8px;">抢入即获 15 天保护期 · 主动释放本人冷却 3 天防刷</span>
               </div>
               <el-button v-if="auth.isSuperAdmin" link @click="router.push({path:'/crm/customer',query:{pool:'people'}})">CRM 待领客户</el-button>
             </div>
@@ -1724,7 +1723,7 @@ onMounted(async () => {
         <el-collapse v-model="createExtraOpen" class="re-form-collapse">
           <el-collapse-item name="more">
             <template #title>
-              <span class="re-collapse-hint">补充购房需求、意向楼盘与家庭成员（选填，点击展开）</span>
+              <span class="re-collapse-hint">购房需求与家庭成员（选填）</span>
             </template>
             <el-form-item label="计划标题"><el-input v-model="createForm.title" placeholder="选填，默认按客户称呼命名" /></el-form-item>
             <el-form-item label="来源说明"><el-input v-model="createForm.originalSource" placeholder="选填，如春季展会名单" /></el-form-item>
@@ -1778,7 +1777,7 @@ onMounted(async () => {
     <!-- 记跟进弹窗：一句话速记智能填表 + 快捷时间芯片 + 低频项折叠 -->
     <el-dialog v-model="followUpDialogVisible" title="记一次跟进（支持一句话速记）" width="min(580px, 94vw)" align-center>
       <div class="re-quick-note-box">
-        <div class="re-quick-note-label">一句话速记（粘贴微信/口述内容，自动填渠道、异议与下次提醒）：</div>
+        <div class="re-quick-note-label">一句话速记</div>
         <div class="re-quick-note-row">
           <el-input
             v-model="quickFollowUpText"
@@ -1835,7 +1834,7 @@ onMounted(async () => {
         <el-collapse v-model="followUpExtraOpen" class="re-form-collapse">
           <el-collapse-item name="more">
             <template #title>
-              <span class="re-collapse-hint">更新阶段、意向星级、客户异议或暂缓设置（选填）</span>
+              <span class="re-collapse-hint">阶段、星级与异议（选填）</span>
             </template>
             <el-row :gutter="12">
               <el-col :span="12">
@@ -1893,7 +1892,6 @@ onMounted(async () => {
 
     <el-dialog v-model="dropDialogVisible" title="将客户投入公海" width="460px" align-center>
       <p style="margin-top:0;font-weight:600;">{{ dropTargetOpp?.title || detail?.title }} · {{ dropTargetOpp?.opportunityCode || detail?.opportunityCode }}</p>
-      <p class="re-muted" style="font-size:12px;margin-bottom:12px;">投入公海后，系统将实时提醒公海内可见成员，先抢先得并完整保留客户来源与流转链路。</p>
       <el-form label-position="top">
         <el-form-item label="目标公海" required><el-select v-model="dropPool" style="width:100%;"><el-option v-for="p in poolChoices" :key="p.id" :value="p.id" :label="p.poolName"/></el-select></el-form-item>
         <el-form-item label="投入公海原因" required>

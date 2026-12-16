@@ -191,7 +191,6 @@ const activeTab = ref("baseline");
                   <strong>{{ cap }}</strong>
                   <span class="cap-status-dot">已就绪</span>
                 </div>
-                <p class="cap-desc">已深度挂载在当前运行态上下文，全自动执行跨租户隔离、策略鉴权与合规审计。</p>
               </div>
             </div>
           </div>

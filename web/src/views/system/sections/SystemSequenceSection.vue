@@ -212,7 +212,6 @@ onMounted(() => {
         <div class="panel-header-row">
           <div>
             <h3 class="panel-title">分布式序列规则与实时演练台账</h3>
-            <p class="panel-subtitle">支持前缀、时间通配符、补零位数与基于 Redis 分布式步长递增。</p>
           </div>
         </div>
       </template>

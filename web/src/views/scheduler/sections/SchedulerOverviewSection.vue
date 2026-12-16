@@ -179,7 +179,6 @@ function navigateTo(path: string) {
         <div class="panel-header-row">
           <div>
             <h3 class="panel-title">调度任务实时状态台账 ({{ jobs.length }} 个任务)</h3>
-            <p class="panel-subtitle">支持直接触发、状态暂停/启用与全链路执行跟踪。</p>
           </div>
           <el-button type="primary" size="small" @click="navigateTo('/scheduler/strategy')">进入策略管理</el-button>
         </div>

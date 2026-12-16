@@ -677,14 +677,7 @@ onMounted(() => {
           <el-icon :size="28"><Cpu /></el-icon>
         </div>
         <div class="hero-title-group">
-          <div class="hero-badge-row">
-            <span class="hero-tag">天枢云基 · M3 级 AI 核心治理中台</span>
-            <span class="hero-subtag">AES-256-GCM Vault · MCP JSON-RPC · Token 计量 · Run 审批</span>
-          </div>
           <h1 class="hero-heading">AI 智能模型网关与 M3 安全治理中心</h1>
-          <p class="hero-desc">
-            全链路私钥密文托管与轮换 · MCP 工具白名单风控与高危写人机审批 · 租户级 Token 配额与速率限流保护
-          </p>
         </div>
       </div>
       <div class="hero-right">

@@ -67,7 +67,6 @@ function navigateTo(path: string) {
           <div class="panel-header-row">
             <div>
               <h3 class="panel-title">集成底座控制面基线</h3>
-              <p class="panel-subtitle">不仅保障网络连通，更对协议适配、加密凭证、死信补偿全流程留痕。</p>
             </div>
           </div>
         </template>
@@ -112,7 +111,6 @@ function navigateTo(path: string) {
           <div class="panel-header-row">
             <div>
               <h3 class="panel-title">协议支持与网关拓扑</h3>
-              <p class="panel-subtitle">支持异构系统间多协议互通与数据交换底座。</p>
             </div>
           </div>
         </template>

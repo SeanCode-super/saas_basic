@@ -88,14 +88,6 @@ onMounted(() => void load());
 
 <template>
   <div v-loading="loading" class="std-wrap">
-    <el-alert
-      type="info"
-      show-icon
-      :closable="false"
-      style="margin-bottom: 12px"
-      title="多模型一致性保障：无论后台接入 DeepSeek / 通义千问 / 豆包 / Gemini / GPT 哪种大模型，系统都会在每次调用前自动注入此处的「底层分析规范 + 企业自有销冠话术库 + 强制 JSON 输出契约」，彻底杜绝不同模型分析口径不一致或乱说违规话术！"
-    />
-
     <el-row :gutter="14">
       <el-col :xs="24" :lg="14">
         <el-card shadow="never">

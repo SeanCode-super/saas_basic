@@ -612,9 +612,6 @@ onMounted(() => {
     <div class="re-wp-header">
       <div>
         <h2>{{ isSettingsRoute ? "EC 开放平台双推与定制工作机接入中心" : "工作机通话录音与微信留痕中心" }}</h2>
-        <p class="re-wp-sub">
-          同时兼容 EC（六度人和 open.workec.com）双推抄送、定制安卓工作机及微信截图识图 · 达标通时自动记有效跟进 · 敏感词实时防飞单
-        </p>
       </div>
       <div class="re-wp-head-actions">
         <el-button type="primary" @click="openHubUploadAudio">上传录音</el-button>
@@ -649,7 +646,6 @@ onMounted(() => {
           <div class="kpi-val" :class="{ danger: callKpis.riskCallCount + wxKpis.riskMessageCount > 0 }">
             {{ callKpis.riskCallCount + wxKpis.riskMessageCount }} 条
           </div>
-          <div class="kpi-sub">命中私加微信 / 返点 / 换名报备自动标红</div>
         </el-card>
       </el-col>
       <el-col :xs="12" :md="6">
@@ -666,13 +662,6 @@ onMounted(() => {
     <el-tabs v-model="activeTab" class="re-wp-tabs">
       <!-- Tab 0: 按客户维度聚合：全阶段录音逐一剖析 & 跨阶段合并研判 -->
       <el-tab-pane label="🧠 按客户合并剖析" name="customers">
-        <el-alert
-          type="info"
-          show-icon
-          :closable="false"
-          style="margin-bottom: 10px"
-          title="以客户为中心自动归集该客户的「电话沟通 + 现场带看 + 坐下谈单 + 微信聊天」全渠道留痕：先逐条剖析，再合并交叉验真客户真实想法。"
-        />
         <el-table :data="customerAudioGroups" size="small" border>
           <el-table-column label="客户姓名 / 电话" min-width="180">
             <template #default="{ row }">

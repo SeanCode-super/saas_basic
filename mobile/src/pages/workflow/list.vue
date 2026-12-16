@@ -4,7 +4,6 @@
     <view class="workflow-header">
       <view class="header-left">
         <text class="page-title">移动审批中心</text>
-        <text class="page-desc">在线审批单据、办理流转与历史追溯</text>
       </view>
       <button v-if="access.apply" class="apply-btn" @click="navToApply">
         <text class="apply-plus">+</text>

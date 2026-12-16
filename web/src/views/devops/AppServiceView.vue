@@ -1049,9 +1049,6 @@ onUnmounted(() => {
                   双模驱动 · 敏捷 DevOps
                 </el-tag>
               </div>
-              <p class="sub-desc">
-                全自动编译构建 · 制品版本热更与回滚 · 进程生命周期平滑启停 · 实时流式日志终端
-              </p>
             </div>
           </div>
         </div>

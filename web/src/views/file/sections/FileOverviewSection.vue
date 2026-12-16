@@ -144,7 +144,6 @@ function handlePreview(row: FileObjectRow) {
         <div class="panel-header-row">
           <div>
             <h3 class="panel-title">文件资产台账与快速操作</h3>
-            <p class="panel-subtitle">所有上传入库的结构化与非结构化文件对象，支持在线预览、下载、鉴权直链与生命周期跟踪。</p>
           </div>
         </div>
       </template>
