@@ -9,6 +9,8 @@ import {
   type DailyActionItem,
   type DailyActionQueueResponse
 } from "@/api/modules/real-estate-advisor-ai";
+import { listReProjects } from "@/api/modules/real-estate";
+import { useRealEstateStore } from "@/stores/modules/real-estate";
 import ReAdvisorAiToolkitDrawer, { type AdvisorAiTab } from "./ReAdvisorAiToolkitDrawer.vue";
 
 const emit = defineEmits<{
@@ -16,11 +18,25 @@ const emit = defineEmits<{
 }>();
 
 const router = useRouter();
+const reStore = useRealEstateStore();
 const loading = ref(false);
 const queue = ref<DailyActionQueueResponse | null>(null);
 
-function openFloorPlanStudio() {
-  void router.push("/apps/real_estate/projects/list/2?tab=floorplans");
+async function openFloorPlanStudio() {
+  let targetProjectId = reStore.selectedProjectId;
+  if (!targetProjectId) {
+    try {
+      const projects = await listReProjects();
+      targetProjectId = projects?.[0]?.id;
+    } catch {
+      // fallback to project list
+    }
+  }
+  if (targetProjectId) {
+    void router.push(`/apps/real_estate/projects/list/${targetProjectId}?tab=floorplans`);
+  } else {
+    void router.push("/apps/real_estate/projects/list");
+  }
 }
 
 const drawerVisible = ref(false);

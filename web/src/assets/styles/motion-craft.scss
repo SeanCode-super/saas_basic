@@ -114,18 +114,18 @@
 
 /* 7. 全局页面路由切换丝滑转场 */
 .sb-page-flow-enter-active {
-  transition: opacity 200ms var(--sb-ease-out), transform 220ms var(--sb-ease-out);
+  transition: opacity 155ms var(--sb-ease-out), transform 170ms var(--sb-ease-out);
 }
 .sb-page-flow-leave-active {
-  transition: opacity 110ms ease-in, transform 110ms ease-in;
+  transition: opacity 65ms ease-in, transform 65ms ease-in;
 }
 .sb-page-flow-enter-from {
   opacity: 0;
-  transform: translateY(7px) scale(0.996);
+  transform: translateY(4px) scale(0.998);
 }
 .sb-page-flow-leave-to {
   opacity: 0;
-  transform: translateY(-3px);
+  transform: translateY(-2px);
 }
 
 /* 8. 弹窗物理弹簧展开动效 */

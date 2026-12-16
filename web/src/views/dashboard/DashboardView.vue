@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, onActivated, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import {
   CircleCheck,
@@ -56,6 +56,7 @@ import {
   type ReSalesRankingsResponse,
   type ReSecurityGovernance
 } from "@/api/modules/real-estate";
+import { listProjectFloorPlans } from "@/api/modules/real-estate-commercial";
 import { formatExactMoney } from "@/utils/re-money";
 
 const router = useRouter();
@@ -148,13 +149,30 @@ const sparkInventoryLabels = computed(() =>
   (reInventory.value?.projects || []).slice(0, 8).map((p) => p.projectName || "项目")
 );
 
-function openFloorPlanStudio() {
-  const firstProjId = reInventory.value?.projects?.[0]?.projectId || 2;
-  void router.push(`/apps/real_estate/projects/list/${firstProjId}?tab=floorplans`);
+async function openFloorPlanStudio() {
+  const firstProjId = reInventory.value?.projects?.[0]?.projectId;
+  if (firstProjId) {
+    void router.push(`/apps/real_estate/projects/list/${firstProjId}?tab=floorplans`);
+    return;
+  }
+  void router.push("/apps/real_estate/projects/list");
 }
 
-function openPublicFloorPlanPreview() {
-  window.open("/public/re-floor-plan/2", "_blank", "noopener,noreferrer");
+async function openPublicFloorPlanPreview() {
+  const candidates = (reInventory.value?.projects || []).map((p) => p.projectId).filter((id) => Number(id) > 0);
+  for (const pid of candidates.slice(0, 5)) {
+    try {
+      const plans = await listProjectFloorPlans(pid);
+      if (plans?.length && plans[0]?.id) {
+        window.open(`/public/re-floor-plan/${plans[0].id}`, "_blank", "noopener,noreferrer");
+        return;
+      }
+    } catch {
+      // continue to next project
+    }
+  }
+  ElMessage.info("当前暂未维护户型图，请先在在售项目户型图库中添加");
+  void openFloorPlanStudio();
 }
 
 const pendingRiskAlerts = computed(() => {
@@ -243,12 +261,12 @@ async function loadPlatformLayer() {
   if (jvmRes.status === "fulfilled") jvmInfo.value = jvmRes.value;
 }
 
-async function loadAll() {
-  loading.value = true;
+async function loadAll(silent = false) {
+  if (!silent) loading.value = true;
   try {
     await Promise.all([loadRealEstateLayer(), loadPlatformLayer()]);
   } finally {
-    loading.value = false;
+    if (!silent) loading.value = false;
   }
 }
 
@@ -343,8 +361,16 @@ watch(periodMonth, () => {
   void loadRealEstateLayer();
 });
 
+let mountedOnce = false;
 onMounted(() => {
+  mountedOnce = true;
   void loadAll();
+});
+
+onActivated(() => {
+  if (mountedOnce) {
+    void loadAll(true);
+  }
 });
 </script>
 

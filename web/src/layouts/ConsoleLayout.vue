@@ -102,12 +102,38 @@ const sidebarAccordion = ref<boolean>(
 const settingsDrawerVisible = ref(false);
 const commandPaletteVisible = ref(false);
 const viewRefreshSeed = ref(0);
-const cityMapStateKeys = new Set(["city","pin","mapTab","mapBuilding","mapSaleable"]);
 const routeViewKey = computed(() => {
-  if(route.path!=="/apps/real_estate/projects/list" || route.query.view==="ledger")return route.fullPath;
-  const otherQuery=Object.entries(route.query).filter(([key])=>!cityMapStateKeys.has(key));
-  return JSON.stringify([route.path,otherQuery,route.hash,authStore.currentUser?.tenantId,authStore.currentUser?.userId,authStore.currentUser?.subjectBindingPublicId]);
+  const userScope = `${authStore.currentUser?.tenantId ?? 0}:${authStore.currentUser?.userId ?? 0}:${authStore.currentUser?.subjectBindingPublicId ?? ""}`;
+  if (route.path.startsWith("/apps/real_estate/")) {
+    return `re-shell::${userScope}`;
+  }
+  return `${route.path}::${userScope}`;
 });
+
+const prefetchedRoutePaths = new Set<string>();
+function prefetchRoutePath(path?: string) {
+  if (!path || prefetchedRoutePaths.has(path)) return;
+  prefetchedRoutePaths.add(path);
+  try {
+    const resolved = router.resolve(path);
+    for (const record of resolved.matched) {
+      const comp = record.components?.default as unknown;
+      if (typeof comp === "function") {
+        void Promise.resolve((comp as () => unknown)()).catch(() => {
+          prefetchedRoutePaths.delete(path);
+        });
+      }
+    }
+  } catch {
+    prefetchedRoutePaths.delete(path);
+  }
+}
+
+function prefetchMenuItem(item?: MenuNavItem) {
+  if (!item) return;
+  const target = item.path ? item : firstMenuPage(item);
+  if (target?.path) prefetchRoutePath(target.path);
+}
 const enableWatermark = ref(localStorage.getItem("sb_enable_watermark") === "true");
 const RAIL_THEME_KEY = "sb_rail_theme_v4";
 if (!localStorage.getItem(RAIL_THEME_KEY)) {
@@ -1071,6 +1097,7 @@ onMounted(() => {
                           :key="item.id"
                           class="rail-popover-sub-item"
                           :class="{ 'is-active': isExactActive(item) }"
+                          @mouseenter="prefetchMenuItem(item)"
                           @click="go(item)"
                         >
                           <el-icon class="rail-popover-sub-icon">
@@ -1119,6 +1146,7 @@ onMounted(() => {
                         }"
                         :title="app.title"
                         :aria-expanded="app.children.length ? isAppExpanded(app.id) : undefined"
+                        @mouseenter="prefetchMenuItem(app)"
                         @click="handleAppClick(app)"
                       >
                         <el-icon class="console-shell__rail-icon">
@@ -1143,6 +1171,7 @@ onMounted(() => {
                             class="console-shell__submenu-item"
                             :aria-current="isExactActive(item) ? 'page' : undefined"
                             :class="{ 'is-active': isExactActive(item) }"
+                            @mouseenter="prefetchMenuItem(item)"
                             @click="go(item)"
                           >
                             <el-icon class="console-shell__submenu-icon">
@@ -1611,8 +1640,8 @@ onMounted(() => {
         </div>
       </header>
 
-      <!-- 多标签页 TagsView 导航条：合并到统一 Top Dock 底座中 -->
-      <TagsView v-if="route.path !== '/dashboard'" />
+      <!-- 多标签页 TagsView 导航条：合并到统一 Top Dock 底座中（常驻避免切换首页高度抖动） -->
+      <TagsView />
       </div>
 
       <el-watermark class="console-shell__watermark-wrap" :content="watermarkContent" :font="{ color: 'rgba(0, 0, 0, 0.015)', fontSize: 13 }">
@@ -1620,7 +1649,9 @@ onMounted(() => {
           <main class="console-shell__workspace">
             <router-view v-slot="{ Component }">
               <Transition name="sb-page-flow" mode="out-in">
-                <component :is="Component" :key="`${routeViewKey}::${viewRefreshSeed}`" />
+                <KeepAlive :max="8">
+                  <component :is="Component" :key="`${routeViewKey}::${viewRefreshSeed}`" />
+                </KeepAlive>
               </Transition>
             </router-view>
           </main>

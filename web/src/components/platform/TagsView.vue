@@ -58,13 +58,21 @@ function computeTagTitle(path: string, query?: Record<string, unknown>, routeTit
   });
 }
 
+function normalizeTagKey(rawPath: string): string {
+  const clean = (rawPath || "").replace(/\/+$/, "") || "/";
+  if (clean === "/dashboard") return "/dashboard";
+  const reMatch = clean.match(/^(\/apps\/real_estate\/[^/]+\/[^/]+)(?:\/\d+)?$/);
+  return reMatch ? reMatch[1] : clean;
+}
+
 function addTag(r: RouteLocationNormalizedLoaded) {
   if (!r.path || r.path === "/" || r.path === "/login") return;
 
   const fullPath = r.fullPath || r.path;
+  const tagKey = normalizeTagKey(r.path);
   const routeTitle = typeof r.meta?.title === "string" ? r.meta.title : r.name ? String(r.name) : undefined;
-  const title = computeTagTitle(r.path, r.query as Record<string, unknown>, routeTitle);
-  const existing = visitedTags.value.find((t) => t.path === fullPath || (r.path === "/dashboard" && t.rawPath === "/dashboard"));
+  const title = computeTagTitle(tagKey, r.query as Record<string, unknown>, routeTitle);
+  const existing = visitedTags.value.find((t) => normalizeTagKey(t.rawPath) === tagKey);
   if (!existing) {
     visitedTags.value.push({
       title,
@@ -73,10 +81,13 @@ function addTag(r: RouteLocationNormalizedLoaded) {
       rawQuery: r.query as Record<string, unknown>,
       routeTitle,
       name: r.name ? String(r.name) : undefined,
-      closable: r.path !== "/dashboard"
+      closable: tagKey !== "/dashboard"
     });
   } else {
     existing.title = title;
+    existing.path = fullPath;
+    existing.rawPath = r.path;
+    existing.rawQuery = r.query as Record<string, unknown>;
   }
 }
 
@@ -154,7 +165,7 @@ onMounted(() => {
 });
 
 function isActive(tag: TagItem) {
-  return route.fullPath === tag.path || route.path === tag.path;
+  return normalizeTagKey(route.path) === normalizeTagKey(tag.rawPath);
 }
 
 function handleSelectTag(tag: TagItem) {

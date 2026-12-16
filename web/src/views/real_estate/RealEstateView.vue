@@ -121,6 +121,16 @@ function handleCreateReferralCustomer(salutation?:string,mobile?:string) {
 const operatorDisplay = computed(
   () => authStore.currentUser?.nickname || authStore.currentUser?.username || "置业顾问"
 );
+const innerViewKey = computed(() => {
+  if (
+    activeSection.value === "projects" &&
+    !isQueue.value &&
+    !["analytics/rankings", "team/roster", "analytics/targets", "analytics/group", "customers/dispatch", "onsite/filings", "visits/recordings", "settings/integrations", "analytics/conversion", "settings/policies"].includes(handle.value)
+  ) {
+    return "section::projects";
+  }
+  return handle.value || activeSection.value;
+});
 </script>
 
 <template>
@@ -140,15 +150,16 @@ const operatorDisplay = computed(
       </div>
       <div class="re-ctx-actions">
         <el-button v-if="activeSection !== 'match'" size="small" link type="primary" @click="handleGoMatch(store.selectedOpportunity.id)">
-          帮该客户选房 →
+          帮该客户选房
         </el-button>
         <el-button v-if="activeSection !== 'trade'" size="small" link type="primary" @click="handleGoQuoteTrade(store.selectedOpportunity.id)">
-          查看/发起交易 →
+          查看/发起交易
         </el-button>
       </div>
     </div>
 
-    <div :key="handle || activeSection" class="re-content-body">
+    <Transition name="sb-page-flow" mode="out-in">
+      <div :key="innerViewKey" class="re-content-body">
       <SalesLeaderboardView v-if="handle === 'analytics/rankings'" />
       <TeamCommandCenter v-else-if="['team/roster', 'analytics/targets', 'analytics/group'].includes(handle)" />
       <LeadDispatchCenter v-else-if="handle === 'customers/dispatch'" />
@@ -197,7 +208,8 @@ const operatorDisplay = computed(
         @create-referral="handleCreateReferralCustomer"
       />
       <GroupSection v-else-if="activeSection === 'group'" />
-    </div>
+      </div>
+    </Transition>
   </div>
 </template>
 

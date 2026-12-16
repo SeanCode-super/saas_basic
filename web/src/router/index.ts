@@ -19,6 +19,19 @@ const NotFoundView = () => import("@/views/error/NotFoundView.vue");
 
 const dynamicRouteDisposers: Array<() => void> = [];
 
+const REAL_ESTATE_ACCESS_TTL_MS = 60_000;
+let realEstateAccessCache: { key: string; expiresAt: number } | null = null;
+
+export function clearRealEstateAccessCache() {
+  realEstateAccessCache = null;
+}
+
+function normalizeScrollBasePath(path: string): string {
+  const clean = (path || "").replace(/\/+$/, "");
+  const reMatch = clean.match(/^(\/apps\/real_estate\/[^/]+\/[^/]+)(?:\/\d+)?$/);
+  return reMatch ? reMatch[1] : clean;
+}
+
 export const router = createRouter({
   history: createWebHistory(import.meta.env.VITE_PUBLIC_PATH),
   routes: [
@@ -216,6 +229,7 @@ router.beforeEach(async (to) => {
   }
 
   if (to.path !== "/login" && !to.meta?.public && !authStore.isAuthenticated) {
+    clearRealEstateAccessCache();
     menuStore.clear();
     return { path: "/login", query: buildPortalLoginQuery(to.fullPath, to.query) };
   }
@@ -265,15 +279,27 @@ router.beforeEach(async (to) => {
   }
 
   if (to.name === "real-estate-page" || to.name === "real-estate-workbench") {
-    const blocked = (reason: EstateAccessIssue) => ({
-      name: "real-estate-unavailable", query: { reason, returnTo: to.fullPath }, replace: true
-    });
-    try {
-      const response = await http.get("/real-estate/access");
-      if (response.data?.data !== true) return blocked("service");
-    } catch (error) {
-      const failure = error as { response?: { status?: number; data?: { code?: string } } };
-      return blocked(estateAccessIssue(failure.response?.data?.code, failure.response?.status));
+    const blocked = (reason: EstateAccessIssue) => {
+      clearRealEstateAccessCache();
+      return {
+        name: "real-estate-unavailable", query: { reason, returnTo: to.fullPath }, replace: true
+      };
+    };
+    const accessKey = `${authStore.currentUser?.tenantId ?? 0}:${authStore.currentUser?.userId ?? 0}:${authStore.currentUser?.subjectBindingPublicId ?? ""}`;
+    const hasFreshAccess = Boolean(
+      realEstateAccessCache &&
+      realEstateAccessCache.key === accessKey &&
+      Date.now() < realEstateAccessCache.expiresAt
+    );
+    if (!hasFreshAccess) {
+      try {
+        const response = await http.get("/real-estate/access");
+        if (response.data?.data !== true) return blocked("service");
+        realEstateAccessCache = { key: accessKey, expiresAt: Date.now() + REAL_ESTATE_ACCESS_TTL_MS };
+      } catch (error) {
+        const failure = error as { response?: { status?: number; data?: { code?: string } } };
+        return blocked(estateAccessIssue(failure.response?.data?.code, failure.response?.status));
+      }
     }
     const jobs = useEstateJobStore();
     if (authStore.currentUser && jobs.needsSelection(authStore.currentUser)) {
@@ -328,8 +354,17 @@ router.beforeEach(async (to) => {
   return true;
 });
 
-router.afterEach(() => {
+router.afterEach((to, from) => {
   NProgress.done();
+  if (typeof window !== "undefined" && normalizeScrollBasePath(to.path) !== normalizeScrollBasePath(from.path)) {
+    window.requestAnimationFrame(() => {
+      const workspace = document.querySelector<HTMLElement>(".console-shell__workspace");
+      if (workspace) workspace.scrollTop = 0;
+      const stage = document.getElementById("sb-workspace-stage");
+      if (stage) stage.scrollTop = 0;
+      window.scrollTo({ top: 0, behavior: "auto" });
+    });
+  }
 });
 
 function toDefaultRoute(menuStore: ReturnType<typeof useMenuStore>) {

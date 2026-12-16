@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   changeReUnitStatus,
@@ -334,6 +334,19 @@ function routeToProjectPage() {
   activeSubTab.value=leaf==="materials"?"model3d":route.query?.tab==="facts"?"layers":route.query?.tab==="floorplans"?"floorplans":"units";
   checkOnly.value=leaf==="checks";saleOnly.value=route.query?.saleable==="1";
   buildingFilter.value=String(route.query?.building || "");
+  if (!isCityHome.value) {
+    if (!projectListReady.value && !loadingProjects.value) {
+      void loadProjects();
+    } else if (id > 0 && !projects.value.some((p) => p.id === id)) {
+      void getReProject(id)
+        .then((proj) => {
+          if (proj && !projects.value.some((p) => p.id === proj.id)) {
+            projects.value = [...projects.value, proj];
+          }
+        })
+        .catch(() => {});
+    }
+  }
 }
 watch(()=>route?.fullPath,routeToProjectPage,{immediate:true});
 
@@ -1067,12 +1080,39 @@ async function pollInventory() {
   } catch {inventoryNotice.value="房态同步中断，当前显示上次读取的记录。请刷新核对后办理。";}
   finally {if(active)inventoryTimer=setTimeout(pollInventory,inventoryNotice.value?15000:4000);}
 }
+function startInventoryPoll() {
+  if (!active || isCityHome.value || inventoryTimer) return;
+  inventoryTimer = setTimeout(pollInventory, 4000);
+}
+function stopInventoryPoll() {
+  clearTimeout(inventoryTimer);
+  inventoryTimer = undefined;
+}
+watch(isCityHome, (city) => {
+  if (city) {
+    stopInventoryPoll();
+    return;
+  }
+  if (!projectListReady.value && !loadingProjects.value) {
+    void loadProjects();
+  }
+  startInventoryPoll();
+});
 onMounted(()=>{
   void loadCityConfig();
   if (isCityHome.value) return;
-  void loadProjects();inventoryTimer=setTimeout(pollInventory,4000);
+  if (!projectListReady.value && !loadingProjects.value) void loadProjects();
+  startInventoryPoll();
 });
-onBeforeUnmount(()=>{active=false;clearTimeout(inventoryTimer);loadSequence++;projectsRequest++;});
+onActivated(() => {
+  active = true;
+  if (!isCityHome.value) startInventoryPoll();
+});
+onDeactivated(() => {
+  active = false;
+  stopInventoryPoll();
+});
+onBeforeUnmount(()=>{active=false;stopInventoryPoll();loadSequence++;projectsRequest++;});
 </script>
 
 <template>
