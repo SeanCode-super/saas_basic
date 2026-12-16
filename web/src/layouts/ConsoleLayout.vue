@@ -1556,7 +1556,7 @@ onMounted(() => {
 
     <!-- AI 大模型智能助手抽屉 -->
     <AiAssistantDrawer ref="aiAssistantRef" />
-    <ReAdvisorAiToolkitDrawer v-model="reAdvisorAiVisible" initial-tab="reply" />
+    <ReAdvisorAiToolkitDrawer v-model="reAdvisorAiVisible" initial-tab="agent" />
 
     <!-- 全局 ⌘K 盲打搜索与指令中心 -->
     <CommandPaletteDialog v-model:visible="commandPaletteVisible" />

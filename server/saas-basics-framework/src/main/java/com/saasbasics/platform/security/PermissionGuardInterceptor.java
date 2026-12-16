@@ -6,6 +6,7 @@ import com.saasbasics.platform.common.auth.RequirePermission;
 import com.saasbasics.platform.common.auth.RequirePlatformTenant;
 import com.saasbasics.platform.common.exception.BizException;
 import com.saasbasics.platform.common.security.SecurityBlacklistChecker;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
@@ -18,6 +19,8 @@ import org.springframework.web.servlet.HandlerInterceptor;
 @Component
 public class PermissionGuardInterceptor implements HandlerInterceptor {
 
+    private static final String ATTR_VERIFIED = PermissionGuardInterceptor.class.getName() + ".VERIFIED";
+
     private SecurityBlacklistChecker securityBlacklistChecker;
 
     @Autowired(required = false)
@@ -27,6 +30,10 @@ public class PermissionGuardInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        if (request.getDispatcherType() == DispatcherType.ASYNC
+                && Boolean.TRUE.equals(request.getAttribute(ATTR_VERIFIED))) {
+            return true;
+        }
         if (!(handler instanceof HandlerMethod handlerMethod)) {
             return true;
         }
@@ -73,6 +80,7 @@ public class PermissionGuardInterceptor implements HandlerInterceptor {
             );
         }
         if (requirePermission == null) {
+            request.setAttribute(ATTR_VERIFIED, Boolean.TRUE);
             return true;
         }
 
@@ -82,6 +90,7 @@ public class PermissionGuardInterceptor implements HandlerInterceptor {
         }
 
         if (principal.isSuperAdmin()) {
+            request.setAttribute(ATTR_VERIFIED, Boolean.TRUE);
             return true;
         }
 
@@ -89,6 +98,7 @@ public class PermissionGuardInterceptor implements HandlerInterceptor {
         if (permissions == null || (!permissions.contains("*") && !permissions.contains("*:*:*") && !permissions.contains(requirePermission.value()))) {
             throw new BizException("AUTH_FORBIDDEN", "Permission denied: " + requirePermission.value());
         }
+        request.setAttribute(ATTR_VERIFIED, Boolean.TRUE);
         return true;
     }
 

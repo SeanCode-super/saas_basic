@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.saasbasics.platform.common.auth.AuthContext;
 import com.saasbasics.platform.common.auth.AuthPrincipal;
 import com.saasbasics.platform.common.exception.BizException;
+import com.saasbasics.platform.common.tenant.TenantAccessContextHolder;
 import com.saasbasics.platform.modules.ai.api.AiGatewayFacade;
 import com.saasbasics.platform.modules.real_estate.dto.ReAdvisorAiDtos.*;
 import com.saasbasics.platform.modules.real_estate.dto.ReFeedAiDtos;
@@ -16,6 +17,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -24,6 +26,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * 销售顾问侧「穷极 AI 赋能」6 大实战闭环引擎：
@@ -38,11 +42,13 @@ import java.util.*;
 public class RealEstateAdvisorAiService {
 
     private static final Logger log = LoggerFactory.getLogger(RealEstateAdvisorAiService.class);
+    private final ExecutorService sseExecutor = Executors.newCachedThreadPool();
 
     private final ReAdvisorAiMapper advisorMapper;
     private final ReFeedAiMapper feedAiMapper;
     private final RealEstateAiStandardService aiStandardService;
     private final RealEstateOperationsService operationsService;
+    private final RealEstateKnowledgeRagBridge knowledgeRagBridge;
     private final ObjectProvider<AiGatewayFacade> aiGatewayProvider;
     private final ObjectMapper objectMapper;
 
@@ -51,12 +57,14 @@ public class RealEstateAdvisorAiService {
             ReFeedAiMapper feedAiMapper,
             RealEstateAiStandardService aiStandardService,
             RealEstateOperationsService operationsService,
+            RealEstateKnowledgeRagBridge knowledgeRagBridge,
             ObjectProvider<AiGatewayFacade> aiGatewayProvider,
             ObjectMapper objectMapper) {
         this.advisorMapper = advisorMapper;
         this.feedAiMapper = feedAiMapper;
         this.aiStandardService = aiStandardService;
         this.operationsService = operationsService;
+        this.knowledgeRagBridge = knowledgeRagBridge;
         this.aiGatewayProvider = aiGatewayProvider;
         this.objectMapper = objectMapper;
     }
@@ -126,16 +134,22 @@ public class RealEstateAdvisorAiService {
 
         String contextDossier = buildCompactCustomerContext(actor.tenantId(), opp, 3, 8);
         String basePrompt = stripContractBlock(aiStandardService.loadProfileForTenant(actor.tenantId()).compiledSystemPromptPreview());
+        List<RagCitationItem> ragCitations = knowledgeRagBridge.retrieve(
+                actor.tenantId(), actor.userId(),
+                req.customerMessage().trim() + (opp != null ? " " + str(opp.get("blockers_text"), "") : ""),
+                4
+        );
+        String ragPromptBlock = knowledgeRagBridge.formatPromptContext(ragCitations);
 
         String systemPrompt = basePrompt + """
 
 【当前任务：房产置业顾问事中「3秒秒回外挂」AI副驾驶】
-你正在实时辅助置业顾问回复客户刚刚发来的微信/现场异议。请深度结合客户历史上下文与本公司销冠话术库，严格仅输出合法 JSON（不要 Markdown 代码块）：
+你正在实时辅助置业顾问回复客户刚刚发来的微信/现场异议。请深度结合客户历史上下文、企业知识库 RAG 权威片段与本公司销冠话术库，严格仅输出合法 JSON（不要 Markdown 代码块）：
 {
   "customerSubtext": "一句话犀利拆穿客户这句话背后的真实潜台词（35字以内）",
   "doNotSay": "千万别这样回（点出新手最容易踩的雷区回复，40字以内）",
   "replies": [
-    {"styleKey": "DATA", "styleLabel": "专业算账版", "strategyTip": "用数据/对比打消顾虑", "script": "可直接粘贴发微信的完整回复（70~140字，自然口语不机械）"},
+    {"styleKey": "DATA", "styleLabel": "专业算账版", "strategyTip": "用数据/政策/对比打消顾虑", "script": "可直接粘贴发微信的完整回复（70~140字，自然口语不机械；引用政策/数据时可在句末标注[1]）"},
     {"styleKey": "EMPATHY", "styleLabel": "情绪共鸣版", "strategyTip": "先顺毛认可再引导见面", "script": "可直接粘贴发微信的完整回复（70~140字）"},
     {"styleKey": "URGENCY", "styleLabel": "稀缺逼定版", "strategyTip": "用特批/报备锁客/好楼层逼定", "script": "可直接粘贴发微信的完整回复（70~140字）"}
   ],
@@ -146,28 +160,18 @@ public class RealEstateAdvisorAiService {
         String userPrompt = "场景：" + scene + "\n"
                 + "客户称呼：" + customerName + "\n"
                 + "客户刚刚说/发来的原话：\n「" + req.customerMessage().trim() + "」\n\n"
+                + (ragPromptBlock.isBlank() ? "" : ragPromptBlock + "\n")
                 + (contextDossier.isBlank() ? "" : "该客户历史背景：\n" + contextDossier);
 
-        String aiSource = "RULE_ENGINE";
+        String aiSource = ragCitations.isEmpty() ? "RULE_ENGINE" : "RAG_RULE_ENGINE";
         String subtext = "客户并非直接拒绝，而是在试探底价或寻找能说服家人的确定性理由。";
         String doNotSay = "切忌直接说「这已经是最低价降不了了」或贬低竞品，会立刻引发防备与冷场。";
-        List<ReplyOption> replies = List.of(
-                new ReplyOption("DATA", "专业算账版", "用总价差摊到月供与品质配置拉平心理落差",
-                        customerName + "您问得很在点子上！表面差价摊到30年按揭里月供只差几百块，但咱们这边三玻两腔静音窗、得房率和物业口碑是住十年的硬成本。我把两盘同面积段的一房一价+首付月供对比表发您，您一眼就能看明白值在哪！"),
-                new ReplyOption("EMPATHY", "情绪共鸣版", "先共情认同，降低防御再抛低门槛动作",
-                        customerName + "太理解您的顾虑了，买房是全家大事，多对比几家太正常了！您不用急着定，我给您整理了本盘和周边竞品的优缺点实话对比，顺手把您最在意的楼层采光实拍视频发您微信，您和家人晚上吃过饭翻两分钟就行~"),
-                new ReplyOption("URGENCY", "稀缺逼定版", "用经理特批权益与好楼层稀缺性锁定见面",
-                        customerName + "说句实在话，现在好楼层和经理特批渠道98折名额每周都在收紧，您看中的那套中间层目前还有两家在看。这周六上午我安排专车接您实地复核一次，顺便把15天报备锁客权益先帮您占上，看不中绝不勉强！")
-        );
-        List<String> counterCard = List.of(
-                "品质折算：把一次性差价换算为 30 年月供与入住后隔音/物业/二手流通溢价",
-                "权益对冲：优先亮出经理特批渠道折扣、车位优惠与 15 天报备锁客保护",
-                "低门槛邀约：不逼当场签约，用实景视频 + 专车 30 分钟实地对比把人约到场"
-        );
+        List<ReplyOption> replies = buildDefaultRagAwareReplies(customerName, req.customerMessage().trim(), ragCitations);
+        List<String> counterCard = buildDefaultCounterCard(ragCitations);
 
         LlmCallOutcome llm = callLlmJson(actor.tenantId(), actor.userId(), "RE_REPLY_COPILOT", systemPrompt, userPrompt, 0.35);
         if (llm.parsed != null && llm.parsed.get("replies") instanceof List<?> rawList && !rawList.isEmpty()) {
-            aiSource = "LLM:" + llm.modelCode;
+            aiSource = (ragCitations.isEmpty() ? "LLM:" : "RAG+LLM:") + llm.modelCode;
             subtext = str(llm.parsed.get("customerSubtext"), subtext);
             doNotSay = str(llm.parsed.get("doNotSay"), doNotSay);
             List<ReplyOption> parsedReplies = new ArrayList<>();
@@ -191,13 +195,241 @@ public class RealEstateAdvisorAiService {
 
         ReplyCopilotResponse tmp = new ReplyCopilotResponse(
                 null, req.opportunityId(), customerName, scene, req.customerMessage().trim(),
-                subtext, doNotSay, replies, counterCard, aiSource
+                subtext, doNotSay, replies, counterCard, aiSource, ragCitations
         );
         Long logId = persistCopilotLog(actor, req.opportunityId(), scene, req.customerMessage().trim(), aiSource, tmp);
         return new ReplyCopilotResponse(
                 logId, req.opportunityId(), customerName, scene, req.customerMessage().trim(),
-                subtext, doNotSay, replies, counterCard, aiSource
+                subtext, doNotSay, replies, counterCard, aiSource, ragCitations
         );
+    }
+
+    /**
+     * 1C. 事中·微信/谈单秒回外挂（SSE 实时流式推送：先推送知识库 RAG 出处，再逐字流式输出思路与 3 版即发回复）
+     */
+    public SseEmitter streamReplyCopilot(ReplyCopilotRequest req) {
+        AuthPrincipal actor = requireActor();
+        if (req == null || req.customerMessage() == null || req.customerMessage().isBlank()) {
+            throw new BizException("BAD_REQUEST", "请输入客户刚发来的原话或异议内容");
+        }
+        String scene = (req.scene() == null || req.scene().isBlank()) ? "WECHAT" : req.scene().trim().toUpperCase(Locale.ROOT);
+        Map<String, Object> opp = req.opportunityId() != null ? requireScopedOpportunity(actor, req.opportunityId()) : null;
+        String customerName = opp != null ? str(opp.get("customer_name"), "客户") : "客户";
+        String msg = req.customerMessage().trim();
+
+        SseEmitter emitter = new SseEmitter(120_000L);
+        sseExecutor.submit(() -> {
+            AuthContext.set(actor);
+            try (var ignoredTenant = TenantAccessContextHolder.openTenant(actor.tenantId(), actor.tenantCode(), actor.userId())) {
+                sendSse(emitter, "status", Map.of("stage", "rag", "message", "正在检索企业房产政策、竞品对比与销冠话术库..."));
+                List<RagCitationItem> ragCitations = knowledgeRagBridge.retrieve(
+                        actor.tenantId(), actor.userId(),
+                        msg + (opp != null ? " " + str(opp.get("blockers_text"), "") : ""),
+                        4
+                );
+                sendSse(emitter, "citations", Map.of("citations", ragCitations));
+                sendSse(emitter, "status", Map.of("stage", "generating", "message",
+                        ragCitations.isEmpty() ? "正在结合客户档案实时生成回复方案..." : "已命中 " + ragCitations.size() + " 条企业知识库依据，正在流式生成 3 版回复..."));
+
+                String contextDossier = buildCompactCustomerContext(actor.tenantId(), opp, 3, 8);
+                String basePrompt = stripContractBlock(aiStandardService.loadProfileForTenant(actor.tenantId()).compiledSystemPromptPreview());
+                String ragPromptBlock = knowledgeRagBridge.formatPromptContext(ragCitations);
+
+                AiGatewayFacade gateway = aiGatewayProvider.getIfAvailable();
+                boolean streamedByLlm = false;
+                StringBuilder liveBuffer = new StringBuilder();
+                if (gateway != null && gateway.hasUsableModel()) {
+                    try {
+                        String streamSystem = basePrompt + """
+
+【当前任务：房产置业顾问事中实时流式军师】
+请先用简洁清晰的分点中文流式输出给顾问看的破冰分析，并在末尾附上 3 版可直接粘贴发微信的回复（严格包含【专业算账版】【情绪共鸣版】【稀缺逼定版】三个小标题）。若引用政策/竞品依据请标注 [1][2]。""";
+                        String streamUser = "场景：" + scene + "\n客户称呼：" + customerName + "\n客户原话：「" + msg + "」\n\n"
+                                + (ragPromptBlock.isBlank() ? "" : ragPromptBlock + "\n")
+                                + (contextDossier.isBlank() ? "" : "客户背景：\n" + contextDossier);
+                        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+                        final boolean[] streamFailed = {false};
+                        gateway.streamComplete(
+                                new AiGatewayFacade.ChatCompletionCommand(
+                                        null, "RE_REPLY_COPILOT_STREAM",
+                                        List.of(
+                                                new AiGatewayFacade.ChatMessage("system", streamSystem),
+                                                new AiGatewayFacade.ChatMessage("user", streamUser)
+                                        ),
+                                        0.35
+                                ),
+                                delta -> {
+                                    liveBuffer.append(delta);
+                                    sendSseQuietly(emitter, "delta", Map.of("content", delta));
+                                },
+                                latch::countDown,
+                                err -> {
+                                    streamFailed[0] = true;
+                                    latch.countDown();
+                                }
+                        );
+                        latch.await(45, java.util.concurrent.TimeUnit.SECONDS);
+                        streamedByLlm = !streamFailed[0] && liveBuffer.length() > 20;
+                    } catch (Exception llmEx) {
+                        log.warn("streamReplyCopilot LLM stream fallback: {}", llmEx.getMessage());
+                        streamedByLlm = false;
+                    }
+                }
+
+                List<ReplyOption> replies = buildDefaultRagAwareReplies(customerName, msg, ragCitations);
+                List<String> counterCard = buildDefaultCounterCard(ragCitations);
+                String subtext = "客户并非直接拒绝，而是在试探底价或寻找能说服家人的确定性理由。";
+                String doNotSay = "切忌直接说「这已经是最低价降不了了」或贬低竞品，会立刻引发防备与冷场。";
+                String aiSource = ragCitations.isEmpty() ? "RULE_STREAM" : "RAG_RULE_STREAM";
+
+                if (streamedByLlm) {
+                    aiSource = ragCitations.isEmpty() ? "LLM_STREAM" : "RAG+LLM_STREAM";
+                    String full = liveBuffer.toString();
+                    List<ReplyOption> extracted = extractRepliesFromStreamMarkdown(full);
+                    if (!extracted.isEmpty()) {
+                        replies = extracted;
+                    }
+                    String extractedSubtext = extractLineAfterLabel(full, "潜台词", "核心顾虑");
+                    if (!extractedSubtext.isBlank()) subtext = truncate(extractedSubtext, 90);
+                    String extractedDont = extractLineAfterLabel(full, "千万别", "避坑", "雷区");
+                    if (!extractedDont.isBlank()) doNotSay = truncate(extractedDont, 90);
+                } else {
+                    // 未配置外部大模型 Key 时，平滑流式吐出已挂载 RAG 知识库的实时分析稿
+                    StringBuilder synth = new StringBuilder();
+                    synth.append("【客户潜台词拆解】").append(subtext).append("\n");
+                    synth.append("【千万别这样回】").append(doNotSay).append("\n\n");
+                    if (!ragCitations.isEmpty()) {
+                        synth.append("【已命中企业知识库依据】《").append(ragCitations.get(0).docName())
+                                .append("》P").append(ragCitations.get(0).pageNo()).append(" · ")
+                                .append(ragCitations.get(0).sectionTitle()).append(" [1]\n\n");
+                    }
+                    for (ReplyOption opt : replies) {
+                        synth.append("【").append(opt.styleLabel()).append("】").append(opt.script()).append("\n\n");
+                    }
+                    streamTextChunks(emitter, synth.toString(), 14, 18L);
+                }
+
+                ReplyCopilotResponse tmp = new ReplyCopilotResponse(
+                        null, req.opportunityId(), customerName, scene, msg,
+                        subtext, doNotSay, replies, counterCard, aiSource, ragCitations
+                );
+                Long logId = persistCopilotLog(actor, req.opportunityId(), scene, msg, aiSource, tmp);
+                ReplyCopilotResponse finalResp = new ReplyCopilotResponse(
+                        logId, req.opportunityId(), customerName, scene, msg,
+                        subtext, doNotSay, replies, counterCard, aiSource, ragCitations
+                );
+                sendSse(emitter, "result", finalResp);
+                sendSse(emitter, "done", Map.of("done", true));
+                emitter.complete();
+            } catch (Exception ex) {
+                log.warn("streamReplyCopilot error: {}", ex.getMessage());
+                sendSseQuietly(emitter, "error", Map.of("message", ex.getMessage() != null ? ex.getMessage() : "流式生成中断"));
+                try { emitter.complete(); } catch (Exception ignored) {}
+            } finally {
+                AuthContext.clear();
+            }
+        });
+        return emitter;
+    }
+
+    private List<ReplyOption> buildDefaultRagAwareReplies(String customerName, String msg, List<RagCitationItem> citations) {
+        String policyHint = "";
+        if (msg.contains("首付") || msg.contains("月供") || msg.contains("利率") || msg.contains("契税") || msg.contains("贷")) {
+            policyHint = "按最新信贷与契税口径，商贷最低首付已降至15%，140㎡及以下契税统一1%[1]，";
+        } else if (msg.contains("吵") || msg.contains("噪音") || msg.contains("主路")) {
+            policyHint = "咱们三玻两腔系统静音窗关窗实测≤42分贝，且可安排中庭安静楼栋对比[1]，";
+        } else if (msg.contains("学区") || msg.contains("学校")) {
+            policyHint = "我把今年官方划片公告与学校实景步行距离发您核实（最终以交付当年教育局招生政策为准）[1]，";
+        }
+        String citeSuffix = citations.isEmpty() ? "" : "（依据《" + citations.get(0).docName() + "》[1]）";
+        return List.of(
+                new ReplyOption("DATA", "专业算账版", "用总价差摊到30年月供、实得面积与政策红利拉平落差",
+                        customerName + "您问得特别在点子上！" + policyHint + "把总价差摊到30年按揭里月供只差几百块，加上咱们82%~85%高得房率实得多出好几平，我把两盘同面积的一房一价+首付月供对比表发您，您一眼就能看出值在哪！" + citeSuffix),
+                new ReplyOption("EMPATHY", "情绪共鸣版", "先共情认同，降低防御再给家庭一页决策工具",
+                        customerName + "太理解您的顾虑了，买房是全家大事，多对比几家太正常了！您不用急着定，我给您整理了本盘和周边竞品的优缺点实话对比+算价一页卡，顺手把您最在意的楼层实拍视频发您微信，晚上和家人花两分钟翻翻就行~"),
+                new ReplyOption("URGENCY", "稀缺逼定版", "用经理特批权益与好楼层稀缺性锁定二次到访",
+                        customerName + "说句实在话，现在中间好楼层和经理特批渠道折扣名额每周都在收紧，您看中的那个户型目前还有两家在复看。这周末我安排专车接您和家人实地30分钟复核，顺便把15天报备锁客权益先占上，看不中绝不勉强！")
+        );
+    }
+
+    private List<String> buildDefaultCounterCard(List<RagCitationItem> citations) {
+        List<String> list = new ArrayList<>();
+        list.add("品质与面积折算：20万价差按30年3.1%月供仅差约726元/月，叠加高得房率实得面积价值反超");
+        list.add("政策与权益对冲：善用15%最低首付、140㎡以下1%契税及经理特批渠道折扣 + 15天报备锁客");
+        list.add("低门槛邀约：不逼当场签约，用实景视频 + 家庭决策对比卡把关键决策人约到现场");
+        if (!citations.isEmpty()) {
+            list.add("知识库引用依据[1]：《" + citations.get(0).docName() + "》" + citations.get(0).sectionTitle());
+        }
+        return list;
+    }
+
+    private List<ReplyOption> extractRepliesFromStreamMarkdown(String text) {
+        if (text == null || text.isBlank()) return List.of();
+        List<ReplyOption> out = new ArrayList<>();
+        String[][] specs = {
+                {"DATA", "专业算账版", "结合政策/月供与得房率数据打消顾虑"},
+                {"EMPATHY", "情绪共鸣版", "先顺毛共情再给低门槛推进动作"},
+                {"URGENCY", "稀缺逼定版", "用好楼层稀缺性与专属锁客权益促成见面"}
+        };
+        for (int i = 0; i < specs.length; i++) {
+            String label = specs[i][1];
+            int idx = text.indexOf(label);
+            if (idx < 0) continue;
+            int start = idx + label.length();
+            while (start < text.length() && "】]:： \n\r*#".indexOf(text.charAt(start)) >= 0) start++;
+            int end = text.length();
+            for (int j = i + 1; j < specs.length; j++) {
+                int nextIdx = text.indexOf(specs[j][1], start);
+                if (nextIdx > start && nextIdx < end) {
+                    end = nextIdx;
+                }
+            }
+            String chunk = text.substring(start, end)
+                    .replaceAll("(?m)^[#>*\\-【\\s]+", "")
+                    .replaceAll("【$", "")
+                    .trim();
+            if (chunk.length() >= 18) {
+                out.add(new ReplyOption(specs[i][0], label, specs[i][2], truncate(chunk, 240)));
+            }
+        }
+        return out;
+    }
+
+    private String extractLineAfterLabel(String text, String... labels) {
+        if (text == null) return "";
+        for (String line : text.split("\n")) {
+            String t = line.trim();
+            for (String lb : labels) {
+                int idx = t.indexOf(lb);
+                if (idx >= 0) {
+                    String rest = t.substring(idx + lb.length()).replaceFirst("^[】\\]:：\\s*]+", "").trim();
+                    if (!rest.isBlank()) return rest;
+                }
+            }
+        }
+        return "";
+    }
+
+    private void streamTextChunks(SseEmitter emitter, String fullText, int step, long delayMs) {
+        if (fullText == null || fullText.isEmpty()) return;
+        for (int i = 0; i < fullText.length(); i += step) {
+            String part = fullText.substring(i, Math.min(fullText.length(), i + step));
+            sendSseQuietly(emitter, "delta", Map.of("content", part));
+            if (delayMs > 0) {
+                try { Thread.sleep(delayMs); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); break; }
+            }
+        }
+    }
+
+    private void sendSse(SseEmitter emitter, String eventName, Object data) throws Exception {
+        emitter.send(SseEmitter.event().name(eventName).data(objectMapper.writeValueAsString(data)));
+    }
+
+    private void sendSseQuietly(SseEmitter emitter, String eventName, Object data) {
+        try {
+            sendSse(emitter, eventName, data);
+        } catch (Exception ignored) {
+        }
     }
 
     public ReplyCopilotResponse replyCopilotFromScreenshot(MultipartFile file, Long opportunityId, String scene) {
@@ -871,6 +1103,13 @@ public class RealEstateAdvisorAiService {
         String basePrompt = stripContractBlock(aiStandardService.loadProfileForTenant(actor.tenantId()).compiledSystemPromptPreview());
         String advisorReply = req.advisorReply() != null ? req.advisorReply().trim() : "";
 
+        List<RagCitationItem> roleplayCitations = knowledgeRagBridge.retrieve(
+                actor.tenantId(), actor.userId(),
+                targetObjection + " " + advisorReply,
+                3
+        );
+        String roleplayRagBlock = knowledgeRagBridge.formatPromptContext(roleplayCitations);
+
         // 2) 开局（第 0 轮）直接抛出该真实客户的犀利刁难
         if (advisorReply.isEmpty() && history.isEmpty()) {
             String initSystem = """
@@ -879,11 +1118,11 @@ public class RealEstateAdvisorAiService {
 {"buyerOpening": "客户极具真实感的刁难开场白"}
 """;
             String initUser = "客户人设：" + personaTitle + "\n背景：" + scenarioBrief + "\n核心抗性：" + targetObjection + "\n上次顾问失分原话：" + originalWeakQuote;
-            String aiSource = "RULE_ENGINE";
+            String aiSource = roleplayCitations.isEmpty() ? "RULE_ENGINE" : "RAG_RULE_ENGINE";
             String buyerOpening = "小陈，我实话跟你说吧，刚才跟家里人商量了，你这房子总价确实超预算了，而且我们一直担心靠主路晚上吵。如果总价不能含车位再让个15万，我们这周末还是去隔壁盘定算了。";
             LlmCallOutcome llm = callLlmJson(actor.tenantId(), actor.userId(), "RE_CALL_ROLEPLAY_INIT", initSystem, initUser, 0.5);
             if (llm.parsed != null && !str(llm.parsed.get("buyerOpening"), "").isBlank()) {
-                aiSource = "LLM:" + llm.modelCode;
+                aiSource = (roleplayCitations.isEmpty() ? "LLM:" : "RAG+LLM:") + llm.modelCode;
                 buyerOpening = str(llm.parsed.get("buyerOpening"), buyerOpening);
             }
             history.add(new CallRoleplayTurn("buyer", buyerOpening, null, null));
@@ -911,7 +1150,7 @@ public class RealEstateAdvisorAiService {
                     List.of("开局已还原真实客户抗性，请直接回复你的化解话术"),
                     List.of(),
                     "先共情认同客户对价格与噪音的审慎，再用具体数据（三玻窗实测/月供差/经理特批权益）把对话拉回价值与下一步锁定动作。",
-                    history, aiSource
+                    history, aiSource, roleplayCitations
             );
         }
 
@@ -931,7 +1170,7 @@ public class RealEstateAdvisorAiService {
 
 【当前任务：AI 真实客户陪练 + 销冠教练实时打分】
 你要同时扮演两个角色：
-1) 严厉专业的「销冠教练」：给置业顾问刚才这一句回复打 0~100 分（≥80分才算化解成功通关），点出 1~2 个亮点、1~2 个失分漏洞，并给出 1 句顶级销冠示范回击话术。
+1) 严厉专业的「销冠教练」：结合企业知识库 RAG 话术与政策依据，给置业顾问刚才这一句回复打 0~100 分（≥80分才算化解成功通关），点出 1~2 个亮点、1~2 个失分漏洞，并给出 1 句顶级销冠示范回击话术。
 2) 真实刁钻的「购房客户」：根据顾问刚才说的有没有说服你，给出极其真实的下一句追问或松口表态（40~85字）。
 严格仅输出合法 JSON（不要 Markdown 代码块）：
 {
@@ -944,9 +1183,10 @@ public class RealEstateAdvisorAiService {
 """;
 
         String turnUser = "客户人设：" + personaTitle + "\n核心卡点：" + targetObjection + "\n上次失分原话：" + originalWeakQuote
+                + (roleplayRagBlock.isBlank() ? "" : "\n\n" + roleplayRagBlock)
                 + "\n\n当前对练对话：\n" + histText;
 
-        String aiSource = "RULE_ENGINE";
+        String aiSource = roleplayCitations.isEmpty() ? "RULE_ENGINE" : "RAG_RULE_ENGINE";
         int score = advisorReply.length() >= 35 ? 74 : 55;
         List<String> good = List.of("回应态度积极，没有直接与客户发生正面争执");
         List<String> gaps = List.of("缺少具体数据锚点（如首付月供拆解或隔音实测）与明确的下一步锁客动作");
@@ -955,7 +1195,7 @@ public class RealEstateAdvisorAiService {
 
         LlmCallOutcome llm = callLlmJson(actor.tenantId(), actor.userId(), "RE_CALL_ROLEPLAY_TURN", turnSystem, turnUser, 0.35);
         if (llm.parsed != null && llm.parsed.containsKey("coachScore")) {
-            aiSource = "LLM:" + llm.modelCode;
+            aiSource = (roleplayCitations.isEmpty() ? "LLM:" : "RAG+LLM:") + llm.modelCode;
             score = Math.max(0, Math.min(100, asInt(llm.parsed.get("coachScore"), score)));
             List<String> g = toStringList(llm.parsed.get("coachGoodPoints"));
             if (!g.isEmpty()) good = g;
@@ -994,7 +1234,7 @@ public class RealEstateAdvisorAiService {
 
         return new CallRoleplayResponse(
                 sessionId, callId, opportunityId, personaTitle, scenarioBrief, originalWeakQuote, targetObjection,
-                roundNo, buyerNext, score, passed, good, gaps, champion, history, aiSource
+                roundNo, buyerNext, score, passed, good, gaps, champion, history, aiSource, roleplayCitations
         );
     }
 

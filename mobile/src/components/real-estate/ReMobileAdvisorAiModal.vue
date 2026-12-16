@@ -2,7 +2,7 @@
 import { reactive, ref, watch } from "vue";
 import { reGet, rePost, reUploadFile } from "../../utils/re-queues";
 
-export type MobileAdvisorAiTab = "battle" | "reply" | "crm" | "proposal" | "roleplay";
+export type MobileAdvisorAiTab = "agent" | "battle" | "reply" | "crm" | "proposal" | "roleplay";
 
 const props = defineProps<{
   visible: boolean;
@@ -17,7 +17,61 @@ const emit = defineEmits<{
   synced: [];
 }>();
 
-const tab = ref<MobileAdvisorAiTab>(props.initialTab || "battle");
+const tab = ref<MobileAdvisorAiTab>(props.initialTab || "agent");
+
+// 0. 一句话 AI 指令代办 Agent
+const agentInput = ref("");
+const agentPlanning = ref(false);
+const agentExecuting = ref(false);
+const agentPlan = ref<any>(null);
+const agentReceipt = ref<any>(null);
+
+async function planMobileAgent() {
+  if (!agentInput.value.trim()) {
+    uni.showToast({ title: "请输入一句业务指令", icon: "none" });
+    return;
+  }
+  agentPlanning.value = true;
+  agentReceipt.value = null;
+  try {
+    agentPlan.value = await rePost("ai/advisor/agent/plan", {
+      instruction: agentInput.value.trim(),
+      opportunityId: props.opportunityId
+    });
+  } catch (e: any) {
+    uni.showToast({ title: e?.message || "解析指令失败", icon: "none" });
+  } finally {
+    agentPlanning.value = false;
+  }
+}
+
+async function executeMobileAgent() {
+  if (!agentPlan.value) return;
+  const actions = (agentPlan.value.actions || []).map((a: any) => ({
+    actionId: a.actionId,
+    toolType: a.toolType,
+    selected: Boolean(a.selected),
+    params: a.params || {}
+  }));
+  if (!actions.some((a: any) => a.selected)) {
+    uni.showToast({ title: "请至少勾选一项动作", icon: "none" });
+    return;
+  }
+  agentExecuting.value = true;
+  try {
+    agentReceipt.value = await rePost("ai/advisor/agent/execute", {
+      planId: agentPlan.value.planId,
+      opportunityId: agentPlan.value.resolvedOpportunityId ?? props.opportunityId,
+      actions
+    });
+    uni.showToast({ title: agentReceipt.value?.summary || "已执行落库", icon: "success" });
+    emit("synced");
+  } catch (e: any) {
+    uni.showToast({ title: e?.message || "执行失败", icon: "none" });
+  } finally {
+    agentExecuting.value = false;
+  }
+}
 
 function close() {
   emit("update:visible", false);
@@ -270,16 +324,97 @@ watch(tab, (t) => {
       </view>
 
       <view class="mai-tabs">
-        <button v-if="opportunityId" class="mtab" :class="{ on: tab === 'battle' }" @click="tab = 'battle'">战前卡</button>
+        <button class="mtab" :class="{ on: tab === 'agent' }" @click="tab = 'agent'">AI代办</button>
         <button class="mtab" :class="{ on: tab === 'reply' }" @click="tab = 'reply'">秒回外挂</button>
+        <button v-if="opportunityId" class="mtab" :class="{ on: tab === 'battle' }" @click="tab = 'battle'">战前卡</button>
         <button v-if="opportunityId" class="mtab" :class="{ on: tab === 'crm' }" @click="tab = 'crm'">回写CRM</button>
         <button v-if="opportunityId" class="mtab" :class="{ on: tab === 'proposal' }" @click="tab = 'proposal'">方案卡</button>
         <button class="mtab" :class="{ on: tab === 'roleplay' }" @click="tab = 'roleplay'">客户对练</button>
       </view>
 
       <scroll-view scroll-y class="mai-body">
+        <!-- 0. 一句话 AI 指令代办 Agent -->
+        <view v-if="tab === 'agent'" class="sec">
+          <view class="card">
+            <text class="lbl">一句话业务指令（AI 自动编排并一键落库）</text>
+            <textarea
+              v-model="agentInput"
+              class="area"
+              placeholder="如：张先生预算提到220万，这周六下午3点看118平三房，帮我更新需求、匹配房源、安排带看并写确认微信"
+            />
+            <view class="btn-row">
+              <button
+                size="mini"
+                class="btn-soft"
+                @click="agentInput = '张先生预算提到220万，周六下午3点看118平三房，更新需求、匹配房源并约带看'"
+              >
+                填入示例
+              </button>
+              <button size="mini" class="btn-pri" :disabled="agentPlanning" @click="planMobileAgent">
+                {{ agentPlanning ? "解析中…" : "生成执行方案" }}
+              </button>
+            </view>
+          </view>
+
+          <template v-if="agentPlan">
+            <view class="card">
+              <text class="strong">{{ agentPlan.intentSummary }}</text>
+              <text class="sub">目标客户：{{ agentPlan.resolvedCustomerName }} · {{ agentPlan.aiSource }}</text>
+            </view>
+
+            <view v-if="agentPlan.matchedUnits?.length" class="card">
+              <text class="lbl">匹配可售房源</text>
+              <view v-for="u in agentPlan.matchedUnits" :key="u.unitId" class="dm-box">
+                <text class="strong">{{ u.projectName }} {{ u.unitLabel }}（{{ fmtWan(u.totalPrice) }}）</text>
+                <text class="sub">{{ u.layoutText }} · {{ u.areaSqm || "-" }}㎡ · 15%首付 {{ fmtWan(u.downPaymentEstimate) }}</text>
+              </view>
+            </view>
+
+            <view class="card">
+              <text class="lbl">待执行动作（点选开关）</text>
+              <view
+                v-for="act in agentPlan.actions || []"
+                :key="act.actionId"
+                class="dm-box"
+                @click="act.selected = !act.selected"
+              >
+                <view class="row-between">
+                  <text class="strong">{{ act.selected ? "☑ " : "☐ " }}{{ act.title }}</text>
+                  <text class="sub">{{ act.toolType }}</text>
+                </view>
+                <text class="sub">{{ act.summary }}</text>
+              </view>
+              <button class="btn-full" :disabled="agentExecuting" @click="executeMobileAgent">
+                {{ agentExecuting ? "正在事务落库…" : "一键确认执行选中项" }}
+              </button>
+            </view>
+
+            <view v-if="agentReceipt" class="card">
+              <text class="strong">{{ agentReceipt.summary }}</text>
+              <text v-for="r in agentReceipt.receipts || []" :key="r.actionId" class="sub">
+                [{{ r.status }}] {{ r.message }}
+              </text>
+            </view>
+
+            <view v-if="agentPlan.draftWechatReply" class="card">
+              <view class="row-between">
+                <text class="lbl">确认微信话术</text>
+                <button size="mini" class="btn-pri" @click="copyText(agentPlan.draftWechatReply, '确认微信')">复制</button>
+              </view>
+              <text class="quote">{{ agentPlan.draftWechatReply }}</text>
+            </view>
+
+            <view v-if="agentPlan.ragCitations?.length" class="card">
+              <text class="lbl">引用企业房产知识库依据</text>
+              <text v-for="c in agentPlan.ragCitations" :key="c.citationNo" class="sub">
+                [{{ c.citationNo }}] 《{{ c.docName }}》P{{ c.pageNo }}：{{ c.excerpt }}
+              </text>
+            </view>
+          </template>
+        </view>
+
         <!-- 1. 30秒战前卡 -->
-        <view v-if="tab === 'battle'" class="sec">
+        <view v-else-if="tab === 'battle'" class="sec">
           <view v-if="battleLoading && !battleData" class="empty">正在生成30秒战前简报…</view>
           <template v-else-if="battleData">
             <view class="card">
@@ -328,6 +463,12 @@ watch(tab, (t) => {
           </view>
 
           <template v-if="replyData">
+            <view v-if="replyData.ragCitations?.length" class="card">
+              <text class="lbl">企业房产知识库 RAG 依据</text>
+              <text v-for="c in replyData.ragCitations" :key="c.citationNo" class="sub">
+                [{{ c.citationNo }}] 《{{ c.docName }}》P{{ c.pageNo }} · {{ c.sectionTitle }}
+              </text>
+            </view>
             <view class="card">
               <text class="lbl">潜台词 & 雷区</text>
               <text class="txt">潜台词：{{ replyData.customerSubtext }}</text>

@@ -6,6 +6,7 @@ import com.saasbasics.platform.common.auth.RequireTenantFeature;
 import com.saasbasics.platform.common.exception.BizException;
 import com.saasbasics.platform.common.tenant.TenantFeatureProvider;
 import com.saasbasics.platform.common.tenant.TenantAppAccess;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.ObjectProvider;
@@ -20,6 +21,8 @@ import org.springframework.web.servlet.HandlerInterceptor;
 @Component
 public class TenantFeatureGuardInterceptor implements HandlerInterceptor {
 
+    private static final String ATTR_VERIFIED = TenantFeatureGuardInterceptor.class.getName() + ".VERIFIED";
+
     private final ObjectProvider<TenantFeatureProvider> tenantFeatureProvider;
 
     private final ObjectProvider<TenantAppAccess> installations;
@@ -32,6 +35,10 @@ public class TenantFeatureGuardInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        if (request.getDispatcherType() == DispatcherType.ASYNC
+                && Boolean.TRUE.equals(request.getAttribute(ATTR_VERIFIED))) {
+            return true;
+        }
         if (!(handler instanceof HandlerMethod handlerMethod)) {
             return true;
         }
@@ -63,6 +70,7 @@ public class TenantFeatureGuardInterceptor implements HandlerInterceptor {
             if (status != TenantAppAccess.Availability.AVAILABLE) {
                 throw new BizException("TENANT_FEATURE_NOT_SUBSCRIBED", annotation.message());
             }
+            request.setAttribute(ATTR_VERIFIED, Boolean.TRUE);
             return true;
         }
         if (principal == null || principal.tenantId() == null || principal.tenantId() <= 0) {
@@ -72,6 +80,7 @@ public class TenantFeatureGuardInterceptor implements HandlerInterceptor {
         if (provider == null || !provider.hasFeature(principal.tenantId(), annotation.value())) {
             throw new BizException("TENANT_FEATURE_NOT_SUBSCRIBED", annotation.message());
         }
+        request.setAttribute(ATTR_VERIFIED, Boolean.TRUE);
         return true;
     }
 }

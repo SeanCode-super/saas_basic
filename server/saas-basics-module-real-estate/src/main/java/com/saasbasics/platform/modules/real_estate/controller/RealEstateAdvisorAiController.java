@@ -1,14 +1,20 @@
 package com.saasbasics.platform.modules.real_estate.controller;
 
 import com.saasbasics.platform.common.api.ApiResponse;
+import com.saasbasics.platform.common.auth.AuthContext;
+import com.saasbasics.platform.common.auth.AuthPrincipal;
 import com.saasbasics.platform.common.auth.RequirePermission;
 import com.saasbasics.platform.common.auth.RequireTenantFeature;
 import com.saasbasics.platform.modules.real_estate.dto.ReAdvisorAiDtos.*;
+import com.saasbasics.platform.modules.real_estate.service.RealEstateAdvisorAgentService;
 import com.saasbasics.platform.modules.real_estate.service.RealEstateAdvisorAiService;
 import com.saasbasics.platform.modules.real_estate.service.RealEstateApplication;
+import com.saasbasics.platform.modules.real_estate.service.RealEstateKnowledgeRagBridge;
+import java.util.List;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @RestController
 @RequestMapping("/api/real-estate/ai/advisor")
@@ -17,9 +23,16 @@ import org.springframework.web.multipart.MultipartFile;
 public class RealEstateAdvisorAiController {
 
     private final RealEstateAdvisorAiService advisorAiService;
+    private final RealEstateAdvisorAgentService advisorAgentService;
+    private final RealEstateKnowledgeRagBridge knowledgeRagBridge;
 
-    public RealEstateAdvisorAiController(RealEstateAdvisorAiService advisorAiService) {
+    public RealEstateAdvisorAiController(
+            RealEstateAdvisorAiService advisorAiService,
+            RealEstateAdvisorAgentService advisorAgentService,
+            RealEstateKnowledgeRagBridge knowledgeRagBridge) {
         this.advisorAiService = advisorAiService;
+        this.advisorAgentService = advisorAgentService;
+        this.knowledgeRagBridge = knowledgeRagBridge;
     }
 
     /** 1A. 事中·微信/谈单秒回外挂（文字输入） */
@@ -27,6 +40,13 @@ public class RealEstateAdvisorAiController {
     @RequirePermission("biz_real_estate:query")
     public ApiResponse<ReplyCopilotResponse> replyCopilot(@RequestBody ReplyCopilotRequest req) {
         return ApiResponse.success(advisorAiService.replyCopilot(req));
+    }
+
+    /** 1C. 事中·微信/谈单秒回外挂（SSE 实时流式推送 + RAG 知识库出处） */
+    @PostMapping(value = "/reply-copilot/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @RequirePermission("biz_real_estate:query")
+    public SseEmitter streamReplyCopilot(@RequestBody ReplyCopilotRequest req) {
+        return advisorAiService.streamReplyCopilot(req);
     }
 
     /** 1B. 事中·微信秒回外挂（上传客户微信截图 → 视觉识图 + 3版即发回复） */
@@ -85,5 +105,55 @@ public class RealEstateAdvisorAiController {
     @RequirePermission("biz_real_estate:query")
     public ApiResponse<CallRoleplayResponse> runRealCallRoleplay(@RequestBody CallRoleplayRequest req) {
         return ApiResponse.success(advisorAiService.runRealCallRoleplay(req));
+    }
+
+    /** 7A. 顾问一句话 Tool-Calling 自主执行 Agent：解析指令并生成可勾选动作草案 */
+    @PostMapping("/agent/plan")
+    @RequirePermission("biz_real_estate:query")
+    public ApiResponse<AgentPlanResponse> planAgentActions(@RequestBody AgentPlanRequest req) {
+        return ApiResponse.success(advisorAgentService.plan(req));
+    }
+
+    /** 7B. 顾问一句话 Agent：一键事务确认执行并落库 */
+    @PostMapping("/agent/execute")
+    @RequirePermission("biz_real_estate:followup")
+    public ApiResponse<AgentExecuteResponse> executeAgentActions(@RequestBody AgentExecuteRequest req) {
+        return ApiResponse.success(advisorAgentService.execute(req));
+    }
+
+    /** 7C. 顾问 AI 指令代办历史回执 */
+    @GetMapping("/agent/history")
+    @RequirePermission("biz_real_estate:query")
+    public ApiResponse<List<AgentHistoryItem>> listAgentHistory() {
+        return ApiResponse.success(advisorAgentService.listHistory());
+    }
+
+    /** 8A. 房产企业 RAG 知识库状态查询（自动幂等挂载） */
+    @GetMapping("/knowledge/status")
+    @RequirePermission("biz_real_estate:query")
+    public ApiResponse<KnowledgeStatusResponse> getKnowledgeStatus() {
+        AuthPrincipal p = AuthContext.get();
+        return ApiResponse.success(knowledgeRagBridge.ensureDefaultKnowledgeBase(
+                p != null ? p.tenantId() : 1L, p != null ? p.userId() : 1L, false));
+    }
+
+    /** 8B. 手动同步/刷新房产政策与销冠话术 RAG 知识库 */
+    @PostMapping("/knowledge/sync")
+    @RequirePermission("biz_real_estate:query")
+    public ApiResponse<KnowledgeStatusResponse> syncKnowledgeBase() {
+        AuthPrincipal p = AuthContext.get();
+        return ApiResponse.success(knowledgeRagBridge.ensureDefaultKnowledgeBase(
+                p != null ? p.tenantId() : 1L, p != null ? p.userId() : 1L, true));
+    }
+
+    /** 8C. 房产政策、竞品与话术 RAG 检索 */
+    @GetMapping("/knowledge/search")
+    @RequirePermission("biz_real_estate:query")
+    public ApiResponse<List<RagCitationItem>> searchKnowledge(
+            @RequestParam("q") String q,
+            @RequestParam(value = "topK", defaultValue = "4") int topK) {
+        AuthPrincipal p = AuthContext.get();
+        return ApiResponse.success(knowledgeRagBridge.retrieve(
+                p != null ? p.tenantId() : 1L, p != null ? p.userId() : 1L, q, topK));
     }
 }

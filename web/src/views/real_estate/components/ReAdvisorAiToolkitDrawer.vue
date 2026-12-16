@@ -1,26 +1,37 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import {
   applyAdvisorCrmSync,
+  executeAdvisorAgent,
   generateAdvisorProposalCard,
   getAdvisorBattleCard,
+  getReKnowledgeStatus,
+  listAdvisorAgentHistory,
+  planAdvisorAgent,
   previewAdvisorCrmSync,
   runAdvisorCallRoleplay,
-  runAdvisorReplyCopilot,
   runAdvisorReplyCopilotScreenshot,
+  streamAdvisorReplyCopilot,
+  syncReKnowledgeBase,
   type AdvisorProposalCardResponse,
+  type AgentExecuteResponse,
+  type AgentHistoryItem,
+  type AgentPlanResponse,
   type BattleCardResponse,
   type CallRoleplayResponse,
   type CrmSyncPreferenceCandidate,
   type CrmSyncPreviewResponse,
+  type KnowledgeStatusResponse,
+  type RagCitationItem,
   type ReplyCopilotResponse
 } from "@/api/modules/real-estate-advisor-ai";
 import ReSalesPosterDialog, { type PosterPayload } from "./ReSalesPosterDialog.vue";
 import { getLatestOpportunityShare } from "@/api/modules/real-estate-commercial";
 import { useAuthStore } from "@/stores/modules/auth";
 
-export type AdvisorAiTab = "battle" | "reply" | "crm" | "proposal" | "roleplay";
+export type AdvisorAiTab = "agent" | "battle" | "reply" | "crm" | "proposal" | "roleplay";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -35,10 +46,144 @@ const emit = defineEmits<{
   synced: [];
 }>();
 
+const router = useRouter();
 const authStore = useAuthStore();
-const activeTab = ref<AdvisorAiTab>(props.initialTab || "battle");
+const activeTab = ref<AdvisorAiTab>(props.initialTab || "agent");
 const posterVisible = ref(false);
 const posterPayload = ref<PosterPayload | null>(null);
+
+// ==================== 0. 企业房产知识库 RAG 状态 ====================
+const kbStatus = ref<KnowledgeStatusResponse | null>(null);
+const kbSyncing = ref(false);
+async function loadKbStatus() {
+  try {
+    kbStatus.value = await getReKnowledgeStatus();
+  } catch {
+    // ignore
+  }
+}
+async function handleSyncKb() {
+  kbSyncing.value = true;
+  try {
+    kbStatus.value = await syncReKnowledgeBase();
+    ElMessage.success(kbStatus.value.message || "房产政策与话术知识库已同步");
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || "同步知识库失败");
+  } finally {
+    kbSyncing.value = false;
+  }
+}
+
+// ==================== 0B. 一句话 Tool-Calling 自主执行 Agent ====================
+const agentInput = ref("");
+const agentPlanning = ref(false);
+const agentExecuting = ref(false);
+const agentPlan = ref<AgentPlanResponse | null>(null);
+const agentReceipt = ref<AgentExecuteResponse | null>(null);
+const agentHistory = ref<AgentHistoryItem[]>([]);
+const voiceListening = ref(false);
+let speechRec: any = null;
+
+const agentExamples = [
+  "张先生刚微信说预算提到220万，想这周六下午3点看118平三房，帮我更新需求、匹配房源、安排带看并拟好确认微信",
+  "新建客户王女士 13812345678，预算180-230万刚需三房，明天上午10点回访并查一下首付契税政策",
+  "刚通完电话客户接受总价但担心临路噪音和首付压力，帮我记跟进、查政策与隔音话术并约周日上午10点复看"
+];
+
+function toggleVoiceDictation() {
+  const SpeechCtor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+  if (!SpeechCtor) {
+    ElMessage.info("当前浏览器不支持网页语音识别，可直接粘贴语音转文字或打字输入");
+    return;
+  }
+  if (voiceListening.value && speechRec) {
+    speechRec.stop();
+    voiceListening.value = false;
+    return;
+  }
+  speechRec = new SpeechCtor();
+  speechRec.lang = "zh-CN";
+  speechRec.continuous = false;
+  speechRec.interimResults = false;
+  speechRec.onresult = (event: any) => {
+    const transcript = event?.results?.[0]?.[0]?.transcript || "";
+    if (transcript) {
+      agentInput.value = agentInput.value ? `${agentInput.value} ${transcript}` : transcript;
+    }
+  };
+  speechRec.onerror = () => {
+    voiceListening.value = false;
+    ElMessage.warning("语音识别未捕获到清晰音频，请重试或直接输入文字");
+  };
+  speechRec.onend = () => {
+    voiceListening.value = false;
+  };
+  voiceListening.value = true;
+  speechRec.start();
+}
+
+async function loadAgentHistory() {
+  try {
+    agentHistory.value = await listAdvisorAgentHistory();
+  } catch {
+    // ignore
+  }
+}
+
+async function runAgentPlan() {
+  if (!agentInput.value.trim()) {
+    ElMessage.warning("请输入一句话业务指令");
+    return;
+  }
+  agentPlanning.value = true;
+  agentReceipt.value = null;
+  try {
+    agentPlan.value = await planAdvisorAgent({
+      instruction: agentInput.value.trim(),
+      opportunityId: props.opportunityId
+    });
+    void loadAgentHistory();
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || "解析 AI 代办指令失败");
+  } finally {
+    agentPlanning.value = false;
+  }
+}
+
+async function runAgentExecute() {
+  if (!agentPlan.value) return;
+  const checked = agentPlan.value.actions.filter((a) => a.selected);
+  if (!checked.length) {
+    ElMessage.warning("请至少勾选一项要执行的动作");
+    return;
+  }
+  agentExecuting.value = true;
+  try {
+    agentReceipt.value = await executeAdvisorAgent({
+      planId: agentPlan.value.planId,
+      opportunityId: agentPlan.value.resolvedOpportunityId ?? props.opportunityId,
+      actions: agentPlan.value.actions.map((a) => ({
+        actionId: a.actionId,
+        toolType: a.toolType,
+        selected: a.selected,
+        params: a.params
+      }))
+    });
+    ElMessage.success(agentReceipt.value.summary);
+    emit("synced");
+    void loadAgentHistory();
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || "执行 AI 代办失败");
+  } finally {
+    agentExecuting.value = false;
+  }
+}
+
+function jumpFromReceipt(path?: string) {
+  if (!path) return;
+  emit("update:modelValue", false);
+  void router.push(path);
+}
 
 async function openProposalPoster() {
   if (!propData.value) return;
@@ -118,8 +263,14 @@ async function loadBattleCard(refresh = false) {
   }
 }
 
-// ==================== 2. 事中·微信/谈单秒回外挂 ====================
+// ==================== 2. 事中·微信/谈单秒回外挂（SSE 实时流式 + 企业知识库 RAG） ====================
 const replyLoading = ref(false);
+const replyStreaming = ref(false);
+const replyStreamStage = ref("");
+const replyStreamText = ref("");
+const replyStreamCitations = ref<RagCitationItem[]>([]);
+let replyAbort: AbortController | null = null;
+
 const replyMode = ref<"text" | "screenshot">("text");
 const replyScene = ref("WECHAT");
 const replyInput = ref("");
@@ -129,9 +280,25 @@ const replyData = ref<ReplyCopilotResponse | null>(null);
 
 const replyQuickSamples = [
   "隔壁盘同面积便宜30万，你们凭啥这么贵？",
-  "我回家跟老婆商量下，这周末不一定有空去看房。",
-  "5号楼靠主路晚上会不会太吵？首付230万压力有点大。"
+  "现在首套首付最低多少？118平契税交几个点？",
+  "5号楼靠主路晚上会不会太吵？我回家跟老婆商量下。"
 ];
+
+function stopReplyStream() {
+  if (replyAbort) {
+    replyAbort.abort();
+    replyAbort = null;
+  }
+  replyStreaming.value = false;
+  replyLoading.value = false;
+}
+
+onBeforeUnmount(() => {
+  stopReplyStream();
+  if (speechRec) {
+    try { speechRec.stop(); } catch { /* ignore */ }
+  }
+});
 
 function onPickReplyImage(ev: Event) {
   const input = ev.target as HTMLInputElement;
@@ -145,33 +312,81 @@ function onPickReplyImage(ev: Event) {
 }
 
 async function runReplyCopilot() {
-  replyLoading.value = true;
-  try {
-    if (replyMode.value === "screenshot") {
-      if (!replyImageFile.value) {
-        ElMessage.warning("请先上传客户发来的微信截图");
-        return;
-      }
+  stopReplyStream();
+  if (replyMode.value === "screenshot") {
+    if (!replyImageFile.value) {
+      ElMessage.warning("请先上传客户发来的微信截图");
+      return;
+    }
+    replyLoading.value = true;
+    try {
       const fd = new FormData();
       fd.append("file", replyImageFile.value);
       if (props.opportunityId) fd.append("opportunityId", String(props.opportunityId));
       fd.append("scene", replyScene.value);
       replyData.value = await runAdvisorReplyCopilotScreenshot(fd);
-    } else {
-      if (!replyInput.value.trim()) {
-        ElMessage.warning("请粘贴或输入客户刚刚发来的原话");
-        return;
-      }
-      replyData.value = await runAdvisorReplyCopilot({
+      replyStreamCitations.value = replyData.value?.ragCitations || [];
+    } catch (e: any) {
+      ElMessage.error(e?.response?.data?.message || e?.message || "生成秒回建议失败");
+    } finally {
+      replyLoading.value = false;
+    }
+    return;
+  }
+
+  if (!replyInput.value.trim()) {
+    ElMessage.warning("请粘贴或输入客户刚刚发来的原话");
+    return;
+  }
+
+  replyStreaming.value = true;
+  replyLoading.value = true;
+  replyStreamStage.value = "正在连接 AI 流式引擎并检索企业房产知识库…";
+  replyStreamText.value = "";
+  replyStreamCitations.value = [];
+  replyData.value = null;
+  replyAbort = new AbortController();
+
+  try {
+    await streamAdvisorReplyCopilot(
+      {
         opportunityId: props.opportunityId,
         customerMessage: replyInput.value.trim(),
         scene: replyScene.value
-      });
-    }
+      },
+      {
+        onStatus: (p) => {
+          if (p?.message) replyStreamStage.value = p.message;
+        },
+        onCitations: (p) => {
+          replyStreamCitations.value = (p?.citations || []) as RagCitationItem[];
+        },
+        onDelta: (chunk) => {
+          replyStreamText.value += chunk;
+        },
+        onResult: (res) => {
+          replyData.value = res;
+          if (res?.ragCitations?.length) {
+            replyStreamCitations.value = res.ragCitations;
+          }
+        },
+        onError: (msg) => {
+          ElMessage.error(msg || "流式生成中断");
+        },
+        onDone: () => {
+          replyStreamStage.value = "";
+        }
+      },
+      replyAbort.signal
+    );
   } catch (e: any) {
-    ElMessage.error(e?.response?.data?.message || e?.message || "生成秒回建议失败");
+    if (e?.name !== "AbortError") {
+      ElMessage.error(e?.message || "流式生成回复失败");
+    }
   } finally {
+    replyStreaming.value = false;
     replyLoading.value = false;
+    replyAbort = null;
   }
 }
 
@@ -330,7 +545,10 @@ async function sendRoleplayTurn() {
 }
 
 function triggerTabLoad(tab: AdvisorAiTab) {
-  if (tab === "battle" && props.opportunityId && battleData.value?.opportunityId !== props.opportunityId) {
+  if (!kbStatus.value) void loadKbStatus();
+  if (tab === "agent") {
+    void loadAgentHistory();
+  } else if (tab === "battle" && props.opportunityId && battleData.value?.opportunityId !== props.opportunityId) {
     void loadBattleCard(false);
   } else if (tab === "crm" && props.opportunityId && crmPreview.value?.opportunityId !== props.opportunityId) {
     void loadCrmSyncPreview();
@@ -344,8 +562,11 @@ function triggerTabLoad(tab: AdvisorAiTab) {
 watch(
   () => [props.modelValue, props.initialTab, props.opportunityId, props.callId] as const,
   ([open, tab]) => {
-    if (!open) return;
-    const nextTab: AdvisorAiTab = tab || (props.opportunityId ? "battle" : "reply");
+    if (!open) {
+      stopReplyStream();
+      return;
+    }
+    const nextTab: AdvisorAiTab = tab || (props.opportunityId ? "battle" : "agent");
     activeTab.value = nextTab;
     triggerTabLoad(nextTab);
   }
@@ -365,20 +586,184 @@ watch(activeTab, (t) => {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="tk-root">
-      <!-- 顶部极简 5 模式切换 -->
+      <!-- 顶部企业知识库 RAG 挂载状态条 -->
+      <div class="kb-bar">
+        <div class="kb-bar__left">
+          <span class="kb-dot" :class="kbStatus?.ready ? 'on' : ''" />
+          <span class="kb-bar__txt">
+            {{
+              kbStatus?.ready
+                ? `已挂载企业 RAG 知识库「${kbStatus.kbName}」（${kbStatus.docCount} 份文档 / ${kbStatus.chunkCount} 知识切片）`
+                : "正在连接企业房产政策与销冠话术知识库…"
+            }}
+          </span>
+        </div>
+        <el-button size="small" link type="primary" :loading="kbSyncing" @click="handleSyncKb">刷新索引</el-button>
+      </div>
+
+      <!-- 顶部 6 模式切换（含全新 一句话 AI 代办 Agent） -->
       <el-segmented
         v-model="activeTab"
         :options="[
-          { label: '30秒战前卡', value: 'battle', disabled: !opportunityId },
+          { label: '一句话AI代办', value: 'agent' },
           { label: '秒回外挂', value: 'reply' },
-          { label: '零打字回写CRM', value: 'crm', disabled: !opportunityId },
+          { label: '30秒战前卡', value: 'battle', disabled: !opportunityId },
+          { label: '零打字回写', value: 'crm', disabled: !opportunityId },
           { label: '算价方案卡', value: 'proposal', disabled: !opportunityId },
-          { label: '真实客户对练', value: 'roleplay' }
+          { label: '实战对练', value: 'roleplay' }
         ]"
       />
 
+      <!-- ==================== 0. 一句话 / 语音 Tool-Calling 自主执行 Agent ==================== -->
+      <div v-if="activeTab === 'agent'" class="tk-pane">
+        <div class="tk-card">
+          <div class="tk-head">
+            <span class="tk-lbl" style="margin: 0">一句话指令 · AI 自动编排并一键落库</span>
+            <el-button
+              size="small"
+              :type="voiceListening ? 'danger' : 'default'"
+              plain
+              @click="toggleVoiceDictation"
+            >
+              {{ voiceListening ? "停止口述…" : "语音口述" }}
+            </el-button>
+          </div>
+          <el-input
+            v-model="agentInput"
+            type="textarea"
+            :rows="3"
+            placeholder="例如：张先生刚说预算提到220万，想这周六下午3点看118平三房，帮我更新需求、匹配房源、安排带看并拟好确认微信…"
+            @keydown.ctrl.enter="runAgentPlan"
+          />
+          <div class="sample-pills">
+            <el-button
+              v-for="(s, idx) in agentExamples"
+              :key="idx"
+              size="small"
+              plain
+              @click="agentInput = s"
+            >
+              场景示例{{ idx + 1 }}
+            </el-button>
+            <el-button
+              type="primary"
+              size="small"
+              style="margin-left: auto"
+              :loading="agentPlanning"
+              @click="runAgentPlan"
+            >
+              解析并生成执行方案
+            </el-button>
+          </div>
+        </div>
+
+        <template v-if="agentPlan">
+          <div class="tk-summary">
+            <div>
+              <div class="tk-title">{{ agentPlan.intentSummary }}</div>
+              <div class="tk-sub">
+                目标客户：{{ agentPlan.resolvedCustomerName }}
+                {{ agentPlan.willCreateNewCustomer ? "（将自动新建客户档案）" : agentPlan.resolvedOpportunityId ? `（机会 #${agentPlan.resolvedOpportunityId}）` : "" }}
+                · 引擎：{{ agentPlan.aiSource }}
+              </div>
+            </div>
+            <el-button
+              type="primary"
+              :loading="agentExecuting"
+              @click="runAgentExecute"
+            >
+              一键确认执行（{{ agentPlan.actions.filter((a) => a.selected).length }} 项）
+            </el-button>
+          </div>
+
+          <!-- 实时匹配到的可售房源 Top3 -->
+          <div v-if="agentPlan.matchedUnits?.length" class="tk-card">
+            <div class="tk-lbl">已实时筛选高匹配可售房源</div>
+            <div v-for="u in agentPlan.matchedUnits" :key="u.unitId" class="unit-row">
+              <div>
+                <strong>{{ u.projectName }} {{ u.unitLabel }}</strong>
+                <span class="tk-sub" style="margin-left: 8px">{{ u.layoutText }} · {{ u.areaSqm || "-" }}㎡ · {{ u.matchReason }}</span>
+              </div>
+              <div style="text-align: right">
+                <strong>{{ fmtWan(u.totalPrice) }}</strong>
+                <div class="tk-sub">15%首付 {{ fmtWan(u.downPaymentEstimate) }} · 月供 ¥{{ Number(u.monthlyEstimate || 0).toLocaleString() }}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 可勾选的 Tool-Calling 动作执行清单 -->
+          <div class="tk-card">
+            <div class="tk-lbl">待确认执行动作清单（勾选后事务落库）</div>
+            <div class="agent-action-list">
+              <div v-for="act in agentPlan.actions" :key="act.actionId" class="agent-action-row">
+                <el-checkbox v-model="act.selected" />
+                <div class="agent-action-body">
+                  <div class="tk-head" style="margin-bottom: 2px">
+                    <strong style="font-size: 13px">{{ act.title }}</strong>
+                    <el-tag size="small" effect="plain">{{ act.toolType }}</el-tag>
+                  </div>
+                  <div class="tk-sub">{{ act.summary }}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 执行回执 -->
+          <div v-if="agentReceipt" class="tk-card is-receipt">
+            <div class="tk-lbl">{{ agentReceipt.summary }}</div>
+            <div class="receipt-list">
+              <div v-for="r in agentReceipt.receipts" :key="r.actionId" class="receipt-row">
+                <span class="badge" :class="r.status === 'SUCCESS' ? 'ok' : r.status === 'FAILED' ? 'bad' : 'warn'">
+                  {{ r.status === "SUCCESS" ? "成功" : r.status === "FAILED" ? "失败" : "跳过" }}
+                </span>
+                <span class="tk-mini" style="flex: 1">{{ r.message }}</span>
+                <el-button v-if="r.jumpPath" size="small" link type="primary" @click="jumpFromReceipt(r.jumpPath)">
+                  查看记录
+                </el-button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 拟好的确认微信话术 -->
+          <div v-if="agentPlan.draftWechatReply" class="tk-card">
+            <div class="tk-head">
+              <span class="tk-lbl" style="margin: 0">已拟好客户确认微信消息</span>
+              <el-button size="small" type="primary" plain @click="copyText(agentPlan.draftWechatReply, '确认微信消息')">一键复制</el-button>
+            </div>
+            <div class="tk-quote">{{ agentPlan.draftWechatReply }}</div>
+          </div>
+
+          <!-- 命中的知识库引用 -->
+          <div v-if="agentPlan.ragCitations?.length" class="tk-card">
+            <div class="tk-lbl">本次引用企业房产知识库依据</div>
+            <div class="rag-cite-list">
+              <div v-for="c in agentPlan.ragCitations" :key="c.citationNo" class="rag-cite-item">
+                <div class="rag-cite-head">
+                  <span class="rag-no">[{{ c.citationNo }}]</span>
+                  <strong>《{{ c.docName }}》</strong>
+                  <span class="tk-sub">P{{ c.pageNo }} · {{ c.sectionTitle }}</span>
+                </div>
+                <div class="rag-cite-excerpt">{{ c.excerpt }}</div>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <div v-if="agentHistory.length" class="tk-card">
+          <div class="tk-lbl">近期 AI 代办记录</div>
+          <div v-for="h in agentHistory.slice(0, 5)" :key="h.planId" class="unit-row">
+            <span class="tk-mini" style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
+              {{ h.instruction }}
+            </span>
+            <span class="badge" :class="h.status === 'EXECUTED' ? 'ok' : h.status === 'FAILED' ? 'bad' : 'warn'">
+              {{ h.status === "EXECUTED" ? "已执行" : h.status === "PARTIAL" ? "部分完成" : "已生成草案" }}
+            </span>
+          </div>
+        </div>
+      </div>
+
       <!-- ==================== 1. 30 秒极速战前简报 ==================== -->
-      <div v-if="activeTab === 'battle'" v-loading="battleLoading" element-loading-text="正在生成30秒战前简报…" class="tk-pane">
+      <div v-else-if="activeTab === 'battle'" v-loading="battleLoading" element-loading-text="正在生成30秒战前简报…" class="tk-pane">
         <template v-if="battleData">
           <div class="tk-summary">
             <div>
@@ -448,12 +833,12 @@ watch(activeTab, (t) => {
         </template>
       </div>
 
-      <!-- ==================== 2. 事中·微信/谈单秒回外挂 ==================== -->
-      <div v-else-if="activeTab === 'reply'" v-loading="replyLoading" element-loading-text="AI 正在结合客户画像生成3版高情商回复…" class="tk-pane">
+      <!-- ==================== 2. 事中·微信/谈单秒回外挂（SSE 流式 + RAG 引用） ==================== -->
+      <div v-else-if="activeTab === 'reply'" class="tk-pane">
         <div class="tk-card">
           <div class="tk-head" style="margin-bottom: 10px">
             <el-radio-group v-model="replyMode" size="small">
-              <el-radio-button value="text">粘贴客户原话</el-radio-button>
+              <el-radio-button value="text">粘贴客户原话（流式）</el-radio-button>
               <el-radio-button value="screenshot">上传微信截图识图</el-radio-button>
             </el-radio-group>
             <el-select v-model="replyScene" size="small" style="width: 118px">
@@ -469,7 +854,7 @@ watch(activeTab, (t) => {
               v-model="replyInput"
               type="textarea"
               :rows="3"
-              placeholder="把客户刚发来的微信砍价、比竞品、嫌噪音或推脱原话贴在这里…"
+              placeholder="把客户刚发来的微信砍价、比竞品、问首付契税、嫌噪音或推脱原话贴在这里…"
             />
             <div class="sample-pills">
               <el-button
@@ -481,8 +866,17 @@ watch(activeTab, (t) => {
               >
                 示例{{ idx + 1 }}
               </el-button>
-              <el-button type="primary" size="small" style="margin-left: auto" :loading="replyLoading" @click="runReplyCopilot">
-                3秒生成3版回复
+              <el-button v-if="replyStreaming" type="danger" plain size="small" style="margin-left: auto" @click="stopReplyStream">
+                停止生成
+              </el-button>
+              <el-button
+                type="primary"
+                size="small"
+                :style="replyStreaming ? '' : 'margin-left: auto'"
+                :loading="replyLoading"
+                @click="runReplyCopilot"
+              >
+                流式生成 3 版回复
               </el-button>
             </div>
           </template>
@@ -496,11 +890,35 @@ watch(activeTab, (t) => {
           </template>
         </div>
 
+        <!-- SSE 流式实时状态与逐字预览 -->
+        <div v-if="replyStreaming || (replyStreamText && !replyData)" class="tk-card is-stream">
+          <div class="tk-head">
+            <span class="tk-lbl" style="margin: 0">{{ replyStreamStage || "AI 正在实时流式输出…" }}</span>
+            <span class="stream-pulse">实时流式</span>
+          </div>
+          <pre class="stream-pre">{{ replyStreamText }}<span v-if="replyStreaming" class="stream-cursor">|</span></pre>
+        </div>
+
+        <!-- 实时命中的企业房产知识库 RAG 引用出处 -->
+        <div v-if="(replyData?.ragCitations?.length || replyStreamCitations.length)" class="tk-card">
+          <div class="tk-lbl">企业房产知识库 RAG 权威依据（杜绝政策幻觉）</div>
+          <div class="rag-cite-list">
+            <div v-for="c in (replyData?.ragCitations?.length ? replyData.ragCitations : replyStreamCitations)" :key="c.citationNo" class="rag-cite-item">
+              <div class="rag-cite-head">
+                <span class="rag-no">[{{ c.citationNo }}]</span>
+                <strong>《{{ c.docName }}》</strong>
+                <span class="tk-sub">P{{ c.pageNo }} · {{ c.sectionTitle }}</span>
+              </div>
+              <div class="rag-cite-excerpt">{{ c.excerpt }}</div>
+            </div>
+          </div>
+        </div>
+
         <template v-if="replyData">
           <div class="tk-card">
             <div class="tk-head">
               <span class="tk-lbl" style="margin: 0">潜台词拆穿 & 雷区提醒</span>
-              <span class="tk-sub">{{ replyData.aiSource.startsWith("LLM:") ? replyData.aiSource.slice(4) : "规则引擎" }}</span>
+              <span class="tk-sub">{{ replyData.aiSource }}</span>
             </div>
             <div class="tk-mini"><span class="k">潜台词</span>{{ replyData.customerSubtext }}</div>
             <div class="tk-mini" style="margin-top: 6px; color: #b91c1c"><span class="k is-bad">千万别回</span>{{ replyData.doNotSay }}</div>
@@ -714,6 +1132,20 @@ watch(activeTab, (t) => {
             </div>
           </div>
 
+          <div v-if="rpData.ragCitations?.length" class="tk-card">
+            <div class="tk-lbl">本轮引用的企业知识库话术依据</div>
+            <div class="rag-cite-list">
+              <div v-for="c in rpData.ragCitations" :key="c.citationNo" class="rag-cite-item">
+                <div class="rag-cite-head">
+                  <span class="rag-no">[{{ c.citationNo }}]</span>
+                  <strong>《{{ c.docName }}》</strong>
+                  <span class="tk-sub">P{{ c.pageNo }} · {{ c.sectionTitle }}</span>
+                </div>
+                <div class="rag-cite-excerpt">{{ c.excerpt }}</div>
+              </div>
+            </div>
+          </div>
+
           <div class="rp-composer">
             <el-input
               v-model="rpInput"
@@ -788,4 +1220,31 @@ watch(activeTab, (t) => {
 .rp-bubble { padding: 9px 12px; border-radius: 8px; font-size: 13px; line-height: 1.55; background: #fff; border: 1px solid #e2e8f0; }
 .rp-row.is-adv .rp-bubble { background: #dcfce7; border-color: #bbf7d0; }
 .rp-composer { display: flex; gap: 8px; align-items: flex-end; }
+.kb-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 12px; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 8px; font-size: 12px; color: #0369a1;
+}
+.kb-bar__left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.kb-bar__txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-dot { width: 7px; height: 7px; border-radius: 50%; background: #94a3b8; flex-shrink: 0; }
+.kb-dot.on { background: #10b981; }
+.agent-action-list { display: flex; flex-direction: column; gap: 8px; }
+.agent-action-row {
+  display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px;
+  background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
+}
+.agent-action-body { flex: 1; min-width: 0; }
+.tk-card.is-receipt { background: #f0fdf4; border-color: #bbf7d0; }
+.receipt-list { display: flex; flex-direction: column; gap: 6px; }
+.receipt-row { display: flex; align-items: center; gap: 8px; }
+.tk-card.is-stream { background: #f8fafc; border-color: #bfdbfe; }
+.stream-pulse { font-size: 11px; font-weight: 600; color: #1677ff; background: #eff6ff; padding: 2px 8px; border-radius: 99px; }
+.stream-pre { margin: 0; white-space: pre-wrap; font-family: inherit; font-size: 13px; line-height: 1.65; color: #0f172a; }
+.stream-cursor { display: inline-block; margin-left: 2px; color: #1677ff; animation: blink 1s step-end infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.rag-cite-list { display: flex; flex-direction: column; gap: 8px; }
+.rag-cite-item { padding: 8px 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-left: 3px solid #1677ff; border-radius: 6px; }
+.rag-cite-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: #0f172a; }
+.rag-no { font-weight: 700; color: #1677ff; }
+.rag-cite-excerpt { margin-top: 4px; font-size: 12px; color: #475569; line-height: 1.55; }
 </style>

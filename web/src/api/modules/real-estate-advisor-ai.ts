@@ -1,5 +1,26 @@
 import { http } from "@/api/http";
 import type { ApiResponse } from "@/types/http";
+import { streamRealEstateSse, type RealEstateSseHandlers } from "@/utils/re-sse";
+
+export interface RagCitationItem {
+  citationNo: number;
+  docName: string;
+  kbName: string;
+  pageNo: number;
+  sectionTitle: string;
+  excerpt: string;
+  score: number;
+}
+
+export interface KnowledgeStatusResponse {
+  ready: boolean;
+  kbId?: number;
+  kbCode: string;
+  kbName: string;
+  docCount: number;
+  chunkCount: number;
+  message: string;
+}
 
 export interface ReplyOption {
   styleKey: string;
@@ -19,6 +40,7 @@ export interface ReplyCopilotResponse {
   replies: ReplyOption[];
   competitorCounterCard: string[];
   aiSource: string;
+  ragCitations?: RagCitationItem[];
 }
 
 export interface CrmSyncPreferenceCandidate {
@@ -201,6 +223,74 @@ export interface CallRoleplayResponse {
   championCounterScript: string;
   history: CallRoleplayTurn[];
   aiSource: string;
+  ragCitations?: RagCitationItem[];
+}
+
+export interface AgentMatchedUnit {
+  unitId: number;
+  projectId: number;
+  projectCode: string;
+  projectName: string;
+  unitLabel: string;
+  layoutText: string;
+  areaSqm?: number;
+  totalPrice?: number;
+  downPaymentEstimate?: number;
+  monthlyEstimate?: number;
+  matchReason: string;
+}
+
+export interface AgentActionProposal {
+  actionId: string;
+  toolType: string;
+  title: string;
+  summary: string;
+  selected: boolean;
+  riskLevel: string;
+  params: Record<string, any>;
+}
+
+export interface AgentPlanResponse {
+  planId?: number;
+  instruction: string;
+  intentSummary: string;
+  resolvedOpportunityId?: number;
+  resolvedCustomerName: string;
+  willCreateNewCustomer: boolean;
+  matchedUnits: AgentMatchedUnit[];
+  actions: AgentActionProposal[];
+  draftWechatReply: string;
+  ragCitations: RagCitationItem[];
+  aiSource: string;
+}
+
+export interface AgentActionReceipt {
+  actionId: string;
+  toolType: string;
+  status: "SUCCESS" | "SKIPPED" | "FAILED" | string;
+  message: string;
+  targetId?: number;
+  jumpPath?: string;
+}
+
+export interface AgentExecuteResponse {
+  planId?: number;
+  opportunityId?: number;
+  succeededCount: number;
+  failedCount: number;
+  skippedCount: number;
+  receipts: AgentActionReceipt[];
+  summary: string;
+}
+
+export interface AgentHistoryItem {
+  planId: number;
+  opportunityId?: number;
+  instruction: string;
+  status: string;
+  aiSource: string;
+  createdAt?: string;
+  executedAt?: string;
 }
 
 export async function runAdvisorReplyCopilot(payload: {
@@ -280,4 +370,64 @@ export async function runAdvisorCallRoleplay(payload: {
     { timeout: 90000 }
   );
   return res.data.data;
+}
+
+export async function streamAdvisorReplyCopilot(
+  payload: { opportunityId?: number; customerMessage: string; scene?: string },
+  handlers: RealEstateSseHandlers<ReplyCopilotResponse>,
+  signal?: AbortSignal
+): Promise<void> {
+  await streamRealEstateSse<ReplyCopilotResponse>(
+    "/api/real-estate/ai/advisor/reply-copilot/stream",
+    payload,
+    handlers,
+    signal
+  );
+}
+
+export async function planAdvisorAgent(payload: {
+  instruction: string;
+  opportunityId?: number;
+}): Promise<AgentPlanResponse> {
+  const res = await http.post<ApiResponse<AgentPlanResponse>>(
+    "/real-estate/ai/advisor/agent/plan",
+    payload,
+    { timeout: 90000 }
+  );
+  return res.data.data;
+}
+
+export async function executeAdvisorAgent(payload: {
+  planId?: number;
+  opportunityId?: number;
+  actions: Array<{ actionId: string; toolType: string; selected: boolean; params: Record<string, any> }>;
+}): Promise<AgentExecuteResponse> {
+  const res = await http.post<ApiResponse<AgentExecuteResponse>>(
+    "/real-estate/ai/advisor/agent/execute",
+    payload,
+    { timeout: 45000 }
+  );
+  return res.data.data;
+}
+
+export async function listAdvisorAgentHistory(): Promise<AgentHistoryItem[]> {
+  const res = await http.get<ApiResponse<AgentHistoryItem[]>>("/real-estate/ai/advisor/agent/history");
+  return res.data.data || [];
+}
+
+export async function getReKnowledgeStatus(): Promise<KnowledgeStatusResponse> {
+  const res = await http.get<ApiResponse<KnowledgeStatusResponse>>("/real-estate/ai/advisor/knowledge/status");
+  return res.data.data;
+}
+
+export async function syncReKnowledgeBase(): Promise<KnowledgeStatusResponse> {
+  const res = await http.post<ApiResponse<KnowledgeStatusResponse>>("/real-estate/ai/advisor/knowledge/sync");
+  return res.data.data;
+}
+
+export async function searchReKnowledge(q: string, topK = 4): Promise<RagCitationItem[]> {
+  const res = await http.get<ApiResponse<RagCitationItem[]>>("/real-estate/ai/advisor/knowledge/search", {
+    params: { q, topK }
+  });
+  return res.data.data || [];
 }

@@ -7,6 +7,27 @@ import java.util.List;
 public final class ReAdvisorAiDtos {
     private ReAdvisorAiDtos() {}
 
+    // ==================== 0. 企业知识库 RAG 引用出处 ====================
+    public record RagCitationItem(
+            int citationNo,
+            String docName,
+            String kbName,
+            int pageNo,
+            String sectionTitle,
+            String excerpt,
+            double score
+    ) {}
+
+    public record KnowledgeStatusResponse(
+            boolean ready,
+            Long kbId,
+            String kbCode,
+            String kbName,
+            int docCount,
+            int chunkCount,
+            String message
+    ) {}
+
     // ==================== 1. 事中·微信/谈单秒回外挂 (Live Reply Copilot) ====================
     public record ReplyCopilotRequest(
             Long opportunityId,
@@ -31,8 +52,17 @@ public final class ReAdvisorAiDtos {
             String doNotSay,
             List<ReplyOption> replies,
             List<String> competitorCounterCard,
-            String aiSource
-    ) {}
+            String aiSource,
+            List<RagCitationItem> ragCitations
+    ) {
+        public ReplyCopilotResponse(
+                Long logId, Long opportunityId, String customerName, String scene,
+                String customerMessage, String customerSubtext, String doNotSay,
+                List<ReplyOption> replies, List<String> competitorCounterCard, String aiSource) {
+            this(logId, opportunityId, customerName, scene, customerMessage, customerSubtext,
+                    doNotSay, replies, competitorCounterCard, aiSource, List.of());
+        }
+    }
 
     // ==================== 2. 事后·零打字一键回写 CRM 档案与待办 ====================
     public record CrmSyncPreferenceCandidate(
@@ -231,6 +261,103 @@ public final class ReAdvisorAiDtos {
             List<String> coachGaps,
             String championCounterScript,
             List<CallRoleplayTurn> history,
+            String aiSource,
+            List<RagCitationItem> ragCitations
+    ) {
+        public CallRoleplayResponse(
+                Long sessionId, Long callId, Long opportunityId, String personaTitle, String scenarioBrief,
+                String originalWeakQuote, String targetObjection, int roundNo, String buyerReply,
+                int coachScore, boolean passed, List<String> coachGoodPoints, List<String> coachGaps,
+                String championCounterScript, List<CallRoleplayTurn> history, String aiSource) {
+            this(sessionId, callId, opportunityId, personaTitle, scenarioBrief, originalWeakQuote,
+                    targetObjection, roundNo, buyerReply, coachScore, passed, coachGoodPoints,
+                    coachGaps, championCounterScript, history, aiSource, List.of());
+        }
+    }
+
+    // ==================== 7. 顾问侧「一句话 Tool-Calling 自主执行 Agent」 ====================
+    public record AgentPlanRequest(
+            String instruction,
+            Long opportunityId
+    ) {}
+
+    public record AgentMatchedUnit(
+            Long unitId,
+            Long projectId,
+            String projectCode,
+            String projectName,
+            String unitLabel,
+            String layoutText,
+            BigDecimal areaSqm,
+            BigDecimal totalPrice,
+            BigDecimal downPaymentEstimate,
+            BigDecimal monthlyEstimate,
+            String matchReason
+    ) {}
+
+    public record AgentActionProposal(
+            String actionId,
+            String toolType,
+            String title,
+            String summary,
+            boolean selected,
+            String riskLevel,
+            java.util.Map<String, Object> params
+    ) {}
+
+    public record AgentPlanResponse(
+            Long planId,
+            String instruction,
+            String intentSummary,
+            Long resolvedOpportunityId,
+            String resolvedCustomerName,
+            boolean willCreateNewCustomer,
+            List<AgentMatchedUnit> matchedUnits,
+            List<AgentActionProposal> actions,
+            String draftWechatReply,
+            List<RagCitationItem> ragCitations,
             String aiSource
+    ) {}
+
+    public record AgentActionExecuteItem(
+            String actionId,
+            String toolType,
+            boolean selected,
+            java.util.Map<String, Object> params
+    ) {}
+
+    public record AgentExecuteRequest(
+            Long planId,
+            Long opportunityId,
+            List<AgentActionExecuteItem> actions
+    ) {}
+
+    public record AgentActionReceipt(
+            String actionId,
+            String toolType,
+            String status,
+            String message,
+            Long targetId,
+            String jumpPath
+    ) {}
+
+    public record AgentExecuteResponse(
+            Long planId,
+            Long opportunityId,
+            int succeededCount,
+            int failedCount,
+            int skippedCount,
+            List<AgentActionReceipt> receipts,
+            String summary
+    ) {}
+
+    public record AgentHistoryItem(
+            Long planId,
+            Long opportunityId,
+            String instruction,
+            String status,
+            String aiSource,
+            LocalDateTime createdAt,
+            LocalDateTime executedAt
     ) {}
 }

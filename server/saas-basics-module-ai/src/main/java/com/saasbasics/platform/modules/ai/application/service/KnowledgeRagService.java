@@ -9,6 +9,7 @@ import com.saasbasics.platform.common.exception.BizException;
 import com.saasbasics.platform.common.file.PlatformFileStorageGateway;
 import org.springframework.beans.factory.annotation.Autowired;
 import com.saasbasics.platform.modules.ai.api.AiGatewayFacade;
+import com.saasbasics.platform.modules.ai.api.AiKnowledgeFacade;
 import com.saasbasics.platform.modules.ai.application.dto.AiPlatformDtos.DocumentReviewRequest;
 import com.saasbasics.platform.modules.ai.application.dto.AiPlatformDtos.DocumentReviewResponse;
 import com.saasbasics.platform.modules.ai.application.dto.AiPlatformDtos.DocumentRiskItemDTO;
@@ -52,7 +53,7 @@ import org.springframework.web.multipart.MultipartFile;
  * grounded Q&A with exact source citations, and Contract/Tender compliance review.
  */
 @Service
-public class KnowledgeRagService {
+public class KnowledgeRagService implements AiKnowledgeFacade {
 
     private static final Pattern NUMBER_PERCENT = Pattern.compile("(\\d{1,3})\\s*%");
     private static final Pattern NUMBER_DAYS = Pattern.compile("(\\d{1,4})\\s*(?:天|个工作日|日)");
@@ -588,6 +589,224 @@ public class KnowledgeRagService {
         } catch (Exception e) {
             return "[]";
         }
+    }
+
+    @Override
+    public List<KnowledgeHit> search(Long tenantId, String query, List<String> categoriesOrKbCodes, int topK) {
+        KnowledgeBaseMapper kbMapper = kbMapperProvider.getIfAvailable();
+        KnowledgeChunkMapper chunkMapper = chunkMapperProvider.getIfAvailable();
+        KnowledgeDocMapper docMapper = docMapperProvider.getIfAvailable();
+        if (kbMapper == null || chunkMapper == null || docMapper == null || query == null || query.isBlank()) {
+            return List.of();
+        }
+        long safeTenantId = tenantId != null && tenantId > 0 ? tenantId : currentTenantId();
+        int safeTopK = Math.min(Math.max(1, topK), 10);
+
+        List<KnowledgeBaseEntity> tenantKbs = kbMapper.selectList(new LambdaQueryWrapper<KnowledgeBaseEntity>()
+                .eq(KnowledgeBaseEntity::getTenantId, safeTenantId)
+                .eq(KnowledgeBaseEntity::getDeleted, 0)
+                .eq(KnowledgeBaseEntity::getStatus, "ENABLED"));
+        if (tenantKbs.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, KnowledgeBaseEntity> kbById = new HashMap<>();
+        List<Long> targetKbIds = new ArrayList<>();
+        boolean filterRequested = categoriesOrKbCodes != null && !categoriesOrKbCodes.isEmpty();
+        for (KnowledgeBaseEntity kb : tenantKbs) {
+            kbById.put(kb.getId(), kb);
+            if (!filterRequested) {
+                targetKbIds.add(kb.getId());
+            } else {
+                String cat = kb.getCategory() != null ? kb.getCategory().toUpperCase(Locale.ROOT) : "";
+                String code = kb.getKbCode() != null ? kb.getKbCode().toLowerCase(Locale.ROOT) : "";
+                boolean matched = categoriesOrKbCodes.stream().anyMatch(f ->
+                        f != null && (cat.equalsIgnoreCase(f) || code.equalsIgnoreCase(f) || code.contains(f.toLowerCase(Locale.ROOT))));
+                if (matched) {
+                    targetKbIds.add(kb.getId());
+                }
+            }
+        }
+        if (targetKbIds.isEmpty()) {
+            targetKbIds = tenantKbs.stream().map(KnowledgeBaseEntity::getId).toList();
+        }
+
+        List<KnowledgeChunkEntity> chunkRows = chunkMapper.selectList(new LambdaQueryWrapper<KnowledgeChunkEntity>()
+                .eq(KnowledgeChunkEntity::getTenantId, safeTenantId)
+                .eq(KnowledgeChunkEntity::getDeleted, 0)
+                .in(KnowledgeChunkEntity::getKbId, targetKbIds)
+                .last("LIMIT 600"));
+        if (chunkRows.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, KnowledgeDocEntity> docById = new HashMap<>();
+        docMapper.selectList(new LambdaQueryWrapper<KnowledgeDocEntity>()
+                        .eq(KnowledgeDocEntity::getTenantId, safeTenantId)
+                        .eq(KnowledgeDocEntity::getDeleted, 0)
+                        .in(KnowledgeDocEntity::getKbId, targetKbIds))
+                .forEach(d -> docById.put(d.getId(), d));
+
+        List<ChunkCandidate> candidates = chunkRows.stream()
+                .map(c -> {
+                    KnowledgeDocEntity doc = docById.get(c.getDocId());
+                    String docName = doc != null && doc.getDocName() != null ? doc.getDocName() : ("企业文档#" + c.getDocId());
+                    return new ChunkCandidate(
+                            c.getId(),
+                            c.getDocId(),
+                            docName,
+                            c.getChunkIndex() != null ? c.getChunkIndex() : 0,
+                            c.getPageNo() != null ? c.getPageNo() : 1,
+                            c.getSectionTitle() != null ? c.getSectionTitle() : "正文",
+                            c.getContent(),
+                            parseVector(c.getEmbeddingJson())
+                    );
+                })
+                .toList();
+
+        List<RankedChunk> ranked = HybridRagScoring.rankHybrid(query, candidates, safeTopK);
+        List<KnowledgeHit> hits = new ArrayList<>(ranked.size());
+        for (int i = 0; i < ranked.size(); i++) {
+            RankedChunk r = ranked.get(i);
+            KnowledgeDocEntity doc = docById.get(r.chunk().docId());
+            KnowledgeBaseEntity kb = doc != null ? kbById.get(doc.getKbId()) : null;
+            String excerpt = r.chunk().content();
+            if (excerpt.length() > 280) {
+                excerpt = excerpt.substring(0, 280) + "…";
+            }
+            hits.add(new KnowledgeHit(
+                    i + 1,
+                    r.chunk().chunkId(),
+                    r.chunk().docId(),
+                    r.chunk().docName(),
+                    kb != null ? kb.getKbName() : "企业知识库",
+                    kb != null ? kb.getCategory() : "GENERAL",
+                    r.chunk().pageNo(),
+                    r.chunk().sectionTitle(),
+                    excerpt,
+                    Math.round(r.rrfScore() * 1000.0) / 1000.0
+            ));
+        }
+        return hits;
+    }
+
+    @Override
+    @Transactional
+    public KnowledgeBaseStatus ensureKnowledgeBaseWithDocs(
+            Long tenantId,
+            Long operatorUserId,
+            String kbCode,
+            String kbName,
+            String category,
+            String remark,
+            List<KnowledgeSeedDoc> seedDocs
+    ) {
+        KnowledgeBaseMapper kbMapper = kbMapperProvider.getIfAvailable();
+        KnowledgeDocMapper docMapper = docMapperProvider.getIfAvailable();
+        KnowledgeChunkMapper chunkMapper = chunkMapperProvider.getIfAvailable();
+        if (kbMapper == null || docMapper == null || chunkMapper == null) {
+            return new KnowledgeBaseStatus(null, kbCode, kbName, 0, 0);
+        }
+        long safeTenantId = tenantId != null && tenantId > 0 ? tenantId : currentTenantId();
+        long safeUserId = operatorUserId != null && operatorUserId > 0 ? operatorUserId : currentUserId();
+
+        KnowledgeBaseEntity kb = kbMapper.selectOne(new LambdaQueryWrapper<KnowledgeBaseEntity>()
+                .eq(KnowledgeBaseEntity::getTenantId, safeTenantId)
+                .eq(KnowledgeBaseEntity::getKbCode, kbCode)
+                .eq(KnowledgeBaseEntity::getDeleted, 0)
+                .last("LIMIT 1"));
+        if (kb == null) {
+            kb = new KnowledgeBaseEntity();
+            kb.setTenantId(safeTenantId);
+            kb.setKbCode(kbCode);
+            kb.setKbName(kbName);
+            kb.setCategory(category != null ? category : "REAL_ESTATE");
+            kb.setEmbeddingModel("hybrid-bm25-bge");
+            kb.setChunkSize(480);
+            kb.setChunkOverlap(80);
+            kb.setDocCount(0);
+            kb.setChunkCount(0);
+            kb.setStatus("ENABLED");
+            kb.setRemark(remark);
+            kb.setCreatedBy(safeUserId);
+            kb.setUpdatedBy(safeUserId);
+            kb.setCreatedAt(LocalDateTime.now());
+            kb.setUpdatedAt(LocalDateTime.now());
+            kb.setDeleted(0);
+            kbMapper.insert(kb);
+        }
+
+        if (seedDocs != null && !seedDocs.isEmpty()) {
+            List<KnowledgeDocEntity> existingDocs = docMapper.selectList(new LambdaQueryWrapper<KnowledgeDocEntity>()
+                    .eq(KnowledgeDocEntity::getTenantId, safeTenantId)
+                    .eq(KnowledgeDocEntity::getKbId, kb.getId())
+                    .eq(KnowledgeDocEntity::getDeleted, 0));
+            java.util.Set<String> existingNames = existingDocs.stream()
+                    .map(KnowledgeDocEntity::getDocName)
+                    .filter(java.util.Objects::nonNull)
+                    .collect(java.util.stream.Collectors.toSet());
+
+            int chunkSize = kb.getChunkSize() != null ? kb.getChunkSize() : 480;
+            int overlap = kb.getChunkOverlap() != null ? kb.getChunkOverlap() : 80;
+
+            for (KnowledgeSeedDoc seed : seedDocs) {
+                if (seed == null || seed.docName() == null || seed.content() == null || existingNames.contains(seed.docName())) {
+                    continue;
+                }
+                String rawText = seed.content().trim();
+                String summary = rawText.replaceAll("\\s+", " ");
+                if (summary.length() > 160) summary = summary.substring(0, 160) + "…";
+                List<TextChunk> chunks = HybridRagScoring.splitIntoChunks(rawText, chunkSize, overlap);
+
+                KnowledgeDocEntity doc = new KnowledgeDocEntity();
+                doc.setTenantId(safeTenantId);
+                doc.setKbId(kb.getId());
+                doc.setDocName(seed.docName());
+                doc.setFileType(seed.fileType() != null ? seed.fileType() : "MD");
+                doc.setFileSize((long) rawText.length());
+                doc.setParseStatus("INDEXED");
+                doc.setChunkCount(chunks.size());
+                doc.setCharCount(rawText.length());
+                doc.setSummary(summary);
+                doc.setRawText(rawText);
+                doc.setCreatedBy(safeUserId);
+                doc.setUpdatedBy(safeUserId);
+                doc.setCreatedAt(LocalDateTime.now());
+                doc.setUpdatedAt(LocalDateTime.now());
+                doc.setDeleted(0);
+                docMapper.insert(doc);
+
+                for (TextChunk tc : chunks) {
+                    KnowledgeChunkEntity ce = new KnowledgeChunkEntity();
+                    ce.setTenantId(safeTenantId);
+                    ce.setKbId(kb.getId());
+                    ce.setDocId(doc.getId());
+                    ce.setChunkIndex(tc.chunkIndex());
+                    ce.setPageNo(tc.pageNo());
+                    ce.setSectionTitle(tc.sectionTitle());
+                    ce.setContent(tc.content());
+                    ce.setTokenCount(tc.content().length());
+                    ce.setKeywords(tc.keywords());
+                    ce.setEmbeddingJson(toJsonSafe(tc.denseVector()));
+                    ce.setCreatedBy(safeUserId);
+                    ce.setUpdatedBy(safeUserId);
+                    ce.setCreatedAt(LocalDateTime.now());
+                    ce.setUpdatedAt(LocalDateTime.now());
+                    ce.setDeleted(0);
+                    chunkMapper.insert(ce);
+                }
+            }
+            recalcKbCounters(safeTenantId, kb.getId());
+            kb = kbMapper.selectById(kb.getId());
+        }
+
+        return new KnowledgeBaseStatus(
+                kb.getId(),
+                kb.getKbCode(),
+                kb.getKbName(),
+                kb.getDocCount() != null ? kb.getDocCount() : 0,
+                kb.getChunkCount() != null ? kb.getChunkCount() : 0
+        );
     }
 
     private Long currentTenantId() {

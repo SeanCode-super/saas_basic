@@ -14,7 +14,9 @@ import { ElMessage } from "element-plus";
 import { http } from "@/api/http";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
 import EstateHomeTasks from "@/views/real_estate/EstateHomeTasks.vue";
+import ReManagementAiBriefingPanel from "@/views/real_estate/components/ReManagementAiBriefingPanel.vue";
 import { createTenantWithReceipt } from "@/views/tenant/initial-credentials";
+import { useAuthStore } from "@/stores/modules/auth";
 import { useTenantStore } from "@/stores/modules/tenant";
 import {
   fetchTenantBills,
@@ -46,7 +48,9 @@ import {
 import { formatExactMoney } from "@/utils/re-money";
 
 const router = useRouter();
+const authStore = useAuthStore();
 const tenantStore = useTenantStore();
+const canReAnalytics = computed(() => authStore.hasPermission("biz_real_estate:analytics"));
 
 const isPlatformScope = computed(
   () => !tenantStore.currentTenant?.code || tenantStore.currentTenant.code.toLowerCase() === "platform"
@@ -320,6 +324,9 @@ onMounted(() => {
 
     <!-- 仅在存在待办房产事项时紧凑展示 -->
     <EstateHomeTasks />
+
+    <!-- 管理侧 AI 经营参谋（仅对拥有经营分析权限的店长/项目总/营销总可见） -->
+    <ReManagementAiBriefingPanel v-if="canReAnalytics" :month="periodMonth" />
 
     <!-- 一、房产核心经营 KPI（5 卡片） -->
     <section class="exec-kpi-grid">

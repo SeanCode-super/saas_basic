@@ -59,7 +59,8 @@ onMounted(() => void load());
         <div v-else class="ad-sub">名下暂无活跃跟进客户，可从公海认领、极速录客，或随时点击右侧使用秒回外挂与实战对练。</div>
       </div>
       <div class="ad-actions">
-        <el-button size="small" type="primary" @click="openToolkit('reply')">微信/谈单秒回外挂</el-button>
+        <el-button size="small" type="primary" @click="openToolkit('agent')">一句话 AI 代办</el-button>
+        <el-button size="small" type="primary" plain @click="openToolkit('reply')">微信/谈单秒回外挂</el-button>
         <el-button size="small" plain @click="openToolkit('roleplay')">真实客户实战对练</el-button>
         <el-button size="small" @click="load">刷新</el-button>
       </div>

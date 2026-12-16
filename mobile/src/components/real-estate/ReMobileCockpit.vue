@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { reGet } from "../../utils/re-queues";
+import { reGet, rePost } from "../../utils/re-queues";
 
 const props = defineProps<{ mode: "overview" | "inventory" | "finance" | "rankings" }>();
 
@@ -16,6 +16,47 @@ const overview = ref<any>(null);
 const inventory = ref<any>(null);
 const financeRisk = ref<any>(null);
 const rankings = ref<any>(null);
+const mgmtAiTab = ref<"briefing" | "loss" | "risk">("briefing");
+const mgmtAiLoading = ref(false);
+const mgmtBriefing = ref<any>(null);
+const mgmtLoss = ref<any>(null);
+const mgmtRisk = ref<any>(null);
+
+async function loadMgmtAi(which: "briefing" | "loss" | "risk" = mgmtAiTab.value) {
+  mgmtAiTab.value = which;
+  mgmtAiLoading.value = true;
+  try {
+    if (which === "briefing") {
+      mgmtBriefing.value = await rePost("ai/management/briefing/generate", {
+        deptId: selectedDeptId.value,
+        month: periodMonth.value,
+        briefingType: "MORNING"
+      });
+    } else if (which === "loss") {
+      mgmtLoss.value = await reGet("ai/management/loss-attribution", {
+        deptId: selectedDeptId.value,
+        month: periodMonth.value
+      });
+    } else {
+      mgmtRisk.value = await reGet("ai/management/risk-radar", {
+        deptId: selectedDeptId.value
+      });
+    }
+  } catch (e: any) {
+    uni.showToast({ title: e?.message || "加载管理 AI 参谋失败", icon: "none" });
+  } finally {
+    mgmtAiLoading.value = false;
+  }
+}
+
+function copyBriefingText() {
+  const txt = mgmtBriefing.value?.wecomBroadcastText || mgmtBriefing.value?.contentMarkdown;
+  if (!txt) return;
+  uni.setClipboardData({
+    data: txt,
+    success: () => uni.showToast({ title: "简报群播报稿已复制", icon: "success" })
+  });
+}
 
 const PERIOD_OPTIONS = [
   { key: "MONTH", label: "月度榜" },
@@ -149,6 +190,54 @@ onMounted(loadData);
 
     <!-- 1. 经营与团队作战总览 -->
     <template v-if="mode === 'overview' && overview">
+      <view class="mc-card">
+        <view class="mc-between" style="margin-bottom: 8px">
+          <text class="mc-title" style="margin-bottom: 0">管理侧 AI 经营参谋</text>
+          <button size="mini" type="primary" :disabled="mgmtAiLoading" @click="loadMgmtAi(mgmtAiTab)">
+            {{ mgmtAiLoading ? "分析中…" : "立即刷新" }}
+          </button>
+        </view>
+        <view class="mc-tab-row">
+          <view class="mc-tab" :class="{ active: mgmtAiTab === 'briefing' }" @click="loadMgmtAi('briefing')">早晚会简报</view>
+          <view class="mc-tab" :class="{ active: mgmtAiTab === 'loss' }" @click="loadMgmtAi('loss')">丢单归因</view>
+          <view class="mc-tab" :class="{ active: mgmtAiTab === 'risk' }" @click="loadMgmtAi('risk')">风控雷达</view>
+        </view>
+        <view v-if="mgmtAiTab === 'briefing'">
+          <template v-if="mgmtBriefing">
+            <view class="mc-between" style="margin-bottom: 6px">
+              <text class="mc-strong">{{ mgmtBriefing.title }}</text>
+              <button size="mini" @click="copyBriefingText">复制群发</button>
+            </view>
+            <text class="mc-meta" style="white-space: pre-wrap; color: #1e293b">{{ mgmtBriefing.contentMarkdown }}</text>
+          </template>
+          <text v-else class="mc-meta">点击上方按钮，1 分钟自动生成本组织早晚会冲刺简报。</text>
+        </view>
+        <view v-else-if="mgmtAiTab === 'loss'">
+          <template v-if="mgmtLoss">
+            <text class="mc-meta" style="color: #1e293b; margin-bottom: 6px">{{ mgmtLoss.executiveDiagnosis }}</text>
+            <view v-for="d in (mgmtLoss.topDrivers || []).slice(0, 3)" :key="d.category" class="mc-row-item">
+              <view class="mc-between">
+                <text class="mc-strong">{{ d.label }}</text>
+                <text class="mc-val-sm red">{{ d.count }}组 ({{ d.sharePct }}%)</text>
+              </view>
+              <text class="mc-meta">{{ d.correctivePlaybook }}</text>
+            </view>
+          </template>
+          <text v-else class="mc-meta">点击「丢单归因」分析当前停滞客户与丢单 Top 原因。</text>
+        </view>
+        <view v-else>
+          <template v-if="mgmtRisk">
+            <text class="mc-strong">风控健康度：{{ mgmtRisk.healthScore }} 分（高危 {{ mgmtRisk.highCount }} 项）</text>
+            <text class="mc-meta" style="margin-bottom: 6px">{{ mgmtRisk.summaryHeadline }}</text>
+            <view v-for="a in (mgmtRisk.alerts || []).slice(0, 4)" :key="a.alertCode" class="mc-row-item">
+              <text class="mc-strong">[{{ a.severity }}] {{ a.title }} · {{ a.advisorName }}</text>
+              <text class="mc-meta">{{ a.evidence }}</text>
+            </view>
+          </template>
+          <text v-else class="mc-meta">点击「风控雷达」扫描飞单、撞单、刷跟进与超期风险。</text>
+        </view>
+      </view>
+
       <view class="mc-kpi-grid">
         <view class="mc-kpi"><text class="mc-label">签约 GMV</text><text class="mc-val blue">{{ fmtMoney(overview.kpis.signedGmv) }}</text></view>
         <view class="mc-kpi"><text class="mc-label">目标达成</text><text class="mc-val green">{{ overview.kpis.achievementPct }}%</text></view>

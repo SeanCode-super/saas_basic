@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -154,6 +155,120 @@ public class AiChatGatewayService implements AiGatewayFacade {
                 resp.getPromptTokens() != null ? resp.getPromptTokens() : 0,
                 resp.getCompletionTokens() != null ? resp.getCompletionTokens() : 0,
                 resp.getCostMillis() != null ? resp.getCostMillis() : 0L
+        );
+    }
+
+    @Override
+    public boolean hasUsableModel() {
+        try {
+            List<AiModelConfigEntity> configs = modelConfigMapper.selectList(
+                    new LambdaQueryWrapper<AiModelConfigEntity>()
+                            .eq(AiModelConfigEntity::getStatus, "ENABLED")
+                            .orderByDesc(AiModelConfigEntity::getIsDefault)
+                            .orderByAsc(AiModelConfigEntity::getSortNo)
+                            .orderByAsc(AiModelConfigEntity::getId)
+            );
+            for (AiModelConfigEntity cfg : configs) {
+                ResolvedEndpoint ep = resolveEndpoint(cfg.getModelId());
+                if (isEndpointUsable(ep)) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return fallbackApiKey != null && !fallbackApiKey.isBlank();
+    }
+
+    @Override
+    public void streamComplete(
+            ChatCompletionCommand command,
+            Consumer<String> onDelta,
+            Runnable onComplete,
+            Consumer<Throwable> onError
+    ) {
+        AuthPrincipal principal = AuthContext.get();
+        Long tenantId = principal != null && principal.tenantId() != null ? principal.tenantId() : 1L;
+        Long userId = principal != null && principal.userId() != null ? principal.userId() : 1L;
+        String username = principal != null && principal.username() != null ? principal.username() : "system";
+
+        meteringQuotaService.checkQuota(tenantId);
+
+        String requested = command.modelId();
+        if (requested == null || requested.isBlank() || "AUTO_PLATFORM_LLM".equalsIgnoreCase(requested)) {
+            requested = resolveDefaultUsableModelId();
+        }
+        final String modelId = requested;
+        ResolvedEndpoint endpoint = resolveEndpoint(modelId);
+        if (!isEndpointUsable(endpoint)) {
+            if (onError != null) {
+                onError.accept(new BizException("AI_PROVIDER_NOT_CONFIGURED", "未配置可用的大模型流式通道"));
+            }
+            return;
+        }
+
+        List<ChatMessageData> chatMessages = command.messages() == null
+                ? List.of()
+                : command.messages().stream().map(m -> new ChatMessageData(m.role(), m.content())).toList();
+        String lastPrompt = chatMessages.stream()
+                .filter(m -> "user".equalsIgnoreCase(m.role()))
+                .reduce((first, second) -> second)
+                .map(ChatMessageData::content)
+                .orElse("");
+
+        long start = System.currentTimeMillis();
+        ChatModelProvider adapter = selectProvider(endpoint.providerType);
+        StringBuilder fullBuffer = new StringBuilder();
+        AtomicInteger promptTokens = new AtomicInteger(Math.max(8, lastPrompt.length() / 2));
+        AtomicInteger compTokens = new AtomicInteger(0);
+
+        adapter.streamChat(
+                new ChatProviderCommand(
+                        endpoint.providerType,
+                        endpoint.providerCode,
+                        endpoint.url,
+                        endpoint.apiKey,
+                        endpoint.targetModelId,
+                        chatMessages,
+                        command.temperature(),
+                        endpoint.maxTokens,
+                        60
+                ),
+                delta -> {
+                    if (delta.finalUsage() != null) {
+                        if (delta.finalUsage().promptTokens() > 0) promptTokens.set(delta.finalUsage().promptTokens());
+                        if (delta.finalUsage().completionTokens() > 0) compTokens.set(delta.finalUsage().completionTokens());
+                    }
+                    if (!delta.finished() && delta.contentDelta() != null && !delta.contentDelta().isEmpty()) {
+                        fullBuffer.append(delta.contentDelta());
+                        if (onDelta != null) {
+                            onDelta.accept(delta.contentDelta());
+                        }
+                    }
+                },
+                () -> {
+                    int cTok = compTokens.get() > 0 ? compTokens.get() : Math.max(8, fullBuffer.length() / 2);
+                    long streamLatencyMs = System.currentTimeMillis() - start;
+                    try {
+                        runOrchestratorService.recordCompletedChatRun(
+                                tenantId, userId, username, endpoint.providerCode, modelId,
+                                command.promptCode(), lastPrompt, fullBuffer.toString(),
+                                promptTokens.get(), cTok, streamLatencyMs, null
+                        );
+                        emitGenAiTelemetry(
+                                endpoint.providerCode, modelId, tenantId,
+                                promptTokens.get(), cTok, streamLatencyMs, null
+                        );
+                    } catch (Exception ignored) {
+                    }
+                    if (onComplete != null) {
+                        onComplete.run();
+                    }
+                },
+                err -> {
+                    if (onError != null) {
+                        onError.accept(new BizException("AI_PROVIDER_UNAVAILABLE", "模型流式调用中断: " + err));
+                    }
+                }
         );
     }
 

@@ -1,0 +1,625 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRouter } from "vue-router";
+import { ElMessage } from "element-plus";
+import {
+  getReMgmtBriefingDetail,
+  getReMgmtLossAttribution,
+  getReMgmtRiskRadar,
+  listReMgmtBriefingHistory,
+  streamReMgmtBriefing,
+  type BriefingHistoryItem,
+  type LossAttributionResponse,
+  type ManagementBriefingResponse,
+  type RiskRadarResponse
+} from "@/api/modules/real-estate-management-ai";
+import type { RagCitationItem } from "@/api/modules/real-estate-advisor-ai";
+
+const props = defineProps<{
+  deptId?: number;
+  month?: string;
+}>();
+
+const router = useRouter();
+const activeTab = ref<"briefing" | "loss" | "risk">("briefing");
+
+// ==================== 1. 早晚会 1 分钟 AI 经营简报（SSE 流式） ====================
+const briefingType = ref<"MORNING" | "EVENING" | "WEEKLY">("MORNING");
+const briefingStreaming = ref(false);
+const briefingStage = ref("");
+const briefingStreamMd = ref("");
+const briefingCitations = ref<RagCitationItem[]>([]);
+const currentBriefing = ref<ManagementBriefingResponse | null>(null);
+const briefingHistory = ref<BriefingHistoryItem[]>([]);
+let briefingAbort: AbortController | null = null;
+
+function stopBriefingStream() {
+  if (briefingAbort) {
+    briefingAbort.abort();
+    briefingAbort = null;
+  }
+  briefingStreaming.value = false;
+}
+
+async function loadBriefingHistory() {
+  try {
+    briefingHistory.value = await listReMgmtBriefingHistory({ deptId: props.deptId });
+  } catch {
+    // ignore
+  }
+}
+
+async function runStreamBriefing() {
+  stopBriefingStream();
+  briefingStreaming.value = true;
+  briefingStage.value = "正在汇总实时签约、带看、丢单归因与风控雷达数据…";
+  briefingStreamMd.value = "";
+  briefingCitations.value = [];
+  currentBriefing.value = null;
+  briefingAbort = new AbortController();
+
+  try {
+    await streamReMgmtBriefing(
+      {
+        deptId: props.deptId,
+        month: props.month,
+        briefingType: briefingType.value
+      },
+      {
+        onStatus: (p) => {
+          if (p?.message) briefingStage.value = p.message;
+        },
+        onCitations: (p) => {
+          briefingCitations.value = (p?.citations || []) as RagCitationItem[];
+        },
+        onDelta: (chunk) => {
+          briefingStreamMd.value += chunk;
+        },
+        onResult: (res) => {
+          currentBriefing.value = res;
+          if (res?.contentMarkdown) briefingStreamMd.value = res.contentMarkdown;
+          if (res?.ragCitations?.length) briefingCitations.value = res.ragCitations;
+          void loadBriefingHistory();
+        },
+        onError: (msg) => {
+          ElMessage.error(msg || "AI 简报生成中断");
+        },
+        onDone: () => {
+          briefingStage.value = "";
+        }
+      },
+      briefingAbort.signal
+    );
+  } catch (e: any) {
+    if (e?.name !== "AbortError") {
+      ElMessage.error(e?.message || "生成管理简报失败");
+    }
+  } finally {
+    briefingStreaming.value = false;
+    briefingAbort = null;
+  }
+}
+
+async function openHistoryBriefing(id: number) {
+  try {
+    const detail = await getReMgmtBriefingDetail(id);
+    currentBriefing.value = detail;
+    briefingStreamMd.value = detail.contentMarkdown;
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || "加载历史简报失败");
+  }
+}
+
+async function copyWecomText() {
+  const txt = currentBriefing.value?.wecomBroadcastText || briefingStreamMd.value;
+  if (!txt) return;
+  try {
+    await navigator.clipboard.writeText(txt);
+    ElMessage.success("企微/钉钉群播报稿已复制");
+  } catch {
+    ElMessage.info(txt);
+  }
+}
+
+function downloadMarkdown() {
+  const md = currentBriefing.value?.contentMarkdown || briefingStreamMd.value;
+  if (!md) return;
+  const title = currentBriefing.value?.title || "房产AI经营简报";
+  const blob = new Blob([`# ${title}\n\n${md}\n`], { type: "text/markdown;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${title.replace(/[\\/:*?"<>|]/g, "_")}.md`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ==================== 2. 丢单与转化卡点 AI 归因 ====================
+const lossLoading = ref(false);
+const lossData = ref<LossAttributionResponse | null>(null);
+async function loadLossAttribution() {
+  lossLoading.value = true;
+  try {
+    lossData.value = await getReMgmtLossAttribution({ deptId: props.deptId, month: props.month });
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || "加载丢单归因失败");
+  } finally {
+    lossLoading.value = false;
+  }
+}
+
+// ==================== 3. 异常风控与作弊预警雷达 ====================
+const riskLoading = ref(false);
+const riskData = ref<RiskRadarResponse | null>(null);
+async function loadRiskRadar() {
+  riskLoading.value = true;
+  try {
+    riskData.value = await getReMgmtRiskRadar({ deptId: props.deptId });
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || "加载风控雷达失败");
+  } finally {
+    riskLoading.value = false;
+  }
+}
+
+function fmtWan(n?: number | null): string {
+  if (n == null || n <= 0) return "¥0";
+  if (n >= 10000) return `¥${(n / 10000).toFixed(1).replace(/\.0$/, "")}万`;
+  return `¥${Math.round(n)}`;
+}
+
+function jumpTo(path?: string) {
+  if (!path) return;
+  void router.push(path);
+}
+
+watch(
+  () => [props.deptId, props.month],
+  () => {
+    void loadBriefingHistory();
+    if (activeTab.value === "loss") void loadLossAttribution();
+    if (activeTab.value === "risk") void loadRiskRadar();
+  }
+);
+
+watch(activeTab, (tab) => {
+  if (tab === "loss" && !lossData.value) void loadLossAttribution();
+  if (tab === "risk" && !riskData.value) void loadRiskRadar();
+});
+
+onMounted(() => {
+  void loadBriefingHistory();
+  void loadRiskRadar();
+});
+
+onBeforeUnmount(() => {
+  stopBriefingStream();
+});
+</script>
+
+<template>
+  <section class="mgmt-ai-panel">
+    <div class="ma-header">
+      <div>
+        <div class="ma-title">
+          管理侧 AI 经营参谋
+          <span v-if="riskData" class="ma-health" :class="riskData.healthScore >= 85 ? 'ok' : riskData.healthScore >= 65 ? 'warn' : 'bad'">
+            风控健康度 {{ riskData.healthScore }} 分
+          </span>
+          <span v-if="riskData?.highCount" class="ma-alert-pill">高危红灯 {{ riskData.highCount }} 项</span>
+        </div>
+        <div class="ma-sub">基于管辖组织实时业绩、带看、回款与企业知识库 RAG，自动输出早晚会简报、丢单归因与异常风控督办</div>
+      </div>
+      <el-segmented
+        v-model="activeTab"
+        size="small"
+        :options="[
+          { label: '1分钟早晚会简报', value: 'briefing' },
+          { label: '丢单与卡点归因', value: 'loss' },
+          { label: `风控雷达${riskData?.alerts?.length ? ` (${riskData.alerts.length})` : ''}`, value: 'risk' }
+        ]"
+      />
+    </div>
+
+    <!-- ==================== Tab 1: 早晚会 1 分钟 AI 经营简报 ==================== -->
+    <div v-if="activeTab === 'briefing'" class="ma-body">
+      <div class="ma-toolbar">
+        <el-radio-group v-model="briefingType" size="small">
+          <el-radio-button value="MORNING">早会冲刺简报</el-radio-button>
+          <el-radio-button value="EVENING">晚会复盘简报</el-radio-button>
+          <el-radio-button value="WEEKLY">老板经营周报</el-radio-button>
+        </el-radio-group>
+        <div class="ma-toolbar__right">
+          <el-button v-if="briefingStreaming" size="small" type="danger" plain @click="stopBriefingStream">停止生成</el-button>
+          <el-button size="small" type="primary" :loading="briefingStreaming" @click="runStreamBriefing">
+            流式生成简报
+          </el-button>
+          <el-button v-if="briefingStreamMd" size="small" plain @click="copyWecomText">复制群播报稿</el-button>
+          <el-button v-if="briefingStreamMd" size="small" plain @click="downloadMarkdown">导出 Markdown</el-button>
+        </div>
+      </div>
+
+      <div v-if="briefingStage" class="ma-stage-bar">
+        <span class="ma-pulse-dot" />
+        <span>{{ briefingStage }}</span>
+      </div>
+
+      <div v-if="briefingStreamMd" class="ma-briefing-box">
+        <div v-if="currentBriefing" class="ma-briefing-head">
+          <strong>{{ currentBriefing.title }}</strong>
+          <span class="ma-muted">{{ currentBriefing.aiSource }} · {{ currentBriefing.deptName }}</span>
+        </div>
+        <pre class="ma-briefing-pre">{{ briefingStreamMd }}<span v-if="briefingStreaming" class="ma-cursor">|</span></pre>
+      </div>
+      <div v-else class="ma-empty-hint">
+        点击「流式生成简报」，AI 将自动汇总当前管辖范围的签约达成、销冠标杆、24h 访客雷达、丢单卡点与高危红灯，1 分钟读完直接开早晚会。
+      </div>
+
+      <div v-if="briefingCitations.length" class="ma-cite-strip">
+        <span class="ma-cite-label">知识库引用依据：</span>
+        <span v-for="c in briefingCitations" :key="c.citationNo" class="ma-cite-tag">
+          [{{ c.citationNo }}] 《{{ c.docName }}》P{{ c.pageNo }}
+        </span>
+      </div>
+
+      <div v-if="briefingHistory.length" class="ma-history">
+        <div class="ma-section-lbl">历史归档简报</div>
+        <div class="ma-history-list">
+          <button
+            v-for="h in briefingHistory.slice(0, 6)"
+            :key="h.id"
+            type="button"
+            class="ma-history-chip"
+            @click="openHistoryBriefing(h.id)"
+          >
+            <strong>{{ h.title }}</strong>
+            <span>{{ h.createdAt?.slice(0, 16) || h.periodLabel }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== Tab 2: 丢单与转化卡点 AI 归因 ==================== -->
+    <div v-else-if="activeTab === 'loss'" v-loading="lossLoading" class="ma-body">
+      <div class="ma-toolbar">
+        <span class="ma-muted">{{ lossData?.scopeLabel || "管辖范围" }} · 周期 {{ lossData?.periodMonth || month || "本月" }}</span>
+        <el-button size="small" :loading="lossLoading" @click="loadLossAttribution">重新归因扫描</el-button>
+      </div>
+
+      <template v-if="lossData">
+        <div class="ma-kpi-strip">
+          <div class="ma-kpi">
+            <span>扫描商机数</span>
+            <strong>{{ lossData.totalAnalyzedOpportunities }}</strong>
+          </div>
+          <div class="ma-kpi">
+            <span>停滞 / 流失客户</span>
+            <strong class="is-warn">{{ lossData.stalledOrLostCount }}</strong>
+          </div>
+          <div class="ma-kpi">
+            <span>已带看未认购</span>
+            <strong>{{ lossData.visitedNotSubscribedCount }}</strong>
+          </div>
+          <div class="ma-kpi">
+            <span>潜在风险货值</span>
+            <strong class="is-bad">{{ fmtWan(lossData.atRiskGmv) }}</strong>
+          </div>
+        </div>
+
+        <div class="ma-diag-box">
+          <div class="ma-section-lbl">AI 营销总归因诊断（{{ lossData.aiSource }}）</div>
+          <p class="ma-diag-txt">{{ lossData.executiveDiagnosis }}</p>
+        </div>
+
+        <div v-if="lossData.topDrivers.length" class="ma-driver-list">
+          <div v-for="(d, idx) in lossData.topDrivers" :key="d.category" class="ma-driver-card">
+            <div class="ma-driver-head">
+              <div>
+                <span class="ma-rank-tag">Top {{ idx + 1 }}</span>
+                <strong>{{ d.label }}</strong>
+              </div>
+              <div class="ma-driver-nums">
+                <span>{{ d.count }} 组（{{ d.sharePct }}%）</span>
+                <span class="is-bad">风险货值 {{ fmtWan(d.estimatedLostGmv) }}</span>
+              </div>
+            </div>
+            <el-progress :percentage="Math.min(100, d.sharePct)" :show-text="false" :stroke-width="6" />
+            <div class="ma-driver-meta"><strong>根因：</strong>{{ d.rootCause }}</div>
+            <div class="ma-driver-meta"><strong>整改打法：</strong>{{ d.correctivePlaybook }}</div>
+            <div v-if="d.sampleCustomers?.length" class="ma-samples">
+              涉及客户样本：{{ d.sampleCustomers.join("、") }}
+            </div>
+          </div>
+        </div>
+
+        <div v-if="lossData.managementActions.length" class="ma-actions-box">
+          <div class="ma-section-lbl">建议本周落地管理动作</div>
+          <ul>
+            <li v-for="(act, idx) in lossData.managementActions" :key="idx">{{ act }}</li>
+          </ul>
+        </div>
+      </template>
+    </div>
+
+    <!-- ==================== Tab 3: 异常风控与作弊预警雷达 ==================== -->
+    <div v-else v-loading="riskLoading" class="ma-body">
+      <div class="ma-toolbar">
+        <span class="ma-muted">{{ riskData?.summaryHeadline || "正在扫描飞单、撞单、刷跟进与超期占房风险…" }}</span>
+        <el-button size="small" :loading="riskLoading" @click="loadRiskRadar">重新风控扫描</el-button>
+      </div>
+
+      <template v-if="riskData">
+        <div v-if="!riskData.alerts.length" class="ma-empty-hint is-ok">
+          本周期未检出疑似飞单、撞单、低质刷跟进或认购超期未签约风险，团队合规健康度满分。
+        </div>
+        <div v-else class="ma-risk-list">
+          <div v-for="a in riskData.alerts" :key="a.alertCode" class="ma-risk-card" :class="a.severity.toLowerCase()">
+            <div class="ma-risk-top">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+                <span class="ma-sev" :class="a.severity.toLowerCase()">
+                  {{ a.severity === "HIGH" ? "高危" : a.severity === "MEDIUM" ? "中危" : "提示" }}
+                </span>
+                <strong>{{ a.title }}</strong>
+                <span class="ma-muted">{{ a.advisorName }} · {{ a.targetLabel }}</span>
+              </div>
+              <el-button v-if="a.jumpPath" size="small" link type="primary" @click="jumpTo(a.jumpPath)">
+                立即督办
+              </el-button>
+            </div>
+            <div class="ma-driver-meta"><strong>异常证据：</strong>{{ a.evidence }}</div>
+            <div class="ma-driver-meta"><strong>处置建议：</strong>{{ a.suggestedAction }}</div>
+          </div>
+        </div>
+      </template>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.mgmt-ai-panel {
+  background: var(--sb-stage-bg, #ffffff);
+  border: 1px solid var(--sb-border-subtle, #e2e8f0);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ma-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ma-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--sb-text-primary, #0f172a);
+  flex-wrap: wrap;
+}
+.ma-sub {
+  font-size: 12px;
+  color: var(--sb-text-muted, #64748b);
+  margin-top: 3px;
+}
+.ma-health {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 99px;
+}
+.ma-health.ok { background: #dcfce7; color: #15803d; }
+.ma-health.warn { background: #fef3c7; color: #b45309; }
+.ma-health.bad { background: #fee2e2; color: #b91c1c; }
+.ma-alert-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: #fee2e2;
+  color: #dc2626;
+}
+.ma-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ma-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ma-toolbar__right {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ma-muted {
+  font-size: 12px;
+  color: var(--sb-text-muted, #64748b);
+}
+.ma-stage-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: #1d4ed8;
+}
+.ma-pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #1677ff;
+}
+.ma-briefing-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+.ma-briefing-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 14px;
+}
+.ma-briefing-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #0f172a;
+}
+.ma-cursor { color: #1677ff; font-weight: 700; }
+.ma-empty-hint {
+  padding: 16px;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  font-size: 13px;
+  color: #475569;
+  line-height: 1.6;
+}
+.ma-empty-hint.is-ok {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #15803d;
+}
+.ma-cite-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.ma-cite-label { color: #64748b; font-weight: 600; }
+.ma-cite-tag {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  padding: 2px 8px;
+  border-radius: 99px;
+}
+.ma-section-lbl {
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 6px;
+}
+.ma-history-list {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ma-history-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 12px;
+  color: #0f172a;
+}
+.ma-history-chip:hover { border-color: var(--sb-primary-color, #1677ff); }
+.ma-history-chip span { font-size: 11px; color: #64748b; }
+.ma-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.ma-kpi {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ma-kpi span { font-size: 12px; color: #64748b; }
+.ma-kpi strong { font-size: 18px; color: #0f172a; font-variant-numeric: tabular-nums; }
+.ma-kpi strong.is-warn { color: #d97706; }
+.ma-kpi strong.is-bad, .is-bad { color: #dc2626; }
+.ma-diag-box {
+  background: #f8fafc;
+  border-left: 3px solid var(--sb-primary-color, #1677ff);
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+.ma-diag-txt { margin: 0; font-size: 13px; line-height: 1.65; color: #1e293b; }
+.ma-driver-list { display: flex; flex-direction: column; gap: 10px; }
+.ma-driver-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ma-driver-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+}
+.ma-rank-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 700;
+  margin-right: 6px;
+}
+.ma-driver-nums { display: flex; gap: 12px; font-size: 12.5px; color: #334155; }
+.ma-driver-meta { font-size: 12.5px; color: #334155; line-height: 1.55; }
+.ma-samples { font-size: 11.5px; color: #64748b; }
+.ma-actions-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+.ma-actions-box ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; color: #1e293b; }
+.ma-risk-list { display: flex; flex-direction: column; gap: 10px; }
+.ma-risk-card {
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #d97706;
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ma-risk-card.high { border-left-color: #dc2626; background: #fffafa; }
+.ma-risk-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ma-sev { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px; }
+.ma-sev.high { background: #fee2e2; color: #b91c1c; }
+.ma-sev.medium { background: #fef3c7; color: #b45309; }
+.ma-sev.low { background: #e2e8f0; color: #475569; }
+@media (max-width: 900px) {
+  .ma-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+</style>

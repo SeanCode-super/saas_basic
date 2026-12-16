@@ -1,6 +1,7 @@
 package com.saasbasics.platform.modules.ai.api;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * 跨模块统一 AI 门面接口，供业务或代码生成等模块受控调用并统一计量审计。
@@ -52,6 +53,31 @@ public interface AiGatewayFacade {
     ) {}
 
     ChatCompletionOutput complete(ChatCompletionCommand command);
+
+    default boolean hasUsableModel() {
+        return false;
+    }
+
+    default void streamComplete(
+            ChatCompletionCommand command,
+            Consumer<String> onDelta,
+            Runnable onComplete,
+            Consumer<Throwable> onError
+    ) {
+        try {
+            ChatCompletionOutput out = complete(command);
+            if (out != null && out.reply() != null && !out.reply().isEmpty() && onDelta != null) {
+                onDelta.accept(out.reply());
+            }
+            if (onComplete != null) {
+                onComplete.run();
+            }
+        } catch (Throwable ex) {
+            if (onError != null) {
+                onError.accept(ex);
+            }
+        }
+    }
 
     default AudioTranscriptionOutput transcribeAudio(AudioTranscriptionCommand command) {
         return new AudioTranscriptionOutput(false, "", "", "当前网关未启用音频转写能力");

@@ -17,6 +17,7 @@ import {
 import { useAuthStore } from "@/stores/modules/auth";
 import { formatExactMoney } from "@/utils/re-money";
 import ReSubtreeManageDrawer from "./ReSubtreeManageDrawer.vue";
+import ReManagementAiBriefingPanel from "./components/ReManagementAiBriefingPanel.vue";
 import ReTablePager from "./components/ReTablePager.vue";
 import { useClientPagination } from "./components/useTablePagination";
 
@@ -354,8 +355,15 @@ onMounted(loadTreeAndOverview);
       </div>
     </div>
 
-    <!-- 100% 全宽指挥台主体：待办红点条 + KPI + 下级PK + 转化漏斗 + 成员四象限 -->
+    <!-- 100% 全宽指挥台主体：管理侧 AI 经营参谋 + 待办红点条 + KPI + 下级PK + 转化漏斗 + 成员四象限 -->
     <div>
+        <ReManagementAiBriefingPanel
+          v-if="canAnalytics"
+          :dept-id="selectedDeptId"
+          :month="periodMonth"
+          style="margin-bottom: 12px"
+        />
+
         <!-- 待处理管理动作红点条（调） -->
         <el-card v-if="overview" shadow="never" style="margin-bottom: 12px">
           <div class="re-action-strip">
