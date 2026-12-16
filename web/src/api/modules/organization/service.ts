@@ -6,6 +6,8 @@ import type {
   OrgAssignmentUpdatePayload,
   OrgEngagementCreatePayload,
   OrgEngagementRow,
+  OrgLegacyMigrationSummary,
+  OrgLifecycleTransitionPayload,
   OrgPersonCreatePayload,
   OrgPersonRow,
   OrgPositionCreatePayload,
@@ -34,6 +36,50 @@ export async function createOrganization(payload: OrganizationCreatePayload): Pr
 
 export async function updateOrganization(publicId: string, payload: OrganizationUpdatePayload): Promise<OrganizationRow> {
   const response = await http.put<ApiResponse<OrganizationRow>>(`/organizations/${publicId}`, payload);
+  return response.data.data;
+}
+
+export async function transitionOrganization(
+  publicId: string,
+  payload: OrgLifecycleTransitionPayload
+): Promise<OrganizationRow> {
+  const response = await http.patch<ApiResponse<OrganizationRow>>(`/organizations/${publicId}/lifecycle`, payload);
+  return response.data.data;
+}
+
+export async function deleteOrganization(publicId: string, expectedVersion: number): Promise<void> {
+  await http.delete(`/organizations/${publicId}`, {
+    params: { expectedVersion }
+  });
+}
+
+export async function transitionOrgUnit(
+  publicId: string,
+  payload: OrgLifecycleTransitionPayload
+): Promise<OrgUnitRow> {
+  const response = await http.patch<ApiResponse<OrgUnitRow>>(`/org-units/${publicId}/lifecycle`, payload);
+  return response.data.data;
+}
+
+export async function applyOrganizationMigration(payload?: {
+  organizationCode?: string;
+  organizationName?: string;
+}): Promise<OrgLegacyMigrationSummary> {
+  const response = await http.post<ApiResponse<OrgLegacyMigrationSummary>>(
+    "/iam/organization-migration/apply",
+    payload ?? {}
+  );
+  return response.data.data;
+}
+
+export async function verifyOrganizationMigration(payload?: {
+  organizationCode?: string;
+  organizationName?: string;
+}): Promise<OrgLegacyMigrationSummary> {
+  const response = await http.post<ApiResponse<OrgLegacyMigrationSummary>>(
+    "/iam/organization-migration/verify",
+    payload ?? {}
+  );
   return response.data.data;
 }
 

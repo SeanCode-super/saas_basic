@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/uni--app-Vue%203-blueviolet.svg" alt="uni-app">
   <img src="https://img.shields.io/badge/TypeScript-5.x-blue.svg" alt="TypeScript">
   <img src="https://img.shields.io/badge/Vite-6.x-purple.svg" alt="Vite">
-  <img src="https://img.shields.io/badge/Flyway-V1--V93-teal.svg" alt="Flyway V1-V93">
+  <img src="https://img.shields.io/badge/Flyway-V1--V94-teal.svg" alt="Flyway V1-V94">
   <img src="https://img.shields.io/badge/MySQL-8.3%2B-blue.svg" alt="MySQL">
   <img src="https://img.shields.io/badge/Redis-7.2%2B-red.svg" alt="Redis">
   <img src="https://img.shields.io/badge/License-Apache%202.0-orange.svg" alt="License">
@@ -63,7 +63,7 @@
 │   ├─ 服务编排与发布中台 (DevOps Center): 进程树/Docker双模纳管 · 本地CI构建 · 制品回滚   │
 │   │                                   : SSE 实时流式终端 · 智能滚屏吸底 · 端口冲突探针  │
 │   ├─ 安全治理与会话强退               : 全局 Access/Refresh Token · RFC 9457 错误响应   │
-│   ├─ 数据库版本自动化演进             : Flyway 12.x 增量迁移规范 (V1 ~ V93 持续受控)    │
+│   ├─ 数据库版本自动化演进             : Flyway 12.x 增量迁移规范 (V1 ~ V94 持续受控)    │
 │   ├─ 全链路安全与数字身份             : X25519+AES-GCM 传输加密 · TOTP/WebAuthn Passkeys│
 │   ├─ AI 智能中枢与 Agent 编排         : 全协议模型网关(Anthropic/Gemini/Azure/Ollama)     │
 │   │                                   : 可视化 DAG Agent 编排画布 · 双向 MCP · NL2SQL/RAG│
@@ -77,17 +77,19 @@
 
 ### 🖥️ PC 端企业级控制台 (iOS 27 / visionOS 流光毛玻璃视觉体系)
 
-| 企业全景大屏与流光毛玻璃驾驶舱 | Flowable BPMN 2.0 流程审批中心 |
+| 企业全景驾驶舱与「常用功能直达」新手工作台 (`v0.3.1`) | 可视化多节点 DAG 智能体编排画布 (`V93`) |
 | :---: | :---: |
-| <img src="docs/images/pc_dashboard_glass.png" width="480" alt="企业全景大屏与流光毛玻璃驾驶舱" /> | <img src="docs/images/pc_workflow_flowable.png" width="480" alt="Flowable BPMN 2.0 流程审批中心" /> |
-| **ERP 进销存与物料仓储中枢** | **CRM 客户全生命周期与商机漏斗** |
-| <img src="docs/images/pc_erp_inventory.png" width="480" alt="ERP 进销存与物料仓储中枢" /> | <img src="docs/images/pc_crm_customer.png" width="480" alt="CRM 客户全生命周期与商机漏斗" /> |
-| **集团多层级组织架构与权限矩阵** | **服务编排与发布中台 (DevOps Console)** |
-| <img src="docs/images/pc_iam_permissions.png" width="480" alt="集团多层级组织架构与权限矩阵" /> | <img src="docs/images/pc_devops_service.png" width="480" alt="服务编排与发布中台 (DevOps Console)" /> |
-| **个人数字身份与云端工作台 (V74)** | **文件存储源与业务目录路由 (V74)** |
-| <img src="docs/images/pc_profile_workspace.png" width="480" alt="个人数字身份与云端工作台" /> | <img src="docs/images/pc_file_routing.png" width="480" alt="文件存储源与业务目录路由" /> |
-| **多租户动态 URL 空间隔离认证** | |
-| <img src="docs/images/pc_tenant_login.png" width="480" alt="多租户动态 URL 空间隔离认证" /> | |
+| <img src="docs/images/pc_dashboard_v031.png" width="480" alt="企业全景驾驶舱与常用功能直达" /> | <img src="docs/images/pc_ai_agent_dag.png" width="480" alt="可视化多节点 DAG 智能体编排画布" /> |
+| **全协议 AI 模型网关与 14 厂商预设发现 (`V93`)** | **集团多法人主体与标准部门双层工作台 (`V94`)** |
+| <img src="docs/images/pc_ai_model_hub.png" width="480" alt="全协议 AI 模型网关" /> | <img src="docs/images/pc_org_multi_entity.png" width="480" alt="集团多法人与标准部门工作台" /> |
+| **Flowable BPMN 2.0 流程审批中心** | **ERP 进销存与物料仓储中枢** |
+| <img src="docs/images/pc_workflow_flowable.png" width="480" alt="Flowable BPMN 2.0 流程审批中心" /> | <img src="docs/images/pc_erp_inventory.png" width="480" alt="ERP 进销存与物料仓储中枢" /> |
+| **CRM 客户全生命周期与商机漏斗** | **服务编排与发布中台 (DevOps Console)** |
+| <img src="docs/images/pc_crm_customer.png" width="480" alt="CRM 客户全生命周期与商机漏斗" /> | <img src="docs/images/pc_devops_service.png" width="480" alt="服务编排与发布中台 (DevOps Console)" /> |
+| **集团多层级组织架构与权限矩阵** | **文件存储源与业务目录路由 (V74)** |
+| <img src="docs/images/pc_iam_permissions.png" width="480" alt="集团多层级组织架构与权限矩阵" /> | <img src="docs/images/pc_file_routing.png" width="480" alt="文件存储源与业务目录路由" /> |
+| **多租户动态 URL 空间隔离认证** | **个人数字身份与云端工作台 (V74)** |
+| <img src="docs/images/pc_tenant_login.png" width="480" alt="多租户动态 URL 空间隔离认证" /> | <img src="docs/images/pc_profile_workspace.png" width="480" alt="个人数字身份与云端工作台" /> |
 
 <br/>
 

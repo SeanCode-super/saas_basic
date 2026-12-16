@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Vue-3.5-green.svg" alt="Vue 3.5">
   <img src="https://img.shields.io/badge/uni--app-Vue%203-blueviolet.svg" alt="uni-app">
   <img src="https://img.shields.io/badge/Flowable-8.x%20BPMN-orange.svg" alt="Flowable">
-  <img src="https://img.shields.io/badge/Flyway-V1--V93-teal.svg" alt="Flyway V1-V93">
+  <img src="https://img.shields.io/badge/Flyway-V1--V94-teal.svg" alt="Flyway V1-V94">
   <img src="https://img.shields.io/badge/Tests-234%20Backend%20%2B%20E2E-brightgreen.svg" alt="Tests">
   <img src="https://img.shields.io/badge/License-Apache%202.0-orange.svg" alt="Apache-2.0">
 </p>
@@ -40,13 +40,13 @@ Unlike typical CRUD admin templates, it combines fail-closed multi-tenant SQL is
 
 ## 📸 Platform Previews
 
-| Overview Dashboard | Flowable BPMN 2.0 Workflow |
+| Overview Dashboard & Beginner Quick-Launch (`v0.3.1`) | Visual Multi-Node DAG Agent Studio (`V93`) |
 | :---: | :---: |
-| <img src="docs/images/pc_dashboard_glass.png" width="460" alt="Dashboard" /> | <img src="docs/images/pc_workflow_flowable.png" width="460" alt="Flowable Workflow" /> |
-| **Personal Digital Identity & Workspace (V74)** | **Configurable File Storage & Routing (V74)** |
-| <img src="docs/images/pc_profile_workspace.png" width="460" alt="Personal Workspace" /> | <img src="docs/images/pc_file_routing.png" width="460" alt="File Routing" /> |
-| **IAM Permissions Matrix** | **DevOps Service & CI Console** |
-| <img src="docs/images/pc_iam_permissions.png" width="460" alt="IAM Permissions" /> | <img src="docs/images/pc_devops_service.png" width="460" alt="DevOps Console" /> |
+| <img src="docs/images/pc_dashboard_v031.png" width="460" alt="Dashboard and Quick-Launch" /> | <img src="docs/images/pc_ai_agent_dag.png" width="460" alt="Visual DAG Agent Studio" /> |
+| **Universal Multi-Protocol AI Model Hub (`V93`)** | **Multi-Entity Legal Org & Dept Workbench (`V25`+`V94`)** |
+| <img src="docs/images/pc_ai_model_hub.png" width="460" alt="Universal AI Model Hub" /> | <img src="docs/images/pc_org_multi_entity.png" width="460" alt="Multi-Entity Organization Center" /> |
+| **Flowable BPMN 2.0 Workflow** | **DevOps Service & CI Console** |
+| <img src="docs/images/pc_workflow_flowable.png" width="460" alt="Flowable Workflow" /> | <img src="docs/images/pc_devops_service.png" width="460" alt="DevOps Console" /> |
 
 ---
 
@@ -57,7 +57,7 @@ saas_basics/
 ├── server/                            # Spring Boot 4.1 modular monolith + Flowable service (JDK 27)
 │   ├── saas-basics-common/            # Shared contracts, exceptions, storage gateway SPI
 │   ├── saas-basics-framework/         # Vault crypto, X25519+GCM filter, Lua rate limit, OTel, tenant interceptor
-│   ├── saas-basics-app/               # Main API host (:8080) & Flyway migrations (V1 ~ V93)
+│   ├── saas-basics-app/               # Main API host (:8080) & Flyway migrations (V1 ~ V94)
 │   ├── saas-basics-workflow-app/      # Standalone Flowable 8.x BPMN runtime (:8085)
 │   └── saas-basics-module-*/          # ai, audit, codegen, dashboard, file, iam, integration, organization, scheduler, system, tenant, workflow
 ├── web/                               # Vue 3.5 + TypeScript + Vite 6 + Element Plus PC Console (:9527)
@@ -74,7 +74,7 @@ saas_basics/
    ```bash
    docker compose up -d
    ```
-2. **Start Backend (`server/`, runs Flyway `V1`–`V93` automatically)**
+2. **Start Backend (`server/`, runs Flyway `V1`–`V94` automatically)**
    ```bash
    cd server
    mvn -pl saas-basics-app -am spring-boot:run

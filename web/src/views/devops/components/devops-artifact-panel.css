@@ -1,0 +1,70 @@
+/* 制品模态框 */
+.upload-card {
+  background: var(--el-fill-color-light, #f8fafc);
+  border-radius: 8px;
+}
+
+.upload-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.upload-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.file-picker {
+  font-size: 12px;
+}
+
+.history-h4 {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 16px 0 10px 0;
+}
+
+.artifact-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--el-border-color-lighter, #e2e8f0);
+  background: var(--el-bg-color, #ffffff);
+  margin-bottom: 8px;
+}
+
+.artifact-item.current-art {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.05);
+}
+
+.art-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.art-tag {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.art-file {
+  font-size: 12px;
+  color: var(--el-text-color-secondary, #64748b);
+}
+
+.art-meta {
+  display: flex;
+  gap: 14px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary, #94a3b8);
+  margin-top: 4px;
+}
