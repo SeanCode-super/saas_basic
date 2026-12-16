@@ -221,12 +221,8 @@ onMounted(() => {
     <div class="section-header-card">
       <div class="header-meta">
         <div class="title-row">
-          <h3>开发者开放平台 (Open API Gateway)</h3>
-          <el-tag type="success" effect="plain" round>企业级认证</el-tag>
+          <h3>开发者开放平台</h3>
         </div>
-        <p>
-          为第三方企业生态与集成方提供安全的 Open API 凭据托管、防重放攻击与防篡改 HMAC-SHA256 签名鉴权及细粒度流控治理。
-        </p>
       </div>
       <div class="header-actions">
         <el-button :icon="Promotion" @click="() => openHmacDebugger()">

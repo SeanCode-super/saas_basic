@@ -319,12 +319,10 @@ onUnmounted(() => {
       <div class="kpi-card">
         <span class="kpi-label">累计输出数据行</span>
         <strong class="kpi-value">{{ stats.totalRowsExported }} 行</strong>
-        <span class="kpi-note">SXSSF 流式内存保护 + 二进制 PDF</span>
       </div>
       <div class="kpi-card">
         <span class="kpi-label">安全脱敏防护任务</span>
         <strong class="kpi-value">{{ stats.desensitizedExports }} 次</strong>
-        <span class="kpi-note">敏感字段自动遮掩 + Trace 水印</span>
       </div>
       <div class="kpi-card">
         <span class="kpi-label">模板与定时订阅</span>

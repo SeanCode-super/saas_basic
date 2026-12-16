@@ -16,9 +16,6 @@ withDefaults(
   <section class="control-surface" :aria-label="title">
     <header v-if="title || $slots.actions || $slots.nav" class="control-surface__header">
       <div class="control-surface__heading">
-        <span v-if="badge || eyebrow" class="control-surface__badge">
-          {{ badge || eyebrow }}
-        </span>
         <h2 class="control-surface__title">{{ title }}</h2>
       </div>
       <div v-if="$slots.nav" class="control-surface__nav">
@@ -75,11 +72,11 @@ withDefaults(
 
 .control-surface__title {
   margin: 0;
-  font-size: 15.5px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--sb-text-primary);
   line-height: 1.25;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   white-space: nowrap;
   flex-shrink: 0;
 }

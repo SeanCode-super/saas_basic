@@ -434,8 +434,8 @@ onMounted(() => {
                     数据范围: {{ currentSelectedRole.dataScopeType || '默认策略' }}
                   </el-tag>
                 </div>
-                <p class="role-desc-text">
-                  {{ currentSelectedRole.remark || '暂无说明备注。承接此角色的用户将直接获得对应菜单模块与操作按钮权限。' }}
+                <p v-if="currentSelectedRole.remark" class="role-desc-text">
+                  {{ currentSelectedRole.remark }}
                 </p>
               </div>
 

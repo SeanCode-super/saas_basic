@@ -640,7 +640,7 @@ function resolveActionType(action: string): "primary" | "success" | "warning" | 
         <!-- 2. 可视化流转轨迹高亮 (Execution Trace) -->
         <div class="section-card trace-card">
           <div class="section-card__header">
-            <h4>BPMN 审批流转轨迹 (Execution Trace)</h4>
+            <h4>审批流转轨迹</h4>
           </div>
 
           <div class="trace-track">

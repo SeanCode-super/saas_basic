@@ -195,11 +195,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <ControlSurface
-    title="AI 模型微调与评测工坊 (Fine-Tune Studio)"
-    description="企业私域 SFT 数据集治理 · NL2SQL 历史脱敏回流 · Alpaca / ShareGPT JSONL 导出 · LoRA 微调与 A/B 准确率评估"
-    badge="Fine-Tune Studio"
-  >
+  <ControlSurface title="AI 模型微调工坊">
     <template #actions>
       <el-button :icon="RefreshRight" :loading="loading" @click="loadAll">刷新</el-button>
       <el-button :icon="Plus" @click="datasetDialogVisible = true">新建训练集</el-button>
@@ -253,6 +249,7 @@ onMounted(() => {
             :key="ds.id"
             class="ds-card"
             :class="{ 'is-active': ds.id === activeDatasetId }"
+            :title="ds.remark || ds.datasetName"
             @click="selectDataset(ds.id)"
           >
             <div class="ds-title">
@@ -263,7 +260,6 @@ onMounted(() => {
               <span>总样本 {{ ds.sampleCount }} · 已核准 {{ ds.approvedCount }}</span>
               <code>{{ ds.formatType }}</code>
             </div>
-            <p v-if="ds.remark" class="ds-remark">{{ ds.remark }}</p>
           </div>
         </div>
       </BaseCard>
@@ -289,12 +285,12 @@ onMounted(() => {
         </div>
 
         <el-table v-if="activeTab === 'samples'" v-loading="loading" :data="samples" stripe>
-          <el-table-column prop="instruction" label="系统指令 (Instruction)" min-width="124" show-overflow-tooltip />
-          <el-table-column prop="inputText" label="业务输入 (Input)" min-width="112" show-overflow-tooltip />
-          <el-table-column prop="outputText" label="期望标准输出 (Output)" min-width="126" show-overflow-tooltip />
+          <el-table-column prop="instruction" label="系统指令" min-width="124" show-overflow-tooltip />
+          <el-table-column prop="inputText" label="业务输入" min-width="112" show-overflow-tooltip />
+          <el-table-column prop="outputText" label="期望输出" min-width="126" show-overflow-tooltip />
           <el-table-column label="脱敏 / 来源" width="122" show-overflow-tooltip>
             <template #default="{ row }">
-              <el-tag size="small" type="warning" v-if="row.desensitized">PII已脱敏</el-tag>
+              <el-tag size="small" type="warning" v-if="row.desensitized">已脱敏</el-tag>
               <div class="sub-txt">{{ row.sourceType }}</div>
             </template>
           </el-table-column>
@@ -304,7 +300,7 @@ onMounted(() => {
                 size="small"
                 :type="row.reviewStatus === 'APPROVED' ? 'success' : row.reviewStatus === 'REJECTED' ? 'danger' : 'info'"
               >
-                {{ row.reviewStatus }}
+                {{ row.reviewStatus === 'APPROVED' ? '已核准' : row.reviewStatus === 'REJECTED' ? '已剔除' : '待审核' }}
               </el-tag>
             </template>
           </el-table-column>

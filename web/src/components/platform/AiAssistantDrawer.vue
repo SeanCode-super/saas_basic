@@ -274,8 +274,7 @@ defineExpose({
             <el-icon><Cpu /></el-icon>
           </div>
           <div>
-            <div class="ai-title">AI 大模型智能中心</div>
-            <div class="ai-subtitle">聚合 DeepSeek-V3 / R1 / OpenAI / 通义千问</div>
+            <div class="ai-title">AI 智能助手</div>
           </div>
         </div>
         <div class="ai-header-actions">
@@ -304,7 +303,7 @@ defineExpose({
           规格: {{ currentModelMeta.contextWindow }}
         </span>
         <el-button link type="primary" size="small" style="margin-left: auto" @click="goToDataCopilot">
-          NL2SQL 驾驶舱
+          AI 数据问答
         </el-button>
         <el-button link type="primary" size="small" @click="goToDownloadCenter">
           下载中心

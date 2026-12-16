@@ -6,7 +6,6 @@ import { fetchFileStorageStatus, type StorageAvailability } from "@/api/modules/
 import {
   Collection,
   Delete,
-  DocumentChecked,
   MagicStick,
   Plus,
   RefreshRight,
@@ -37,17 +36,62 @@ const loading = ref(false);
 const kbs = ref<KnowledgeBaseRow[]>([]);
 const docs = ref<KnowledgeDocRow[]>([]);
 const activeKbId = ref<number | undefined>(undefined);
-const activeRightTab = ref<"rag" | "review">("rag");
+const activeRightTab = ref<"docs" | "rag" | "review">("docs");
+
+const CATEGORY_LABELS: Record<string, string> = {
+  REAL_ESTATE: "房产业务",
+  COMPLIANCE: "法务合规",
+  OPERATIONS: "运营制度",
+  ENGINEERING: "技术研发"
+};
+
+function categoryLabel(cat?: string) {
+  if (!cat) return "通用";
+  return CATEGORY_LABELS[cat.toUpperCase()] || cat;
+}
+
+function riskLevelLabel(level?: string) {
+  if (level === "HIGH") return "高风险";
+  if (level === "MEDIUM") return "中风险";
+  return "低风险";
+}
+
+function renderSafeAnswerHtml(raw?: string) {
+  const escaped = (raw || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+  return escaped
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>");
+}
 
 // RAG Ask
 const askInput = ref("");
 const asking = ref(false);
 const askResult = ref<KnowledgeAskResponse | null>(null);
-const quickQuestions = [
-  "公司商务合同的首付款比例和尾款账期红线分别是多少？",
-  "违约赔偿责任上限如何约定？是否允许无限连带赔偿？",
-  "多租户导出在什么情况下会触发管理员审批或强制脱敏？"
-];
+const quickQuestions = computed(() => {
+  const cat = (activeKb.value?.category || "").toUpperCase();
+  const name = activeKb.value?.kbName || "";
+  if (cat === "REAL_ESTATE" || name.includes("房产") || name.includes("楼盘")) {
+    return [
+      "首套与二套房首付比例和契税新政是多少？",
+      "客户嫌总价高或对比周边竞品时怎么回击？",
+      "案场报备保护期与防飞单红线有哪些？"
+    ];
+  }
+  if (cat === "OPERATIONS") {
+    return [
+      "多租户导出什么情况下会触发审批或脱敏？",
+      "项目上线交付与数据隔离规范有哪些？"
+    ];
+  }
+  return [
+    "商务合同首付款比例与尾款账期红线是多少？",
+    "违约赔偿责任上限如何约定？"
+  ];
+});
 
 // Document Compliance Review
 const reviewTitle = ref("某云计算项目补充合作协议（待审版）");
@@ -94,7 +138,11 @@ async function loadKbsAndDocs() {
   try {
     kbs.value = await fetchKnowledgeBases();
     if (!activeKbId.value && kbs.value.length > 0) {
-      activeKbId.value = kbs.value[0].id;
+      const preferred =
+        kbs.value.find((k) => k.category === "REAL_ESTATE" && (k.docCount || 0) > 0) ||
+        kbs.value.find((k) => (k.docCount || 0) > 0) ||
+        kbs.value[0];
+      activeKbId.value = preferred.id;
     }
     docs.value = await fetchKnowledgeDocs(activeKbId.value);
   } catch (err) {
@@ -105,7 +153,10 @@ async function loadKbsAndDocs() {
 }
 
 async function selectKb(id: number) {
+  if (activeKbId.value === id) return;
   activeKbId.value = id;
+  askResult.value = null;
+  askInput.value = "";
   docs.value = await fetchKnowledgeDocs(id);
 }
 
@@ -267,15 +318,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <ControlSurface
-    title="AI 企业知识库与合同合审 (Hybrid RAG)"
-    description="DOCX / XLSX / Markdown 智能解析切分 · BM25 + 向量 RRF 混合召回 · 权威页码溯源引用 · 合同条款自动风险体检"
-    badge="Enterprise RAG"
-  >
+  <ControlSurface title="企业知识库">
     <template #actions>
       <el-button :icon="RefreshRight" :loading="loading" @click="loadKbsAndDocs">刷新</el-button>
-      <el-button :icon="Plus" @click="kbDialogVisible = true">新建知识库</el-button>
-      <el-button type="primary" :icon="DocumentChecked" @click="activeRightTab = 'review'">合同条款体检</el-button>
+      <el-button type="primary" :icon="Plus" @click="kbDialogVisible = true">新建知识库</el-button>
     </template>
 
     <input
@@ -287,89 +333,97 @@ onMounted(() => {
     >
 
     <div class="kb-layout">
-      <!-- Left: KB Selector & Docs -->
-      <div class="kb-sidebar">
-        <BaseCard class="kb-panel">
-          <div class="panel-head">
-            <h3>知识库列表 ({{ kbs.length }})</h3>
-          </div>
-          <div class="kb-list">
-            <div
-              v-for="kb in kbs"
-              :key="kb.id"
-              class="kb-card"
-              :class="{ 'is-active': kb.id === activeKbId }"
-              @click="selectKb(kb.id)"
-            >
-              <div class="kb-card-top">
-                <el-icon><Collection /></el-icon>
-                <strong>{{ kb.kbName }}</strong>
-              </div>
-              <div class="kb-card-meta">
-                <el-tag size="small" effect="plain">{{ kb.category }}</el-tag>
-                <span>{{ kb.docCount }} 文档 · {{ kb.chunkCount }} 切片</span>
-              </div>
-              <p v-if="kb.remark" class="kb-remark">{{ kb.remark }}</p>
-            </div>
-          </div>
-        </BaseCard>
-
-        <BaseCard class="docs-panel">
-          <div class="panel-head">
-            <h3>知识文档 ({{ docs.length }})</h3>
-            <div class="head-btns">
-              <el-button size="small" :icon="Upload" :loading="uploading" @click="triggerFilePick">上传文件</el-button>
-              <el-button size="small" type="primary" plain :icon="Plus" @click="textDialogVisible = true">录入文本</el-button>
-            </div>
-          </div>
-
-          <el-alert
-            v-if="storageStatus && !storageStatus.configured"
-            type="warning"
-            :closable="false"
-            show-icon
-            style="margin-bottom: 10px"
+      <!-- Left: Compact KB List Only -->
+      <BaseCard class="kb-sidebar-card">
+        <div class="panel-head">
+          <h3>知识库 ({{ kbs.length }})</h3>
+        </div>
+        <div class="kb-list">
+          <div
+            v-for="kb in kbs"
+            :key="kb.id"
+            class="kb-card"
+            :class="{ 'is-active': kb.id === activeKbId }"
+            :title="kb.remark || kb.kbName"
+            @click="selectKb(kb.id)"
           >
-            <template #title>
-              <span>未配置可用存储源，文件无法归档保存</span>
-            </template>
-            <el-button link type="primary" size="small" @click="router.push('/file/storage')">
-              前往配置存储源
-            </el-button>
-          </el-alert>
+            <div class="kb-card-top">
+              <el-icon class="kb-icon"><Collection /></el-icon>
+              <strong class="kb-name">{{ kb.kbName }}</strong>
+            </div>
+            <div class="kb-card-meta">
+              <span class="kb-cat">{{ categoryLabel(kb.category) }}</span>
+              <span class="kb-count">{{ kb.docCount }} 篇</span>
+            </div>
+          </div>
+        </div>
+      </BaseCard>
 
-          <el-table :data="docs" size="small" stripe max-height="360">
-            <el-table-column prop="docName" label="文档标题" min-width="115" show-overflow-tooltip />
-            <el-table-column prop="fileType" label="格式" width="54" align="center" />
-            <el-table-column prop="chunkCount" label="切片" width="48" align="center" />
-            <el-table-column label="操作" width="84" align="right">
+      <!-- Right: Unified Main Workspace (Documents | Q&A | Contract Review) -->
+      <BaseCard class="rag-workspace">
+        <div class="workspace-tabs">
+          <div class="workspace-title">
+            <strong v-if="activeKb">{{ activeKb.kbName }}</strong>
+            <span v-if="activeKb" class="workspace-count">{{ docs.length }} 篇文档</span>
+          </div>
+          <el-segmented
+            v-model="activeRightTab"
+            :options="[
+              { label: `文档管理 (${docs.length})`, value: 'docs' },
+              { label: '知识问答', value: 'rag' },
+              { label: '合同审查', value: 'review' }
+            ]"
+          />
+        </div>
+
+        <!-- Tab 1: Full-width Document Management -->
+        <template v-if="activeRightTab === 'docs'">
+          <div class="docs-toolbar">
+            <div class="docs-toolbar-left">
+              <el-alert
+                v-if="storageStatus && !storageStatus.configured"
+                type="warning"
+                :closable="false"
+                show-icon
+              >
+                <template #title>
+                  <span>未配置可用存储源，文件无法归档保存</span>
+                  <el-button link type="primary" size="small" style="margin-left: 8px" @click="router.push('/file/storage')">
+                    前往配置
+                  </el-button>
+                </template>
+              </el-alert>
+            </div>
+            <div class="head-btns">
+              <el-button :icon="Upload" :loading="uploading" @click="triggerFilePick">上传文件</el-button>
+              <el-button type="primary" plain :icon="Plus" @click="textDialogVisible = true">录入文本</el-button>
+            </div>
+          </div>
+
+          <el-table v-loading="loading" :data="docs" stripe style="width: 100%">
+            <el-table-column prop="docName" label="文档标题" min-width="260" show-overflow-tooltip />
+            <el-table-column prop="fileType" label="格式" width="90" align="center">
               <template #default="{ row }">
-                <el-button link type="primary" size="small" @click="openChunkInspector(row)">切片</el-button>
+                <el-tag size="small" type="info" effect="plain">{{ row.fileType || "TXT" }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="chunkCount" label="切片数" width="90" align="center" />
+            <el-table-column label="操作" width="130" align="right">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" @click="openChunkInspector(row)">查看切片</el-button>
                 <el-button link type="danger" size="small" :icon="Delete" @click="handleDeleteDoc(row)" />
               </template>
             </el-table-column>
           </el-table>
-        </BaseCard>
-      </div>
+        </template>
 
-      <!-- Right: Hybrid RAG QA & Contract Compliance Review -->
-      <BaseCard class="rag-workspace">
-        <div class="workspace-tabs">
-          <el-radio-group v-model="activeRightTab">
-            <el-radio-button value="rag">混合检索智能问答 (RAG)</el-radio-button>
-            <el-radio-button value="review">智能合同 / 标书红线审查</el-radio-button>
-          </el-radio-group>
-          <span v-if="activeKb" class="active-kb-badge">
-            当前作用域：{{ activeKb.kbName }} (Chunk={{ activeKb.chunkSize }})
-          </span>
-        </div>
-
-        <template v-if="activeRightTab === 'rag'">
+        <!-- Tab 2: Clean Knowledge Q&A -->
+        <template v-else-if="activeRightTab === 'rag'">
           <div class="rag-search-box">
             <el-input
               v-model="askInput"
               size="large"
-              placeholder="输入规章制度、合同时效、风控标准等问题，自动附带原文引用页码..."
+              placeholder="输入业务、政策或制度问题，按回车检索回答..."
               clearable
               @keyup.enter="handleAsk()"
             >
@@ -381,18 +435,16 @@ onMounted(() => {
               </template>
             </el-input>
 
-            <div class="quick-prompts">
-              <span class="prompt-lbl">常用检索：</span>
-              <el-tag
+            <div v-if="!askResult" class="quick-prompts">
+              <button
                 v-for="q in quickQuestions"
                 :key="q"
-                size="small"
-                effect="plain"
-                class="q-tag"
+                type="button"
+                class="q-chip"
                 @click="handleAsk(q)"
               >
                 {{ q }}
-              </el-tag>
+              </button>
             </div>
           </div>
 
@@ -400,10 +452,9 @@ onMounted(() => {
             <template v-if="askResult">
               <div class="answer-box">
                 <div class="answer-meta">
-                  <el-tag size="small" type="success">{{ askResult.engine }}</el-tag>
-                  <span class="latency-txt">耗时 {{ askResult.latencyMs }} ms · 命中 {{ askResult.citations.length }} 条依据</span>
+                  <span class="latency-txt">命中 {{ askResult.citations.length }} 条依据 · 耗时 {{ askResult.latencyMs }} ms</span>
                 </div>
-                <div class="answer-body">{{ askResult.answer }}</div>
+                <div class="answer-body" v-html="renderSafeAnswerHtml(askResult.answer)" />
               </div>
 
               <div v-if="askResult.citations.length" class="citations-grid">
@@ -412,30 +463,29 @@ onMounted(() => {
                     <el-tag size="small" type="primary" effect="dark">[{{ cit.citationNo }}]</el-tag>
                     <strong class="cit-doc">《{{ cit.docName }}》</strong>
                     <span class="cit-page">P{{ cit.pageNo }} · {{ cit.sectionTitle || "正文" }}</span>
-                    <span class="cit-score">RRF {{ cit.score }}</span>
                   </div>
                   <p class="cit-excerpt">{{ cit.excerpt }}</p>
                 </div>
               </div>
             </template>
           </div>
-          <el-empty v-else description="输入问题或点击上方推荐问题，体验 BM25 + 向量混合召回与页码引用溯源" />
+          <el-empty v-else :image-size="64" description="输入问题开始检索" />
         </template>
 
-        <!-- Contract Compliance Review -->
+        <!-- Tab 3: Contract Compliance Review -->
         <template v-else>
           <div class="review-form">
             <div class="review-row">
               <el-input v-model="reviewTitle" placeholder="待审查合同或标书标题" style="max-width: 440px" />
               <el-button type="primary" :icon="MagicStick" :loading="reviewing" @click="handleReviewDocument">
-                开始红线合审体检
+                开始审查
               </el-button>
             </div>
             <el-input
               v-model="reviewText"
               type="textarea"
               :rows="5"
-              placeholder="请粘贴商务合同付款、违约赔偿、知识产权或采购招标核心条款..."
+              placeholder="粘贴合同付款、违约赔偿或知识产权条款..."
             />
           </div>
 
@@ -461,13 +511,13 @@ onMounted(() => {
                     size="small"
                     :type="item.riskLevel === 'HIGH' ? 'danger' : item.riskLevel === 'MEDIUM' ? 'warning' : 'success'"
                   >
-                    {{ item.riskLevel }} · {{ item.category }}
+                    {{ riskLevelLabel(item.riskLevel) }} · {{ item.category }}
                   </el-tag>
                   <span class="policy-ref">依据：{{ item.policyCitation }}</span>
                 </div>
-                <div class="risk-excerpt">原文片段：{{ item.clauseExcerpt }}</div>
-                <div class="risk-issue">风险诊断：{{ item.issueSummary }}</div>
-                <div class="risk-fix">修订建议：{{ item.suggestedRevision }}</div>
+                <div class="risk-excerpt">原文：{{ item.clauseExcerpt }}</div>
+                <div class="risk-issue">风险：{{ item.issueSummary }}</div>
+                <div class="risk-fix">建议：{{ item.suggestedRevision }}</div>
               </div>
             </div>
           </div>
@@ -483,6 +533,7 @@ onMounted(() => {
         </el-form-item>
         <el-form-item label="领域分类">
           <el-select v-model="kbForm.category" style="width: 100%">
+            <el-option label="房产业务与话术" value="REAL_ESTATE" />
             <el-option label="法务与风控合规" value="COMPLIANCE" />
             <el-option label="产品与运营 SOP" value="OPERATIONS" />
             <el-option label="技术架构与研发规范" value="ENGINEERING" />
@@ -541,66 +592,79 @@ onMounted(() => {
 <style scoped lang="scss">
 .kb-layout {
   display: grid;
-  grid-template-columns: 380px minmax(0, 1fr);
+  grid-template-columns: 272px minmax(0, 1fr);
   gap: 16px;
+  align-items: start;
 }
 
-.kb-sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+.kb-sidebar-card {
+  position: sticky;
+  top: 12px;
 }
 
 .panel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 
   h3 {
     margin: 0;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 600;
+    color: var(--sb-text-primary, #0f172a);
   }
 }
 
 .head-btns {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 
 .kb-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
 }
 
 .kb-card {
-  padding: 14px;
-  border-radius: 12px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: transparent;
+  border: 1px solid transparent;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
 
   &:hover {
-    border-color: #93c5fd;
-    background: #f8fafc;
+    background: var(--sb-hover-bg, #f8fafc);
+    border-color: var(--sb-border-color, #e2e8f0);
   }
 
   &.is-active {
-    border-color: #2563eb;
-    background: #eff6ff;
-    box-shadow: 0 2px 10px rgba(37, 99, 235, 0.10);
+    border-color: rgba(37, 99, 235, 0.28);
+    background: rgba(37, 99, 235, 0.06);
   }
 }
 
 .kb-card-top {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 6px;
-  color: #0f172a;
+  gap: 7px;
+  margin-bottom: 4px;
+  color: var(--sb-text-primary, #0f172a);
+}
+
+.kb-icon {
+  color: var(--sb-primary-color, #2563eb);
+  flex-shrink: 0;
+}
+
+.kb-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .kb-card-meta {
@@ -608,15 +672,12 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   font-size: 12px;
-  color: #334155;
-  font-weight: 500;
+  color: var(--sb-text-tertiary, #64748b);
+  padding-left: 21px;
 }
 
-.kb-remark {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: #475569;
-  line-height: 1.5;
+.kb-count {
+  font-variant-numeric: tabular-nums;
 }
 
 .workspace-tabs {
@@ -624,18 +685,41 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--sb-border-color, #e2e8f0);
   flex-wrap: wrap;
   gap: 10px;
 }
 
-.active-kb-badge {
+.workspace-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+
+  strong {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--sb-text-primary, #0f172a);
+  }
+}
+
+.workspace-count {
   font-size: 12px;
-  color: #334155;
-  font-weight: 500;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
+  color: var(--sb-text-tertiary, #64748b);
+}
+
+.docs-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.docs-toolbar-left {
+  flex: 1;
+  min-width: 0;
 }
 
 .quick-prompts {
@@ -643,17 +727,25 @@ onMounted(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
-.prompt-lbl {
-  font-size: 12px;
-  color: #475569;
-  font-weight: 500;
-}
-
-.q-tag {
+.q-chip {
+  appearance: none;
+  border: 1px solid var(--sb-border-color, #e2e8f0);
+  background: var(--sb-hover-bg, #f8fafc);
+  color: var(--sb-text-secondary, #334155);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12.5px;
   cursor: pointer;
+  transition: all 0.16s ease;
+
+  &:hover {
+    border-color: rgba(37, 99, 235, 0.35);
+    color: var(--sb-primary-color, #2563eb);
+    background: rgba(37, 99, 235, 0.06);
+  }
 }
 
 .answer-box {

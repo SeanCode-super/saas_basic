@@ -346,7 +346,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Redis 键空间管理 -->
-      <BaseCard title="缓存键空间实时检索 (Key Explorer)" class="mt-4">
+      <BaseCard title="缓存键空间检索" class="mt-4">
         <template #extra>
           <div class="redis-search-bar">
             <el-input

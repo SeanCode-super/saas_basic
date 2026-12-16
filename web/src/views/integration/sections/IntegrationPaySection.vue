@@ -148,7 +148,7 @@ function resetForm() {
     <div class="pay-workbench mt-4">
       <div class="pay-grid">
         <!-- 1. 下单收银台控制卡片 -->
-        <BaseCard title="统一聚合收银台 (Cashier Desk)">
+        <BaseCard title="统一聚合收银台">
           <el-form label-position="top">
             <el-form-item label="支付渠道" required>
               <el-radio-group v-model="orderForm.channel">

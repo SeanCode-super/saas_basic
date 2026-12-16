@@ -333,10 +333,7 @@ onUnmounted(() => {
             <el-icon class="title-icon" color="#409eff"><Monitor /></el-icon>
             <h2 class="panel-title">应用与服务监控中心</h2>
             <el-tag type="success" size="small" effect="plain" class="ml-2">
-              <span class="pulse-beacon"></span> 单体进程内集成架构 (Monolith)
-            </el-tag>
-            <el-tag type="primary" size="small" effect="plain" class="ml-1">
-              多应用就绪架构
+              <span class="pulse-beacon"></span> 运行中
             </el-tag>
           </div>
         </div>

@@ -211,11 +211,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <ControlSurface
-    title="AI 智能体编排工坊 (Agent Studio)"
-    description="可视化组装企业数字员工 · 绑定系统 Prompt + RAG 知识库 + MCP/查数工具权限 · 多渠道发布与沙盒实时联调"
-    badge="Agent Studio"
-  >
+  <ControlSurface title="AI 智能体编排工坊">
     <template #actions>
       <el-radio-group v-model="studioMode" size="small">
         <el-radio-button value="workflow">可视化 DAG 编排画布</el-radio-button>
@@ -263,7 +259,7 @@ onMounted(() => {
               />
             </div>
             <div class="agent-tags">
-              <el-tag size="small" type="success">{{ ag.status }}</el-tag>
+              <el-tag size="small" type="success">{{ ag.status === 'PUBLISHED' ? '已发布' : ag.status }}</el-tag>
               <span class="runs-text">调用 {{ ag.runCount }} 次 · {{ ag.toolCodes.length }} 工具</span>
             </div>
           </div>
@@ -299,27 +295,26 @@ onMounted(() => {
             </el-form-item>
           </div>
 
-          <el-form-item label="系统人设与行为约束 (System Prompt)" required>
+          <el-form-item label="系统提示词" required>
             <el-input
               v-model="form.systemPrompt"
               type="textarea"
               :rows="4"
-              placeholder="描述该智能体的专业身份、回答规范与安全红线..."
+              placeholder="描述智能体的专业身份、回答规范与安全红线..."
             />
           </el-form-item>
 
-          <el-form-item label="挂载企业知识库 (Hybrid RAG)">
+          <el-form-item label="挂载知识库">
             <el-select v-model="form.kbIds" multiple style="width: 100%" placeholder="选择需要联动的企业知识库">
-              <el-option v-for="k in kbs" :key="k.id" :label="`${k.kbName} (${k.docCount} 文档)`" :value="k.id" />
+              <el-option v-for="k in kbs" :key="k.id" :label="`${k.kbName} (${k.docCount} 篇)`" :value="k.id" />
             </el-select>
           </el-form-item>
 
-          <el-form-item label="授权调用工具清单 (MCP / Platform Tools)">
+          <el-form-item label="授权工具">
             <el-checkbox-group v-model="form.toolCodes" class="tool-check-grid">
-              <el-checkbox v-for="t in tools" :key="t.toolCode" :value="t.toolCode" class="tool-chk-item">
+              <el-checkbox v-for="t in tools" :key="t.toolCode" :value="t.toolCode" class="tool-chk-item" :title="t.description">
                 <div class="tool-chk-body">
                   <strong>{{ t.toolName }}</strong>
-                  <span>{{ t.description }}</span>
                 </div>
               </el-checkbox>
             </el-checkbox-group>
@@ -346,8 +341,8 @@ onMounted(() => {
                   [{{ c.citationNo }}] 《{{ c.docName }}》P{{ c.pageNo }}
                 </span>
               </div>
-              <div v-if="msg.engine && msg.engine !== 'WELCOME'" class="bubble-foot">
-                {{ msg.engine }} · {{ msg.latencyMs }}ms
+              <div v-if="msg.engine && msg.engine !== 'WELCOME' && msg.latencyMs" class="bubble-foot">
+                耗时 {{ msg.latencyMs }}ms
               </div>
             </div>
           </div>

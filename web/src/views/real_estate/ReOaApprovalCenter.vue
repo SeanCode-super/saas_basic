@@ -364,30 +364,26 @@ onMounted(loadAll);
     <el-row :gutter="12" style="margin-bottom: 14px">
       <el-col :xs="12" :sm="6">
         <el-card shadow="never" class="re-stat-card" :class="{ active: activeTab === 'todo' }" @click="activeTab = 'todo'">
-          <div class="re-stat-label">{{ canReviewOa ? "待我审批（全平台汇总）" : "待我办理" }}</div>
+          <div class="re-stat-label">{{ canReviewOa ? "待我审批" : "待我办理" }}</div>
           <div class="re-stat-num danger">{{ summaryCounts.todo }}</div>
-          <div class="re-stat-sub">{{ canReviewOa ? "含特批折扣 / 请假 / 联卖 / 门店 OA" : "需本人确认或处理的审批事项" }}</div>
         </el-card>
       </el-col>
       <el-col :xs="12" :sm="6">
         <el-card shadow="never" class="re-stat-card" :class="{ active: activeTab === 'mine' }" @click="activeTab = 'mine'">
           <div class="re-stat-label">我发起的申请</div>
           <div class="re-stat-num primary">{{ summaryCounts.mine }}</div>
-          <div class="re-stat-sub">实时追踪审批办理进度</div>
         </el-card>
       </el-col>
       <el-col :xs="12" :sm="6">
         <el-card shadow="never" class="re-stat-card" @click="activeTab = 'all'; ledgerStatusFilter = 'APPROVED'">
           <div class="re-stat-label">已通过台账</div>
           <div class="re-stat-num success">{{ summaryCounts.approved }}</div>
-          <div class="re-stat-sub">已完成审批归档</div>
         </el-card>
       </el-col>
       <el-col :xs="12" :sm="6">
         <el-card shadow="never" class="re-stat-card" @click="activeTab = 'all'; ledgerStatusFilter = 'REJECTED'">
           <div class="re-stat-label">已驳回记录</div>
           <div class="re-stat-num warning">{{ summaryCounts.rejected }}</div>
-          <div class="re-stat-sub">可修改后重新发起</div>
         </el-card>
       </el-col>
     </el-row>

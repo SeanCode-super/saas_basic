@@ -231,8 +231,7 @@ function getRoleDataScopeBadge(roleId: number) {
 
 <template>
   <BaseCard
-    title="全景权限矩阵 (Permission Matrix)"
-    subtitle="直观对比各个角色在企业全模块的功能页面与关键操作的授权覆盖率，拒绝权限盲区与越权风险。"
+    title="全景权限矩阵"
     class="iam-permission-matrix-card"
   >
     <!-- Filter bar -->

@@ -218,11 +218,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <ControlSurface
-    title="AI 数据副驾驶 (NL2SQL 驾驶舱)"
-    description="自然语言直连多租户安全数据库 · 自动 SQL 沙箱校验、字段脱敏、智能可视化与水印报告导出"
-    badge="AI Copilot"
-  >
+  <ControlSurface title="AI 数据问答">
     <template #actions>
       <el-button :icon="MagicStick" @click="openAiAppBuilder">转入自然语言建表建页</el-button>
       <el-button :icon="Promotion" @click="router.push('/file/download-center')">下载中心</el-button>
@@ -274,7 +270,7 @@ onUnmounted(() => {
                 <h3>{{ result.chartTitle }}</h3>
                 <div class="meta-badges">
                   <el-tag size="small" type="success">{{ result.rowCount }} 条结果</el-tag>
-                  <el-tag size="small" type="info">{{ result.executionEngine }} · {{ result.latencyMs }}ms</el-tag>
+                  <el-tag size="small" type="info">{{ result.latencyMs }}ms</el-tag>
                   <el-tag v-if="result.maskedFields.length" size="small" type="warning">
                     <el-icon><Lock /></el-icon> 已脱敏: {{ result.maskedFields.join(", ") }}
                   </el-tag>
