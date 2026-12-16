@@ -3,13 +3,13 @@ import { defineStore } from "pinia";
 
 export type ThemeMode = "light" | "dark" | "system";
 export type TableDensity = "comfortable" | "compact";
-export type ThemePreset = "obsidian" | "emerald" | "titanium" | "cobalt";
+export type ThemePreset = "standard" | "obsidian" | "emerald" | "titanium" | "cobalt";
 export type SurfaceStyle = "matte" | "glass";
 
 const THEME_STORAGE_KEY = "sb-theme-mode";
 const DENSITY_STORAGE_KEY = "sb-table-density";
-const PRESET_STORAGE_KEY = "sb-theme-preset";
-const SURFACE_STORAGE_KEY = "sb-surface-style-v2";
+const PRESET_STORAGE_KEY = "sb-theme-preset-v2";
+const SURFACE_STORAGE_KEY = "sb-surface-style-v3";
 
 function readInitialThemeMode(): ThemeMode {
   if (typeof window === "undefined") {
@@ -32,21 +32,27 @@ function readInitialTableDensity(): TableDensity {
 
 function readInitialPreset(): ThemePreset {
   if (typeof window === "undefined") {
-    return "obsidian";
+    return "standard";
   }
   const stored = localStorage.getItem(PRESET_STORAGE_KEY);
-  if (stored === "obsidian" || stored === "emerald" || stored === "titanium" || stored === "cobalt") {
+  if (
+    stored === "standard" ||
+    stored === "obsidian" ||
+    stored === "emerald" ||
+    stored === "titanium" ||
+    stored === "cobalt"
+  ) {
     return stored;
   }
-  return "obsidian";
+  return "standard";
 }
 
 function readInitialSurface(): SurfaceStyle {
   if (typeof window === "undefined") {
-    return "glass";
+    return "matte";
   }
   const stored = localStorage.getItem(SURFACE_STORAGE_KEY);
-  return stored === "matte" ? "matte" : "glass";
+  return stored === "glass" ? "glass" : "matte";
 }
 
 function prefersSystemDark(): boolean {

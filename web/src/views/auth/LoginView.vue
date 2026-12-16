@@ -81,6 +81,15 @@ interface PresetPalette {
 
 const presetOptions: PresetPalette[] = [
   {
+    value: "standard",
+    label: "商务蓝白（默认）",
+    color: "#1677ff",
+    rgb: "22, 119, 255",
+    btnMid: "#0958d9",
+    secondary: "#38bdf8",
+    secondaryRgb: "56, 189, 248"
+  },
+  {
     value: "obsidian",
     label: "曜石极光",
     color: "#6366f1",

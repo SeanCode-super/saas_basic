@@ -412,6 +412,52 @@ html.dark[data-preset="titanium"] {
   --el-color-primary: #f59e0b;
 }
 
+html[data-preset="standard"] {
+  --sb-app-canvas: #f5f7fa;
+  --sb-stage-bg: #ffffff;
+  --sb-shell-main: #f5f7fa;
+  --sb-glass-orb-1: rgba(22, 119, 255, 0.08);
+  --sb-glass-orb-2: rgba(148, 163, 184, 0.10);
+  --sb-glass-orb-3: rgba(22, 119, 255, 0.05);
+  --sb-primary-color: #1677ff;
+  --sb-primary-hover: #0958d9;
+  --sb-primary-strong: #003eb3;
+  --sb-primary-weak: rgba(22, 119, 255, 0.08);
+  --sb-primary-border: rgba(22, 119, 255, 0.24);
+  --sb-primary-glow: rgba(22, 119, 255, 0.12);
+  --sb-accent-color: #1677ff;
+  --sb-cta-bg: #1677ff;
+  --sb-cta-hover: #0958d9;
+  --sb-cta-active: #003eb3;
+  --sb-border-color: #d9dee7;
+  --sb-border-subtle: #e8ecf2;
+  --sb-tier2-hover-bg: rgba(22, 119, 255, 0.05);
+  --sb-badge-primary-bg: #eff6ff;
+  --sb-badge-primary-border: #bfdbfe;
+  --sb-badge-primary-text: #1d4ed8;
+  --el-color-primary: #1677ff;
+  --el-color-primary-light-3: #69b1ff;
+  --el-color-primary-light-5: #91caff;
+  --el-color-primary-light-7: #bae0ff;
+  --el-color-primary-light-8: #d6ecff;
+  --el-color-primary-light-9: #e6f4ff;
+  --el-color-primary-dark-2: #0958d9;
+}
+
+html.dark[data-preset="standard"] {
+  --sb-app-canvas: #0f172a;
+  --sb-stage-bg: #111827;
+  --sb-shell-main: #0f172a;
+  --sb-primary-color: #3b82f6;
+  --sb-primary-hover: #60a5fa;
+  --sb-cta-bg: #2563eb;
+  --sb-cta-hover: #1d4ed8;
+  --sb-badge-primary-bg: rgba(59, 130, 246, 0.18);
+  --sb-badge-primary-border: rgba(96, 165, 250, 0.34);
+  --sb-badge-primary-text: #93c5fd;
+  --el-color-primary: #3b82f6;
+}
+
 html[data-preset="cobalt"] {
   --sb-app-canvas: #eff4fb;
   --sb-shell-main:
@@ -492,6 +538,13 @@ html[data-preset="emerald"][data-surface="glass"] {
 html[data-preset="titanium"][data-surface="glass"] {
   --sb-badge-primary-bg: rgba(255, 251, 235, 0.92);
   --sb-badge-primary-border: rgba(217, 119, 6, 0.32);
+}
+
+html[data-preset="standard"][data-surface="glass"] {
+  --sb-shell-main: linear-gradient(160deg, #f8fafc 0%, #eff6ff 55%, #f1f5f9 100%);
+  --sb-badge-primary-bg: rgba(239, 246, 255, 0.94);
+  --sb-badge-primary-border: rgba(22, 119, 255, 0.28);
+  --el-table-row-hover-bg-color: rgba(22, 119, 255, 0.06);
 }
 
 html[data-preset="cobalt"][data-surface="glass"] {

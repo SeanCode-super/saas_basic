@@ -26,6 +26,7 @@ import {
 type LayoutMode = "mix" | "side" | "top";
 
 const presetSwatches: Array<{ value: ThemePreset; color: string; labelKey: string }> = [
+  { value: "standard", color: "#1677ff", labelKey: "launchpad.presetStandard" },
   { value: "obsidian", color: "#4f46e5", labelKey: "launchpad.presetObsidian" },
   { value: "emerald", color: "#0f766e", labelKey: "launchpad.presetEmerald" },
   { value: "titanium", color: "#d97706", labelKey: "launchpad.presetTitanium" },
@@ -66,7 +67,7 @@ const themeStore = useThemeStore();
 const t = (key: string) => translate(localeStore.locale, key);
 
 const activePresetColor = computed(
-  () => presetSwatches.find((item) => item.value === themeStore.preset)?.color ?? "#4f46e5"
+  () => presetSwatches.find((item) => item.value === themeStore.preset)?.color ?? "#1677ff"
 );
 
 const quickApps = computed(() => [

@@ -156,13 +156,14 @@ const themeStore = useThemeStore();
           <div class="layout-toggle-row">
             <div class="toggle-meta">
               <span class="toggle-title">品牌主题配色</span>
-              <span class="toggle-desc">支持曜石极光、松石森境、钛金琥珀与经典极光蓝</span>
+              <span class="toggle-desc">默认推荐干净沉稳的商务蓝白，也支持曜石、松石、钛金与极光蓝</span>
             </div>
             <el-radio-group
               :model-value="themeStore.preset"
               size="small"
-              @update:model-value="themeStore.setPreset($event === 'emerald' || $event === 'titanium' || $event === 'cobalt' ? $event : 'obsidian')"
+              @update:model-value="themeStore.setPreset($event === 'obsidian' || $event === 'emerald' || $event === 'titanium' || $event === 'cobalt' ? $event : 'standard')"
             >
+              <el-radio-button value="standard">商务蓝</el-radio-button>
               <el-radio-button value="obsidian">曜石</el-radio-button>
               <el-radio-button value="emerald">松石</el-radio-button>
               <el-radio-button value="titanium">钛金</el-radio-button>
