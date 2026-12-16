@@ -11,6 +11,8 @@ export interface DepartmentFormState {
   deptCode: string;
   deptName: string;
   deptFullName: string;
+  deptType: string;
+  legalEntityCode: string;
   leaderUserId: number;
   status: string;
   sortNo: number;

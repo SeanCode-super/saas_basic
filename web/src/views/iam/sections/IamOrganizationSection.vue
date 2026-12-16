@@ -25,6 +25,11 @@ import BaseStatusTag from "@/components/base/BaseStatusTag.vue";
 import ProTable from "@/components/pro/ProTable.vue";
 import type { ProTableColumn } from "@/components/pro/ProTable.vue";
 import type { IamDepartmentRow, IamEmployeeRow, IamPositionRow } from "@/api/modules/iam";
+import {
+  IAM_DEPT_TYPE_OPTIONS,
+  deptTypeTagType,
+  localizeDeptType
+} from "../iam-meta";
 
 interface DeptTreeNode {
   id: number;
@@ -135,17 +140,25 @@ watch(
   { immediate: true }
 );
 
-watch(searchKeyword, (val) => {
-  treeRef.value?.filter(val);
+const deptTypeFilter = ref<string>("");
+
+watch([searchKeyword, deptTypeFilter], () => {
+  treeRef.value?.filter(`${searchKeyword.value}||${deptTypeFilter.value}`);
 });
 
-function filterTreeNode(value: string, data: any) {
-  if (!value) return true;
+function filterTreeNode(_value: string, data: any) {
+  const kw = searchKeyword.value.trim().toLowerCase();
+  const typeFilter = deptTypeFilter.value;
+  if (typeFilter) {
+    const nodeType = String(data.raw?.deptType || (data.raw?.parentId <= 0 ? "COMPANY" : "DEPARTMENT")).toUpperCase();
+    if (nodeType !== typeFilter) return false;
+  }
+  if (!kw) return true;
   const label = String(data.label ?? "");
   const deptCode = String(data.deptCode ?? "");
   return (
-    label.toLowerCase().includes(value.toLowerCase()) ||
-    deptCode.toLowerCase().includes(value.toLowerCase())
+    label.toLowerCase().includes(kw) ||
+    deptCode.toLowerCase().includes(kw)
   );
 }
 
@@ -816,16 +829,36 @@ function getPositionEmployeeList(posId: number) {
                 :icon="Plus"
                 @click="openDepartmentCreate(0)"
               >
-                新增部门
+                新增根组织
               </el-button>
             </div>
             <el-input
               v-model="searchKeyword"
               :prefix-icon="Search"
               clearable
-              placeholder="搜索部门名称或编码..."
+              placeholder="搜索组织名称或编码..."
               class="tree-search-input"
             />
+            <div class="tree-type-filter">
+              <button
+                type="button"
+                class="type-filter-pill"
+                :class="{ 'is-active': !deptTypeFilter }"
+                @click="deptTypeFilter = ''"
+              >
+                全部
+              </button>
+              <button
+                v-for="opt in IAM_DEPT_TYPE_OPTIONS"
+                :key="opt.value"
+                type="button"
+                class="type-filter-pill"
+                :class="{ 'is-active': deptTypeFilter === opt.value }"
+                @click="deptTypeFilter = deptTypeFilter === opt.value ? '' : opt.value"
+              >
+                {{ opt.shortLabel }}
+              </button>
+            </div>
           </div>
 
           <div class="tree-scroll-container">
@@ -843,16 +876,23 @@ function getPositionEmployeeList(posId: number) {
                 <div class="custom-tree-node">
                   <div class="node-main">
                     <el-icon class="node-icon">
-                      <OfficeBuilding v-if="data.raw.parentId === 0" />
+                      <OfficeBuilding v-if="['GROUP', 'COMPANY'].includes(String(data.raw.deptType || '')) || data.raw.parentId === 0" />
+                      <UserFilled v-else-if="String(data.raw.deptType || '') === 'TEAM'" />
                       <FolderOpened v-else-if="data.children && data.children.length > 0" />
                       <Folder v-else />
                     </el-icon>
-                    <span class="node-label">{{ data.label }}</span>
+                    <span class="node-label" :title="data.label">{{ data.label }}</span>
+                    <span
+                      class="dept-type-chip"
+                      :class="`is-${String(data.raw.deptType || (data.raw.parentId === 0 ? 'COMPANY' : 'DEPARTMENT')).toLowerCase()}`"
+                    >
+                      {{ localizeDeptType(data.raw.deptType || (data.raw.parentId === 0 ? 'COMPANY' : 'DEPARTMENT')) }}
+                    </span>
                   </div>
                   <div class="node-extra">
                     <span v-if="data.memberCount > 0" class="member-badge">{{ data.memberCount }}人</span>
                     <div class="node-hover-actions">
-                      <el-tooltip content="添加下级子部门" placement="top" :show-after="300">
+                      <el-tooltip content="添加下级组织" placement="top" :show-after="300">
                         <el-button
                           link
                           type="primary"
@@ -880,6 +920,13 @@ function getPositionEmployeeList(posId: number) {
                 </div>
                 <div class="hero-title-line">
                   <h2 class="hero-title">{{ selectedDept.deptName }}</h2>
+                  <el-tag
+                    size="small"
+                    effect="light"
+                    :type="deptTypeTagType(selectedDept.deptType || (selectedDept.parentId === 0 ? 'COMPANY' : 'DEPARTMENT'))"
+                  >
+                    {{ localizeDeptType(selectedDept.deptType || (selectedDept.parentId === 0 ? 'COMPANY' : 'DEPARTMENT')) }}
+                  </el-tag>
                   <el-tag size="small" effect="plain" type="info" class="dept-code-tag">
                     {{ selectedDept.deptCode }}
                   </el-tag>
@@ -894,6 +941,7 @@ function getPositionEmployeeList(posId: number) {
               <div class="hero-action-buttons">
                 <el-button
                   v-button-permission="{ code: 'iam_employee:create', fallback: 'iam:user:write' }"
+                  size="small"
                   type="primary"
                   :icon="User"
                   @click="openEmployeeCreate(selectedDept.id)"
@@ -902,21 +950,24 @@ function getPositionEmployeeList(posId: number) {
                 </el-button>
                 <el-button
                   v-button-permission="{ code: 'iam_department:create', fallback: 'iam:user:write' }"
+                  size="small"
                   plain
                   :icon="Plus"
                   @click="openDepartmentCreate(selectedDept.id)"
                 >
-                  新增子部门
+                  新增下级组织
                 </el-button>
                 <el-button
                   v-button-permission="{ code: 'iam_department:edit', fallback: 'iam:user:write' }"
+                  size="small"
                   plain
                   @click="openDepartmentEdit(selectedDept)"
                 >
-                  编辑部门
+                  编辑组织
                 </el-button>
                 <el-button
                   v-button-permission="{ code: 'iam_department:toggle', fallback: 'iam:user:write' }"
+                  size="small"
                   plain
                   @click="toggleDepartment(selectedDept)"
                 >
@@ -928,7 +979,7 @@ function getPositionEmployeeList(posId: number) {
             <!-- 统计摘要指标 -->
             <div class="hero-meta-grid">
               <div class="meta-item">
-                <span class="meta-label">部门负责人</span>
+                <span class="meta-label">组织负责人</span>
                 <span class="meta-value">{{ selectedDept.leaderName || '暂未指定' }}</span>
               </div>
               <div class="meta-item">
@@ -936,11 +987,15 @@ function getPositionEmployeeList(posId: number) {
                 <span class="meta-value text-tabular">{{ memberCountMap.get(selectedDept.id) || 0 }} 人</span>
               </div>
               <div class="meta-item">
-                <span class="meta-label">下级分支部门</span>
+                <span class="meta-label">下级组织节点</span>
                 <span class="meta-value text-tabular">{{ directChildDepts.length }} 个</span>
               </div>
-              <div class="meta-item">
-                <span class="meta-label">部门全层级路径</span>
+              <div v-if="selectedDept.legalEntityCode" class="meta-item">
+                <span class="meta-label">法人主体编码</span>
+                <span class="meta-value text-tabular">{{ selectedDept.legalEntityCode }}</span>
+              </div>
+              <div v-else class="meta-item">
+                <span class="meta-label">组织全层级路径</span>
                 <span class="meta-value text-path">{{ selectedDept.deptFullName || selectedDept.deptName }}</span>
               </div>
             </div>
@@ -1238,12 +1293,16 @@ function getPositionEmployeeList(posId: number) {
 
   .hero-header-row {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    flex-wrap: wrap;
+    gap: 12px 16px;
     margin-bottom: 16px;
 
     .hero-title-group {
+      flex: 1 1 auto;
+      min-width: 200px;
+
       .hero-breadcrumb {
         font-size: 12px;
         color: #475569;
@@ -1253,7 +1312,8 @@ function getPositionEmployeeList(posId: number) {
       .hero-title-line {
         display: flex;
         align-items: center;
-        gap: 10px;
+        flex-wrap: wrap;
+        gap: 8px;
 
         .hero-title {
           margin: 0;
@@ -1261,6 +1321,8 @@ function getPositionEmployeeList(posId: number) {
           font-weight: 700;
           color: #0f172a;
           letter-spacing: -0.01em;
+          white-space: nowrap;
+          flex-shrink: 0;
         }
 
         .dept-code-tag {
@@ -1275,6 +1337,7 @@ function getPositionEmployeeList(posId: number) {
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
+      flex-shrink: 0;
     }
   }
 
@@ -1896,6 +1959,79 @@ function getPositionEmployeeList(posId: number) {
   &:hover {
     color: #059669 !important;
     background-color: #f0fdf4 !important;
+  }
+}
+
+.tree-type-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.type-filter-pill {
+  appearance: none;
+  border: 1px solid var(--sb-border-color, #e2e8f0);
+  background: transparent;
+  color: var(--sb-text-secondary, #64748b);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover {
+    border-color: rgba(37, 99, 235, 0.35);
+    color: #2563eb;
+  }
+
+  &.is-active {
+    background: rgba(37, 99, 235, 0.1);
+    border-color: rgba(37, 99, 235, 0.35);
+    color: #2563eb;
+    font-weight: 600;
+  }
+}
+
+.dept-type-chip {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  padding: 1px 5px;
+  border-radius: 5px;
+  margin-left: 4px;
+
+  &.is-group {
+    background: rgba(220, 38, 38, 0.08);
+    color: #dc2626;
+  }
+
+  &.is-company {
+    background: rgba(37, 99, 235, 0.09);
+    color: #2563eb;
+  }
+
+  &.is-region {
+    background: rgba(217, 119, 6, 0.1);
+    color: #b45309;
+  }
+
+  &.is-store {
+    background: rgba(5, 150, 105, 0.1);
+    color: #047857;
+  }
+
+  &.is-team {
+    background: rgba(124, 58, 237, 0.09);
+    color: #6d28d9;
+  }
+
+  &.is-department {
+    background: rgba(100, 116, 139, 0.1);
+    color: #475569;
   }
 }
 </style>

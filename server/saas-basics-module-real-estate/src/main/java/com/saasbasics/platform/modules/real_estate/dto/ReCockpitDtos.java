@@ -17,9 +17,13 @@ public final class ReCockpitDtos {
             Long id,
             Long parentId,
             String deptName,
+            String deptType,
             int memberCount,
             int childCount
     ) {
+        public OrgNodeItem(Long id, Long parentId, String deptName, int memberCount, int childCount) {
+            this(id, parentId, deptName, "DEPARTMENT", memberCount, childCount);
+        }
     }
 
     public record OrgTreeResponse(

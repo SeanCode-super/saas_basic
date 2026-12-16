@@ -19,6 +19,12 @@ public class DepartmentEntity extends BaseTenantEntity {
     @TableField("dept_full_name")
     private String deptFullName;
 
+    @TableField("dept_type")
+    private String deptType;
+
+    @TableField("legal_entity_code")
+    private String legalEntityCode;
+
     @TableField("tree_path")
     private String treePath;
 
@@ -61,6 +67,22 @@ public class DepartmentEntity extends BaseTenantEntity {
 
     public void setDeptFullName(String deptFullName) {
         this.deptFullName = deptFullName;
+    }
+
+    public String getDeptType() {
+        return deptType;
+    }
+
+    public void setDeptType(String deptType) {
+        this.deptType = deptType;
+    }
+
+    public String getLegalEntityCode() {
+        return legalEntityCode;
+    }
+
+    public void setLegalEntityCode(String legalEntityCode) {
+        this.legalEntityCode = legalEntityCode;
     }
 
     public String getTreePath() {

@@ -35,7 +35,9 @@
           ) AS employeeCount,
           department_record.status,
           department_record.sort_no AS sortNo,
-          department_record.remark
+          department_record.remark,
+          COALESCE(department_record.dept_type, 'DEPARTMENT') AS deptType,
+          department_record.legal_entity_code AS legalEntityCode
         FROM iam_department department_record
         LEFT JOIN iam_user leader
           ON leader.id = department_record.leader_user_id
@@ -116,7 +118,9 @@
           ) AS employeeCount,
           department_record.status,
           department_record.sort_no AS sortNo,
-          department_record.remark
+          department_record.remark,
+          COALESCE(department_record.dept_type, 'DEPARTMENT') AS deptType,
+          department_record.legal_entity_code AS legalEntityCode
         FROM iam_department department_record
         LEFT JOIN iam_user leader
           ON leader.id = department_record.leader_user_id

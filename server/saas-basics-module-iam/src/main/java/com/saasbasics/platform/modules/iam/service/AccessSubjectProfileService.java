@@ -140,14 +140,26 @@ public class AccessSubjectProfileService implements CurrentDepartmentResolver {
         if (current == null) {
             return null;
         }
-        while (current.getParentId() != null && current.getParentId() > 0) {
+        Long nearestGroupId = null;
+        java.util.Set<Long> visited = new java.util.HashSet<>();
+        while (current != null && visited.add(current.getId())) {
+            String type = current.getDeptType();
+            if ("COMPANY".equalsIgnoreCase(type)) {
+                return current.getId();
+            }
+            if (nearestGroupId == null && "GROUP".equalsIgnoreCase(type)) {
+                nearestGroupId = current.getId();
+            }
+            if (current.getParentId() == null || current.getParentId() <= 0) {
+                break;
+            }
             DepartmentEntity parent = mapper.selectById(current.getParentId());
             if (parent == null) {
                 break;
             }
             current = parent;
         }
-        return current.getId();
+        return nearestGroupId != null ? nearestGroupId : (current != null ? current.getId() : departmentId);
     }
 
     public List<Long> expandDepartmentTree(Long tenantId, List<Long> rootIds) {

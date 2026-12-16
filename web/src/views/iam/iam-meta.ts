@@ -417,3 +417,56 @@ export function buildMenuAtlas(source: IamMenuRow[]): IamMenuAtlasNode[] {
 
   return roots;
 }
+
+export const IAM_DEPT_TYPE_OPTIONS = [
+  { value: "GROUP", label: "集团", shortLabel: "集团" },
+  { value: "COMPANY", label: "公司 / 法人主体", shortLabel: "公司" },
+  { value: "REGION", label: "区域 / 事业部", shortLabel: "区域" },
+  { value: "DEPARTMENT", label: "职能部门", shortLabel: "部门" },
+  { value: "STORE", label: "门店 / 案场", shortLabel: "门店" },
+  { value: "TEAM", label: "业务小组", shortLabel: "小组" }
+] as const;
+
+const DEPT_TYPE_LABELS: Record<string, string> = {
+  GROUP: "集团",
+  COMPANY: "公司",
+  REGION: "区域",
+  DEPARTMENT: "部门",
+  STORE: "门店",
+  TEAM: "小组"
+};
+
+export function localizeDeptType(value?: string): string {
+  const key = String(value || "DEPARTMENT").toUpperCase();
+  return DEPT_TYPE_LABELS[key] || "部门";
+}
+
+export function deptTypeTagType(value?: string): "primary" | "success" | "warning" | "info" | "danger" {
+  switch (String(value || "").toUpperCase()) {
+    case "GROUP":
+      return "danger";
+    case "COMPANY":
+      return "primary";
+    case "REGION":
+      return "warning";
+    case "STORE":
+      return "success";
+    default:
+      return "info";
+  }
+}
+
+export function isCompanyDept(dept: { parentId?: number | null; deptType?: string | null }): boolean {
+  const t = String(dept.deptType || "").toUpperCase();
+  if (t === "GROUP" || t === "COMPANY") return true;
+  if (!t && Number(dept.parentId ?? 0) <= 0) return true;
+  return false;
+}
+
+export function suggestChildDeptType(parent?: { deptType?: string | null } | null): string {
+  if (!parent) return "COMPANY";
+  const parentType = String(parent.deptType || "").toUpperCase();
+  if (parentType === "GROUP") return "COMPANY";
+  if (parentType === "STORE") return "TEAM";
+  return "DEPARTMENT";
+}

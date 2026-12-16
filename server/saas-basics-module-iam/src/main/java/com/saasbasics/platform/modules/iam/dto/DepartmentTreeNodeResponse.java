@@ -8,6 +8,8 @@ public record DepartmentTreeNodeResponse(
         String deptCode,
         String deptName,
         String deptFullName,
+        String deptType,
+        String legalEntityCode,
         Integer treeLevel,
         String leaderName,
         Long childCount,

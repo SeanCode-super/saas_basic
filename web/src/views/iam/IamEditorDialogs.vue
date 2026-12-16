@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { IAM_DEPT_TYPE_OPTIONS, suggestChildDeptType } from "./iam-meta";
 import { InfoFilled } from "@element-plus/icons-vue";
 import { useAuthStore } from "@/stores/modules/auth";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
@@ -190,6 +191,34 @@ watch(customTemplateDeptIds, (val) => {
   }
 });
 
+const deptTypeTouched = ref(false);
+
+watch(
+  () => props.departmentDialog.visible,
+  (visible) => {
+    if (visible) {
+      deptTypeTouched.value = false;
+    }
+  }
+);
+
+watch(
+  () => props.departmentForm.parentId,
+  (newParentId) => {
+    if (!props.departmentDialog.visible || props.departmentDialog.mode !== "create" || deptTypeTouched.value) {
+      return;
+    }
+    const parentNode = newParentId > 0
+      ? (props.departments || []).find((d) => d.id === newParentId) ?? null
+      : null;
+    props.departmentForm.deptType = suggestChildDeptType(parentNode);
+  }
+);
+
+const showLegalEntityCode = computed(() =>
+  props.departmentForm.deptType === "GROUP" || props.departmentForm.deptType === "COMPANY"
+);
+
 function getDataScopeTemplateDesc(type: string) {
   switch (type) {
     case "ALL_ACCESS":
@@ -209,26 +238,43 @@ function getDataScopeTemplateDesc(type: string) {
 </script>
 
 <template>
-  <WorkspacePanel v-model="departmentDialog.visible" :title="departmentDialog.mode === 'create' ? '新增部门' : '编辑部门'" width="620px">
+  <WorkspacePanel v-model="departmentDialog.visible" :title="departmentDialog.mode === 'create' ? '新增组织节点' : '编辑组织节点'" width="620px">
     <el-form label-position="top">
       <div class="form-grid">
-        <el-form-item label="上级部门">
-          <el-select v-model="departmentForm.parentId" style="width: 100%">
+        <el-form-item label="上级组织">
+          <el-select v-model="departmentForm.parentId" filterable style="width: 100%">
             <el-option v-for="item in departmentOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
         </el-form-item>
+        <el-form-item label="组织类型" required>
+          <el-select
+            v-model="departmentForm.deptType"
+            style="width: 100%"
+            @change="deptTypeTouched = true"
+          >
+            <el-option
+              v-for="opt in IAM_DEPT_TYPE_OPTIONS"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="组织编码" required>
+          <el-input v-model="departmentForm.deptCode" placeholder="如 bj_company / sales_team_1" />
+        </el-form-item>
+        <el-form-item label="组织名称" required>
+          <el-input v-model="departmentForm.deptName" placeholder="如 北京分公司 / 望京一店 / 销售一组" />
+        </el-form-item>
+        <el-form-item v-if="showLegalEntityCode" label="法人主体编码 / 社会信用代码（选填）">
+          <el-input v-model="departmentForm.legalEntityCode" placeholder="选填，如 91110105MA00XXXXXX" />
+        </el-form-item>
         <el-form-item label="负责人">
-          <el-select v-model="departmentForm.leaderUserId" style="width: 100%">
+          <el-select v-model="departmentForm.leaderUserId" filterable style="width: 100%">
             <el-option v-for="item in userOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
         </el-form-item>
-        <el-form-item label="部门编码" required>
-          <el-input v-model="departmentForm.deptCode" placeholder="如 dept_tech" />
-        </el-form-item>
-        <el-form-item label="部门名称" required>
-          <el-input v-model="departmentForm.deptName" placeholder="如 技术研发中心" />
-        </el-form-item>
-        <el-form-item label="部门全称">
+        <el-form-item label="组织全称">
           <el-input v-model="departmentForm.deptFullName" disabled placeholder="由系统按组织树自动生成" />
         </el-form-item>
         <el-form-item label="排序">

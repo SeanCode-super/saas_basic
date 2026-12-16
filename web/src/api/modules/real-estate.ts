@@ -1877,6 +1877,7 @@ export interface ReOrgNodeItem {
   id: number;
   parentId: number | null;
   deptName: string;
+  deptType?: string;
   memberCount: number;
   childCount: number;
 }

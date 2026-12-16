@@ -14,6 +14,7 @@
 
   <select id="listVisibleDepartments" resultType="java.util.LinkedHashMap">
     SELECT d.id, d.parent_id parentId, d.dept_name deptName,
+      COALESCE(d.dept_type, 'DEPARTMENT') deptType,
       (SELECT COUNT(*) FROM iam_employee e WHERE e.tenant_id=d.tenant_id AND e.dept_id=d.id AND e.deleted=0) memberCount,
       (SELECT COUNT(*) FROM iam_department c WHERE c.tenant_id=d.tenant_id AND c.parent_id=d.id AND c.deleted=0) childCount
     FROM iam_department d

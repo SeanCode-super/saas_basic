@@ -55,6 +55,8 @@ export interface IamMenuSavePayload {
   remark?: string;
 }
 
+export type IamDepartmentType = "GROUP" | "COMPANY" | "REGION" | "DEPARTMENT" | "STORE" | "TEAM";
+
 export interface IamDepartmentRow {
   id: number;
   tenantId: number;
@@ -62,6 +64,8 @@ export interface IamDepartmentRow {
   deptCode: string;
   deptName: string;
   deptFullName: string;
+  deptType?: IamDepartmentType | string;
+  legalEntityCode?: string;
   treePath?: string;
   treeLevel?: number;
   leaderUserId: number;
@@ -79,6 +83,8 @@ export interface IamDepartmentSavePayload {
   deptCode: string;
   deptName: string;
   deptFullName: string;
+  deptType?: IamDepartmentType | string;
+  legalEntityCode?: string;
   leaderUserId: number;
   status: string;
   sortNo: number;

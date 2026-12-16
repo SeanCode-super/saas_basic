@@ -12,7 +12,7 @@ import {
   employeeColumns,
   positionColumns
 } from "@/views/iam/iam-columns";
-import { localizeEmployeeStatus } from "@/views/iam/iam-meta";
+import { isCompanyDept, localizeEmployeeStatus } from "@/views/iam/iam-meta";
 import IamOrganizationSection from "@/views/iam/sections/IamOrganizationSection.vue";
 import IamEditorDialogs from "@/views/iam/IamEditorDialogs.vue";
 
@@ -67,7 +67,7 @@ const editors = useIamEditors({
   employees
 });
 
-const companyCount = computed(() => departments.value.filter((d) => Number(d.parentId ?? 0) <= 0).length);
+const companyCount = computed(() => departments.value.filter((d) => isCompanyDept(d)).length);
 const boundEmployeeCount = computed(
   () => employees.value.filter((item) => Number(item.boundUserCount ?? 0) > 0).length
 );
@@ -78,8 +78,8 @@ const accountBindRate = computed(() =>
 );
 
 const orgSummary = computed(() => [
-  { label: "顶级法人 / 根组织", value: companyCount.value },
-  { label: "部门组织单元", value: departments.value.length },
+  { label: "集团 / 公司主体", value: companyCount.value },
+  { label: "全部组织节点", value: departments.value.length },
   { label: "在册员工总数", value: employees.value.length },
   { label: "账号已开通率", value: `${boundEmployeeCount.value}/${employees.value.length} (${accountBindRate.value})` }
 ]);

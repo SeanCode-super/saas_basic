@@ -141,6 +141,8 @@ public class IamService {
                     child.deptCode(),
                     child.deptName(),
                     child.deptFullName(),
+                    child.deptType(),
+                    child.legalEntityCode(),
                     child.treeLevel(),
                     child.leaderName(),
                     child.childCount(),

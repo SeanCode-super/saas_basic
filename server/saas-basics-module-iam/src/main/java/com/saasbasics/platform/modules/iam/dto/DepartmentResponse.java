@@ -15,6 +15,8 @@ public record DepartmentResponse(
         Long employeeCount,
         String status,
         Integer sortNo,
-        String remark
+        String remark,
+        String deptType,
+        String legalEntityCode
 ) {
 }

@@ -16,6 +16,7 @@ import {
 } from "@/api/modules/real-estate";
 import { useAuthStore } from "@/stores/modules/auth";
 import { formatExactMoney } from "@/utils/re-money";
+import { deptTypeTagType, localizeDeptType } from "@/views/iam/iam-meta";
 import ReSubtreeManageDrawer from "./ReSubtreeManageDrawer.vue";
 import ReManagementAiBriefingPanel from "./components/ReManagementAiBriefingPanel.vue";
 import ReTablePager from "./components/ReTablePager.vue";
@@ -305,7 +306,12 @@ onMounted(loadTreeAndOverview);
           >
             <template #default="{ data }">
               <span class="re-tree-node">
-                <span>{{ data.deptName }}</span>
+                <span style="display: inline-flex; align-items: center; gap: 6px; min-width: 0">
+                  <el-tag size="small" effect="plain" :type="deptTypeTagType(data.deptType)" style="flex-shrink: 0">
+                    {{ localizeDeptType(data.deptType) }}
+                  </el-tag>
+                  <span style="overflow: hidden; text-overflow: ellipsis">{{ data.deptName }}</span>
+                </span>
                 <span class="re-muted">{{ data.memberCount }}人</span>
               </span>
             </template>
@@ -349,7 +355,7 @@ onMounted(loadTreeAndOverview);
           穿透管理
         </el-button>
         <el-button v-if="canTeam" type="primary" size="small" plain @click="openTargetDecompose">拆解目标</el-button>
-        <el-button v-if="canAnalytics" type="success" size="small" plain @click="openFullScreen">经营大屏 ↗</el-button>
+        <el-button v-if="canAnalytics" type="success" size="small" plain @click="openFullScreen">经营大屏</el-button>
         <el-button v-if="canGovernance" size="small" plain @click="jumpPage('settings/access')">权限治理</el-button>
         <el-button size="small" @click="loadTreeAndOverview">刷新</el-button>
       </div>

@@ -16,11 +16,17 @@ import com.saasbasics.platform.modules.iam.entity.UserEntity;
 import com.saasbasics.platform.modules.iam.mapper.DepartmentMapper;
 import com.saasbasics.platform.modules.iam.mapper.UserMapper;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 @Service
 public class DepartmentService {
+
+    private static final Set<String> VALID_DEPT_TYPES = Set.of(
+            "GROUP", "COMPANY", "REGION", "DEPARTMENT", "STORE", "TEAM"
+    );
 
     private final TenantMembershipCapacity capacity;
     private final ObjectProvider<DepartmentMapper> departmentMapperProvider;
@@ -85,15 +91,49 @@ public class DepartmentService {
         Long parentId = request.parentId() == null ? 0L : request.parentId();
         DepartmentEntity parent = validateParent(tenantId, parentId, currentId);
         validateLeaderUser(tenantId, request.leaderUserId());
+        String resolvedDeptType = resolveDeptType(request.deptType(), parent);
         entity.setTenantId(tenantId);
         entity.setParentId(parentId);
         entity.setDeptCode(request.deptCode().trim());
         entity.setDeptName(request.deptName().trim());
         entity.setDeptFullName(parent == null ? request.deptName().trim() : parent.getDeptFullName() + " / " + request.deptName().trim());
+        entity.setDeptType(resolvedDeptType);
+        entity.setLegalEntityCode(normalizeLegalEntityCode(resolvedDeptType, request.legalEntityCode()));
         entity.setLeaderUserId(request.leaderUserId() == null ? 0L : request.leaderUserId());
         entity.setStatus(request.status());
         entity.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
         entity.setRemark(request.remark());
+    }
+
+    private String resolveDeptType(String rawType, DepartmentEntity parent) {
+        if (rawType != null && !rawType.isBlank()) {
+            String normalized = rawType.trim().toUpperCase(Locale.ROOT);
+            if (!VALID_DEPT_TYPES.contains(normalized)) {
+                throw new BizException("IAM_DEPARTMENT_TYPE_INVALID", "不支持的组织节点类型: " + rawType);
+            }
+            return normalized;
+        }
+        if (parent == null) {
+            return "COMPANY";
+        }
+        String parentType = parent.getDeptType() == null ? "" : parent.getDeptType().toUpperCase(Locale.ROOT);
+        if ("GROUP".equals(parentType)) {
+            return "COMPANY";
+        }
+        if ("STORE".equals(parentType)) {
+            return "TEAM";
+        }
+        return "DEPARTMENT";
+    }
+
+    private String normalizeLegalEntityCode(String deptType, String rawCode) {
+        if (!"GROUP".equals(deptType) && !"COMPANY".equals(deptType)) {
+            return null;
+        }
+        if (rawCode == null || rawCode.isBlank()) {
+            return null;
+        }
+        return rawCode.trim();
     }
 
     private DepartmentEntity validateParent(Long tenantId, Long parentId, Long currentId) {

@@ -2,6 +2,7 @@ import type { IamLoginPolicyRow, IamPasswordPolicyRow } from "@/api/modules/iam"
 import type { ProTableColumn } from "@/components/pro/ProTable.vue";
 import {
   localizeDataScope,
+  localizeDeptType,
   localizeMenuType,
   localizeRoleType,
   localizeScopeType,
@@ -16,11 +17,17 @@ export const departmentColumns: ProTableColumn[] = [
   { prop: "deptCode", label: "部门编码", minWidth: 140 },
   {
     prop: "deptName",
-    label: "部门名称",
-    minWidth: 220,
+    label: "组织名称",
+    minWidth: 200,
     formatter: (row) => `${"— ".repeat(Math.max(Number(row.treeLevel ?? 1) - 1, 0))}${String(row.deptName ?? "")}`
   },
-  { prop: "deptFullName", label: "部门全称", minWidth: 220 },
+  {
+    prop: "deptType",
+    label: "类型",
+    minWidth: 90,
+    formatter: (row) => localizeDeptType(String(row.deptType ?? ""))
+  },
+  { prop: "deptFullName", label: "组织全称", minWidth: 200 },
   { prop: "leaderName", label: "负责人", minWidth: 140, formatter: (row) => String(row.leaderName ?? "-") },
   { prop: "childCount", label: "下级部门", minWidth: 100, formatter: (row) => String(Number(row.childCount ?? 0)) },
   { prop: "employeeCount", label: "在编人数", minWidth: 100, formatter: (row) => String(Number(row.employeeCount ?? 0)) },

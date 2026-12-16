@@ -83,6 +83,7 @@ public class RealEstateManagementCockpitService {
                             id,
                             asLong(r.get("parentId")),
                             String.valueOf(r.getOrDefault("deptName", "")),
+                            String.valueOf(r.getOrDefault("deptType", "DEPARTMENT")),
                             computeSubtreeHeadcount(id, directCounts, childrenMap, subtreeCounts, new HashSet<>()),
                             asInt(r.get("childCount"))
                     );

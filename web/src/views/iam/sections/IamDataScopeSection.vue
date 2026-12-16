@@ -260,7 +260,12 @@ const ruleDimensionAxes = computed<DimensionAxisConfig[]>(() => [
   }
 ]);
 
-const companyDepartments = computed(() => props.departments.filter((item) => Number(item.parentId ?? 0) <= 0));
+const companyDepartments = computed(() =>
+  props.departments.filter((item) => {
+    const t = String(item.deptType || "").toUpperCase();
+    return t === "GROUP" || t === "COMPANY" || (!t && Number(item.parentId ?? 0) <= 0);
+  })
+);
 
 const departmentTreeOptions = computed(() => {
   const map = new Map<number, DeptTreeNode>();

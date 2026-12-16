@@ -59,6 +59,7 @@ import type {
   RoleFormState,
   UserFormState
 } from "./iam-dialog-types";
+import { suggestChildDeptType } from "./iam-meta";
 
 interface UseIamEditorsParams {
   getCurrentTenantId: () => number;
@@ -90,6 +91,8 @@ export function useIamEditors(params: UseIamEditorsParams) {
     deptCode: "",
     deptName: "",
     deptFullName: "",
+    deptType: "COMPANY",
+    legalEntityCode: "",
     leaderUserId: 0,
     status: "ENABLED",
     sortNo: 1,
@@ -218,6 +221,8 @@ export function useIamEditors(params: UseIamEditorsParams) {
     departmentForm.deptCode = "";
     departmentForm.deptName = "";
     departmentForm.deptFullName = "";
+    departmentForm.deptType = "COMPANY";
+    departmentForm.legalEntityCode = "";
     departmentForm.leaderUserId = 0;
     departmentForm.status = "ENABLED";
     departmentForm.sortNo = params.departments.value.length + 1;
@@ -358,6 +363,10 @@ export function useIamEditors(params: UseIamEditorsParams) {
     if (parentId !== undefined && parentId !== null) {
       departmentForm.parentId = parentId;
     }
+    const parentNode = departmentForm.parentId > 0
+      ? params.departments.value.find((d) => d.id === departmentForm.parentId) ?? null
+      : null;
+    departmentForm.deptType = suggestChildDeptType(parentNode);
     departmentDialog.visible = true;
   }
 
@@ -368,6 +377,8 @@ export function useIamEditors(params: UseIamEditorsParams) {
     departmentForm.deptCode = row.deptCode;
     departmentForm.deptName = row.deptName;
     departmentForm.deptFullName = row.deptFullName;
+    departmentForm.deptType = String(row.deptType || (row.parentId <= 0 ? "COMPANY" : "DEPARTMENT"));
+    departmentForm.legalEntityCode = row.legalEntityCode ?? "";
     departmentForm.leaderUserId = row.leaderUserId ?? 0;
     departmentForm.status = row.status;
     departmentForm.sortNo = row.sortNo;
@@ -704,6 +715,10 @@ export function useIamEditors(params: UseIamEditorsParams) {
         deptCode: departmentForm.deptCode.trim(),
         deptName: departmentForm.deptName.trim(),
         deptFullName: departmentForm.deptFullName,
+        deptType: departmentForm.deptType || undefined,
+        legalEntityCode: ["GROUP", "COMPANY"].includes(departmentForm.deptType)
+          ? departmentForm.legalEntityCode?.trim() || undefined
+          : undefined,
         leaderUserId: departmentForm.leaderUserId,
         status: departmentForm.status,
         sortNo: departmentForm.sortNo,
