@@ -123,6 +123,7 @@ const areaPath = computed(() => {
   return `${linePath.value} L ${last.x} ${H.value} L ${first.x} ${H.value} Z`;
 });
 
+const hasData = computed(() => safeValues.value.some((v) => v !== 0));
 const lastPoint = computed(() => points.value[points.value.length - 1]);
 const hoverIdx = ref<number | null>(null);
 const activePoint = computed(() => (hoverIdx.value !== null ? points.value[hoverIdx.value] : null));
@@ -163,15 +164,16 @@ function fmtVal(v: number): string {
         </linearGradient>
       </defs>
 
-      <path :d="areaPath" :fill="`url(#${uid}-fill)`" class="re-sparkline__area" />
+      <path v-if="hasData" :d="areaPath" :fill="`url(#${uid}-fill)`" class="re-sparkline__area" />
       <path
         :d="linePath"
         fill="none"
-        :stroke="palette.stroke"
-        stroke-width="2"
+        :stroke="hasData ? palette.stroke : '#cbd5e1'"
+        :stroke-width="hasData ? 2 : 1.25"
+        :stroke-dasharray="hasData ? undefined : '3 3'"
         stroke-linecap="round"
         stroke-linejoin="round"
-        class="re-sparkline__line"
+        :class="hasData ? 're-sparkline__line' : 're-sparkline__flat'"
       />
 
       <!-- 悬停垂直准星线 -->
@@ -187,8 +189,8 @@ function fmtVal(v: number): string {
         stroke-dasharray="2 2"
       />
 
-      <!-- 末端呼吸信标 / 悬停焦点圆点 -->
-      <g v-if="activePoint || lastPoint">
+      <!-- 末端呼吸信标 / 悬停焦点圆点（无数据时仅悬停显示，避免像禁用滑块） -->
+      <g v-if="activePoint || (hasData && lastPoint)">
         <circle
           :cx="(activePoint || lastPoint).x"
           :cy="(activePoint || lastPoint).y"

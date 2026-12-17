@@ -11,7 +11,8 @@ import {
   Mic,
   MicOff,
   RefreshCw,
-  Sparkles
+  Sparkles,
+  Upload
 } from "@lucide/vue";
 import ReMicroMotionBadge from "@/components/real_estate/ReMicroMotionBadge.vue";
 import {
@@ -680,8 +681,15 @@ watch(activeTab, (t) => {
           </div>
         </div>
 
+        <div v-if="agentPlanning" class="tk-card is-stream sb-blur-reveal">
+          <div class="tk-head" style="margin-bottom: 0">
+            <span class="sb-ai-shimmer" style="font-size: 13px; font-weight: 600">正在解析指令、匹配可售房源并编排执行步骤…</span>
+            <ReMicroMotionBadge variant="ai-wave" label="规划中" />
+          </div>
+        </div>
+
         <template v-if="agentPlan">
-          <div class="tk-summary">
+          <div class="sb-approval-bar sb-blur-reveal">
             <div>
               <div class="tk-title">{{ agentPlan.intentSummary }}</div>
               <div class="tk-sub">
@@ -696,7 +704,7 @@ watch(activeTab, (t) => {
               @click="runAgentExecute"
             >
               <CheckCircle2 :size="14" class="re-lucide-icon" style="margin-right: 5px" />
-              一键确认执行（{{ agentPlan.actions.filter((a) => a.selected).length }} 项）
+              确认执行（{{ agentPlan.actions.filter((a) => a.selected).length }} 项）
             </el-button>
           </div>
 
@@ -715,11 +723,17 @@ watch(activeTab, (t) => {
             </div>
           </div>
 
-          <!-- 可勾选的 Tool-Calling 动作执行清单 -->
-          <div class="tk-card">
+          <!-- 可勾选的 Tool-Calling 动作执行清单 (affectUI Trace 风格) -->
+          <div class="tk-card sb-blur-reveal">
             <div class="tk-lbl">待确认执行动作清单（勾选后事务落库）</div>
-            <div class="agent-action-list">
-              <div v-for="act in agentPlan.actions" :key="act.actionId" class="agent-action-row">
+            <div class="sb-trace-list">
+              <div
+                v-for="act in agentPlan.actions"
+                :key="act.actionId"
+                class="sb-trace-item"
+                :class="{ 'is-selected': act.selected }"
+              >
+                <span class="sb-trace-dot" :class="act.selected ? 'is-ready' : ''" />
                 <el-checkbox v-model="act.selected" />
                 <div class="agent-action-body">
                   <div class="tk-head" style="margin-bottom: 2px">
@@ -733,10 +747,11 @@ watch(activeTab, (t) => {
           </div>
 
           <!-- 执行回执 -->
-          <div v-if="agentReceipt" class="tk-card is-receipt">
+          <div v-if="agentReceipt" class="tk-card is-receipt sb-blur-reveal">
             <div class="tk-lbl">{{ agentReceipt.summary }}</div>
-            <div class="receipt-list">
-              <div v-for="r in agentReceipt.receipts" :key="r.actionId" class="receipt-row">
+            <div class="sb-trace-list">
+              <div v-for="r in agentReceipt.receipts" :key="r.actionId" class="sb-trace-item" style="align-items: center">
+                <span class="sb-trace-dot" :class="r.status === 'SUCCESS' ? 'is-ok' : r.status === 'FAILED' ? 'is-fail' : ''" />
                 <span class="badge" :class="r.status === 'SUCCESS' ? 'ok' : r.status === 'FAILED' ? 'bad' : 'warn'">
                   {{ r.status === "SUCCESS" ? "成功" : r.status === "FAILED" ? "失败" : "跳过" }}
                 </span>
@@ -906,8 +921,12 @@ watch(activeTab, (t) => {
             </div>
           </template>
           <template v-else>
-            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
-              <input type="file" accept="image/png,image/jpeg,image/webp,image/*" @change="onPickReplyImage" />
+            <div class="upload-bar">
+              <label class="upload-trigger">
+                <Upload :size="14" class="re-lucide-icon" />
+                <span>{{ replyImagePreview ? "重新选择微信截图" : "上传客户微信聊天截图" }}</span>
+                <input type="file" accept="image/png,image/jpeg,image/webp,image/*" class="sr-file-input" @change="onPickReplyImage" />
+              </label>
               <el-button type="primary" size="small" :loading="replyLoading" @click="runReplyCopilot">识图生成回复</el-button>
             </div>
             <img v-if="replyImagePreview" :src="replyImagePreview" alt="截图预览" class="img-preview" />
@@ -915,9 +934,9 @@ watch(activeTab, (t) => {
         </div>
 
         <!-- SSE 流式实时状态与逐字预览 -->
-        <div v-if="replyStreaming || (replyStreamText && !replyData)" class="tk-card is-stream">
+        <div v-if="replyStreaming || (replyStreamText && !replyData)" class="tk-card is-stream sb-blur-reveal">
           <div class="tk-head">
-            <span class="tk-lbl" style="margin: 0">{{ replyStreamStage || "AI 正在实时流式输出…" }}</span>
+            <span class="tk-lbl" :class="{ 'sb-ai-shimmer': replyStreaming }" style="margin: 0">{{ replyStreamStage || "AI 正在实时流式输出…" }}</span>
             <span class="stream-pulse">
               <ReMicroMotionBadge variant="ai-wave" label="实时流式" />
             </span>
@@ -1211,9 +1230,17 @@ watch(activeTab, (t) => {
 .tk-txt { font-size: 13.5px; color: #1e293b; line-height: 1.65; }
 .tk-mini { font-size: 12.5px; color: #334155; line-height: 1.6; }
 .tk-quote {
-  background: #f8fafc; border-left: 3px solid #2563eb; padding: 10px 12px;
-  border-radius: 6px; font-size: 13px; color: #0f172a; line-height: 1.65;
+  background: rgba(37, 99, 235, 0.04); border: 1px solid rgba(37, 99, 235, 0.14); padding: 10px 12px;
+  border-radius: 8px; font-size: 13px; color: #0f172a; line-height: 1.65;
 }
+.upload-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.upload-trigger {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px;
+  border: 1px dashed #cbd5e1; background: #f8fafc; color: #334155; font-size: 12.5px; font-weight: 500;
+  cursor: pointer; transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+.upload-trigger:hover { border-color: #2563eb; color: #2563eb; background: #eff6ff; }
+.sr-file-input { display: none; }
 .k {
   display: inline-block; font-size: 11px; font-weight: 600; color: #475569;
   background: #e2e8f0; padding: 0 6px; border-radius: 4px; margin-right: 6px;
@@ -1271,7 +1298,7 @@ watch(activeTab, (t) => {
 .stream-cursor { display: inline-block; margin-left: 2px; color: #1677ff; animation: blink 1s step-end infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 .rag-cite-list { display: flex; flex-direction: column; gap: 8px; }
-.rag-cite-item { padding: 8px 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-left: 3px solid #1677ff; border-radius: 6px; }
+.rag-cite-item { padding: 9px 11px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; }
 .rag-cite-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: #0f172a; }
 .rag-no { font-weight: 700; color: #1677ff; }
 .rag-cite-excerpt { margin-top: 4px; font-size: 12px; color: #475569; line-height: 1.55; }

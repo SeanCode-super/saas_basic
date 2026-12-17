@@ -692,11 +692,10 @@ html.dark .el-checkbox-group:has(.el-checkbox-button) {
     }
   }
 
-  /* 彻底消除任何操作列换行断层与金字塔折叠 (Universal Zero-Wrapping Guarantee) */
+  /* 彻底消除任何操作列换行断层与金字塔折叠（仅针对右侧固定列或含按钮的操作列，不误伤末列纯文本说明） */
   th.el-table-fixed-column--right .cell,
   td.el-table-fixed-column--right .cell,
-  th:last-child.el-table__cell .cell,
-  td:last-child.el-table__cell .cell {
+  td:last-child.el-table__cell .cell:has(.el-button) {
     white-space: nowrap !important;
     word-break: keep-all !important;
     display: flex !important;
@@ -799,6 +798,38 @@ html.dark .el-checkbox-group:has(.el-checkbox-button) {
     background: rgba(71, 85, 105, 0.08) !important;
     border-color: rgba(71, 85, 105, 0.25) !important;
     color: #334155 !important;
+  }
+
+  /* 现代化高对比柔和强调态：替换 Element Plus 默认刺眼纯色黑底/亮色块 (effect="dark") */
+  &.el-tag--dark {
+    &:not([style*="background"]) {
+      font-weight: 600 !important;
+    }
+    &.el-tag--primary {
+      background: rgba(37, 99, 235, 0.14) !important;
+      border-color: rgba(37, 99, 235, 0.28) !important;
+      color: #1d4ed8 !important;
+    }
+    &.el-tag--success {
+      background: rgba(5, 150, 105, 0.14) !important;
+      border-color: rgba(5, 150, 105, 0.28) !important;
+      color: #047857 !important;
+    }
+    &.el-tag--warning {
+      background: rgba(217, 119, 6, 0.14) !important;
+      border-color: rgba(217, 119, 6, 0.30) !important;
+      color: #b45309 !important;
+    }
+    &.el-tag--danger {
+      background: rgba(220, 38, 38, 0.13) !important;
+      border-color: rgba(220, 38, 38, 0.28) !important;
+      color: #b91c1c !important;
+    }
+    &.el-tag--info {
+      background: rgba(71, 85, 105, 0.12) !important;
+      border-color: rgba(71, 85, 105, 0.24) !important;
+      color: #334155 !important;
+    }
   }
 }
 

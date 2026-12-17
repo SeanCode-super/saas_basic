@@ -22,6 +22,7 @@ import {
   Phone,
   Plus,
   RefreshRight,
+  Search,
   Share,
   TrendCharts,
   Unlock,
@@ -88,6 +89,20 @@ async function openDemand(id?: number) {
 const activeTab = ref<"customers" | "clues" | "businesses" | "contracts" | "receivables">("customers");
 const loading = ref(false);
 const exportDialogVisible = ref(false);
+function maskMobile(phone?: string | null): string {
+  const raw = String(phone || "").trim();
+  if (!raw) return "-";
+  return raw.replace(/^(\d{3})\d{4}(\d{4})$/, "$1****$2");
+}
+
+function formatOwnerName(owner?: string | null, isPool?: number): string {
+  if (isPool === 1 || !owner) return "公海池";
+  const key = owner.trim().toLowerCase();
+  if (key === "admin") return "系统管理员";
+  if (key === "lead_gateway") return "线索网关";
+  return owner;
+}
+
 const crmExportSourceCode = computed(() => {
   const map: Record<string, string> = {
     customers: "crm_customer",
@@ -846,65 +861,69 @@ onActivated(() => {
         <el-tab-pane label="客户档案与公海池" name="customers">
           <div class="tab-toolbar">
             <div class="left-actions">
-              <el-radio-group v-model="customerPoolFilter" @change="searchCustomers" size="default">
+              <el-radio-group v-model="customerPoolFilter" @change="searchCustomers" size="small">
                 <el-radio-button :value="0">我的客户</el-radio-button>
-                <el-radio-button :value="1">待领客户（{{ stats.poolCustomerCount }} 人）</el-radio-button>
+                <el-radio-button :value="1">待领 ({{ stats.poolCustomerCount }})</el-radio-button>
               </el-radio-group>
-              <el-button v-if="canSeePool" @click="router.push('/apps/real_estate/customers/pool')">待接购房需求</el-button>
-              <el-select v-model="customerLevelFilter" placeholder="客户等级" clearable style="width: 130px; margin-left: 12px" @change="searchCustomers">
+              <el-button v-if="canSeePool" size="small" @click="router.push('/apps/real_estate/customers/pool')">待接需求</el-button>
+              <el-select v-model="customerLevelFilter" placeholder="等级" clearable size="small" style="width: 96px" @change="searchCustomers">
                 <el-option label="A 级核心" value="A" />
                 <el-option label="B 级重要" value="B" />
                 <el-option label="C 级普通" value="C" />
                 <el-option label="D 级意向" value="D" />
               </el-select>
-              <el-input v-model="customerSearch" placeholder="搜索客户名/编码/手机" clearable style="width: 220px; margin-left: 12px" @keyup.enter="searchCustomers" />
-              <el-button type="primary" :icon="RefreshRight" @click="searchCustomers" style="margin-left: 8px">查询</el-button>
+              <el-input v-model="customerSearch" placeholder="搜索客户名/编码/手机" clearable size="small" style="width: 185px" @keyup.enter="searchCustomers" />
+              <el-button type="primary" size="small" :icon="Search" @click="searchCustomers">查询</el-button>
             </div>
             <div class="right-actions">
-              <el-button :icon="ChatRound" @click="openPhrasesConfigModal">外勤快捷话术配置</el-button>
-              <el-button v-if="auth.hasPermission('crm:customer:create')" type="primary" :icon="Plus" @click="customerDialogVisible = true">新建客户</el-button>
+              <el-button size="small" :icon="ChatRound" @click="openPhrasesConfigModal">快捷话术</el-button>
+              <el-button v-if="auth.hasPermission('crm:customer:create')" type="primary" size="small" :icon="Plus" @click="customerDialogVisible = true">新建客户</el-button>
             </div>
           </div>
 
           <el-table :data="paginatedCrmList" v-loading="loading" stripe border style="width: 100%">
-            <el-table-column prop="customerCode" label="编号" width="98" show-overflow-tooltip />
-            <el-table-column prop="name" label="客户名称" min-width="116" show-overflow-tooltip>
+            <el-table-column prop="customerCode" label="编号" width="122" sortable show-overflow-tooltip />
+            <el-table-column prop="name" label="客户名称" min-width="112" show-overflow-tooltip>
               <template #default="{ row }">
                 <span class="customer-name-link" @click="openFollowUpDrawer('CUSTOMER', row.id, row.name)">{{ row.name }}</span>
                 <el-tag size="small" type="danger" v-if="row.lockStatus === 1" style="margin-left: 6px">锁定</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="level" label="级别" width="60" align="center">
+            <el-table-column prop="level" label="级别" width="68" align="center" sortable>
               <template #default="{ row }">
                 <el-tag size="small" :type="row.level === 'A' ? 'danger' : row.level === 'B' ? 'warning' : 'info'" effect="plain">
                   {{ row.level }}级
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="industry" label="行业" width="96" show-overflow-tooltip>
+            <el-table-column prop="industry" label="行业" width="84" show-overflow-tooltip>
               <template #default="{ row }">
                 <span>{{ formatIndustry(row.industry) }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="mobile" label="联系电话" width="108" show-overflow-tooltip />
-            <el-table-column prop="dealStatus" label="状态" width="68" align="center">
+            <el-table-column prop="mobile" label="联系电话" width="110" show-overflow-tooltip>
+              <template #default="{ row }">
+                <span class="re-tabular">{{ maskMobile(row.mobile) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="dealStatus" label="状态" width="74" align="center" sortable>
               <template #default="{ row }">
                 <el-tag size="small" :type="row.dealStatus === 1 ? 'success' : 'info'">
                   {{ row.dealStatus === 1 ? "已成交" : "未成交" }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="ownerUserName" label="归属" width="76" show-overflow-tooltip>
+            <el-table-column prop="ownerUserName" label="归属" width="86" show-overflow-tooltip>
               <template #default="{ row }">
-                <span :class="row.isPool === 1 ? 'pool-owner' : 'active-owner'">{{ row.ownerUserName || '公海池' }}</span>
+                <span :class="row.isPool === 1 ? 'pool-owner' : 'active-owner'">{{ formatOwnerName(row.ownerUserName, row.isPool) }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="lastContactTime" label="最近跟进" width="112" show-overflow-tooltip>
+            <el-table-column prop="lastContactTime" label="最近跟进" width="128" sortable show-overflow-tooltip>
               <template #default="{ row }">
-                <span>{{ formatDateTime(row.lastContactTime, false) }}</span>
+                <span class="re-tabular">{{ formatDateTime(row.lastContactTime, false) }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="112" align="center">
+            <el-table-column label="操作" width="104" align="center">
               <template #default="{ row }">
                 <template v-if="row.isPool === 1 && auth.hasPermission('crm:customer:claim')">
                   <el-button link type="success" size="small" @click="handleClaim(row)">认领</el-button>
@@ -947,7 +966,7 @@ onActivated(() => {
                 <el-option label="已关闭" value="CLOSED" />
               </el-select>
               <el-input v-model="clueSearch" placeholder="搜索线索名称/联系人/手机" clearable style="width: 240px; margin-left: 12px" @keyup.enter="loadClues" />
-              <el-button type="primary" :icon="RefreshRight" @click="loadClues" style="margin-left: 8px">查询</el-button>
+              <el-button type="primary" size="small" :icon="Search" @click="loadClues" style="margin-left: 8px">查询</el-button>
             </div>
             <div class="right-actions">
               <el-button type="primary" :icon="Plus" @click="clueDialogVisible = true">录入线索</el-button>
@@ -1483,28 +1502,37 @@ onActivated(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 20px;
+  gap: 12px;
+  padding: 9px 16px;
   background: var(--sb-glass-bg, rgba(255, 255, 255, 0.90));
   backdrop-filter: var(--sb-glass-blur);
   -webkit-backdrop-filter: var(--sb-glass-blur);
   border: 1px solid rgba(226, 232, 240, 0.92);
-  border-radius: 18px;
+  border-radius: 14px;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.98),
-    0 6px 20px -6px rgba(15, 23, 42, 0.05);
-  margin-bottom: 16px;
+    0 4px 14px -6px rgba(15, 23, 42, 0.05);
+  margin-bottom: 12px;
 
   .telemetry-left {
     display: flex;
     align-items: center;
-    gap: 16px;
-    flex-wrap: wrap;
+    gap: 10px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    min-width: 0;
+  }
+
+  .telemetry-right {
+    flex-shrink: 0;
   }
 
   .metric-item {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 5px;
+    white-space: nowrap;
+    flex-shrink: 0;
 
     .icon-blue { color: #0284c7; }
     .icon-amber { color: #d97706; }
@@ -1513,21 +1541,23 @@ onActivated(() => {
     .icon-purple { color: #9333ea; }
 
     .label {
-      font-size: 13px;
-      color: #475569;
+      font-size: 12px;
+      color: #64748b;
     }
 
     .value {
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 650;
       color: #0f172a;
+      font-variant-numeric: tabular-nums;
     }
   }
 
   .divider {
     width: 1px;
-    height: 14px;
-    background: #cbd5e1;
+    height: 12px;
+    background: #e2e8f0;
+    flex-shrink: 0;
   }
 }
 
@@ -1546,15 +1576,17 @@ onActivated(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
 }
 
-.left-actions {
+.left-actions,
+.right-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  gap: 8px;
 }
 
 .customer-name-link {

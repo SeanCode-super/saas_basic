@@ -51,14 +51,14 @@ watch(
 <template>
   <el-drawer
     :model-value="modelValue"
-    title="🎯 AI 双向通话录音深度解剖（顾问侧 + 客户侧 + 纵向演变）"
+    title="AI 通话录音深度分析（顾问侧 · 客户侧 · 历史演变）"
     size="780px"
     append-to-body
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div
       v-loading="loading"
-      element-loading-text="🤖 正在调用大模型深度剖析录音（首次约 6~12 秒，之后秒开）…"
+      element-loading-text="正在分析通话录音…"
       class="deep-wrap"
       style="min-height: 220px"
     >
@@ -85,7 +85,7 @@ watch(
                 effect="light"
                 style="margin-right: 6px"
               >
-                {{ data.aiSource.startsWith("LLM:") ? `🤖 真实大模型: ${data.aiSource.slice(4)}` : "规则兜底引擎" }}
+                {{ data.aiSource.startsWith("LLM:") ? `模型引擎：${data.aiSource.slice(4)}` : "规则引擎" }}
               </el-tag>
               <el-button size="small" link type="primary" :loading="loading" @click="loadAnalysis(true)">🔄 重新剖析</el-button>
               <el-button size="small" type="primary" plain style="margin-right: 8px" @click="roleplayVisible = true">拿这个客户实战对练</el-button>
@@ -133,7 +133,7 @@ watch(
           <div class="sop-grid">
             <div v-for="s in data.advisorSopChecks" :key="s.key" class="sop-item" :class="{ failed: !s.passed }">
               <div class="sop-top">
-                <span class="sop-title">{{ s.passed ? "✅" : "❌" }} {{ s.title }}</span>
+                <span class="sop-title">{{ s.passed ? "[达标]" : "[待补]" }} {{ s.title }}</span>
                 <strong class="sop-score">{{ s.score }}/{{ s.maxScore }}</strong>
               </div>
               <div class="sop-desc">{{ s.comment }}</div>
@@ -215,7 +215,7 @@ watch(
               </el-tag>
             </div>
           </div>
-          <div class="next-move">🚀 <strong>AI 下一步致命推进动作：</strong>{{ data.nextWinningMove }}</div>
+          <div class="next-move"><strong>AI 下一步跟进建议：</strong>{{ data.nextWinningMove }}</div>
         </el-card>
 
         <!-- 纵向多通演变轨迹 -->

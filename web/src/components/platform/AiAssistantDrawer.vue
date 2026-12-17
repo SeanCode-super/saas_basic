@@ -88,17 +88,17 @@ onMounted(() => {
 });
 
 const quickPrompts = [
-  "对比芋道 ruoyi-vue-pro 的核心优势是什么？",
-  "为我设计一套企业级合同审批业务表 SQL",
-  "如何使用 FastExcel 实现百万级数据防爆导出？",
-  "解释 Antigravity SaaS 的双 Token 无感静默续期原理"
+  "汇总本月签约、回款与去化率关键指标",
+  "排查逾期未跟进高意向客户并给出跟进建议",
+  "整理当前待我审批的业务单据优先级",
+  "对比各在售项目的带看转化与去化表现"
 ];
 
 const messages = ref<ChatMessageItem[]>([
   {
     id: "welcome",
     role: "assistant",
-    content: "您好！我是 **Antigravity AI 平台智能专家**。\n\n我已深度接入 DeepSeek-V3 / R1 与 OpenAI 模型中台，可协助您进行 **业务架构设计**、**CRUD 代码自动生成**、**慢 SQL 与性能调优** 以及 **第三方支付/通信集成**。\n\n请在下方输入您的问题或点击快捷示例开始交流！",
+    content: "您好，我是 **天枢 AI 经营助手**。\n\n我可以协助您快速检索经营指标、分析客户转化与项目去化、梳理审批待办，并基于企业知识库生成规范业务文案。请在下方直接提问或点选常用场景。",
     timestamp: new Date().toLocaleTimeString()
   }
 ]);
@@ -260,7 +260,7 @@ defineExpose({
 <template>
   <el-drawer
     v-model="visible"
-    title="Antigravity AI 智能中台助手"
+    title="天枢 AI 经营助手"
     direction="rtl"
     size="560px"
     class="ai-assistant-drawer"
@@ -274,11 +274,11 @@ defineExpose({
             <el-icon><Cpu /></el-icon>
           </div>
           <div>
-            <div class="ai-title">AI 智能助手</div>
+            <div class="ai-title">天枢 AI 经营助手</div>
           </div>
         </div>
         <div class="ai-header-actions">
-          <el-select v-model="selectedModel" size="small" style="width: 170px">
+          <el-select v-model="selectedModel" size="small" style="width: 240px">
             <el-option
               v-for="m in models"
               :key="m.id"
@@ -293,35 +293,40 @@ defineExpose({
 
       <!-- Model Status Strip -->
       <div class="model-status-strip">
-        <span v-if="currentModelMeta?.hasApiKey" class="status-pill green">
-          ● 真实端点已就绪 ({{ currentModelMeta.vendor }})
-        </span>
-        <span v-else class="status-pill warning" @click="goToAiConfig">
-          ● 离线演示模式 (未配Key · 点击配置)
-        </span>
-        <span v-if="currentModelMeta?.contextWindow" class="status-spec">
-          规格: {{ currentModelMeta.contextWindow }}
-        </span>
-        <el-button link type="primary" size="small" style="margin-left: auto" @click="goToDataCopilot">
-          AI 数据问答
-        </el-button>
-        <el-button link type="primary" size="small" @click="goToDownloadCenter">
-          下载中心
-        </el-button>
+        <div class="status-left">
+          <span v-if="currentModelMeta?.hasApiKey" class="status-pill green">
+            ● 已接入 {{ currentModelMeta.vendor }}
+          </span>
+          <span v-else class="status-pill warning" @click="goToAiConfig">
+            ● 演示模式（点击配置模型）
+          </span>
+          <span v-if="currentModelMeta?.contextWindow" class="status-spec">
+            {{ currentModelMeta.contextWindow }}
+          </span>
+        </div>
+        <div class="status-right">
+          <el-button link type="primary" size="small" @click="goToDataCopilot">
+            AI 数据问答
+          </el-button>
+          <el-button link type="primary" size="small" @click="goToDownloadCenter">
+            下载中心
+          </el-button>
+        </div>
       </div>
 
       <!-- Quick prompts -->
       <div class="quick-prompts-bar">
-        <span class="prompt-hint"><el-icon><Star /></el-icon> 快捷提问:</span>
+        <div class="prompt-hint"><el-icon><Star /></el-icon> 常用提问</div>
         <div class="prompt-chips">
-          <span
+          <button
             v-for="(p, idx) in quickPrompts"
             :key="idx"
+            type="button"
             class="prompt-chip"
             @click="usePrompt(p)"
           >
             {{ p }}
-          </span>
+          </button>
         </div>
       </div>
 
@@ -330,7 +335,7 @@ defineExpose({
         <div
           v-for="msg in messages"
           :key="msg.id"
-          class="chat-bubble-wrap"
+          class="chat-bubble-wrap sb-blur-reveal"
           :class="msg.role"
         >
           <div class="avatar-col">
@@ -357,7 +362,7 @@ defineExpose({
 
         <div v-if="loading" class="ai-typing-indicator">
           <el-icon class="is-loading"><Loading /></el-icon>
-          <span>AI 思考与流式推理中...</span>
+          <span class="sb-ai-shimmer">AI 正在推理并生成回复…</span>
         </div>
       </div>
 
@@ -457,10 +462,19 @@ defineExpose({
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 16px;
+  gap: 8px;
+  padding: 7px 16px;
   background: var(--el-fill-color-extra-light, #f8fafc);
   border-bottom: 1px solid var(--el-border-color-extra-light, #f1f5f9);
-  font-size: 11px;
+  font-size: 11.5px;
+}
+
+.status-left,
+.status-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
 }
 
 .status-pill {
@@ -493,46 +507,45 @@ defineExpose({
 
 .quick-prompts-bar {
   padding: 10px 16px;
-  background: var(--el-fill-color-light, #f1f5f9);
+  background: var(--sb-surface-soft, #f8fafc);
   display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow-x: auto;
+  flex-direction: column;
+  gap: 7px;
   border-bottom: 1px solid var(--el-border-color-lighter, #e2e8f0);
 }
 
 .prompt-hint {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--el-text-color-secondary, #64748b);
-  white-space: nowrap;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
 .prompt-chips {
   display: flex;
-  gap: 8px;
-  flex-wrap: nowrap;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .prompt-chip {
-  font-size: 11px;
-  padding: 3px 10px;
-  background: #fff;
-  border: 1px solid var(--el-border-color, #cbd5e1);
-  border-radius: 12px;
+  font-size: 11.5px;
+  padding: 4px 10px;
+  background: #ffffff;
+  border: 1px solid var(--sb-border-color, #e2e8f0);
+  border-radius: 8px;
   cursor: pointer;
-  white-space: nowrap;
-  color: var(--el-text-color-regular, #334155);
-  transition: all 0.2s;
+  color: var(--sb-text-secondary, #334155);
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+  text-align: left;
+  line-height: 1.35;
 }
 
 .prompt-chip:hover {
-  background: #4f46e5;
-  color: #fff;
-  border-color: #4f46e5;
+  background: rgba(37, 99, 235, 0.06);
+  color: var(--sb-primary-color, #2563eb);
+  border-color: rgba(37, 99, 235, 0.35);
 }
 
 .ai-chat-body {

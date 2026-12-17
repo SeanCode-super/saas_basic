@@ -424,13 +424,7 @@ onActivated(() => {
       </div>
     </header>
 
-    <!-- 仅在存在待办房产事项时紧凑展示 -->
-    <EstateHomeTasks />
-
-    <!-- 管理侧 AI 经营参谋（仅对拥有经营分析权限的店长/项目总/营销总可见） -->
-    <ReManagementAiBriefingPanel v-if="canReAnalytics" :month="periodMonth" />
-
-    <!-- 一、房产核心经营 KPI（5 卡片 · 弹簧数值 + 动态微折线） -->
+    <!-- 一、房产核心经营 KPI（5 卡片优先置于首屏顶部 · 弹簧数值 + 动态微折线） -->
     <section class="exec-kpi-grid">
       <article class="exec-kpi-card re-craft-card re-craft-enter" @click="router.push('/apps/real_estate/analytics/group')">
         <div class="exec-kpi-card__top">
@@ -519,6 +513,12 @@ onActivated(() => {
         </div>
       </article>
     </section>
+
+    <!-- 仅在存在待办房产事项时紧凑展示 -->
+    <EstateHomeTasks />
+
+    <!-- 管理侧 AI 经营参谋（仅对拥有经营分析权限的店长/项目总/营销总可见） -->
+    <ReManagementAiBriefingPanel v-if="canReAnalytics" :month="periodMonth" />
 
     <!-- 二、房产经营核心洞察（左：转化漏斗 + 销冠榜；右：项目去化 + 异常风险预警） -->
     <section class="exec-main-grid">

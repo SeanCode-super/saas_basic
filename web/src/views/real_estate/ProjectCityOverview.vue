@@ -327,22 +327,30 @@ defineExpose({ reveal, refreshInventory });
     <div class="atlas-finder" :class="{ 'finder-expanded': compactSearchOpen }">
       <header class="finder-head">
         <h1>在售项目</h1>
-        <label class="city-label"><el-icon><Location /></el-icon>
-          <select :value="scopeName" aria-label="选择城市" @change="chooseCity(($event.target as HTMLSelectElement).value)">
-            <option v-if="!cityOptions.length" value="" disabled>暂无在售城市</option>
-            <option v-for="c in cityOptions" :key="c" :value="c">{{ c }}</option>
-          </select>
-          <el-icon><ArrowDown /></el-icon>
-        </label>
+        <div class="city-select-wrap">
+          <el-icon class="city-pin-icon"><Location /></el-icon>
+          <el-select
+            :model-value="scopeName"
+            size="small"
+            class="atlas-el-select atlas-el-select--city"
+            aria-label="选择城市"
+            placeholder="暂无在售城市"
+            @change="(val: string) => chooseCity(val)"
+          >
+            <el-option v-for="c in cityOptions" :key="c" :label="c" :value="c" />
+          </el-select>
+        </div>
         <button v-if="selected" class="finder-toggle" type="button" :aria-expanded="compactSearchOpen" @click="compactSearchOpen = !compactSearchOpen">
           <el-icon><component :is="compactSearchOpen ? ArrowDown : Search" /></el-icon>{{ compactSearchOpen ? '收起' : '搜楼盘' }}
         </button>
       </header>
       <div class="finder-field">
         <el-input v-model="keyword" clearable aria-label="搜索本市在售项目" placeholder="搜楼盘名称、区域或地址" :prefix-icon="Search" />
-        <select v-model="mode" aria-label="合作方式">
-          <option value="">合作方式</option><option value="SELF_MANAGED">自营</option><option value="AGENCY">代理</option><option value="CO_SALE">联卖</option>
-        </select>
+        <el-select v-model="mode" size="small" clearable placeholder="合作方式" class="atlas-el-select atlas-el-select--mode" aria-label="合作方式">
+          <el-option value="SELF_MANAGED" label="自营" />
+          <el-option value="AGENCY" label="代理" />
+          <el-option value="CO_SALE" label="联卖" />
+        </el-select>
       </div>
       <div class="finder-status">
         <span v-if="busy" role="status">正在读取楼盘…</span>
@@ -402,14 +410,30 @@ defineExpose({ reveal, refreshInventory });
 .finder-head { justify-content: space-between; padding: 13px 14px 10px; }
 .finder-head h1 { margin: 0; font-size: 21px; font-weight: 650; line-height: 1.2; }
 .finder-toggle { display: none; border: 0; background: transparent; color: var(--el-text-color-primary); font: inherit; cursor: pointer; }
-.city-label { position: relative; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
-.city-label > .el-icon { pointer-events: none; }
-.city-label select, .finder-field select { border: 0; background: var(--el-bg-color); color: inherit; font: inherit; cursor: pointer; }
-.city-label select { appearance: none; max-width: 10em; padding: 4px 17px 4px 2px; }
-.city-label > .el-icon:last-child { position: absolute; right: 0; }
+.city-select-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.city-pin-icon {
+  color: var(--sb-text-tertiary, #64748b);
+  font-size: 14px;
+}
+.atlas-el-select--city {
+  width: 92px;
+}
+.atlas-el-select--city :deep(.el-select__wrapper) {
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 4px !important;
+  min-height: 26px !important;
+}
 .finder-field { padding: 0 14px; }
 .finder-field .el-input { flex: 1; min-width: 0; }
-.finder-field select { max-width: 86px; font-size: 13px; min-height: 32px; }
+.atlas-el-select--mode {
+  width: 96px;
+  flex-shrink: 0;
+}
 .finder-status { justify-content: space-between; padding: 5px 10px 5px 14px; min-height: 39px; color: var(--el-text-color-regular); font-size: 13px; }
 .finder-status button, .finder-issue button, .finder-results button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .finder-status button { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; }

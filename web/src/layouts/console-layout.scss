@@ -1855,6 +1855,20 @@
   display: none;
 }
 
+/* 常规 1366/1440 屏下精简冗余顶栏徽标，给面包屑与搜索留出呼吸空间 */
+@media (max-width: 1480px) {
+  .console-shell__scope-badge,
+  .console-shell__sla-pill {
+    display: none;
+  }
+
+  .console-shell__quick-jump {
+    flex: 0 1 168px;
+    width: 168px;
+    min-width: 124px;
+  }
+}
+
 /* 移动端侧滑导航抽屉 */
 @media (max-width: 1320px) {
   .console-shell__topbar {

@@ -353,10 +353,10 @@ onUnmounted(() => {
               <el-option :value="10" label="10 秒" />
             </el-select>
           </div>
-          <el-button :icon="Refresh" :loading="loading" @click="loadData">立即刷新</el-button>
-          <el-button type="primary" plain :icon="Cpu" @click="openThreadDrawer">在线线程诊断</el-button>
-          <el-button type="info" plain :icon="DocumentCopy" @click="copyPrometheusUrl">Prometheus 端点</el-button>
-          <el-button type="warning" plain :icon="Lightning" :loading="alarmTesting" @click="handleTestAlarm">告警联动测试</el-button>
+          <el-button type="primary" :icon="Refresh" :loading="loading" @click="loadData">立即刷新</el-button>
+          <el-button :icon="Cpu" @click="openThreadDrawer">在线线程诊断</el-button>
+          <el-button :icon="DocumentCopy" @click="copyPrometheusUrl">Prometheus 端点</el-button>
+          <el-button :icon="Lightning" :loading="alarmTesting" @click="handleTestAlarm">告警联动测试</el-button>
         </div>
       </div>
     </el-card>
@@ -368,11 +368,11 @@ onUnmounted(() => {
         <div class="app-instance-card active-card">
           <div class="inst-top">
             <div class="inst-title">
-              <el-icon color="#409eff"><Platform /></el-icon>
+              <el-icon color="#2563eb"><Platform /></el-icon>
               <span>saas-basics-app</span>
             </div>
-            <el-tag size="small" :type="monitorData ? 'success' : 'info'" effect="dark">
-              {{ monitorData ? "已读取指标" : "暂无数据" }}
+            <el-tag size="small" :type="monitorData ? 'success' : 'info'">
+              {{ monitorData ? "运行中" : "暂无数据" }}
             </el-tag>
           </div>
           <div class="inst-role">核心业务主服务</div>
@@ -402,11 +402,11 @@ onUnmounted(() => {
         <div class="app-instance-card">
           <div class="inst-top">
             <div class="inst-title">
-              <el-icon color="#67c23a"><Tickets /></el-icon>
+              <el-icon color="#059669"><Tickets /></el-icon>
               <span>workflow-engine</span>
             </div>
-            <el-tag size="small" :type="monitorData?.appStatus?.workflow ? 'success' : 'info'" effect="dark">
-              {{ monitorData?.appStatus?.workflow ? "已读取指标" : "暂无数据" }}
+            <el-tag size="small" :type="monitorData?.appStatus?.workflow ? 'success' : 'info'">
+              {{ monitorData?.appStatus?.workflow ? "运行中" : "暂无数据" }}
             </el-tag>
           </div>
           <div class="inst-role">流程与审批中心 (单体嵌入式驱动)</div>
@@ -518,19 +518,19 @@ onUnmounted(() => {
               <div class="inner-section-card h-100">
                 <div class="inner-header">
                   <span class="inner-title">
-                    <el-icon color="#409eff"><Tickets /></el-icon>
+                    <el-icon color="#2563eb"><Tickets /></el-icon>
                     工作流引擎运行状态
                   </span>
                   <el-tag type="success" size="small">进程内直连</el-tag>
                 </div>
                 <div class="wf-banner mb-3">
                   <div class="wf-banner-title">
-                    <el-icon color="#67c23a"><CircleCheck /></el-icon>
+                    <el-icon color="#059669"><CircleCheck /></el-icon>
                     <span>同进程高内聚运行，支持本地强一致事务</span>
                   </div>
                 </div>
 
-                <el-descriptions :column="1" border size="small" class="mb-3">
+                <el-descriptions :column="1" border size="small" label-width="96px" class="mb-3">
                   <el-descriptions-item label="引擎版本">
                     {{ monitorData?.appStatus?.workflow?.engineVersion || "v2.1.0 企业完整版" }}
                   </el-descriptions-item>
@@ -592,7 +592,7 @@ onUnmounted(() => {
                       <el-tag size="small" type="info" effect="plain">{{ row.mode }}</el-tag>
                     </template>
                   </el-table-column>
-                  <el-table-column prop="description" label="职能说明" min-width="140" show-overflow-tooltip />
+                  <el-table-column prop="description" label="职能说明" min-width="185" show-overflow-tooltip />
                 </el-table>
               </div>
             </el-col>
@@ -1377,67 +1377,86 @@ onUnmounted(() => {
 
 /* Application Instance Matrix Cards */
 .app-instance-card {
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-light);
-  border-radius: 8px;
+  border-radius: 12px;
   padding: 14px 16px;
-  box-shadow: var(--el-box-shadow-light);
-  transition: all 0.25s ease;
+  box-shadow: var(--sb-shadow-xs);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .app-instance-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--el-color-primary-light-5);
+  border-color: rgba(37, 99, 235, 0.35);
+  box-shadow: var(--sb-shadow-sm);
 }
 
 .active-card {
-  border-left: 3px solid #409eff;
+  border-color: rgba(37, 99, 235, 0.35);
+  background: linear-gradient(180deg, rgba(37, 99, 235, 0.03) 0%, #ffffff 36%);
 }
 
 .inst-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 
 .inst-title {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 650;
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
 }
 
 .inst-role {
   font-size: 12px;
   color: var(--el-text-color-secondary);
-  margin: 4px 0 10px;
+  margin: 4px 0 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .inst-meta-grid {
+  margin-top: auto;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-  background: var(--el-fill-color-light);
-  padding: 8px 6px;
-  border-radius: 6px;
-  text-align: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+  background: var(--sb-surface-soft, #f8fafc);
+  border: 1px solid var(--sb-border-subtle, #f1f5f9);
+  padding: 10px 12px;
+  border-radius: 8px;
+  text-align: left;
 }
 
 .meta-cell {
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .meta-cell .val {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .meta-cell .lbl {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--el-text-color-secondary);
   margin-top: 2px;
+  white-space: nowrap;
 }
 
 /* Tabs & Cards */

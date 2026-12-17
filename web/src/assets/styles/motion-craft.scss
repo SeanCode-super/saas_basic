@@ -70,7 +70,7 @@
   }
 }
 
-/* 6. AI 专属环绕流光边 (GPU @property 旋转微光带) */
+/* 6. AI 专属环绕流光边 (仅在流式推理 .is-streaming 或 hover 时激活，静止态安静克制、零空转耗电) */
 @keyframes sbBeamOrbit {
   from {
     --sb-beam-angle: 0deg;
@@ -92,13 +92,15 @@
   padding: 1.5px;
   pointer-events: none;
   z-index: 3;
+  opacity: 0;
+  transition: opacity 240ms var(--sb-ease-out);
   background: conic-gradient(
     from var(--sb-beam-angle),
     transparent 0deg,
-    transparent 255deg,
-    rgba(14, 165, 233, 0.48) 290deg,
-    rgba(22, 119, 255, 0.85) 320deg,
-    rgba(99, 102, 241, 0.75) 342deg,
+    transparent 245deg,
+    rgba(14, 165, 233, 0.45) 288deg,
+    rgba(37, 99, 235, 0.82) 320deg,
+    rgba(99, 102, 241, 0.72) 342deg,
     transparent 360deg
   );
   -webkit-mask:
@@ -109,7 +111,129 @@
     linear-gradient(#fff 0 0) content-box,
     linear-gradient(#fff 0 0);
   mask-composite: exclude;
-  animation: sbBeamOrbit 6.4s linear infinite;
+}
+
+.sb-ai-beam.is-streaming::before,
+button.sb-ai-beam:hover::before {
+  opacity: 1;
+  animation: sbBeamOrbit 3.8s linear infinite;
+}
+
+/* 6b. affectUI 风格轻量 AI 动效原语 (0 KB 纯 CSS：微光扫掠 / 柔焦显现 / Agent 工具轨迹 / 人工确认条) */
+@keyframes sbAiShimmerSweep {
+  0% {
+    background-position: 160% 0;
+  }
+  100% {
+    background-position: -60% 0;
+  }
+}
+
+.sb-ai-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--sb-text-tertiary, #64748b) 0%,
+    var(--sb-text-tertiary, #64748b) 36%,
+    var(--sb-primary-color, #2563eb) 50%,
+    var(--sb-text-tertiary, #64748b) 64%,
+    var(--sb-text-tertiary, #64748b) 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  animation: sbAiShimmerSweep 2.1s linear infinite;
+}
+
+@keyframes sbBlurReveal {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+
+.sb-blur-reveal {
+  animation: sbBlurReveal 240ms var(--sb-ease-out) both;
+}
+
+.sb-trace-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 18px;
+}
+
+.sb-trace-list::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 10px;
+  bottom: 10px;
+  width: 1.5px;
+  background: var(--sb-border-subtle, #e2e8f0);
+}
+
+.sb-trace-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--sb-surface-soft, #f8fafc);
+  border: 1px solid var(--sb-border-subtle, #e2e8f0);
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.sb-trace-item.is-selected {
+  background: #ffffff;
+  border-color: rgba(37, 99, 235, 0.28);
+}
+
+.sb-trace-dot {
+  position: absolute;
+  left: -17px;
+  top: 14px;
+  width: 9px;
+  height: 9px;
+  border-radius: 99px;
+  background: #cbd5e1;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px #cbd5e1;
+}
+
+.sb-trace-dot.is-ready {
+  background: var(--sb-primary-color, #2563eb);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.16);
+}
+
+.sb-trace-dot.is-ok {
+  background: #10b981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.18);
+}
+
+.sb-trace-dot.is-fail {
+  background: #ef4444;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.18);
+}
+
+.sb-approval-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid rgba(37, 99, 235, 0.22);
+  box-shadow: 0 4px 14px -6px rgba(37, 99, 235, 0.14);
 }
 
 /* 7. 全局页面路由切换丝滑转场 */
@@ -229,8 +353,16 @@ html.dark .el-segmented {
   .re-craft-delay-3,
   .re-craft-delay-4,
   .el-dialog,
-  .sb-ai-beam::before {
+  .sb-ai-beam::before,
+  .sb-ai-shimmer,
+  .sb-blur-reveal {
     animation: none !important;
+  }
+  .sb-ai-shimmer {
+    background: none !important;
+    color: var(--sb-primary-color, #2563eb) !important;
+    -webkit-background-clip: initial;
+    background-clip: initial;
   }
   .re-craft-card:hover,
   .el-button:active {

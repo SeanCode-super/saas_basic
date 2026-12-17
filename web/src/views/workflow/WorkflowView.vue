@@ -521,39 +521,39 @@ watch(workspaceSubTab, () => {
               stripe
               class="data-table"
             >
-              <el-table-column prop="instanceNo" label="单据编号" width="126" show-overflow-tooltip>
+              <el-table-column prop="instanceNo" label="单据编号" width="146" sortable show-overflow-tooltip>
                 <template #default="{ row }">
-                  <el-link type="primary" :underline="false" @click="viewInstanceDetail(row.instanceId)">
+                  <el-link type="primary" :underline="false" class="re-tabular" @click="viewInstanceDetail(row.instanceId)">
                     {{ row.instanceNo }}
                   </el-link>
                 </template>
               </el-table-column>
-              <el-table-column prop="instanceTitle" label="申请事项" min-width="170" show-overflow-tooltip>
+              <el-table-column prop="instanceTitle" label="申请事项" min-width="175" show-overflow-tooltip>
                 <template #default="{ row }">
                   <div class="title-cell">
                     <span class="item-title">{{ row.instanceTitle }}</span>
-                    <el-tag size="small" :color="getCategoryBadge(row.category).color" effect="dark" class="cat-tag">
+                    <el-tag size="small" type="info" effect="plain" class="cat-tag">
                       {{ getCategoryBadge(row.category).label }}
                     </el-tag>
                   </div>
                 </template>
               </el-table-column>
-              <el-table-column prop="initiatorName" label="发起人" width="88" show-overflow-tooltip />
-              <el-table-column prop="nodeName" label="待办环节" width="110" show-overflow-tooltip>
+              <el-table-column prop="initiatorName" label="发起人" width="94" show-overflow-tooltip />
+              <el-table-column prop="nodeName" label="待办环节" width="160" show-overflow-tooltip>
                 <template #default="{ row }">
                   <el-tag size="small" type="warning" effect="plain">{{ row.nodeName }}</el-tag>
                 </template>
               </el-table-column>
-              <el-table-column prop="createdAt" label="到达时间" width="120" show-overflow-tooltip>
+              <el-table-column prop="createdAt" label="到达时间" width="132" sortable show-overflow-tooltip>
                 <template #default="{ row }">
-                  <span>{{ formatDateTime(row.createdAt, false) }}</span>
+                  <span class="re-tabular">{{ formatDateTime(row.createdAt, false) }}</span>
                 </template>
               </el-table-column>
-              <el-table-column label="操作" width="158" align="center">
+              <el-table-column label="操作" width="142" align="center">
                 <template #default="{ row }">
-                  <el-button size="small" link type="success" @click="handleQuickApprove(row)">同意</el-button>
+                  <el-button size="small" link type="primary" @click="handleQuickApprove(row)">同意</el-button>
                   <el-button size="small" link type="danger" @click="handleQuickReject(row)">驳回</el-button>
-                  <el-button size="small" link type="primary" @click="viewInstanceDetail(row.instanceId)">详情</el-button>
+                  <el-button size="small" link @click="viewInstanceDetail(row.instanceId)">详情</el-button>
                 </template>
               </el-table-column>
               <template #empty>
@@ -569,30 +569,30 @@ watch(workspaceSubTab, () => {
               stripe
               class="data-table"
             >
-              <el-table-column prop="instanceNo" label="单据编号" width="118" show-overflow-tooltip>
+              <el-table-column prop="instanceNo" label="单据编号" width="164" sortable show-overflow-tooltip>
                 <template #default="{ row }">
-                  <el-link type="primary" :underline="false" @click="viewInstanceDetail(row.instanceId)">
+                  <el-link type="primary" :underline="false" class="re-tabular" @click="viewInstanceDetail(row.instanceId)">
                     {{ row.instanceNo }}
                   </el-link>
                 </template>
               </el-table-column>
-              <el-table-column prop="instanceTitle" label="申请事项" min-width="148" show-overflow-tooltip />
-              <el-table-column prop="initiatorName" label="发起人" width="80" show-overflow-tooltip />
-              <el-table-column prop="nodeName" label="办理环节" width="96" show-overflow-tooltip />
-              <el-table-column prop="status" label="结果" width="76" align="center">
+              <el-table-column prop="instanceTitle" label="申请事项" min-width="180" show-overflow-tooltip />
+              <el-table-column prop="initiatorName" label="发起人" width="96" show-overflow-tooltip />
+              <el-table-column prop="nodeName" label="办理环节" width="124" show-overflow-tooltip />
+              <el-table-column prop="status" label="结果" width="84" align="center">
                 <template #default="{ row }">
                   <el-tag size="small" :type="getStatusTagType(row.status)">
                     {{ getStatusLabel(row.status) }}
                   </el-tag>
                 </template>
               </el-table-column>
-              <el-table-column prop="comment" label="审批意见" min-width="105" show-overflow-tooltip />
-              <el-table-column prop="finishTime" label="办理时间" width="118" show-overflow-tooltip>
+              <el-table-column prop="comment" label="审批意见" min-width="120" show-overflow-tooltip />
+              <el-table-column prop="finishTime" label="办理时间" width="146" sortable show-overflow-tooltip>
                 <template #default="{ row }">
-                  <span>{{ formatDateTime(row.finishTime, false) }}</span>
+                  <span class="re-tabular">{{ formatDateTime(row.finishTime, false) }}</span>
                 </template>
               </el-table-column>
-              <el-table-column label="操作" width="60" align="center">
+              <el-table-column label="操作" width="74" align="center" fixed="right">
                 <template #default="{ row }">
                   <el-button size="small" link type="primary" @click="viewInstanceDetail(row.instanceId)">查看</el-button>
                 </template>
@@ -610,29 +610,29 @@ watch(workspaceSubTab, () => {
               stripe
               class="data-table"
             >
-              <el-table-column prop="instanceNo" label="单据编号" width="120" show-overflow-tooltip>
+              <el-table-column prop="instanceNo" label="单据编号" width="164" sortable show-overflow-tooltip>
                 <template #default="{ row }">
-                  <el-link type="primary" :underline="false" @click="viewInstanceDetail(row.id)">
+                  <el-link type="primary" :underline="false" class="re-tabular" @click="viewInstanceDetail(row.id)">
                     {{ row.instanceNo }}
                   </el-link>
                 </template>
               </el-table-column>
-              <el-table-column prop="title" label="申请事项" min-width="160" show-overflow-tooltip />
-              <el-table-column prop="processName" label="流程模版" width="116" show-overflow-tooltip />
-              <el-table-column prop="currentNodeName" label="当前环节" width="108" show-overflow-tooltip />
-              <el-table-column prop="status" label="状态" width="84" align="center">
+              <el-table-column prop="title" label="申请事项" min-width="180" show-overflow-tooltip />
+              <el-table-column prop="processName" label="流程模版" width="132" show-overflow-tooltip />
+              <el-table-column prop="currentNodeName" label="当前环节" width="132" show-overflow-tooltip />
+              <el-table-column prop="status" label="状态" width="90" align="center">
                 <template #default="{ row }">
                   <el-tag size="small" :type="getStatusTagType(row.status)">
                     {{ getStatusLabel(row.status) }}
                   </el-tag>
                 </template>
               </el-table-column>
-              <el-table-column prop="startTime" label="发起时间" width="118" show-overflow-tooltip>
+              <el-table-column prop="startTime" label="发起时间" width="146" sortable show-overflow-tooltip>
                 <template #default="{ row }">
-                  <span>{{ formatDateTime(row.startTime, false) }}</span>
+                  <span class="re-tabular">{{ formatDateTime(row.startTime, false) }}</span>
                 </template>
               </el-table-column>
-              <el-table-column label="操作" width="76" align="center">
+              <el-table-column label="操作" width="76" align="center" fixed="right">
                 <template #default="{ row }">
                   <el-button size="small" link type="primary" @click="viewInstanceDetail(row.id)">详情</el-button>
                 </template>
@@ -764,43 +764,43 @@ watch(workspaceSubTab, () => {
               stripe
               class="data-table"
             >
-              <el-table-column prop="processName" label="流程名称" min-width="150" show-overflow-tooltip>
+              <el-table-column prop="processName" label="流程名称" min-width="172" sortable show-overflow-tooltip>
                 <template #default="{ row }">
                   <div class="def-title-cell">
-                    <strong>{{ row.processName }}</strong>
+                    <strong class="def-title-text">{{ row.processName }}</strong>
                     <span class="ver-badge">v{{ row.version }}.0</span>
                   </div>
                 </template>
               </el-table-column>
-              <el-table-column prop="processCode" label="流程类型" width="110" show-overflow-tooltip>
+              <el-table-column prop="processCode" label="流程类型" width="104" show-overflow-tooltip>
                 <template #default="{ row }">
                   <span>{{ formatEnumLabel(row.processCode) }}</span>
                 </template>
               </el-table-column>
-              <el-table-column prop="category" label="分类" width="90" align="center">
+              <el-table-column prop="category" label="分类" width="94" align="center">
                 <template #default="{ row }">
-                  <el-tag size="small" :color="getCategoryBadge(row.category).color" effect="dark">
+                  <el-tag size="small" type="info" effect="plain">
                     {{ getCategoryBadge(row.category).label }}
                   </el-tag>
                 </template>
               </el-table-column>
-              <el-table-column prop="description" label="说明" min-width="130" show-overflow-tooltip />
-              <el-table-column prop="status" label="状态" width="76" align="center">
+              <el-table-column prop="description" label="说明" min-width="136" show-overflow-tooltip />
+              <el-table-column prop="status" label="状态" width="84" align="center" sortable>
                 <template #default="{ row }">
                   <el-tag size="small" :type="row.status === 'PUBLISHED' ? 'success' : 'info'">
                     {{ row.status === "PUBLISHED" ? "已启用" : "已停用" }}
                   </el-tag>
                 </template>
               </el-table-column>
-              <el-table-column prop="updatedAt" label="维护时间" width="118" show-overflow-tooltip>
+              <el-table-column prop="updatedAt" label="维护时间" width="132" sortable show-overflow-tooltip>
                 <template #default="{ row }">
-                  <span>{{ formatDateTime(row.updatedAt, false) }}</span>
+                  <span class="re-tabular">{{ formatDateTime(row.updatedAt, false) }}</span>
                 </template>
               </el-table-column>
-              <el-table-column label="操作" width="184" align="center">
+              <el-table-column label="操作" width="176" align="center">
                 <template #default="{ row }">
                   <el-button size="small" link type="primary" @click="openDesignerDialog(row)">设计</el-button>
-                  <el-button size="small" link type="primary" @click="handleExportBpmn(row)">导出</el-button>
+                  <el-button size="small" link @click="handleExportBpmn(row)">导出</el-button>
                   <el-button
                     size="small"
                     link
@@ -991,15 +991,20 @@ watch(workspaceSubTab, () => {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .item-title {
   font-weight: 600;
   color: #0f172a;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cat-tag {
-  border: none;
+  flex-shrink: 0;
   font-size: 11px;
 }
 
@@ -1133,9 +1138,18 @@ watch(workspaceSubTab, () => {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+.def-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ver-badge {
+  flex-shrink: 0;
   font-size: 11px;
   color: #475569;
   background: #f1f5f9;

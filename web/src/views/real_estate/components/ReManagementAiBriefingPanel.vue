@@ -5,6 +5,7 @@ import { ElMessage } from "element-plus";
 import { BookOpen, Clock, Copy, Download, RefreshCw, ShieldAlert, Sparkles } from "@lucide/vue";
 import ReMicroMotionBadge from "@/components/real_estate/ReMicroMotionBadge.vue";
 import { useSpringNumber } from "@/composables/useSpringNumber";
+import { renderSafeMarkdown } from "@/utils/safe-markdown";
 import {
   getReMgmtBriefingDetail,
   getReMgmtLossAttribution,
@@ -205,7 +206,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="mgmt-ai-panel sb-ai-beam re-craft-enter">
+  <section class="mgmt-ai-panel sb-ai-beam re-craft-enter" :class="{ 'is-streaming': briefingStreaming }">
     <div class="ma-header">
       <div class="ma-identity">
         <div class="ma-emblem" aria-hidden="true">
@@ -238,11 +239,14 @@ onBeforeUnmount(() => {
     <!-- ==================== Tab 1: 早晚会 1 分钟 AI 经营简报 ==================== -->
     <div v-if="activeTab === 'briefing'" class="ma-body">
       <div class="ma-toolbar">
-        <el-radio-group v-model="briefingType" size="small">
-          <el-radio-button value="MORNING">早会简报</el-radio-button>
-          <el-radio-button value="EVENING">晚会复盘</el-radio-button>
-          <el-radio-button value="WEEKLY">经营周报</el-radio-button>
-        </el-radio-group>
+        <div class="ma-toolbar__left">
+          <span class="ma-muted">简报模板</span>
+          <el-select v-model="briefingType" size="small" style="width: 118px">
+            <el-option value="MORNING" label="早会简报" />
+            <el-option value="EVENING" label="晚会复盘" />
+            <el-option value="WEEKLY" label="经营周报" />
+          </el-select>
+        </div>
         <div class="ma-toolbar__right">
           <el-dropdown v-if="briefingHistory.length" trigger="click" @command="(id: number) => openHistoryBriefing(id)">
             <el-button size="small" plain>
@@ -276,15 +280,16 @@ onBeforeUnmount(() => {
 
       <div v-if="briefingStage" class="ma-stage-bar">
         <ReMicroMotionBadge variant="ai-wave" />
-        <span>{{ briefingStage }}</span>
+        <span :class="{ 'sb-ai-shimmer': briefingStreaming }">{{ briefingStage }}</span>
       </div>
 
-      <div v-if="briefingStreamMd" class="ma-briefing-box">
+      <div v-if="briefingStreamMd" class="ma-briefing-box sb-blur-reveal">
         <div v-if="currentBriefing" class="ma-briefing-head">
           <strong>{{ currentBriefing.title }}</strong>
           <span class="ma-muted">{{ currentBriefing.deptName }}</span>
         </div>
-        <pre class="ma-briefing-pre">{{ briefingStreamMd }}<span v-if="briefingStreaming" class="ma-cursor">|</span></pre>
+        <div class="ma-briefing-md" v-html="renderSafeMarkdown(briefingStreamMd)" />
+        <span v-if="briefingStreaming" class="ma-stream-tail sb-ai-shimmer">正在实时撰写…</span>
       </div>
 
       <div v-if="briefingCitations.length" class="ma-cite-strip">
@@ -496,8 +501,10 @@ onBeforeUnmount(() => {
   gap: 10px;
   flex-wrap: wrap;
 }
+.ma-toolbar__left,
 .ma-toolbar__right {
   display: flex;
+  align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
@@ -538,15 +545,46 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid #e2e8f0;
   font-size: 14px;
 }
-.ma-briefing-pre {
-  margin: 0;
-  white-space: pre-wrap;
-  font-family: inherit;
+.ma-briefing-md {
   font-size: 13px;
-  line-height: 1.7;
+  line-height: 1.72;
+  color: #1e293b;
+}
+.ma-briefing-md :deep(h1),
+.ma-briefing-md :deep(h2),
+.ma-briefing-md :deep(h3),
+.ma-briefing-md :deep(h4) {
+  margin: 12px 0 6px;
+  font-size: 13.5px;
+  font-weight: 700;
   color: #0f172a;
 }
-.ma-cursor { color: #1677ff; font-weight: 700; }
+.ma-briefing-md :deep(h1:first-child),
+.ma-briefing-md :deep(h2:first-child),
+.ma-briefing-md :deep(h3:first-child) {
+  margin-top: 0;
+}
+.ma-briefing-md :deep(p) {
+  margin: 4px 0;
+}
+.ma-briefing-md :deep(ul),
+.ma-briefing-md :deep(ol) {
+  margin: 4px 0 8px;
+  padding-left: 18px;
+}
+.ma-briefing-md :deep(li) {
+  margin: 2px 0;
+}
+.ma-briefing-md :deep(strong) {
+  color: #0f172a;
+  font-weight: 650;
+}
+.ma-stream-tail {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
 .ma-empty-hint {
   padding: 16px;
   background: #f8fafc;
@@ -621,10 +659,10 @@ onBeforeUnmount(() => {
 .ma-kpi strong.is-warn { color: #d97706; }
 .ma-kpi strong.is-bad, .is-bad { color: #dc2626; }
 .ma-diag-box {
-  background: #f8fafc;
-  border-left: 3px solid var(--sb-primary-color, #1677ff);
-  border-radius: 8px;
-  padding: 10px 14px;
+  background: rgba(37, 99, 235, 0.04);
+  border: 1px solid rgba(37, 99, 235, 0.14);
+  border-radius: 10px;
+  padding: 11px 14px;
 }
 .ma-diag-txt { margin: 0; font-size: 13px; line-height: 1.65; color: #1e293b; }
 .ma-driver-list { display: flex; flex-direction: column; gap: 10px; }
@@ -667,14 +705,14 @@ onBeforeUnmount(() => {
 .ma-risk-list { display: flex; flex-direction: column; gap: 10px; }
 .ma-risk-card {
   border: 1px solid #e2e8f0;
-  border-left: 3px solid #d97706;
-  border-radius: 8px;
-  padding: 10px 14px;
+  border-radius: 10px;
+  padding: 11px 14px;
   display: flex;
   flex-direction: column;
   gap: 5px;
+  background: #ffffff;
 }
-.ma-risk-card.high { border-left-color: #dc2626; background: #fffafa; }
+.ma-risk-card.high { border-color: rgba(220, 38, 38, 0.24); background: #fffafa; }
 .ma-risk-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ma-sev { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px; }
 .ma-sev.high { background: #fee2e2; color: #b91c1c; }

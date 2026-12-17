@@ -429,9 +429,9 @@ onMounted(() => void loadAll());
         <div style="margin-bottom: 10px">
           <el-radio-group v-model="gradeFilter" size="small">
             <el-radio-button value="ALL">全部 ({{ grading?.totalScanned || 0 }})</el-radio-button>
-            <el-radio-button value="A+">🔥 A+ 必成红标 ({{ grading?.aPlusCount || 0 }})</el-radio-button>
+            <el-radio-button value="A+">A+ 高意向 ({{ grading?.aPlusCount || 0 }})</el-radio-button>
             <el-radio-button value="A">⭐ A 高潜 ({{ grading?.aCount || 0 }})</el-radio-button>
-            <el-radio-button value="B">📌 B 培育 ({{ grading?.bCount || 0 }})</el-radio-button>
+            <el-radio-button value="B">B 级培育 ({{ grading?.bCount || 0 }})</el-radio-button>
             <el-radio-button value="C">⏳ C 观望 ({{ grading?.cCount || 0 }})</el-radio-button>
           </el-radio-group>
         </div>
@@ -446,7 +446,7 @@ onMounted(() => void loadAll());
               >
                 {{ row.gradeLabel }} · {{ row.aiScore }}分
               </el-tag>
-              <div v-if="row.hasRiskAlert" style="color: #dc2626; font-size: 11px; margin-top: 3px">🚨 含防飞单预警</div>
+              <div v-if="row.hasRiskAlert" style="color: #dc2626; font-size: 11px; margin-top: 3px">含合规风控预警</div>
             </template>
           </el-table-column>
           <el-table-column label="客户 / 顾问" width="165">
@@ -498,7 +498,7 @@ onMounted(() => void loadAll());
             </el-button>
           </div>
           <div v-if="wakeup" style="margin-top: 8px; font-size: 13px; color: #16a34a; font-weight: 600">
-            💡 {{ wakeup.estimatedValueHint }}
+            {{ wakeup.estimatedValueHint }}
           </div>
         </el-card>
 

@@ -653,7 +653,7 @@ onMounted(() => {
           <div class="kpi-label">在线工作机 / EC 双推状态</div>
           <div class="kpi-val ok">{{ devices.length }} 台设备绑定</div>
           <div class="kpi-sub">
-            {{ config?.dualForwardEnabled ? "✅ 双推开启（EC与天枢同时收数据）" : "单向直收模式" }}
+            {{ config?.dualForwardEnabled ? "双推已开启（EC 与天枢同步接收）" : "单向直收模式" }}
           </div>
         </el-card>
       </el-col>
@@ -711,9 +711,9 @@ onMounted(() => {
           <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
             <el-radio-group v-model="callSceneFilter" size="small" @change="callPage = 1; loadCalls()">
               <el-radio-button value="ALL">全部场景</el-radio-button>
-              <el-radio-button value="CALL">📞 电话外呼</el-radio-button>
-              <el-radio-button value="VISIT_ONSITE">🏠 现场带看</el-radio-button>
-              <el-radio-button value="NEGOTIATION">🤝 案场谈单</el-radio-button>
+              <el-radio-button value="CALL">电话外呼</el-radio-button>
+              <el-radio-button value="VISIT_ONSITE">现场带看</el-radio-button>
+              <el-radio-button value="NEGOTIATION">案场谈单</el-radio-button>
             </el-radio-group>
             <el-radio-group v-model="callFilter" size="small" @change="callPage = 1; loadCalls()">
               <el-radio-button value="ALL">全部状态</el-radio-button>
@@ -781,7 +781,7 @@ onMounted(() => {
           </el-table-column>
           <el-table-column label="AI 语音转写摘要 & 风控扫描" min-width="250">
             <template #default="{ row }">
-              <div v-if="row.riskFlag" class="risk-inline">🚨 {{ row.riskReason }}</div>
+              <div v-if="row.riskFlag" class="risk-inline">风险提示：{{ row.riskReason }}</div>
               <div>{{ row.aiSummary || row.transcriptText || "-" }}</div>
             </template>
           </el-table-column>
@@ -857,7 +857,7 @@ onMounted(() => {
                 {{ row.contentText }}
               </div>
               <div v-if="row.riskFlag" class="risk-inline" style="margin-top: 4px">
-                ⚠️ {{ row.riskReason }}
+                合规预警：{{ row.riskReason }}
               </div>
             </template>
           </el-table-column>
@@ -1233,7 +1233,7 @@ onMounted(() => {
     <ReAdvisorAiToolkitDrawer v-model="copilotDrawerVisible" initial-tab="reply" />
     <el-drawer
       v-model="synthesisDrawerVisible"
-      :title="`🧠 ${synthesisCustName} · 全阶段录音逐一剖析与合并研判`"
+      :title="`${synthesisCustName} · 全阶段录音分析与综合研判`"
       size="900px"
       append-to-body
     >

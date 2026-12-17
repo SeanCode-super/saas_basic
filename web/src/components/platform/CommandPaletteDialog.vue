@@ -492,7 +492,7 @@ function executeCommand(cmd: CommandItem) {
       </div>
 
       <div v-if="!searchKeyword.trim() && !aiResult" class="ai-example-strip">
-        <span class="strip-label">✨ 试试自然语言指令：</span>
+        <span class="strip-label">试试自然语言指令：</span>
         <el-tag
           v-for="ex in aiQuickExamples"
           :key="ex"
@@ -575,7 +575,7 @@ function executeCommand(cmd: CommandItem) {
 
           <div v-if="aiResult.nl2sqlResult" class="nl2sql-mini-preview">
             <div v-if="aiResult.nl2sqlResult.insights.length" class="mini-insights">
-              💡 {{ aiResult.nl2sqlResult.insights[0] }}
+              {{ aiResult.nl2sqlResult.insights[0] }}
             </div>
             <el-table
               v-if="aiResult.nl2sqlResult.rows.length"

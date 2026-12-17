@@ -421,19 +421,26 @@ html.dark .console-shell__nav-search .el-input__wrapper {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 17px;
+  min-width: 18px;
   height: 17px;
   padding: 0 5px;
   margin-left: auto;
   margin-right: 2px;
   border-radius: 99px;
-  background: #f43f5e;
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 700;
+  background: rgba(225, 29, 72, 0.11);
+  border: 1px solid rgba(225, 29, 72, 0.18);
+  color: #be123c;
+  font-size: 10.5px;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
   line-height: 1;
   flex-shrink: 0;
+}
+
+.console-shell__rail:not(.rail-theme--light) .re-nav-badge {
+  background: rgba(244, 63, 94, 0.22);
+  border-color: rgba(244, 63, 94, 0.35);
+  color: #fda4af;
 }
 
 /* 深色侧栏模式下保持高对比亮蓝柔光胶囊 */

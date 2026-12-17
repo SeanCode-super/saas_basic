@@ -276,7 +276,7 @@ onMounted(() => void loadData());
 
     <el-radio-group v-model="activeSubTab" size="small" style="margin-bottom: 12px">
       <el-radio-button value="synthesis">
-        🧠 全阶段录音逐一剖析与合并研判（{{ timeline?.calls?.length || 0 }}）
+        全阶段录音综合研判（{{ timeline?.calls?.length || 0 }}）
       </el-radio-button>
       <el-radio-button value="wechat">
         微信会话还原（{{ timeline?.wechatMessages?.length || 0 }}）
@@ -315,7 +315,7 @@ onMounted(() => void loadData());
           </div>
           <div class="re-wx-bubble" :class="{ recalled: msg.recalled }">
             <div class="content">{{ msg.contentText }}</div>
-            <div v-if="msg.riskFlag" class="risk-banner">⚠️ {{ msg.riskReason }}</div>
+            <div v-if="msg.riskFlag" class="risk-banner">合规提醒：{{ msg.riskReason }}</div>
           </div>
         </div>
       </div>
@@ -326,9 +326,9 @@ onMounted(() => void loadData());
       <div style="margin-bottom: 6px">
         <el-radio-group v-model="sceneFilter" size="small">
           <el-radio-button value="ALL">全部录音 ({{ timeline?.calls?.length || 0 }})</el-radio-button>
-          <el-radio-button value="CALL">📞 电话外呼</el-radio-button>
-          <el-radio-button value="VISIT_ONSITE">🏠 现场带看</el-radio-button>
-          <el-radio-button value="NEGOTIATION">🤝 案场谈单</el-radio-button>
+          <el-radio-button value="CALL">电话外呼</el-radio-button>
+          <el-radio-button value="VISIT_ONSITE">现场带看</el-radio-button>
+          <el-radio-button value="NEGOTIATION">案场谈单</el-radio-button>
         </el-radio-group>
       </div>
       <el-empty
@@ -365,15 +365,15 @@ onMounted(() => void loadData());
 
         <div class="re-audio-box">
           <audio :src="resolveWorkphoneAudioUrl(call.recordingUrl)" controls preload="none" class="re-audio-player" />
-          <el-button size="small" type="primary" plain @click="openDeep(call.id)">🎯 AI 双向深度解剖</el-button>
+          <el-button size="small" type="primary" plain @click="openDeep(call.id)">AI 录音分析</el-button>
           <span v-if="call.deviceCode" class="device-hint">采集设备：{{ call.deviceCode }} {{ call.workPhone ? `(${call.workPhone})` : "" }}</span>
         </div>
 
         <div v-if="call.aiSummary" class="re-ai-summary">
-          <strong>🤖 AI 录音质检摘要：</strong>{{ call.aiSummary }}
+          <strong>AI 录音质检摘要：</strong>{{ call.aiSummary }}
         </div>
         <div v-if="call.riskFlag" class="re-risk-alert">
-          🚨 {{ call.riskReason }}
+          合规预警：{{ call.riskReason }}
         </div>
         <details v-if="call.transcriptText" class="re-transcript-details">
           <summary>查看完整语音转写对话原文</summary>

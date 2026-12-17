@@ -59,7 +59,7 @@ function applyToForm() {
 <template>
   <el-dialog
     :model-value="modelValue"
-    title="✨ AI 微信/抖音聊天一键识客建档"
+    title="AI 聊天记录智能识客建档"
     width="640px"
     align-center
     @update:model-value="emit('update:modelValue', $event)"
@@ -129,7 +129,7 @@ function applyToForm() {
 
       <div class="ai-ext-script">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-          <strong>💬 AI 首联高转化邀约微信话术</strong>
+          <strong>AI 首次跟进邀约微信话术</strong>
           <el-button size="small" link type="primary" @click="copyScript">一键复制发微信</el-button>
         </div>
         <p>{{ result.icebreakerScript }}</p>

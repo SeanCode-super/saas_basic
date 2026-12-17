@@ -1161,11 +1161,11 @@ onBeforeUnmount(()=>{active=false;stopInventoryPoll();loadSequence++;projectsReq
           @click="enterProjectWorkspace(proj.id)"
         >
           <div class="re-proj-head">
-            <div>
+            <div style="min-width: 0">
               <strong>{{ proj.projectName }}</strong>
-              <div class="re-muted">{{ proj.city }} {{ proj.district || "" }} · {{ proj.projectCode }}</div>
+              <div class="re-muted re-proj-sub">{{ proj.city }} {{ proj.district || "" }} · <span class="re-proj-code">{{ proj.projectCode }}</span></div>
             </div>
-            <el-tag size="small" :type="proj.inventoryStale ? 'warning' : 'success'">
+            <el-tag size="small" :type="proj.inventoryStale ? 'warning' : 'success'" style="flex-shrink: 0">
               {{ proj.inventoryStale ? "待核实销控" : "已核实" }}
             </el-tag>
           </div>
@@ -1177,14 +1177,14 @@ onBeforeUnmount(()=>{active=false;stopInventoryPoll();loadSequence++;projectsReq
             <span>案场：{{ proj.salesOfficeAddress || "-" }}</span>
           </div>
           <div v-if="proj.filingContactName || proj.filingContactPhone" class="re-muted">
-            <span>报备人：{{ proj.filingContactName || "-" }}{{ proj.filingContactPhone ? `（${proj.filingContactPhone}）` : "" }}</span>
+            <span>报备人：{{ proj.filingContactName || "-" }}{{ proj.filingContactPhone ? `（${proj.filingContactPhone.replace(/^(\d{3})\d{4}(\d{4})$/, "$1****$2")}）` : "" }}</span>
           </div>
-          <div class="ledger-actions" @click.stop>
-            <el-button link type="primary" @click="enterProjectWorkspace(proj.id)">查看房源</el-button>
+          <div class="ledger-actions ledger-actions--card" @click.stop>
+            <el-button size="small" link type="primary" @click="enterProjectWorkspace(proj.id)">查看房源</el-button>
             <template v-if="canEditUnit">
-              <el-button link @click="openEntry('building',proj)">新增楼栋</el-button>
-              <el-button link @click="openEntry('room',proj)">录入房号</el-button>
-              <el-button link @click="openEditProjectModal(proj)">编辑资料</el-button>
+              <el-button size="small" link @click="openEntry('building',proj)">新增楼栋</el-button>
+              <el-button size="small" link @click="openEntry('room',proj)">录入房号</el-button>
+              <el-button size="small" link @click="openEditProjectModal(proj)">编辑资料</el-button>
             </template>
           </div>
         </el-card>
@@ -1892,6 +1892,17 @@ onBeforeUnmount(()=>{active=false;stopInventoryPoll();loadSequence++;projectsReq
 <style scoped>
 .re-projects-page--atlas { width: 100%; height: 100%; min-height: 0; }
 .ledger-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-block: 10px; }
+.ledger-actions--card {
+  flex-wrap: nowrap;
+  gap: 6px 10px;
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--sb-border-subtle, #f1f5f9);
+  overflow-x: auto;
+}
+.ledger-actions--card .el-button { padding: 0 2px; font-size: 12.5px; white-space: nowrap; }
+.re-proj-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.re-proj-code { font-family: var(--sb-font-mono); font-size: 11.5px; word-break: keep-all; white-space: nowrap; }
 .ledger-actions .el-button + .el-button { margin-left: 0; }
 .re-top-bar,
 .re-card-header {

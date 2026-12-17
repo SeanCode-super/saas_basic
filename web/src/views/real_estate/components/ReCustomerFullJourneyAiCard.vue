@@ -57,7 +57,7 @@ onMounted(() => void load());
     <template #header>
       <div class="fj-head">
         <div class="fj-title-row">
-          <strong>🧠 客户完整链路当前情况 · AI 全景研判</strong>
+          <strong>客户全周期跟进诊断 · AI 研判</strong>
           <el-tag v-if="data" size="small" type="info" effect="plain">
             规范：{{ data.appliedProfileName }} · {{ data.aiSource }}
           </el-tag>

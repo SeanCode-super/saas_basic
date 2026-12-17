@@ -185,7 +185,7 @@ onMounted(() => {
     <div v-else-if="activeView === 'radar'" v-loading="radarLoading" class="conv-body">
       <!-- 1. AI 诊断总览横幅 -->
       <div v-if="radar" class="ai-diag-banner">
-        <div class="ai-diag-badge">✨ AI 渠道转化诊断</div>
+        <div class="ai-diag-badge">AI 渠道转化诊断</div>
         <div class="ai-diag-main">
           <strong>{{ radar.aiHeadline }}</strong>
           <p>{{ radar.aiSummary }}</p>
@@ -260,7 +260,7 @@ onMounted(() => {
         <template #header>
           <div class="card-head-flex">
             <div>
-              <strong>🎯 AI 高潜卡点客户促单清单（{{ filteredStalledLeads.length }} 组）</strong>
+              <strong>AI 高意向停滞客户跟进清单（{{ filteredStalledLeads.length }} 组）</strong>
             </div>
             <div class="bucket-pills">
               <el-check-tag :checked="bucketFilter === 'ALL'" @change="bucketFilter = 'ALL'">
