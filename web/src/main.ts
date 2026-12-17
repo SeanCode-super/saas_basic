@@ -6,6 +6,7 @@ import App from "./App.vue";
 import * as ElementPlusIconsVue from "@element-plus/icons-vue";
 import DictTag from "./components/common/DictTag.vue";
 import { registerDirectives } from "./directives";
+import { installGlobalTableAutoLayout } from "./utils/table-auto-layout";
 import {
   router
 } from "./router";
@@ -30,6 +31,7 @@ app.component("DictTag", DictTag);
 app.use(pinia);
 app.use(router);
 registerDirectives(app);
+installGlobalTableAutoLayout(app);
 
 const localeStore = useLocaleStore(pinia);
 localeStore.bootstrap();
