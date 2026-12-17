@@ -472,8 +472,8 @@ onMounted(() => void loadAll());
           </el-table-column>
           <el-table-column label="操作" width="145" fixed="right">
             <template #default="{ row }">
-              <el-button size="small" link type="primary" @click="copyText(row.closingScript, 'AI逼定微信话术')">
-                复制逼定话术
+              <el-button size="small" link type="primary" @click="copyText(row.closingScript, 'AI 跟进话术')">
+                复制跟进话术
               </el-button>
             </template>
           </el-table-column>
@@ -572,15 +572,15 @@ onMounted(() => void loadAll());
           </el-col>
           <el-col :xs="24" :lg="13">
             <el-card shadow="never">
-              <template #header><strong>🏆 销冠实战高分金句库（从真实高分录音自动沉淀）</strong></template>
-              <el-empty v-if="!playbook?.championQuotes?.length" description="暂未沉淀高分录音金句，同步通话录音后自动提炼" />
+              <template #header><strong>高分通话参考话术库</strong></template>
+              <el-empty v-if="!playbook?.championQuotes?.length" description="暂无参考话术，同步通话录音后自动提炼" />
               <div v-for="(q, idx) in playbook?.championQuotes || []" :key="idx" class="quote-row">
                 <div class="q-head">
                   <el-tag size="small" type="success" effect="dark">{{ q.scenarioTag }}</el-tag>
-                  <span class="muted">来自销冠：{{ q.advisorName }} (本通 {{ q.callScore }} 分)</span>
+                  <span class="muted">来源顾问：{{ q.advisorName }}（{{ q.callScore }} 分）</span>
                   <div>
-                    <el-button size="small" link type="primary" @click="copyText(q.quoteText, '销冠实战金句')">复制金句</el-button>
-                    <el-button size="small" link type="success" @click="openDeepCall(q.callId)">看原录音解剖</el-button>
+                    <el-button size="small" link type="primary" @click="copyText(q.quoteText, '参考话术')">复制话术</el-button>
+                    <el-button size="small" link type="success" @click="openDeepCall(q.callId)">查看原录音分析</el-button>
                   </div>
                 </div>
                 <div class="q-text">“{{ q.quoteText }}”</div>

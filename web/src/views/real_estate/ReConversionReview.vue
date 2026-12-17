@@ -313,7 +313,7 @@ onMounted(() => {
             </template>
           </el-table-column>
 
-          <el-table-column label="AI 专属微信逼定话术（可直接发客户）" min-width="300">
+          <el-table-column label="AI 推荐微信跟进话术" min-width="300">
             <template #default="{ row }">
               <div class="script-preview">{{ row.wechatBoostScript }}</div>
             </template>

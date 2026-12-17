@@ -1116,7 +1116,7 @@ watch(activeTab, (t) => {
       </div>
 
       <!-- ==================== 5. 基于真实录音的 AI 刁钻客户对练 ==================== -->
-      <div v-else v-loading="rpLoading" element-loading-text="AI 客户与销冠教练正在拆招评分…" class="tk-pane">
+      <div v-else v-loading="rpLoading" element-loading-text="AI 教练正在生成点评与评分…" class="tk-pane">
         <template v-if="rpData">
           <div class="tk-summary">
             <div>
@@ -1148,13 +1148,13 @@ watch(activeTab, (t) => {
           </div>
 
           <div class="tk-card">
-            <div class="tk-lbl">销冠教练实时点评 & 示范回击</div>
+            <div class="tk-lbl">AI 教练实时点评与参考话术</div>
             <div v-for="(g, i) in rpData.coachGoodPoints" :key="'g' + i" class="tk-mini"><span class="k">亮点</span>{{ g }}</div>
             <div v-for="(gap, i) in rpData.coachGaps" :key="'b' + i" class="tk-mini" style="margin-top: 4px"><span class="k is-bad">缺口</span>{{ gap }}</div>
             <div v-if="rpData.championCounterScript" class="tk-quote" style="margin-top: 8px">
               <div class="tk-head" style="margin-bottom: 4px">
-                <strong style="font-size: 12px; color: #1d4ed8">销冠示范回击</strong>
-                <el-button size="small" link type="primary" @click="copyText(rpData.championCounterScript, '销冠示范回击')">复制</el-button>
+                <strong style="font-size: 12px; color: #1d4ed8">参考应对话术</strong>
+                <el-button size="small" link type="primary" @click="copyText(rpData.championCounterScript, '参考应对话术')">复制</el-button>
               </div>
               {{ rpData.championCounterScript }}
             </div>

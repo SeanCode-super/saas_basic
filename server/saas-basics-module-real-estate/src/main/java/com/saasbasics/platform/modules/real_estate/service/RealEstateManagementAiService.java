@@ -551,7 +551,7 @@ public class RealEstateManagementAiService {
         sseExecutor.submit(() -> {
             AuthContext.set(actor);
             try (var ignoredTenant = TenantAccessContextHolder.openTenant(actor.tenantId(), actor.tenantCode(), actor.userId())) {
-                sendSse(emitter, "status", Map.of("stage", "collect", "message", "正在聚合实时经营指标、龙虎榜、丢单归因与风控雷达数据..."));
+                sendSse(emitter, "status", Map.of("stage", "collect", "message", "正在聚合实时经营指标、业绩排行、丢单归因与风控雷达数据..."));
                 BriefingContext ctx = buildBriefingContext(actor, req);
                 sendSse(emitter, "citations", Map.of("citations", ctx.citations));
                 sendSse(emitter, "status", Map.of("stage", "generating", "message", "正在流式撰写《" + ctx.title + "》..."));

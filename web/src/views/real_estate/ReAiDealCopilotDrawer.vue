@@ -25,10 +25,10 @@ const errorText = ref("");
 
 const temperatureMeta = computed(() => {
   const t = data.value?.temperature || "";
-  if (t === "HOT") return { label: "高热冲刺 · 黄金逼定窗", type: "success" as const };
+  if (t === "HOT") return { label: "高意向 · 建议推进签约", type: "success" as const };
   if (t === "WARM") return { label: "稳步升温 · 重点推进", type: "primary" as const };
-  if (t === "AT_RISK") return { label: "流失高危 · 急需救单", type: "danger" as const };
-  return { label: "冷却观望 · 需破冰激活", type: "warning" as const };
+  if (t === "AT_RISK") return { label: "流失风险 · 需重点回访", type: "danger" as const };
+  return { label: "低活跃度 · 建议重新触达", type: "warning" as const };
 });
 
 async function runCopilot() {
@@ -105,7 +105,7 @@ watch(
         <!-- 2. 可直接复制的微信高情商跟进文案 -->
         <section class="copilot-card is-highlight">
           <header class="copilot-card__head">
-            <h4>可直接发送的微信逼定/破冰文案</h4>
+            <h4>推荐微信跟进文案</h4>
             <el-button type="primary" size="small" :icon="CopyDocument" @click="copyText(data.wechatFollowUpCopy, '微信跟进文案')">
               一键复制发微信
             </el-button>
@@ -131,7 +131,7 @@ watch(
         <!-- 4. 销冠异议化解话术 -->
         <section class="copilot-card">
           <header class="copilot-card__head">
-            <h4>3 条销冠异议化解话术</h4>
+            <h4>异议应对参考话术</h4>
           </header>
           <div class="copilot-playbook-list">
             <article v-for="(p, idx) in data.objectionPlaybooks" :key="idx" class="copilot-playbook">
@@ -150,7 +150,7 @@ watch(
         <!-- 5. 主管 1 分钟陪访救单简报 -->
         <section class="copilot-card is-manager">
           <header class="copilot-card__head">
-            <h4><el-icon><UserFilled /></el-icon> 主管 1 分钟陪访救单简报</h4>
+            <h4><el-icon><UserFilled /></el-icon> 主管陪访协谈简报</h4>
             <el-button size="small" :icon="CopyDocument" @click="copyText(data.managerBrief.managerOpeningScript, '主管切入话术')">
               复制切入话术
             </el-button>

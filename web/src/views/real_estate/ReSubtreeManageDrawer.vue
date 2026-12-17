@@ -832,7 +832,7 @@ onUnmounted(() => {
             <div class="re-kpi-box">
               <div class="re-kpi-title">逾期预警客户</div>
               <div class="re-kpi-num danger">{{ dossier.kpis.overdueOpportunities }}</div>
-              <div class="re-muted">切至「商机救单」可批量改派</div>
+              <div class="re-muted">切至「商机管理」可批量改派</div>
             </div>
             <div class="re-kpi-box">
               <div class="re-kpi-title">环比参照周期</div>
@@ -983,7 +983,7 @@ onUnmounted(() => {
             </template>
           </el-table-column>
           <el-table-column prop="nextActionDueAt" label="下次跟进截止" width="145" />
-          <el-table-column label="AI 救单赋能" width="155" fixed="right">
+          <el-table-column label="AI 跟进建议" width="155" fixed="right">
             <template #default="{ row }">
               <el-button size="small" link type="primary" @click="openAiCopilot(row)">AI 副驾驶</el-button>
               <el-button size="small" link type="success" @click="openAiProposal(row)">AI 方案</el-button>

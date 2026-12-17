@@ -78,7 +78,7 @@ watch(
     <template #header>
       <div class="rp-head">
         <el-icon style="color: #6366f1"><Trophy /></el-icon>
-        <span>AI 销冠新人实战陪练场</span>
+        <span>AI 客户沟通实战陪练</span>
       </div>
     </template>
 
@@ -114,7 +114,7 @@ watch(
       <section class="rp-coach">
         <div class="rp-coach__head">
           <el-icon style="color: #2563eb"><MagicStick /></el-icon>
-          <strong>AI 销冠教练实时点评</strong>
+          <strong>AI 教练实时点评</strong>
           <el-tag v-if="latestCoach && latestCoach.coachScore > 0" :type="latestCoach.coachScore >= 80 ? 'success' : latestCoach.coachScore >= 60 ? 'warning' : 'danger'" effect="dark">
             {{ latestCoach.coachScore }} 分
           </el-tag>
@@ -125,7 +125,7 @@ watch(
             <p>{{ latestCoach.coachFeedback }}</p>
           </div>
           <div class="rp-coach-card is-gold">
-            <h5>销冠满分示范话术</h5>
+            <h5>参考示范话术</h5>
             <p>{{ latestCoach.goldScript }}</p>
           </div>
           <div v-if="latestCoach.nextHints?.length" class="rp-coach-card">

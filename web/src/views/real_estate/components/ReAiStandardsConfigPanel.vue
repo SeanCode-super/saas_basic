@@ -93,7 +93,7 @@ onMounted(() => void load());
         <el-card shadow="never">
           <template #header>
             <div style="display: flex; justify-content: space-between; align-items: center">
-              <strong>企业底层 AI 分析标准与销冠话术知识库</strong>
+              <strong>企业 AI 分析标准与标准话术库</strong>
               <el-button v-if="isCompanyAdmin" type="primary" size="small" :loading="saving" @click="save">
                 保存并应用到全部模型
               </el-button>
@@ -137,7 +137,7 @@ onMounted(() => void load());
               <div style="width: 100%">
                 <div v-for="(pb, idx) in form.companyPlaybook" :key="idx" class="pb-row">
                   <el-input v-model="pb.scenario" placeholder="适用抗性/场景（如：总价嫌贵）" style="width: 170px" />
-                  <el-input v-model="pb.championScript" type="textarea" :rows="2" placeholder="本公司销冠标准回复话术" style="flex: 1" />
+                  <el-input v-model="pb.championScript" type="textarea" :rows="2" placeholder="企业标准回复话术" style="flex: 1" />
                   <el-button v-if="isCompanyAdmin" type="danger" link @click="removePlaybookRow(idx)">删</el-button>
                 </div>
                 <el-button v-if="isCompanyAdmin" size="small" plain @click="addPlaybookRow">+ 新增一条企业标准话术</el-button>

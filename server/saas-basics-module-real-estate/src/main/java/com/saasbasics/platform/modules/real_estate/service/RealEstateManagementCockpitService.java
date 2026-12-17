@@ -483,7 +483,7 @@ public class RealEstateManagementCockpitService {
 
         boolean queryAll = scope.all() && requestedDeptId == null;
         List<Long> effectiveDepts;
-        String activeDeptName = "集团龙虎榜";
+        String activeDeptName = "集团业绩排行";
         if (requestedDeptId != null) {
             if (!scope.all() && !nodeMap.containsKey(requestedDeptId)) {
                 throw new BizException("FORBIDDEN", "无权查看管辖范围外的销售排行");

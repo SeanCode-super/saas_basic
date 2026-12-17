@@ -128,7 +128,7 @@
     {
       "key": "analytics", "label": "经营分析", "icon": "DataAnalysis",
       "pages": [
-        {"key": "rankings", "label": "销售龙虎榜与排行", "action": "analytics"},
+        {"key": "rankings", "label": "业绩排行", "action": "analytics"},
         {"key": "inventory", "label": "项目销售与去化", "action": "analytics"},
         {"key": "conversion", "label": "客户与带看转化", "action": "analytics"},
         {"key": "targets", "label": "团队目标与业绩", "action": "analytics"},

@@ -62,9 +62,9 @@ onMounted(loadRankings);
     <div class="re-rank-head">
       <div class="re-toolbar">
         <el-radio-group v-model="periodType" size="small">
-          <el-radio-button value="MONTH">月度榜</el-radio-button>
-          <el-radio-button value="QUARTER">季度榜</el-radio-button>
-          <el-radio-button value="YEAR">年度榜</el-radio-button>
+          <el-radio-button value="MONTH">按月</el-radio-button>
+          <el-radio-button value="QUARTER">按季</el-radio-button>
+          <el-radio-button value="YEAR">按年</el-radio-button>
         </el-radio-group>
         <el-date-picker v-model="periodMonth" type="month" value-format="YYYY-MM" :clearable="false" size="small" style="width: 120px" />
         <el-select v-model="selectedDeptId" clearable placeholder="全管辖范围" size="small" style="width: 170px">
@@ -78,8 +78,8 @@ onMounted(loadRankings);
     </div>
 
     <el-tabs v-model="activeTab">
-      <!-- 1. 个人销售龙虎榜 -->
-      <el-tab-pane :label="`个人销售龙虎榜 (${sortedPersonal.length})`" name="personal">
+      <!-- 1. 个人业绩排行 -->
+      <el-tab-pane :label="`个人业绩排行 (${sortedPersonal.length})`" name="personal">
         <div v-if="top3Personal.length" class="re-podium-grid">
           <el-card
             v-for="item in top3Personal"
@@ -88,7 +88,7 @@ onMounted(loadRankings);
             :class="['re-podium-card', `rank-${item.displayRank}`]"
           >
             <div class="re-podium-badge">
-              {{ item.displayRank === 1 ? "第 1 名 · 冠军" : item.displayRank === 2 ? "第 2 名 · 亚军" : "第 3 名 · 季军" }}
+              {{ item.displayRank === 1 ? "第 1 名" : item.displayRank === 2 ? "第 2 名" : "第 3 名" }}
             </div>
             <div class="re-podium-name">{{ item.userName }}</div>
             <div class="re-muted">{{ item.deptName }}</div>
@@ -105,8 +105,8 @@ onMounted(loadRankings);
             <el-radio-button value="signedGmv">签约金额</el-radio-button>
             <el-radio-button value="signedUnits">签约套数</el-radio-button>
             <el-radio-button value="cashReceived">实收回款</el-radio-button>
-            <el-radio-button value="visitCount">带看勤奋榜</el-radio-button>
-            <el-radio-button value="conversionPct">转化效率榜</el-radio-button>
+            <el-radio-button value="visitCount">带看量</el-radio-button>
+            <el-radio-button value="conversionPct">转化率</el-radio-button>
           </el-radio-group>
         </div>
 
@@ -209,12 +209,13 @@ onMounted(loadRankings);
 
 .re-podium-card {
   text-align: center;
-  border-top: 3px solid #cbd5e1;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
 }
 
-.re-podium-card.rank-1 { border-top-color: #f59e0b; background: #fffbeb; }
-.re-podium-card.rank-2 { border-top-color: #64748b; background: #f8fafc; }
-.re-podium-card.rank-3 { border-top-color: #d97706; background: #fff7ed; }
+.re-podium-card.rank-1 { background: #fffdf5; border-color: #fde68a; }
+.re-podium-card.rank-2 { background: #f8fafc; border-color: #e2e8f0; }
+.re-podium-card.rank-3 { background: #fffaf5; border-color: #fed7aa; }
 
 .re-podium-badge {
   font-size: 12px;

@@ -239,9 +239,9 @@ onBeforeUnmount(() => {
     <div v-if="activeTab === 'briefing'" class="ma-body">
       <div class="ma-toolbar">
         <el-radio-group v-model="briefingType" size="small">
-          <el-radio-button value="MORNING">早会冲刺简报</el-radio-button>
-          <el-radio-button value="EVENING">晚会复盘简报</el-radio-button>
-          <el-radio-button value="WEEKLY">老板经营周报</el-radio-button>
+          <el-radio-button value="MORNING">早会简报</el-radio-button>
+          <el-radio-button value="EVENING">晚会复盘</el-radio-button>
+          <el-radio-button value="WEEKLY">经营周报</el-radio-button>
         </el-radio-group>
         <div class="ma-toolbar__right">
           <el-dropdown v-if="briefingHistory.length" trigger="click" @command="(id: number) => openHistoryBriefing(id)">

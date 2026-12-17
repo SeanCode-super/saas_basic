@@ -398,7 +398,7 @@ onActivated(() => {
           全屏经营大屏
         </el-button>
         <el-button size="small" :icon="Trophy" @click="router.push('/apps/real_estate/analytics/rankings')">
-          销售龙虎榜
+          业绩排行
         </el-button>
         <el-dropdown trigger="click" @command="(cmd: string) => {
           if (cmd === 'annotator') openFloorPlanStudio();
@@ -524,9 +524,9 @@ onActivated(() => {
     <section class="exec-main-grid">
       <div class="exec-panel">
         <div class="exec-panel__head">
-          <strong>销售转化漏斗与销冠 TOP 5</strong>
+          <strong>销售转化漏斗与业绩排行</strong>
           <el-button link type="primary" size="small" @click="router.push('/apps/real_estate/analytics/rankings')">
-            完整龙虎榜
+            完整排行
           </el-button>
         </div>
 
@@ -544,7 +544,7 @@ onActivated(() => {
           </div>
 
           <div class="exec-top5">
-            <div class="exec-sub-title">当月销冠榜 TOP 5</div>
+            <div class="exec-sub-title">当月业绩 TOP 5</div>
             <div v-for="r in (reRankings?.personalRankings || []).slice(0, 5)" :key="r.userId" class="exec-rank-row">
               <span class="exec-rank-no" :class="`top-${r.rank}`">{{ r.rank }}</span>
               <div class="exec-rank-info">

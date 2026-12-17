@@ -732,7 +732,7 @@ onUnmounted(() => {
             </button>
             <button type="button" class="re-ghost-btn is-accent" @click="router.push('/apps/real_estate/analytics/rankings')">
               <el-icon><Trophy /></el-icon>
-              <span>销售龙虎榜</span>
+              <span>业绩排行</span>
             </button>
           </div>
           <div class="re-screen-title-block">
@@ -775,7 +775,7 @@ onUnmounted(() => {
           </button>
           <button type="button" class="re-ghost-btn" @click="roleplayOpen = true">
             <el-icon><Trophy /></el-icon>
-            <span>销冠陪练</span>
+            <span>话术陪练</span>
           </button>
           <button type="button" class="re-icon-btn" title="刷新大屏数据" @click="loadAllBoards">
             <el-icon><Refresh /></el-icon>
@@ -1016,7 +1016,7 @@ onUnmounted(() => {
             <section class="re-panel re-panel--gauge">
               <header class="re-panel__head">
                 <div>
-                  <h3 class="re-panel__title">月度目标冲刺仪表盘</h3>
+                  <h3 class="re-panel__title">月度目标达成进度</h3>
                   <p class="re-panel__sub">目标 {{ formatExactMoney(overview.kpis.targetSignedAmount) }}</p>
                 </div>
               </header>
@@ -1039,10 +1039,10 @@ onUnmounted(() => {
             <section class="re-panel">
               <header class="re-panel__head">
                 <div>
-                  <h3 class="re-panel__title">下级组织 / 团队签约业绩 PK 榜</h3>
-                  <p class="re-panel__sub">支持点击组织行直接下钻查看子级指挥台</p>
+                  <h3 class="re-panel__title">团队签约业绩对比</h3>
+                  <p class="re-panel__sub">支持点击组织行直接下钻查看子级数据</p>
                 </div>
-                <span class="re-panel__badge">{{ pkItems.length }} 个作战单元</span>
+                <span class="re-panel__badge">{{ pkItems.length }} 个部门</span>
               </header>
               <div ref="pkChartEl" class="re-chart re-chart--compact" />
               <div v-if="pkItems.length" class="re-pk-list">

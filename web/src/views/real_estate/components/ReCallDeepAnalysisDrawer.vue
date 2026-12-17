@@ -33,7 +33,7 @@ async function loadAnalysis(refresh = false) {
 async function copyQuote(text: string) {
   try {
     await navigator.clipboard.writeText(text);
-    ElMessage.success("销冠示范话术已复制");
+    ElMessage.success("参考话术已复制");
   } catch {
     ElMessage.info(text);
   }
@@ -143,12 +143,12 @@ watch(
 
         <!-- 失分原话 vs 销冠示范逐句改写 -->
         <el-card shadow="never" class="sec-card">
-          <template #header><strong>③ 「致命失分原话 ↔ 销冠示范改写」逐句对标（立即可练）</strong></template>
+          <template #header><strong>原话问题与参考话术对照</strong></template>
           <div v-for="(rw, idx) in data.championRewrites" :key="idx" class="rw-card">
             <el-tag type="danger" size="small" effect="dark" style="margin-bottom: 6px">{{ rw.issueTag }}</el-tag>
             <div class="rw-weak"><strong>原话/缺漏：</strong>{{ rw.weakQuote }}</div>
             <div class="rw-good">
-              <div><strong>🏆 销冠示范改写：</strong>{{ rw.championRewrite }}</div>
+              <div><strong>参考改写：</strong>{{ rw.championRewrite }}</div>
               <el-button size="small" link type="success" @click="copyQuote(rw.championRewrite)">一键复制</el-button>
             </div>
           </div>

@@ -416,7 +416,7 @@ async function submitCompleteVisit() {
       cancelOrNoShowReason: completeVisitForm.cancelOrNoShowReason.trim() || undefined
     });
     if (completeVisitForm.outcome === "COMPLETED" && visitAutoPlan.enabled) {
-      const nextTitle = completeVisitForm.nextPromise.trim() || `带看后回访逼定 · ${completeVisitForm.opportunityTitle}`;
+      const nextTitle = completeVisitForm.nextPromise.trim() || `带看后回访跟进 · ${completeVisitForm.opportunityTitle}`;
       await createReWorkPlan({
         planDate: visitAutoPlan.planDate || localDay(new Date(Date.now() + 2 * 86400_000)),
         title: nextTitle,

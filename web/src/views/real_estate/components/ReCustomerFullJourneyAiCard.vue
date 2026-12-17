@@ -101,12 +101,12 @@ onMounted(() => void load());
       <!-- 3. 未来 24 小时 3 步必做动作 + 命中企业话术库的定制话术 -->
       <div class="fj-bottom">
         <div class="fj-plan">
-          <div class="sec-h">🚀 未来 24 小时必做动作（按优先级执行）</div>
+          <div class="sec-h">未来 24 小时建议跟进动作</div>
           <div v-for="(step, idx) in data.next24hActionPlan" :key="idx" class="plan-item">{{ step }}</div>
         </div>
         <div class="fj-script">
           <div class="sec-h" style="display: flex; justify-content: space-between; align-items: center">
-            <span>💬 定制逼定微信话术（命中公司话术库：{{ data.matchedPlaybookScenario }}）</span>
+            <span>推荐微信跟进话术（匹配话术库：{{ data.matchedPlaybookScenario }}）</span>
             <el-button size="small" type="success" @click="copyScript(data.tailoredWechatScript)">一键复制</el-button>
           </div>
           <div class="script-body">{{ data.tailoredWechatScript }}</div>
