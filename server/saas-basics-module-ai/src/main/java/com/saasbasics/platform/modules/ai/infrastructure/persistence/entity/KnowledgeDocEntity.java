@@ -22,8 +22,35 @@ public class KnowledgeDocEntity extends BaseTenantEntity {
     @TableField("object_key")
     private String objectKey;
 
+    @TableField("content_sha256")
+    private String contentSha256;
+
+    @TableField("source_type")
+    private String sourceType;
+
+    @TableField("source_ref")
+    private String sourceRef;
+
+    @TableField("visibility_scope")
+    private String visibilityScope;
+
+    @TableField("security_level")
+    private String securityLevel;
+
+    @TableField("allowed_dept_ids")
+    private String allowedDeptIds;
+
+    @TableField("allowed_role_codes")
+    private String allowedRoleCodes;
+
     @TableField("parse_status")
     private String parseStatus;
+
+    @TableField("parse_mode")
+    private String parseMode;
+
+    @TableField("doc_version")
+    private Integer docVersion;
 
     @TableField("chunk_count")
     private Integer chunkCount;
@@ -47,8 +74,26 @@ public class KnowledgeDocEntity extends BaseTenantEntity {
     public void setFileSize(Long fileSize) { this.fileSize = fileSize; }
     public String getObjectKey() { return objectKey; }
     public void setObjectKey(String objectKey) { this.objectKey = objectKey; }
+    public String getContentSha256() { return contentSha256; }
+    public void setContentSha256(String contentSha256) { this.contentSha256 = contentSha256; }
+    public String getSourceType() { return sourceType; }
+    public void setSourceType(String sourceType) { this.sourceType = sourceType; }
+    public String getSourceRef() { return sourceRef; }
+    public void setSourceRef(String sourceRef) { this.sourceRef = sourceRef; }
+    public String getVisibilityScope() { return visibilityScope; }
+    public void setVisibilityScope(String visibilityScope) { this.visibilityScope = visibilityScope; }
+    public String getSecurityLevel() { return securityLevel; }
+    public void setSecurityLevel(String securityLevel) { this.securityLevel = securityLevel; }
+    public String getAllowedDeptIds() { return allowedDeptIds; }
+    public void setAllowedDeptIds(String allowedDeptIds) { this.allowedDeptIds = allowedDeptIds; }
+    public String getAllowedRoleCodes() { return allowedRoleCodes; }
+    public void setAllowedRoleCodes(String allowedRoleCodes) { this.allowedRoleCodes = allowedRoleCodes; }
     public String getParseStatus() { return parseStatus; }
     public void setParseStatus(String parseStatus) { this.parseStatus = parseStatus; }
+    public String getParseMode() { return parseMode; }
+    public void setParseMode(String parseMode) { this.parseMode = parseMode; }
+    public Integer getDocVersion() { return docVersion; }
+    public void setDocVersion(Integer docVersion) { this.docVersion = docVersion; }
     public Integer getChunkCount() { return chunkCount; }
     public void setChunkCount(Integer chunkCount) { this.chunkCount = chunkCount; }
     public Integer getCharCount() { return charCount; }

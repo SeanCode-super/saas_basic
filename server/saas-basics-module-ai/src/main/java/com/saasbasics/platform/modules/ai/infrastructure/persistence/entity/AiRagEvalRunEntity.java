@@ -26,6 +26,16 @@ public class AiRagEvalRunEntity extends BaseTenantEntity {
     private BigDecimal ndcgAtK;
     @TableField("hit_rate")
     private BigDecimal hitRate;
+    @TableField("faithfulness")
+    private BigDecimal faithfulness;
+    @TableField("answer_relevance")
+    private BigDecimal answerRelevance;
+    @TableField("context_precision")
+    private BigDecimal contextPrecision;
+    @TableField("retrieval_engine")
+    private String retrievalEngine;
+    @TableField("rerank_used")
+    private Integer rerankUsed;
     @TableField("avg_latency_ms")
     private Long avgLatencyMs;
     @TableField("details_json")
@@ -51,6 +61,16 @@ public class AiRagEvalRunEntity extends BaseTenantEntity {
     public void setNdcgAtK(BigDecimal ndcgAtK) { this.ndcgAtK = ndcgAtK; }
     public BigDecimal getHitRate() { return hitRate; }
     public void setHitRate(BigDecimal hitRate) { this.hitRate = hitRate; }
+    public BigDecimal getFaithfulness() { return faithfulness; }
+    public void setFaithfulness(BigDecimal faithfulness) { this.faithfulness = faithfulness; }
+    public BigDecimal getAnswerRelevance() { return answerRelevance; }
+    public void setAnswerRelevance(BigDecimal answerRelevance) { this.answerRelevance = answerRelevance; }
+    public BigDecimal getContextPrecision() { return contextPrecision; }
+    public void setContextPrecision(BigDecimal contextPrecision) { this.contextPrecision = contextPrecision; }
+    public String getRetrievalEngine() { return retrievalEngine; }
+    public void setRetrievalEngine(String retrievalEngine) { this.retrievalEngine = retrievalEngine; }
+    public Integer getRerankUsed() { return rerankUsed; }
+    public void setRerankUsed(Integer rerankUsed) { this.rerankUsed = rerankUsed; }
     public Long getAvgLatencyMs() { return avgLatencyMs; }
     public void setAvgLatencyMs(Long avgLatencyMs) { this.avgLatencyMs = avgLatencyMs; }
     public String getDetailsJson() { return detailsJson; }

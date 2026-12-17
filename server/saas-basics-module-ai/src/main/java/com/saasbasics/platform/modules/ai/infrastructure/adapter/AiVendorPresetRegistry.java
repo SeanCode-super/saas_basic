@@ -39,7 +39,8 @@ public final class AiVendorPresetRegistry {
                     "Bearer API Key (sk-...)", "#10a37f", List.of(
                     new VendorModelTemplate("gpt-4o", "OpenAI GPT-4o 旗舰", "CHAT", "128k", 4096, 0.7),
                     new VendorModelTemplate("gpt-4o-mini", "OpenAI GPT-4o Mini 轻量", "CHAT", "128k", 4096, 0.7),
-                    new VendorModelTemplate("o3-mini", "OpenAI o3-mini 深度思考", "REASONING", "200k", 16384, 1.0)
+                    new VendorModelTemplate("o3-mini", "OpenAI o3-mini 深度思考", "REASONING", "200k", 16384, 1.0),
+                    new VendorModelTemplate("text-embedding-3-small", "OpenAI Embedding 3 Small (1536d)", "EMBEDDING", "8k", 8192, 0.0)
             )),
             new VendorPreset("anthropic", "Anthropic Claude", "ANTHROPIC", "https://api.anthropic.com/v1", true,
                     "x-api-key (sk-ant-...)", "#d97706", List.of(
@@ -60,7 +61,9 @@ public final class AiVendorPresetRegistry {
                     "DashScope API Key", "#6366f1", List.of(
                     new VendorModelTemplate("qwen-max", "通义千问 Qwen-Max", "CHAT", "32k", 4096, 0.7),
                     new VendorModelTemplate("qwen-plus", "通义千问 Qwen-Plus", "CHAT", "128k", 8192, 0.7),
-                    new VendorModelTemplate("qwen-coder-plus", "Qwen Coder Plus", "CODER", "128k", 8192, 0.2)
+                    new VendorModelTemplate("qwen-coder-plus", "Qwen Coder Plus", "CODER", "128k", 8192, 0.2),
+                    new VendorModelTemplate("text-embedding-v3", "通义向量模型 Embedding-V3 (1024d)", "EMBEDDING", "8k", 8192, 0.0),
+                    new VendorModelTemplate("gte-rerank", "通义 GTE-Rerank 重排模型", "RERANK", "8k", 4096, 0.0)
             )),
             new VendorPreset("zhipu", "智谱 AI (BigModel GLM)", "OPENAI_COMPATIBLE", "https://open.bigmodel.cn/api/paas/v4", true,
                     "智谱开放平台 API Key", "#0ea5e9", List.of(
@@ -92,11 +95,13 @@ public final class AiVendorPresetRegistry {
             new VendorPreset("ollama", "Ollama 本地私有部署", "OLLAMA_NATIVE", "http://localhost:11434", false,
                     "本地免密（支持 /api/chat 原生或 /v1 兼容）", "#16a34a", List.of(
                     new VendorModelTemplate("llama3.1:8b", "Llama 3.1 8B (Local)", "CHAT", "128k", 4096, 0.7),
-                    new VendorModelTemplate("qwen2.5:14b", "Qwen 2.5 14B (Local)", "CODER", "32k", 4096, 0.3)
+                    new VendorModelTemplate("qwen2.5:14b", "Qwen 2.5 14B (Local)", "CODER", "32k", 4096, 0.3),
+                    new VendorModelTemplate("bge-m3", "BGE-M3 多语言语义向量 (Local)", "EMBEDDING", "8k", 8192, 0.0)
             )),
             new VendorPreset("vllm", "vLLM / LM Studio 自建集群", "OPENAI_COMPATIBLE", "http://localhost:8000/v1", false,
                     "私有 GPU OpenAI 兼容服务（可选 Bearer Token）", "#475569", List.of(
-                    new VendorModelTemplate("Qwen/Qwen2.5-32B-Instruct", "Qwen2.5-32B vLLM", "CHAT", "32k", 4096, 0.5)
+                    new VendorModelTemplate("Qwen/Qwen2.5-32B-Instruct", "Qwen2.5-32B vLLM", "CHAT", "32k", 4096, 0.5),
+                    new VendorModelTemplate("BAAI/bge-reranker-v2-m3", "BGE-Reranker-v2-M3 私有重排", "RERANK", "8k", 4096, 0.0)
             ))
     );
 

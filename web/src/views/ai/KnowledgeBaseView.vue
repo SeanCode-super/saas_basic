@@ -6,8 +6,10 @@ import { fetchFileStorageStatus, type StorageAvailability } from "@/api/modules/
 import {
   Collection,
   Delete,
+  Lock,
   MagicStick,
   Plus,
+  Refresh,
   RefreshRight,
   Search,
   Upload
@@ -15,6 +17,8 @@ import {
 import BaseCard from "@/components/base/BaseCard.vue";
 import ControlSurface from "@/components/platform/ControlSurface.vue";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
+import RagEvaluationTab from "./components/RagEvaluationTab.vue";
+import RagEngineObservabilityTab from "./components/RagEngineObservabilityTab.vue";
 import {
   askKnowledge,
   deleteKnowledgeDoc,
@@ -24,6 +28,9 @@ import {
   ingestKnowledgeText,
   reviewDocumentCompliance,
   saveKnowledgeBase,
+  submitRagTraceFeedback,
+  syncRealEstateKnowledgeBase,
+  updateKnowledgeDocAcl,
   uploadKnowledgeDoc,
   type DocumentReviewResponse,
   type KnowledgeAskResponse,
@@ -33,10 +40,11 @@ import {
 } from "@/api/modules/ai";
 
 const loading = ref(false);
+const syncingRealEstate = ref(false);
 const kbs = ref<KnowledgeBaseRow[]>([]);
 const docs = ref<KnowledgeDocRow[]>([]);
 const activeKbId = ref<number | undefined>(undefined);
-const activeRightTab = ref<"docs" | "rag" | "review">("docs");
+const activeRightTab = ref<"docs" | "rag" | "review" | "eval" | "engine">("docs");
 
 const CATEGORY_LABELS: Record<string, string> = {
   REAL_ESTATE: "房产业务",
@@ -45,9 +53,56 @@ const CATEGORY_LABELS: Record<string, string> = {
   ENGINEERING: "技术研发"
 };
 
+const VISIBILITY_LABELS: Record<string, string> = {
+  ALL: "全员可见",
+  DEPT: "指定部门",
+  ROLE: "指定角色",
+  MANAGEMENT_ONLY: "仅管理层"
+};
+
+const SECURITY_LABELS: Record<string, string> = {
+  PUBLIC: "公开",
+  INTERNAL: "内部",
+  CONFIDENTIAL: "机密",
+  RESTRICTED: "绝密"
+};
+
+const PARSE_MODE_LABELS: Record<string, string> = {
+  TEXT: "文本",
+  TABLE_MARKDOWN: "表格结构",
+  LAYOUT_PPTX: "幻灯片",
+  PDF_LAYOUT: "PDF 版式",
+  OCR_LOCAL: "OCR 识别",
+  HTML_CLEAN: "网页清洗",
+  PDF_BASIC: "PDF 文本"
+};
+
 function categoryLabel(cat?: string) {
   if (!cat) return "通用";
   return CATEGORY_LABELS[cat.toUpperCase()] || cat;
+}
+
+function visibilityLabel(scope?: string) {
+  if (!scope) return "全员可见";
+  return VISIBILITY_LABELS[scope.toUpperCase()] || scope;
+}
+
+function securityLabel(level?: string) {
+  if (!level) return "内部";
+  return SECURITY_LABELS[level.toUpperCase()] || level;
+}
+
+function securityTagType(level?: string): "info" | "success" | "warning" | "danger" {
+  const u = (level || "INTERNAL").toUpperCase();
+  if (u === "RESTRICTED") return "danger";
+  if (u === "CONFIDENTIAL") return "warning";
+  if (u === "PUBLIC") return "success";
+  return "info";
+}
+
+function parseModeLabel(mode?: string) {
+  if (!mode) return "文本";
+  return PARSE_MODE_LABELS[mode.toUpperCase()] || mode;
 }
 
 function riskLevelLabel(level?: string) {
@@ -67,10 +122,23 @@ function renderSafeAnswerHtml(raw?: string) {
     .replace(/`([^`]+)`/g, "<code>$1</code>");
 }
 
-// RAG Ask
+// Multi-turn Grounded RAG Ask
 const askInput = ref("");
 const asking = ref(false);
 const askResult = ref<KnowledgeAskResponse | null>(null);
+const conversationHistory = ref<string[]>([]);
+const enableQueryRewrite = ref(true);
+const enableRerank = ref(true);
+const feedbackSubmitting = ref(false);
+const feedbackGiven = ref<Record<number, number>>({});
+
+const activeKb = computed(() => kbs.value.find((k) => k.id === activeKbId.value));
+const isRealEstateKb = computed(() => {
+  const cat = (activeKb.value?.category || "").toUpperCase();
+  const code = (activeKb.value?.kbCode || "").toLowerCase();
+  return cat === "REAL_ESTATE" || code.includes("re-sales");
+});
+
 const quickQuestions = computed(() => {
   const cat = (activeKb.value?.category || "").toUpperCase();
   const name = activeKb.value?.kbName || "";
@@ -78,7 +146,8 @@ const quickQuestions = computed(() => {
     return [
       "首套与二套房首付比例和契税新政是多少？",
       "客户嫌总价高或对比周边竞品时怎么回击？",
-      "案场报备保护期与防飞单红线有哪些？"
+      "当前在售楼盘和主力户型有哪些？",
+      "项目分佣方案与底价特批红线是什么？"
     ];
   }
   if (cat === "OPERATIONS") {
@@ -103,14 +172,16 @@ const reviewText = ref(
 const reviewing = ref(false);
 const reviewResult = ref<DocumentReviewResponse | null>(null);
 
-// Dialogs
+// Dialogs & Drawers
 const kbDialogVisible = ref(false);
 const savingKb = ref(false);
 const kbForm = reactive({
   kbName: "",
   category: "COMPLIANCE",
+  chunkStrategy: "LAYOUT_AWARE",
   chunkSize: 480,
   chunkOverlap: 80,
+  defaultSecurityLevel: "INTERNAL",
   remark: ""
 });
 
@@ -119,7 +190,21 @@ const savingText = ref(false);
 const textForm = reactive({
   docName: "",
   fileType: "MD",
+  visibilityScope: "ALL",
+  securityLevel: "INTERNAL",
+  allowedDeptIds: "",
+  allowedRoleCodes: "",
   content: ""
+});
+
+const aclDialogVisible = ref(false);
+const savingAcl = ref(false);
+const aclEditingDoc = ref<KnowledgeDocRow | null>(null);
+const aclForm = reactive({
+  visibilityScope: "ALL",
+  securityLevel: "INTERNAL",
+  allowedDeptIds: "",
+  allowedRoleCodes: ""
 });
 
 const chunkDrawerVisible = ref(false);
@@ -130,8 +215,6 @@ const router = useRouter();
 const storageStatus = ref<StorageAvailability | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const uploading = ref(false);
-
-const activeKb = computed(() => kbs.value.find((k) => k.id === activeKbId.value));
 
 async function loadKbsAndDocs() {
   loading.value = true;
@@ -157,6 +240,7 @@ async function selectKb(id: number) {
   activeKbId.value = id;
   askResult.value = null;
   askInput.value = "";
+  conversationHistory.value = [];
   docs.value = await fetchKnowledgeDocs(id);
 }
 
@@ -170,8 +254,10 @@ async function handleCreateKb() {
     const created = await saveKnowledgeBase({
       kbName: kbForm.kbName.trim(),
       category: kbForm.category,
+      chunkStrategy: kbForm.chunkStrategy,
       chunkSize: kbForm.chunkSize,
       chunkOverlap: kbForm.chunkOverlap,
+      defaultSecurityLevel: kbForm.defaultSecurityLevel,
       remark: kbForm.remark
     });
     ElMessage.success(`知识库「${created.kbName}」已创建`);
@@ -205,8 +291,13 @@ async function handleFileChange(e: Event) {
   if (!file || !activeKbId.value) return;
   uploading.value = true;
   try {
-    const doc = await uploadKnowledgeDoc(activeKbId.value, file);
-    ElMessage.success(`文档「${doc.docName}」已完成解析并切分 ${doc.chunkCount} 个语义块`);
+    const doc = await uploadKnowledgeDoc(activeKbId.value, file, {
+      visibilityScope: "ALL",
+      securityLevel: activeKb.value?.defaultSecurityLevel || "INTERNAL"
+    });
+    ElMessage.success(
+      `文档「${doc.docName}」已完成解析（${parseModeLabel(doc.parseMode)}），生成 ${doc.chunkCount} 个切片`
+    );
     await loadKbsAndDocs();
   } catch (err: any) {
     ElMessage.error(err?.response?.data?.message || (err instanceof Error ? err.message : "上传解析文档失败"));
@@ -227,17 +318,67 @@ async function handleIngestText() {
       kbId: activeKbId.value,
       docName: textForm.docName.trim(),
       fileType: textForm.fileType,
+      visibilityScope: textForm.visibilityScope,
+      securityLevel: textForm.securityLevel,
+      allowedDeptIds: textForm.allowedDeptIds.trim() || undefined,
+      allowedRoleCodes: textForm.allowedRoleCodes.trim() || undefined,
       content: textForm.content.trim()
     });
     ElMessage.success(`文本已索引入库（${doc.chunkCount} 个语义切片）`);
     textDialogVisible.value = false;
     textForm.docName = "";
     textForm.content = "";
+    textForm.visibilityScope = "ALL";
+    textForm.securityLevel = "INTERNAL";
+    textForm.allowedDeptIds = "";
+    textForm.allowedRoleCodes = "";
     await loadKbsAndDocs();
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : "文本入库失败");
   } finally {
     savingText.value = false;
+  }
+}
+
+function openAclDialog(doc: KnowledgeDocRow) {
+  aclEditingDoc.value = doc;
+  aclForm.visibilityScope = doc.visibilityScope || "ALL";
+  aclForm.securityLevel = doc.securityLevel || "INTERNAL";
+  aclForm.allowedDeptIds = doc.allowedDeptIds || "";
+  aclForm.allowedRoleCodes = doc.allowedRoleCodes || "";
+  aclDialogVisible.value = true;
+}
+
+async function handleSaveDocAcl() {
+  if (!aclEditingDoc.value) return;
+  savingAcl.value = true;
+  try {
+    await updateKnowledgeDocAcl(aclEditingDoc.value.id, {
+      visibilityScope: aclForm.visibilityScope,
+      securityLevel: aclForm.securityLevel,
+      allowedDeptIds: aclForm.allowedDeptIds.trim() || undefined,
+      allowedRoleCodes: aclForm.allowedRoleCodes.trim() || undefined
+    });
+    ElMessage.success("文档访问权限与密级已更新，检索预过滤即时生效");
+    aclDialogVisible.value = false;
+    await loadKbsAndDocs();
+  } catch (err: any) {
+    ElMessage.error(err?.response?.data?.message || "更新文档权限失败");
+  } finally {
+    savingAcl.value = false;
+  }
+}
+
+async function handleSyncRealEstateLive() {
+  syncingRealEstate.value = true;
+  try {
+    const res = await syncRealEstateKnowledgeBase();
+    ElMessage.success(res.message || "房产实时业务数据已同步");
+    await loadKbsAndDocs();
+  } catch (err: any) {
+    ElMessage.error(err?.response?.data?.message || "同步房产业务数据失败");
+  } finally {
+    syncingRealEstate.value = false;
   }
 }
 
@@ -274,15 +415,43 @@ async function handleAsk(custom?: string) {
   askInput.value = q;
   asking.value = true;
   try {
-    askResult.value = await askKnowledge({
+    const res = await askKnowledge({
       kbId: activeKbId.value,
       question: q,
-      topK: 4
+      topK: 4,
+      conversationHistory: conversationHistory.value.slice(-4),
+      enableQueryRewrite: enableQueryRewrite.value,
+      enableRerank: enableRerank.value
     });
+    askResult.value = res;
+    if (!res.injectionBlocked) {
+      conversationHistory.value = [...conversationHistory.value.slice(-5), q];
+    }
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : "混合检索问答失败");
   } finally {
     asking.value = false;
+  }
+}
+
+function clearConversation() {
+  conversationHistory.value = [];
+  askResult.value = null;
+  askInput.value = "";
+}
+
+async function handleTraceFeedback(rating: 1 | -1) {
+  const traceId = askResult.value?.traceId;
+  if (!traceId) return;
+  feedbackSubmitting.value = true;
+  try {
+    await submitRagTraceFeedback(traceId, rating);
+    feedbackGiven.value = { ...feedbackGiven.value, [traceId]: rating };
+    ElMessage.success(rating > 0 ? "已记录正向质量反馈" : "已记录改进反馈，将进入评测回归队列");
+  } catch {
+    ElMessage.error("提交反馈失败");
+  } finally {
+    feedbackSubmitting.value = false;
   }
 }
 
@@ -327,13 +496,13 @@ onMounted(() => {
     <input
       ref="fileInputRef"
       type="file"
-      accept=".txt,.md,.csv,.json,.html,.docx,.xlsx"
+      accept=".pdf,.docx,.pptx,.xlsx,.xls,.txt,.md,.csv,.json,.html,.htm,.png,.jpg,.jpeg,.webp"
       style="display: none;"
       @change="handleFileChange"
     >
 
     <div class="kb-layout">
-      <!-- Left: Compact KB List Only -->
+      <!-- Left: Compact KB List -->
       <BaseCard class="kb-sidebar-card">
         <div class="panel-head">
           <h3>知识库 ({{ kbs.length }})</h3>
@@ -353,30 +522,34 @@ onMounted(() => {
             </div>
             <div class="kb-card-meta">
               <span class="kb-cat">{{ categoryLabel(kb.category) }}</span>
-              <span class="kb-count">{{ kb.docCount }} 篇</span>
+              <span class="kb-count">{{ kb.docCount }} 篇 · {{ kb.chunkCount }} 块</span>
             </div>
           </div>
         </div>
       </BaseCard>
 
-      <!-- Right: Unified Main Workspace (Documents | Q&A | Contract Review) -->
+      <!-- Right: 5-Tab Enterprise RAG V2 Workspace -->
       <BaseCard class="rag-workspace">
         <div class="workspace-tabs">
           <div class="workspace-title">
             <strong v-if="activeKb">{{ activeKb.kbName }}</strong>
-            <span v-if="activeKb" class="workspace-count">{{ docs.length }} 篇文档</span>
+            <el-tag v-if="activeKb?.vectorStoreType" size="small" type="info" effect="plain">
+              {{ activeKb.vectorStoreType === "QDRANT" ? "Qdrant 向量库" : activeKb.vectorStoreType === "PGVECTOR" ? "pgvector" : "混合索引" }}
+            </el-tag>
           </div>
           <el-segmented
             v-model="activeRightTab"
             :options="[
-              { label: `文档管理 (${docs.length})`, value: 'docs' },
-              { label: '知识问答', value: 'rag' },
-              { label: '合同审查', value: 'review' }
+              { label: `文档与权限 (${docs.length})`, value: 'docs' },
+              { label: '混合问答', value: 'rag' },
+              { label: '合同审查', value: 'review' },
+              { label: '评测基准', value: 'eval' },
+              { label: '引擎与追踪', value: 'engine' }
             ]"
           />
         </div>
 
-        <!-- Tab 1: Full-width Document Management -->
+        <!-- Tab 1: Documents, Multimodal Parse & ACL -->
         <template v-if="activeRightTab === 'docs'">
           <div class="docs-toolbar">
             <div class="docs-toolbar-left">
@@ -395,35 +568,71 @@ onMounted(() => {
               </el-alert>
             </div>
             <div class="head-btns">
-              <el-button :icon="Upload" :loading="uploading" @click="triggerFilePick">上传文件</el-button>
+              <el-button
+                v-if="isRealEstateKb"
+                :icon="Refresh"
+                :loading="syncingRealEstate"
+                @click="handleSyncRealEstateLive"
+              >
+                同步实时房产数据
+              </el-button>
+              <el-button :icon="Upload" :loading="uploading" @click="triggerFilePick">
+                上传文件 (PDF/Office/图)
+              </el-button>
               <el-button type="primary" plain :icon="Plus" @click="textDialogVisible = true">录入文本</el-button>
             </div>
           </div>
 
           <el-table v-loading="loading" :data="docs" stripe style="width: 100%">
-            <el-table-column prop="docName" label="文档标题" min-width="260" show-overflow-tooltip />
-            <el-table-column prop="fileType" label="格式" width="90" align="center">
+            <el-table-column prop="docName" label="文档标题" min-width="230" show-overflow-tooltip>
               <template #default="{ row }">
-                <el-tag size="small" type="info" effect="plain">{{ row.fileType || "TXT" }}</el-tag>
+                <div class="doc-name-cell">
+                  <span class="doc-title-txt">{{ row.docName }}</span>
+                  <span v-if="row.docVersion && row.docVersion > 1" class="doc-ver">v{{ row.docVersion }}</span>
+                </div>
               </template>
             </el-table-column>
-            <el-table-column prop="chunkCount" label="切片数" width="90" align="center" />
-            <el-table-column label="操作" width="130" align="right">
+            <el-table-column label="解析 / 格式" width="124" align="center">
               <template #default="{ row }">
-                <el-button link type="primary" size="small" @click="openChunkInspector(row)">查看切片</el-button>
+                <el-tag size="small" type="info" effect="plain">
+                  {{ row.fileType || "TXT" }} · {{ parseModeLabel(row.parseMode) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="可见范围 / 密级" width="152" align="center">
+              <template #default="{ row }">
+                <div class="acl-badges">
+                  <el-tag
+                    size="small"
+                    :type="row.visibilityScope === 'MANAGEMENT_ONLY' ? 'warning' : 'info'"
+                    effect="plain"
+                  >
+                    {{ visibilityLabel(row.visibilityScope) }}
+                  </el-tag>
+                  <el-tag size="small" :type="securityTagType(row.securityLevel)" effect="light">
+                    {{ securityLabel(row.securityLevel) }}
+                  </el-tag>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column prop="chunkCount" label="切片" width="68" align="center" />
+            <el-table-column label="操作" width="170" align="right">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" :icon="Lock" @click="openAclDialog(row)">权限</el-button>
+                <el-button link type="primary" size="small" @click="openChunkInspector(row)">切片</el-button>
                 <el-button link type="danger" size="small" :icon="Delete" @click="handleDeleteDoc(row)" />
               </template>
             </el-table-column>
           </el-table>
         </template>
 
-        <!-- Tab 2: Clean Knowledge Q&A -->
+        <!-- Tab 2: Multi-Turn Grounded Knowledge Q&A -->
         <template v-else-if="activeRightTab === 'rag'">
           <div class="rag-search-box">
             <el-input
               v-model="askInput"
               size="large"
-              placeholder="输入业务、政策或制度问题，按回车检索回答..."
+              placeholder="输入业务、政策或制度问题，支持连续追问自动改写..."
               clearable
               @keyup.enter="handleAsk()"
             >
@@ -434,6 +643,17 @@ onMounted(() => {
                 <el-button type="primary" :loading="asking" @click="handleAsk()">检索回答</el-button>
               </template>
             </el-input>
+
+            <div class="rag-options-row">
+              <div class="rag-toggles">
+                <el-checkbox v-model="enableQueryRewrite" size="small">多轮查询改写</el-checkbox>
+                <el-checkbox v-model="enableRerank" size="small">重排精筛 (Rerank)</el-checkbox>
+                <span v-if="conversationHistory.length" class="history-pill">
+                  已记忆 {{ conversationHistory.length }} 轮上下文
+                  <el-button link type="primary" size="small" @click="clearConversation">清空</el-button>
+                </span>
+              </div>
+            </div>
 
             <div v-if="!askResult" class="quick-prompts">
               <button
@@ -450,9 +670,52 @@ onMounted(() => {
 
           <div v-if="asking || askResult" v-loading="asking" class="rag-answer-area">
             <template v-if="askResult">
-              <div class="answer-box">
+              <!-- Pipeline Telemetry & Security Pill -->
+              <div class="pipeline-meta-strip">
+                <el-tag v-if="askResult.injectionBlocked" size="small" type="danger">防提示词注入已拦截</el-tag>
+                <el-tag v-else-if="askResult.hallucinationFlagged" size="small" type="warning">低证据忠实度提示</el-tag>
+                <el-tag v-else size="small" type="success" effect="plain">
+                  忠实度 {{ ((askResult.faithfulnessScore ?? 1) * 100).toFixed(0) }}%
+                </el-tag>
+                <span v-if="askResult.aclFilterSummary" class="meta-chip">{{ askResult.aclFilterSummary }}</span>
+                <span class="meta-chip">
+                  改写 {{ askResult.rewriteMs ?? 0 }}ms · 检索 {{ askResult.retrieveMs ?? 0 }}ms · 重排 {{ askResult.rerankMs ?? 0 }}ms · 生成 {{ askResult.llmMs ?? 0 }}ms
+                </span>
+              </div>
+
+              <div
+                v-if="askResult.rewrittenQuestion && askResult.rewrittenQuestion !== askResult.question"
+                class="rewrite-banner"
+              >
+                多轮查询改写：<strong>{{ askResult.rewrittenQuestion }}</strong>
+              </div>
+
+              <div class="answer-box" :class="{ 'is-blocked': askResult.injectionBlocked }">
                 <div class="answer-meta">
-                  <span class="latency-txt">命中 {{ askResult.citations.length }} 条依据 · 耗时 {{ askResult.latencyMs }} ms</span>
+                  <span class="latency-txt">
+                    命中 {{ askResult.citations.length }} 条依据 · 总耗时 {{ askResult.latencyMs }} ms
+                    · {{ askResult.vectorStoreType || "MYSQL_HYBRID" }} / {{ askResult.rerankEngine || "LOCAL" }}
+                  </span>
+                  <div v-if="askResult.traceId && !askResult.injectionBlocked" class="feedback-btns">
+                    <el-button
+                      size="small"
+                      :type="feedbackGiven[askResult.traceId] === 1 ? 'success' : 'default'"
+                      :plain="feedbackGiven[askResult.traceId] !== 1"
+                      :loading="feedbackSubmitting"
+                      @click="handleTraceFeedback(1)"
+                    >
+                      {{ feedbackGiven[askResult.traceId] === 1 ? "已标记准确" : "回答准确" }}
+                    </el-button>
+                    <el-button
+                      size="small"
+                      :type="feedbackGiven[askResult.traceId] === -1 ? 'warning' : 'default'"
+                      :plain="feedbackGiven[askResult.traceId] !== -1"
+                      :loading="feedbackSubmitting"
+                      @click="handleTraceFeedback(-1)"
+                    >
+                      {{ feedbackGiven[askResult.traceId] === -1 ? "已标记需改进" : "需改进" }}
+                    </el-button>
+                  </div>
                 </div>
                 <div class="answer-body" v-html="renderSafeAnswerHtml(askResult.answer)" />
               </div>
@@ -469,11 +732,11 @@ onMounted(() => {
               </div>
             </template>
           </div>
-          <el-empty v-else :image-size="64" description="输入问题开始检索" />
+          <el-empty v-else :image-size="64" description="输入问题开始混合检索问答" />
         </template>
 
         <!-- Tab 3: Contract Compliance Review -->
-        <template v-else>
+        <template v-else-if="activeRightTab === 'review'">
           <div class="review-form">
             <div class="review-row">
               <el-input v-model="reviewTitle" placeholder="待审查合同或标书标题" style="max-width: 440px" />
@@ -522,12 +785,18 @@ onMounted(() => {
             </div>
           </div>
         </template>
+
+        <!-- Tab 4: Golden Dataset RAG Evaluation Workbench -->
+        <RagEvaluationTab v-else-if="activeRightTab === 'eval'" :kb-id="activeKbId" :kb-name="activeKb?.kbName" />
+
+        <!-- Tab 5: Engine, Vector Store & Online Trace Waterfall -->
+        <RagEngineObservabilityTab v-else :kb="activeKb" @updated="loadKbsAndDocs" />
       </BaseCard>
     </div>
 
     <!-- Create KB Workspace Panel -->
-    <WorkspacePanel v-model="kbDialogVisible" title="新建企业知识库" width="520px" destroy-on-close>
-      <el-form label-width="96px">
+    <WorkspacePanel v-model="kbDialogVisible" title="新建企业知识库" width="540px" destroy-on-close>
+      <el-form label-width="102px">
         <el-form-item label="知识库名称" required>
           <el-input v-model="kbForm.kbName" placeholder="如：研发交付与安全标准库" />
         </el-form-item>
@@ -537,6 +806,21 @@ onMounted(() => {
             <el-option label="法务与风控合规" value="COMPLIANCE" />
             <el-option label="产品与运营 SOP" value="OPERATIONS" />
             <el-option label="技术架构与研发规范" value="ENGINEERING" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="分块策略">
+          <el-select v-model="kbForm.chunkStrategy" style="width: 100%">
+            <el-option label="感知布局分块（推荐，保留表格/标题）" value="LAYOUT_AWARE" />
+            <el-option label="父子层级分块（高精度召回 + 完整上下文）" value="PARENT_CHILD" />
+            <el-option label="语义主题分块（自动识别段落主题边界）" value="SEMANTIC" />
+            <el-option label="固定窗口分块" value="FIXED" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="默认文档密级">
+          <el-select v-model="kbForm.defaultSecurityLevel" style="width: 100%">
+            <el-option label="公开 (PUBLIC)" value="PUBLIC" />
+            <el-option label="内部 (INTERNAL)" value="INTERNAL" />
+            <el-option label="机密 (CONFIDENTIAL)" value="CONFIDENTIAL" />
           </el-select>
         </el-form-item>
         <el-form-item label="切片长度">
@@ -552,18 +836,42 @@ onMounted(() => {
       </template>
     </WorkspacePanel>
 
-    <!-- Text Ingest Workspace Panel -->
-    <WorkspacePanel v-model="textDialogVisible" title="直接录入企业制度文本" width="600px" destroy-on-close>
-      <el-form label-width="88px">
+    <!-- Text Ingest Workspace Panel (with ACL controls) -->
+    <WorkspacePanel v-model="textDialogVisible" title="录入企业文档与权限设置" width="620px" destroy-on-close>
+      <el-form label-width="92px">
         <el-form-item label="文档标题" required>
-          <el-input v-model="textForm.docName" placeholder="如：售后 SLA 响应与赔付规范.md" />
+          <el-input v-model="textForm.docName" placeholder="如：2026渠道底价审批与佣金政策.md" />
+        </el-form-item>
+        <div class="acl-form-row">
+          <el-form-item label="可见范围" style="flex: 1">
+            <el-select v-model="textForm.visibilityScope" style="width: 100%">
+              <el-option label="全员可见" value="ALL" />
+              <el-option label="仅管理层可见" value="MANAGEMENT_ONLY" />
+              <el-option label="指定部门可见" value="DEPT" />
+              <el-option label="指定角色可见" value="ROLE" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="安全密级" style="flex: 1">
+            <el-select v-model="textForm.securityLevel" style="width: 100%">
+              <el-option label="公开 (PUBLIC)" value="PUBLIC" />
+              <el-option label="内部 (INTERNAL)" value="INTERNAL" />
+              <el-option label="机密 (CONFIDENTIAL)" value="CONFIDENTIAL" />
+              <el-option label="绝密 (RESTRICTED)" value="RESTRICTED" />
+            </el-select>
+          </el-form-item>
+        </div>
+        <el-form-item v-if="textForm.visibilityScope === 'DEPT'" label="允许部门 ID">
+          <el-input v-model="textForm.allowedDeptIds" placeholder="逗号分隔，例如 1,2" />
+        </el-form-item>
+        <el-form-item v-if="textForm.visibilityScope === 'ROLE'" label="允许角色编码">
+          <el-input v-model="textForm.allowedRoleCodes" placeholder="逗号分隔，例如 sales_director,platform_super_admin" />
         </el-form-item>
         <el-form-item label="正文内容" required>
           <el-input
             v-model="textForm.content"
             type="textarea"
             :rows="7"
-            placeholder="支持 # 标题分段，系统将按段落与滑窗自动切分并生成混合检索向量..."
+            placeholder="支持 # 标题分段与 Markdown 表格，系统将按所选分块策略切分并写入检索索引..."
           />
         </el-form-item>
       </el-form>
@@ -573,12 +881,53 @@ onMounted(() => {
       </template>
     </WorkspacePanel>
 
+    <!-- Document ACL Editor Panel -->
+    <WorkspacePanel v-model="aclDialogVisible" title="配置文档级 ACL 与密级" width="520px" destroy-on-close>
+      <el-form label-width="96px">
+        <el-form-item label="目标文档">
+          <strong>{{ aclEditingDoc?.docName }}</strong>
+        </el-form-item>
+        <el-form-item label="可见范围">
+          <el-select v-model="aclForm.visibilityScope" style="width: 100%">
+            <el-option label="全员可见（租户内全部成员可检索）" value="ALL" />
+            <el-option label="仅管理层可见（阻断普通顾问检索）" value="MANAGEMENT_ONLY" />
+            <el-option label="指定部门可见" value="DEPT" />
+            <el-option label="指定角色可见" value="ROLE" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="安全密级">
+          <el-select v-model="aclForm.securityLevel" style="width: 100%">
+            <el-option label="公开 (PUBLIC)" value="PUBLIC" />
+            <el-option label="内部 (INTERNAL · 顾问与员工可读)" value="INTERNAL" />
+            <el-option label="机密 (CONFIDENTIAL · 仅管理层可读)" value="CONFIDENTIAL" />
+            <el-option label="绝密 (RESTRICTED · 仅超管可读)" value="RESTRICTED" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="aclForm.visibilityScope === 'DEPT'" label="部门 ID 列表">
+          <el-input v-model="aclForm.allowedDeptIds" placeholder="逗号分隔，例如 2,3" />
+        </el-form-item>
+        <el-form-item v-if="aclForm.visibilityScope === 'ROLE'" label="角色编码列表">
+          <el-input v-model="aclForm.allowedRoleCodes" placeholder="逗号分隔，例如 sales_director,tenant_admin" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="aclDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="savingAcl" @click="handleSaveDocAcl">保存权限策略</el-button>
+      </template>
+    </WorkspacePanel>
+
     <!-- Chunk Inspector Drawer -->
-    <el-drawer v-model="chunkDrawerVisible" :title="`语义切片透视 · ${chunkDocTitle}`" size="520px">
+    <el-drawer v-model="chunkDrawerVisible" :title="`语义切片透视 · ${chunkDocTitle}`" size="560px">
       <div v-loading="chunksLoading" class="chunk-drawer-list">
         <div v-for="ch in docChunks" :key="ch.id" class="chunk-item">
           <div class="chunk-meta">
             <el-tag size="small" type="info">#{{ ch.chunkIndex + 1 }} · 第 {{ ch.pageNo }} 页</el-tag>
+            <el-tag v-if="ch.parentChunkIndex !== null && ch.parentChunkIndex !== undefined" size="small" type="success" effect="plain">
+              父块 #{{ ch.parentChunkIndex + 1 }}
+            </el-tag>
+            <el-tag v-if="ch.embeddingDims" size="small" type="info" effect="plain">
+              {{ ch.embeddingModel || "local" }} · {{ ch.embeddingDims }}d
+            </el-tag>
             <strong>{{ ch.sectionTitle || "正文段落" }}</strong>
           </div>
           <p class="chunk-content">{{ ch.content }}</p>
@@ -592,7 +941,7 @@ onMounted(() => {
 <style scoped lang="scss">
 .kb-layout {
   display: grid;
-  grid-template-columns: 272px minmax(0, 1fr);
+  grid-template-columns: 244px minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
@@ -619,6 +968,7 @@ onMounted(() => {
 .head-btns {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .kb-list {
@@ -693,7 +1043,7 @@ onMounted(() => {
 
 .workspace-title {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
 
   strong {
@@ -701,11 +1051,6 @@ onMounted(() => {
     font-weight: 700;
     color: var(--sb-text-primary, #0f172a);
   }
-}
-
-.workspace-count {
-  font-size: 12px;
-  color: var(--sb-text-tertiary, #64748b);
 }
 
 .docs-toolbar {
@@ -720,6 +1065,53 @@ onMounted(() => {
 .docs-toolbar-left {
   flex: 1;
   min-width: 0;
+}
+
+.doc-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.doc-ver {
+  font-size: 11px;
+  color: #2563eb;
+  background: #eff6ff;
+  border-radius: 4px;
+  padding: 0 5px;
+}
+
+.acl-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.acl-form-row {
+  display: flex;
+  gap: 12px;
+}
+
+.rag-options-row {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rag-toggles {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.history-pill {
+  font-size: 12px;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .quick-prompts {
@@ -748,19 +1140,59 @@ onMounted(() => {
   }
 }
 
+.pipeline-meta-strip {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.meta-chip {
+  font-size: 12px;
+  color: #475569;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rewrite-banner {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 12.5px;
+  color: #334155;
+}
+
 .answer-box {
-  margin-top: 16px;
+  margin-top: 12px;
   padding: 16px;
   border-radius: 12px;
   background: rgba(239, 246, 255, 0.94);
   border: 1px solid #bfdbfe;
+
+  &.is-blocked {
+    background: #fef2f2;
+    border-color: #fecaca;
+  }
 }
 
 .answer-meta {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
   margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.feedback-btns {
+  display: flex;
+  gap: 6px;
 }
 
 .latency-txt {
@@ -799,8 +1231,7 @@ onMounted(() => {
   color: #0f172a;
 }
 
-.cit-page,
-.cit-score {
+.cit-page {
   color: #475569;
 }
 
@@ -935,7 +1366,8 @@ onMounted(() => {
 .chunk-meta {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-wrap: wrap;
   margin-bottom: 6px;
 }
 
@@ -943,6 +1375,7 @@ onMounted(() => {
   margin: 0;
   font-size: 13px;
   line-height: 1.6;
+  white-space: pre-wrap;
 }
 
 .chunk-kws {

@@ -411,6 +411,18 @@ export interface KnowledgeBaseRow {
   status: string;
   remark?: string;
   updatedAt?: string;
+  chunkStrategy?: "LAYOUT_AWARE" | "PARENT_CHILD" | "SEMANTIC" | "FIXED" | string;
+  rerankModel?: string;
+  vectorStoreType?: "MYSQL_HYBRID" | "QDRANT" | "PGVECTOR" | string;
+  vectorEndpoint?: string;
+  vectorCollection?: string;
+  vectorApiKey?: string;
+  hasVectorApiKey?: boolean;
+  defaultSecurityLevel?: "PUBLIC" | "INTERNAL" | "CONFIDENTIAL" | "RESTRICTED" | string;
+  enableOcr?: boolean;
+  enableQueryRewrite?: boolean;
+  enableHallucinationGuard?: boolean;
+  lastSyncedAt?: string;
 }
 
 export interface KnowledgeDocRow {
@@ -424,6 +436,15 @@ export interface KnowledgeDocRow {
   charCount: number;
   summary?: string;
   createdAt?: string;
+  parseMode?: string;
+  sourceType?: string;
+  sourceRef?: string;
+  visibilityScope?: "ALL" | "DEPT" | "ROLE" | "MANAGEMENT_ONLY" | string;
+  securityLevel?: "PUBLIC" | "INTERNAL" | "CONFIDENTIAL" | "RESTRICTED" | string;
+  allowedDeptIds?: string;
+  allowedRoleCodes?: string;
+  docVersion?: number;
+  contentSha256?: string;
 }
 
 export interface KnowledgeChunkRow {
@@ -434,6 +455,10 @@ export interface KnowledgeChunkRow {
   sectionTitle?: string;
   content: string;
   keywords?: string;
+  parentChunkIndex?: number | null;
+  parentContent?: string | null;
+  embeddingModel?: string | null;
+  embeddingDims?: number;
 }
 
 export interface KnowledgeCitation {
@@ -453,6 +478,106 @@ export interface KnowledgeAskResponse {
   engine: string;
   latencyMs: number;
   citations: KnowledgeCitation[];
+  rewrittenQuestion?: string;
+  aclFilterSummary?: string;
+  embeddingEngine?: string;
+  rerankEngine?: string;
+  vectorStoreType?: string;
+  rewriteMs?: number;
+  retrieveMs?: number;
+  rerankMs?: number;
+  llmMs?: number;
+  faithfulnessScore?: number;
+  injectionBlocked?: boolean;
+  hallucinationFlagged?: boolean;
+  traceId?: number | null;
+}
+
+export interface VectorStoreHealthResult {
+  reachable: boolean;
+  driverType: string;
+  endpoint: string;
+  collection?: string;
+  latencyMs: number;
+  message: string;
+}
+
+export interface RagReindexResult {
+  kbId: number;
+  reindexedDocs: number;
+  reindexedChunks: number;
+  embeddingEngine: string;
+  vectorStoreType: string;
+  durationMs: number;
+}
+
+export interface RagQueryTraceRow {
+  id: number;
+  kbId?: number;
+  username?: string;
+  rawQuestion: string;
+  rewrittenQuestion?: string;
+  aclFilterSummary?: string;
+  retrievalEngine?: string;
+  embeddingEngine?: string;
+  rerankEngine?: string;
+  vectorStoreType?: string;
+  rewriteMs: number;
+  retrieveMs: number;
+  rerankMs: number;
+  llmMs: number;
+  totalMs: number;
+  hitCount: number;
+  faithfulnessScore: number;
+  injectionBlocked: boolean;
+  hallucinationFlagged: boolean;
+  feedbackRating: number;
+  feedbackNote?: string;
+  createdAt?: string;
+}
+
+export interface RagEvalCaseRow {
+  id: number;
+  kbId: number;
+  caseName: string;
+  question: string;
+  expectedDocIds: number[];
+  expectedKeywords: string[];
+  referenceAnswer?: string;
+  category: string;
+  enabled: boolean;
+  updatedAt?: string;
+}
+
+export interface RagEvalCaseResult {
+  question: string;
+  retrievedCount: number;
+  recall: number;
+  reciprocalRank: number;
+  ndcg: number;
+  hit: boolean;
+  contextPrecision?: number;
+  faithfulness?: number;
+}
+
+export interface RagEvalReport {
+  publicId: string;
+  kbId: number;
+  evalName: string;
+  topK: number;
+  sampleCount: number;
+  recallAtK: number;
+  mrr: number;
+  ndcgAtK: number;
+  hitRate: number;
+  avgLatencyMs: number;
+  status: string;
+  caseResults: RagEvalCaseResult[];
+  faithfulness?: number;
+  answerRelevance?: number;
+  contextPrecision?: number;
+  retrievalEngine?: string;
+  rerankUsed?: boolean;
 }
 
 export interface DocumentRiskItem {

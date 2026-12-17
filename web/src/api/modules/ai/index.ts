@@ -292,10 +292,23 @@ export async function fetchKnowledgeChunks(docId: number): Promise<KnowledgeChun
   return res.data.data;
 }
 
-export async function uploadKnowledgeDoc(kbId: number, file: File): Promise<KnowledgeDocRow> {
+export async function uploadKnowledgeDoc(
+  kbId: number,
+  file: File,
+  acl?: {
+    visibilityScope?: string;
+    securityLevel?: string;
+    allowedDeptIds?: string;
+    allowedRoleCodes?: string;
+  }
+): Promise<KnowledgeDocRow> {
   const formData = new FormData();
   formData.append("kbId", String(kbId));
   formData.append("file", file);
+  if (acl?.visibilityScope) formData.append("visibilityScope", acl.visibilityScope);
+  if (acl?.securityLevel) formData.append("securityLevel", acl.securityLevel);
+  if (acl?.allowedDeptIds) formData.append("allowedDeptIds", acl.allowedDeptIds);
+  if (acl?.allowedRoleCodes) formData.append("allowedRoleCodes", acl.allowedRoleCodes);
   const res = await http.post<ApiResponse<KnowledgeDocRow>>("/ai/knowledge/docs/upload", formData, {
     headers: { "Content-Type": "multipart/form-data" }
   });
@@ -307,13 +320,56 @@ export async function ingestKnowledgeText(payload: {
   docName: string;
   content: string;
   fileType?: string;
+  visibilityScope?: string;
+  securityLevel?: string;
+  allowedDeptIds?: string;
+  allowedRoleCodes?: string;
 }): Promise<KnowledgeDocRow> {
   const res = await http.post<ApiResponse<KnowledgeDocRow>>("/ai/knowledge/docs/text", payload);
   return res.data.data;
 }
 
+export async function updateKnowledgeDocAcl(
+  docId: number,
+  payload: {
+    visibilityScope: string;
+    securityLevel: string;
+    allowedDeptIds?: string;
+    allowedRoleCodes?: string;
+  }
+): Promise<KnowledgeDocRow> {
+  const res = await http.put<ApiResponse<KnowledgeDocRow>>(`/ai/knowledge/docs/${docId}/acl`, payload);
+  return res.data.data;
+}
+
 export async function deleteKnowledgeDoc(docId: number): Promise<void> {
   await http.delete(`/ai/knowledge/docs/${docId}`);
+}
+
+export async function reindexKnowledgeBase(kbId: number): Promise<import("./types").RagReindexResult> {
+  const res = await http.post<ApiResponse<import("./types").RagReindexResult>>(`/ai/knowledge/bases/${kbId}/reindex`);
+  return res.data.data;
+}
+
+export async function testRagVectorStore(payload: {
+  vectorStoreType: string;
+  vectorEndpoint?: string;
+  vectorCollection?: string;
+  vectorApiKey?: string;
+}): Promise<import("./types").VectorStoreHealthResult> {
+  const res = await http.post<ApiResponse<import("./types").VectorStoreHealthResult>>("/ai/knowledge/vector-store/test", payload);
+  return res.data.data;
+}
+
+export async function syncRealEstateKnowledgeBase(): Promise<{
+  connected: boolean;
+  kbId?: number;
+  docCount: number;
+  chunkCount: number;
+  message: string;
+}> {
+  const res = await http.post<ApiResponse<any>>("/real-estate/ai/advisor/knowledge/sync");
+  return res.data.data;
 }
 
 export async function searchKnowledge(payload: {
@@ -330,8 +386,74 @@ export async function askKnowledge(payload: {
   question: string;
   topK?: number;
   modelId?: string;
+  conversationHistory?: string[];
+  enableQueryRewrite?: boolean;
+  enableRerank?: boolean;
 }): Promise<KnowledgeAskResponse> {
   const res = await http.post<ApiResponse<KnowledgeAskResponse>>("/ai/knowledge/ask", payload);
+  return res.data.data;
+}
+
+export async function fetchRagQueryTraces(kbId?: number, limit = 30): Promise<import("./types").RagQueryTraceRow[]> {
+  const res = await http.get<ApiResponse<import("./types").RagQueryTraceRow[]>>("/ai/knowledge/traces", {
+    params: { ...(kbId ? { kbId } : {}), limit }
+  });
+  return res.data.data;
+}
+
+export async function submitRagTraceFeedback(
+  traceId: number,
+  rating: number,
+  note?: string
+): Promise<import("./types").RagQueryTraceRow> {
+  const res = await http.post<ApiResponse<import("./types").RagQueryTraceRow>>(`/ai/knowledge/traces/${traceId}/feedback`, {
+    rating,
+    note
+  });
+  return res.data.data;
+}
+
+export async function fetchRagEvalCases(kbId?: number): Promise<import("./types").RagEvalCaseRow[]> {
+  const res = await http.get<ApiResponse<import("./types").RagEvalCaseRow[]>>("/ai/knowledge/eval/cases", {
+    params: kbId ? { kbId } : undefined
+  });
+  return res.data.data;
+}
+
+export async function saveRagEvalCase(payload: {
+  id?: number;
+  kbId: number;
+  caseName: string;
+  question: string;
+  expectedDocIds?: number[];
+  expectedKeywords?: string[];
+  referenceAnswer?: string;
+  category?: string;
+  enabled?: boolean;
+}): Promise<import("./types").RagEvalCaseRow> {
+  const res = await http.post<ApiResponse<import("./types").RagEvalCaseRow>>("/ai/knowledge/eval/cases", payload);
+  return res.data.data;
+}
+
+export async function deleteRagEvalCase(caseId: number): Promise<void> {
+  await http.delete(`/ai/knowledge/eval/cases/${caseId}`);
+}
+
+export async function runRagGoldenBenchmark(
+  kbId: number,
+  evalName?: string,
+  topK = 5
+): Promise<import("./types").RagEvalReport> {
+  const res = await http.post<ApiResponse<import("./types").RagEvalReport>>("/ai/knowledge/eval/run-golden", null, {
+    params: { kbId, ...(evalName ? { evalName } : {}), topK }
+  });
+  return res.data.data;
+}
+
+export async function fetchRagEvalRuns(kbId?: number): Promise<import("./types").RagEvalReport[]> {
+  const res = await http.get<ApiResponse<import("./types").RagEvalReport[]>>("/ai/knowledge/eval/runs", {
+    params: kbId ? { kbId } : undefined
+  });
   return res.data.data;
 }
 
