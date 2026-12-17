@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useRouter } from "vue-router";
+import { useAuthStore } from "@/stores/modules/auth";
 import { fetchFileStorageStatus, type StorageAvailability } from "@/api/modules/file";
 import {
   Collection,
@@ -132,12 +133,9 @@ const enableRerank = ref(true);
 const feedbackSubmitting = ref(false);
 const feedbackGiven = ref<Record<number, number>>({});
 
+const authStore = useAuthStore();
 const activeKb = computed(() => kbs.value.find((k) => k.id === activeKbId.value));
-const isRealEstateKb = computed(() => {
-  const cat = (activeKb.value?.category || "").toUpperCase();
-  const code = (activeKb.value?.kbCode || "").toLowerCase();
-  return cat === "REAL_ESTATE" || code.includes("re-sales");
-});
+const canSyncRealEstate = computed(() => authStore.hasPermission("biz_real_estate:query"));
 
 const quickQuestions = computed(() => {
   const cat = (activeKb.value?.category || "").toUpperCase();
@@ -374,6 +372,10 @@ async function handleSyncRealEstateLive() {
   try {
     const res = await syncRealEstateKnowledgeBase();
     ElMessage.success(res.message || "房产实时业务数据已同步");
+    if (res.kbId) {
+      activeKbId.value = res.kbId;
+      activeRightTab.value = "docs";
+    }
     await loadKbsAndDocs();
   } catch (err: any) {
     ElMessage.error(err?.response?.data?.message || "同步房产业务数据失败");
@@ -489,6 +491,14 @@ onMounted(() => {
 <template>
   <ControlSurface title="企业知识库">
     <template #actions>
+      <el-button
+        v-if="canSyncRealEstate"
+        :icon="Refresh"
+        :loading="syncingRealEstate"
+        @click="handleSyncRealEstateLive"
+      >
+        同步实时房产数据
+      </el-button>
       <el-button :icon="RefreshRight" :loading="loading" @click="loadKbsAndDocs">刷新</el-button>
       <el-button type="primary" :icon="Plus" @click="kbDialogVisible = true">新建知识库</el-button>
     </template>
@@ -568,14 +578,6 @@ onMounted(() => {
               </el-alert>
             </div>
             <div class="head-btns">
-              <el-button
-                v-if="isRealEstateKb"
-                :icon="Refresh"
-                :loading="syncingRealEstate"
-                @click="handleSyncRealEstateLive"
-              >
-                同步实时房产数据
-              </el-button>
               <el-button :icon="Upload" :loading="uploading" @click="triggerFilePick">
                 上传文件 (PDF/Office/图)
               </el-button>
