@@ -512,9 +512,9 @@ function getPositionEmployeeList(posId: number) {
                 />
                 <el-select v-model="empStatusFilter" placeholder="员工状态" style="width: 120px">
                   <el-option label="全部状态" value="ALL" />
-                  <el-option label="在职 (ACTIVE)" value="ACTIVE" />
+                  <el-option label="在职" value="ACTIVE" />
                   <el-option label="试用期" value="PROBATION" />
-                  <el-option label="停用/离职" value="INACTIVE" />
+                  <el-option label="停用 / 离职" value="INACTIVE" />
                 </el-select>
                 <el-select v-model="empPositionFilter" placeholder="担任岗位" clearable style="width: 140px">
                   <el-option
@@ -620,7 +620,7 @@ function getPositionEmployeeList(posId: number) {
                 <template #default="{ row }">
                   <BaseStatusTag
                     :status="localizeEmployeeStatus(String(row.employeeStatus))"
-                    :type="row.employeeStatus === 'ACTIVE' ? 'success' : 'warning'"
+                    :type="['ACTIVE', 'ENABLED'].includes(String(row.employeeStatus)) ? 'success' : 'warning'"
                   />
                 </template>
               </el-table-column>
@@ -644,12 +644,12 @@ function getPositionEmployeeList(posId: number) {
                           <el-dropdown-item
                             v-button-permission="{ code: 'iam_employee:toggle', fallback: 'iam:user:write' }"
                             :divided="true"
-                            :class="row.employeeStatus === 'ACTIVE' ? 'action-danger-text' : 'action-success-text'"
+                            :class="['ACTIVE', 'ENABLED'].includes(String(row.employeeStatus)) ? 'action-danger-text' : 'action-success-text'"
                             @click="toggleEmployee(row)"
                           >
-                            <el-icon v-if="row.employeeStatus === 'ACTIVE'"><CircleClose /></el-icon>
+                            <el-icon v-if="['ACTIVE', 'ENABLED'].includes(String(row.employeeStatus))"><CircleClose /></el-icon>
                             <el-icon v-else><CircleCheck /></el-icon>
-                            <span>{{ row.employeeStatus === "ACTIVE" ? "停用员工" : "启用员工" }}</span>
+                            <span>{{ ['ACTIVE', 'ENABLED'].includes(String(row.employeeStatus)) ? "停用员工" : "启用员工" }}</span>
                           </el-dropdown-item>
                         </el-dropdown-menu>
                       </template>
@@ -774,15 +774,6 @@ function getPositionEmployeeList(posId: number) {
           <div class="tree-panel-header">
             <div class="panel-title-row">
               <span class="panel-title">组织架构树</span>
-              <el-button
-                v-button-permission="{ code: 'iam_department:create', fallback: 'iam:user:write' }"
-                type="primary"
-                link
-                :icon="Plus"
-                @click="openDepartmentCreate(0)"
-              >
-                新增根组织
-              </el-button>
             </div>
             <el-input
               v-model="searchKeyword"
@@ -862,7 +853,7 @@ function getPositionEmployeeList(posId: number) {
         </aside>
 
         <!-- 右侧：当前部门工作台 -->
-        <main class="org-content-panel">
+        <section class="org-content-panel">
           <!-- 部门基本信息 Hero 卡片 -->
           <div v-if="selectedDept" class="dept-hero-card">
             <div class="hero-header-row">
@@ -880,11 +871,11 @@ function getPositionEmployeeList(posId: number) {
                     {{ localizeDeptType(selectedDept.deptType || (selectedDept.parentId === 0 ? 'COMPANY' : 'DEPARTMENT')) }}
                   </el-tag>
                   <el-tag size="small" effect="plain" type="info" class="dept-code-tag">
-                    {{ selectedDept.deptCode }}
+                    {{ selectedDept.deptCode === "PLATFORM" ? "平台根组织" : selectedDept.deptCode }}
                   </el-tag>
                   <BaseStatusTag
                     :status="selectedDept.status"
-                    :type="selectedDept.status === 'ENABLED' ? 'success' : 'danger'"
+                    :type="['ENABLED', 'ACTIVE'].includes(String(selectedDept.status)) ? 'success' : 'danger'"
                   />
                   <span class="hero-inline-meta">
                     负责人：<strong>{{ selectedDept.leaderName || '未指定' }}</strong>
@@ -904,7 +895,7 @@ function getPositionEmployeeList(posId: number) {
                   :icon="User"
                   @click="openEmployeeCreate(selectedDept.id)"
                 >
-                  + 新增在岗人员
+                  新增在岗人员
                 </el-button>
                 <el-button
                   v-button-permission="{ code: 'iam_department:create', fallback: 'iam:user:write' }"
@@ -929,7 +920,7 @@ function getPositionEmployeeList(posId: number) {
                   plain
                   @click="toggleDepartment(selectedDept)"
                 >
-                  {{ selectedDept.status === 'ENABLED' ? '停用' : '启用' }}
+                  {{ ['ENABLED', 'ACTIVE'].includes(String(selectedDept.status)) ? '停用' : '启用' }}
                 </el-button>
               </div>
             </div>
@@ -967,29 +958,16 @@ function getPositionEmployeeList(posId: number) {
               title="部门成员名录"
               subtitle="查看与维护归属于当前部门的所有正式成员、任职岗位与关联账号。"
             >
-              <template #toolbar>
-                <el-button
-                  v-button-permission="{ code: 'iam_employee:create', fallback: 'iam:user:write' }"
-                  type="primary"
-                  @click="openEmployeeCreate(selectedDept?.id)"
-                >
-                  + 新增成员
-                </el-button>
-              </template>
-              <template #bulkActions="{ rows }">
-                <el-button type="primary" plain @click="batchEnableEmployees(asEmployeeRows(rows))">批量启用</el-button>
-                <el-button plain @click="batchDisableEmployees(asEmployeeRows(rows))">批量停用</el-button>
-              </template>
               <template #employeeStatus="{ row }">
                 <BaseStatusTag
                   :status="localizeEmployeeStatus(String(row.employeeStatus))"
-                  :type="row.employeeStatus === 'ACTIVE' ? 'success' : 'warning'"
+                  :type="['ACTIVE', 'ENABLED'].includes(String(row.employeeStatus)) ? 'success' : 'warning'"
                 />
               </template>
               <template #actions="{ row }">
                 <el-button v-button-permission="{ code: 'iam_employee:edit', fallback: 'iam:user:write' }" link type="primary" @click="openEmployeeEdit(row)">编辑</el-button>
                 <el-button v-button-permission="{ code: 'iam_employee:transfer', fallback: 'iam:user:write' }" link @click="openEmployeeTransfer(row)">调岗异动</el-button>
-                <el-button v-button-permission="{ code: 'iam_employee:toggle', fallback: 'iam:user:write' }" link :type="row.employeeStatus === 'ACTIVE' ? 'danger' : 'success'" @click="toggleEmployee(row)">{{ row.employeeStatus === "ACTIVE" ? "停用" : "启用" }}</el-button>
+                <el-button v-button-permission="{ code: 'iam_employee:toggle', fallback: 'iam:user:write' }" link :type="['ACTIVE', 'ENABLED'].includes(String(row.employeeStatus)) ? 'danger' : 'success'" @click="toggleEmployee(row)">{{ ['ACTIVE', 'ENABLED'].includes(String(row.employeeStatus)) ? "停用" : "启用" }}</el-button>
               </template>
             </ProTable>
           </div>
@@ -1062,7 +1040,7 @@ function getPositionEmployeeList(posId: number) {
               </template>
             </ProTable>
           </div>
-        </main>
+        </section>
       </div>
     </template>
   </div>

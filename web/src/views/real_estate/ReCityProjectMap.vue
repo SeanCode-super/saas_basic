@@ -96,8 +96,10 @@ function resetView() {
   } else if (map && width.value && height.value) {
     const paddingX=Math.min(84,Math.round(width.value/5));
     const paddingY=Math.min(78,Math.round(height.value/5));
+    const topLeftX = width.value > 760 ? Math.min(370, Math.round(width.value * 0.34)) : paddingX;
+    const topLeftY = Math.max(paddingY, 136);
     map.fitBounds(bounds.map(p => [p.lat,p.lng] as [number,number]),
-      {padding:[paddingX,paddingY],maxZoom:CITY_OVERVIEW_ZOOM,animate:false});
+      {paddingTopLeft:[topLeftX,topLeftY],paddingBottomRight:[paddingX,paddingY],maxZoom:CITY_OVERVIEW_ZOOM,animate:false});
   }
   project();
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
+import { formatDateTime } from "@/utils/display-format";
 import {
   decideReSubtreeApproval,
   listReStoreOaItems,
@@ -429,7 +430,9 @@ onMounted(loadAll);
           <el-table-column prop="title" label="审批事项" min-width="170" show-overflow-tooltip />
           <el-table-column prop="applicantName" label="申请人" width="96" show-overflow-tooltip />
           <el-table-column prop="summary" label="详情摘要" min-width="160" show-overflow-tooltip />
-          <el-table-column prop="createdAt" label="提交时间" width="136" />
+          <el-table-column prop="createdAt" label="提交时间" min-width="148">
+            <template #default="{ row }">{{ formatDateTime(row.createdAt, false) }}</template>
+          </el-table-column>
           <el-table-column label="办理" width="120" align="center">
             <template #default="{ row }">
               <template v-if="(row.source === 'BIZ' && canTeamApprove) || (row.source === 'OA' && canReviewOa && !row.workflowInstanceId)">

@@ -56,7 +56,7 @@ const form = reactive({
   id: undefined as number | undefined,
   agentCode: "",
   agentName: "",
-  avatar: "🤖",
+  avatar: "AI",
   roleTitle: "",
   systemPrompt: "",
   modelId: "deepseek-chat",
@@ -80,7 +80,7 @@ function applyAgentToForm(agent: AiAgentRow) {
   form.id = agent.id;
   form.agentCode = agent.agentCode;
   form.agentName = agent.agentName;
-  form.avatar = agent.avatar || "🤖";
+  form.avatar = agent.avatar || "AI";
   form.roleTitle = agent.roleTitle;
   form.systemPrompt = agent.systemPrompt;
   form.modelId = agent.modelId || "deepseek-chat";
@@ -102,7 +102,7 @@ function resetNewAgent() {
   form.id = undefined;
   form.agentCode = "";
   form.agentName = "";
-  form.avatar = "✨";
+  form.avatar = "AI";
   form.roleTitle = "企业业务专属智能体";
   form.systemPrompt = "你是企业数字化专属智能助手。请依据绑定知识库与实时数据工具回答问题并保持严谨专业。";
   form.modelId = "deepseek-chat";
@@ -131,7 +131,10 @@ async function loadAll() {
     tools.value = toolRows;
     kbs.value = kbRows;
     fullModels.value = manageModels;
-    modelOptions.value = models.map((m) => ({ id: m.id, name: `${m.name} (${m.vendor})` }));
+    modelOptions.value = models.map((m) => ({
+      id: m.id,
+      name: m.vendor && !/^[A-Z0-9_]+$/.test(m.vendor) ? `${m.name} (${m.vendor})` : m.name
+    }));
 
     if (agentRows.length > 0 && !selectedAgentId.value) {
       applyAgentToForm(agentRows[0]);
@@ -246,7 +249,7 @@ onMounted(() => {
             @click="applyAgentToForm(ag)"
           >
             <div class="agent-item-top">
-              <span class="agent-avatar">{{ ag.avatar }}</span>
+              <span class="agent-avatar">{{ (ag.agentName || "A").slice(0, 1) }}</span>
               <div class="agent-titles">
                 <strong>{{ ag.agentName }}</strong>
                 <span>{{ ag.roleTitle }}</span>
@@ -422,7 +425,17 @@ onMounted(() => {
 }
 
 .agent-avatar {
-  font-size: 22px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #2563eb, #4f46e5);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .agent-titles {

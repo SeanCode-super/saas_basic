@@ -198,13 +198,22 @@ defineExpose({refresh:()=>reload(true)});
     <div v-if="canView && (page?.totalUnits || building || keyword || saleableOnly)" class="inventory-filters">
       <label class="building-filter">
         <span>楼栋</span>
-        <select :value="building" aria-label="楼栋" @change="setBuilding(($event.target as HTMLSelectElement).value)">
-          <option value="">全部楼栋</option>
-          <option v-if="noBuildingRow" :value="building">{{ building }}</option>
-          <option v-for="item in page?.buildings" :key="item.buildingCode" :value="item.buildingCode">
-            {{ item.buildingCode }}（可售 {{ item.availableUnits }}）
-          </option>
-        </select>
+        <el-select
+          :model-value="building"
+          size="small"
+          style="width: 170px"
+          aria-label="楼栋"
+          @update:model-value="setBuilding(String($event ?? ''))"
+        >
+          <el-option label="全部楼栋" value="" />
+          <el-option v-if="noBuildingRow" :label="building" :value="building" />
+          <el-option
+            v-for="item in page?.buildings"
+            :key="item.buildingCode"
+            :label="`${item.buildingCode}（可售 ${item.availableUnits}）`"
+            :value="item.buildingCode"
+          />
+        </el-select>
       </label>
       <label class="room-search">
         <span>房号</span>

@@ -17,7 +17,7 @@ import {
 import BaseCard from "@/components/base/BaseCard.vue";
 import ControlSurface from "@/components/platform/ControlSurface.vue";
 import ExportDialog from "@/components/platform/ExportDialog.vue";
-import { formatEnumLabel } from "@/utils/display-format";
+import { formatDateTime, formatEnumLabel, formatUserDisplay } from "@/utils/display-format";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
 import {
   approveExportTask,
@@ -92,8 +92,22 @@ function formatBytes(bytes: number): string {
 }
 
 function formatTime(iso?: string): string {
-  if (!iso) return "-";
-  return iso.replace("T", " ").slice(0, 19);
+  return formatDateTime(iso);
+}
+
+const datasetLabelMap = computed(() => {
+  const map = new Map<string, string>();
+  for (const ds of datasets.value) {
+    if (ds.sourceCode && ds.sourceName) {
+      map.set(ds.sourceCode, ds.sourceName);
+    }
+  }
+  return map;
+});
+
+function formatSourceCode(code?: string): string {
+  if (!code) return "-";
+  return datasetLabelMap.value.get(code) || formatEnumLabel(code);
 }
 
 function formatStatusTagType(status: string): "success" | "danger" | "warning" | "info" {
@@ -357,7 +371,7 @@ onUnmounted(() => {
             <div class="task-name-cell">
               <strong>{{ row.taskName }}</strong>
               <div class="task-meta">
-                <span v-if="row.operatorName">{{ row.operatorName }}</span>
+                <span v-if="row.operatorName">{{ formatUserDisplay(row.operatorName) }}</span>
                 <span v-if="row.approveReason"> · {{ row.approveReason }}</span>
               </div>
             </div>
@@ -447,7 +461,9 @@ onUnmounted(() => {
             <div class="sub-text">{{ row.remark || row.templateCode }}</div>
           </template>
         </el-table-column>
-        <el-table-column prop="sourceCode" label="数据源" width="150" />
+        <el-table-column prop="sourceCode" label="数据源" width="150">
+          <template #default="{ row }">{{ formatSourceCode(row.sourceCode) }}</template>
+        </el-table-column>
         <el-table-column label="字段数" width="100">
           <template #default="{ row }">
             <el-tag size="small">{{ row.fields.length }} 列</el-tag>
@@ -475,10 +491,12 @@ onUnmounted(() => {
             <div class="sub-text">{{ row.remark || row.scheduleCode }}</div>
           </template>
         </el-table-column>
-        <el-table-column prop="sourceCode" label="数据源" width="150" />
+        <el-table-column prop="sourceCode" label="数据源" width="150">
+          <template #default="{ row }">{{ formatSourceCode(row.sourceCode) }}</template>
+        </el-table-column>
         <el-table-column label="周期与格式" width="180">
           <template #default="{ row }">
-            <el-tag size="small" type="primary">{{ row.frequency }}</el-tag>
+            <el-tag size="small" type="primary">{{ formatEnumLabel(row.frequency) }}</el-tag>
             <el-tag size="small" type="danger" style="margin-left: 6px">{{ row.exportFormat }}</el-tag>
             <div class="sub-text">{{ String(row.runHour).padStart(2, "0") }}:{{ String(row.runMinute).padStart(2, "0") }} 自动执行</div>
           </template>
@@ -507,7 +525,7 @@ onUnmounted(() => {
         </el-form-item>
         <el-form-item label="业务数据源">
           <el-select v-model="scheduleForm.sourceCode" style="width: 100%">
-            <el-option v-for="ds in datasets" :key="ds.sourceCode" :label="`${ds.sourceName} (${ds.domain})`" :value="ds.sourceCode" />
+            <el-option v-for="ds in datasets" :key="ds.sourceCode" :label="`${ds.sourceName} (${formatEnumLabel(ds.domain)})`" :value="ds.sourceCode" />
           </el-select>
         </el-form-item>
         <el-form-item label="输出格式">

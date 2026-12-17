@@ -223,7 +223,7 @@ public class RealEstateManagementCockpitService {
                 subIds = subIds.stream().filter(allowedSet::contains).toList();
             }
             if (subIds.isEmpty()) subIds = List.of(child.id());
-            Map<String, Object> cKpi = mapper.queryHeadlineKpis(a.tenantId(), false, subIds, a.userId(), month);
+            Map<String, Object> cKpi = mapper.queryHeadlineKpis(a.tenantId(), false, subIds, null, month);
             Map<String, Object> cTgt = mapper.queryOrgTargetSum(a.tenantId(), false, subIds, month);
             BigDecimal cGmv = asDecimal(cKpi.get("signedGmv"));
             BigDecimal cTargetAmt = asDecimal(cTgt.get("signedAmount"));

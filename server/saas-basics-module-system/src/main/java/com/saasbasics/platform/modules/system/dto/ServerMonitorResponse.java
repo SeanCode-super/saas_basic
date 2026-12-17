@@ -78,8 +78,13 @@ public record ServerMonitorResponse(
             String serverIp,
             String osName,
             String osArch,
-            String userDir
-    ) {}
+            String userDir,
+            Integer serverPort
+    ) {
+        public ServerSysInfo(String computerName, String serverIp, String osName, String osArch, String userDir) {
+            this(computerName, serverIp, osName, osArch, userDir, 8080);
+        }
+    }
 
     public record RedisSummary(
             boolean available,

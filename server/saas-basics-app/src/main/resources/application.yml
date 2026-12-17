@@ -53,8 +53,8 @@ springdoc:
 knife4j:
   enable: true
   openapi:
-    title: "Antigravity Enterprise SaaS 开放接口文档"
-    description: "Antigravity SaaS 工业级高韧性多租户平台 OpenAPI 规范"
+    title: "天枢协同云平台开放接口文档"
+    description: "天枢协同云平台工业级高韧性多租户底座 OpenAPI 规范"
     version: "v1.0.0"
     group:
       default:

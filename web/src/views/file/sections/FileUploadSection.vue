@@ -59,16 +59,16 @@ const selectedBizType = ref("COMMON");
 
 const bizTypeOptions = computed(() => {
   const presets = [
-    { value: "COMMON", label: "COMMON · 默认通用目录" },
-    { value: "USER_AVATAR", label: "USER_AVATAR · 用户头像" },
-    { value: "AI_KNOWLEDGE", label: "AI_KNOWLEDGE · AI知识库" },
-    { value: "PORTAL_ASSET", label: "PORTAL_ASSET · 门户素材" },
-    { value: "TENANT_CONTRACT", label: "TENANT_CONTRACT · 合同附件" }
+    { value: "COMMON", label: "默认通用目录" },
+    { value: "USER_AVATAR", label: "用户头像" },
+    { value: "AI_KNOWLEDGE", label: "AI 知识库文档" },
+    { value: "PORTAL_ASSET", label: "门户素材" },
+    { value: "TENANT_CONTRACT", label: "合同附件" }
   ];
   const seen = new Set(presets.map((p) => p.value));
   for (const r of props.uploadRoutes ?? []) {
     if (!seen.has(r.bizType)) {
-      presets.push({ value: r.bizType, label: `${r.bizType} · ${r.routeName}` });
+      presets.push({ value: r.bizType, label: r.routeName || formatEnumLabel(r.bizType) });
       seen.add(r.bizType);
     }
   }
@@ -87,7 +87,7 @@ const resolvedTargetPreview = computed(() => {
   return {
     folder,
     mode,
-    matchedRule: route ? `${route.routeName} (${route.bizType})` : "未匹配专项规则，使用默认目录"
+    matchedRule: route ? `已匹配规则：${route.routeName}` : "默认存储目录"
   };
 });
 
@@ -179,7 +179,7 @@ function handlePreview(row: FileObjectRow) {
         </el-select>
         <template v-if="resolvedTargetPreview">
           <span class="policy-chip active">目标文件夹: <strong>/{{ resolvedTargetPreview.folder }}</strong></span>
-          <span class="policy-chip">方式: <strong>{{ resolvedTargetPreview.mode }}</strong></span>
+          <span class="policy-chip">方式: <strong>{{ formatEnumLabel(resolvedTargetPreview.mode) }}</strong></span>
           <span class="policy-chip">{{ resolvedTargetPreview.matchedRule }}</span>
         </template>
         <span v-else class="policy-chip warn">待配置存储源</span>
@@ -348,9 +348,9 @@ function handlePreview(row: FileObjectRow) {
           <el-col :span="8">
             <el-form-item label="上传模式">
               <el-select v-model="uploadForm.uploadMode" style="width: 100%">
-                <el-option label="服务端直传 (DIRECT_SERVER)" value="DIRECT_SERVER" />
-                <el-option label="预签名直传 (PRESIGNED)" value="PRESIGNED" />
-                <el-option label="分片断点 (CHUNKED)" value="CHUNKED" />
+                <el-option label="服务端直传" value="DIRECT_SERVER" />
+                <el-option label="预签名直传" value="PRESIGNED" />
+                <el-option label="分片断点续传" value="CHUNKED" />
               </el-select>
             </el-form-item>
           </el-col>

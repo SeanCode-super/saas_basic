@@ -160,7 +160,7 @@ onMounted(async () => {
     <div class="re-top-bar">
       <h2>{{pageLabel || "售后服务与风险预警"}}</h2>
       <div class="re-toolbar">
-        <ReBuyerDocuments/>
+        <!-- 买受人授权材料已收敛至案场签约订单行内 -->
         <el-button v-if="canTrade" type="primary" @click="openTicketModal()">+ 新建售后/办证工单</el-button>
         <el-button @click="loadAfterSalesData">刷新</el-button>
       </div>

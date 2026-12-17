@@ -447,19 +447,37 @@ public class AuditService implements SecurityBlacklistChecker {
     }
 
     private String resolveCategory(String lower) {
+        if (lower.contains("real_estate") || lower.contains("real-estate") || lower.contains("biz_re_") || lower.contains("re_")) {
+            return "REAL_ESTATE";
+        }
+        if (lower.contains("crm")) {
+            return "CRM";
+        }
+        if (lower.contains("erp")) {
+            return "ERP";
+        }
+        if (lower.contains("workflow") || lower.contains("wf_") || lower.contains("approval")) {
+            return "WORKFLOW";
+        }
+        if (lower.contains("ai:") || lower.contains("/ai/") || lower.contains("knowledge") || lower.contains("agent") || lower.contains("finetune") || lower.contains("llm")) {
+            return "AI";
+        }
+        if (lower.contains("dynamic") || lower.contains("lowcode") || lower.contains("codegen")) {
+            return "DYNAMIC";
+        }
         if (lower.contains("tenant")) {
             return "TENANT";
         }
-        if (lower.contains("integration") || lower.contains("datasource") || lower.contains("webhook")) {
+        if (lower.contains("integration") || lower.contains("datasource") || lower.contains("webhook") || lower.contains("pay") || lower.contains("message")) {
             return "INTEGRATION";
         }
-        if (lower.contains("scheduler")) {
+        if (lower.contains("scheduler") || lower.contains("job")) {
             return "SCHEDULER";
         }
         if (lower.contains("audit") || lower.contains("export") || lower.contains("file")) {
             return "DATA";
         }
-        if (lower.contains("system") || lower.contains("config")) {
+        if (lower.contains("system") || lower.contains("config") || lower.contains("devops") || lower.contains("monitor")) {
             return "SYSTEM";
         }
         return "IAM";

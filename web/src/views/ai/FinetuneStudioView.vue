@@ -200,7 +200,11 @@ onMounted(() => {
     <template #actions>
       <el-button :icon="RefreshRight" :loading="loading" @click="loadAll">刷新</el-button>
       <el-button :icon="Plus" @click="datasetDialogVisible = true">新建训练集</el-button>
-      <el-button type="primary" :icon="DataLine" disabled title="尚未接入训练服务，可导出数据集">发起 LoRA 微调</el-button>
+      <el-tooltip content="当前环境尚未接入独立 GPU 训练集群，可先导出已核准 JSONL 训练集用于外部微调" placement="bottom">
+        <span>
+          <el-button type="primary" :icon="DataLine" disabled>发起 LoRA 微调</el-button>
+        </span>
+      </el-tooltip>
     </template>
 
     <!-- Evaluation A/B Comparison Strip -->
@@ -307,8 +311,24 @@ onMounted(() => {
           </el-table-column>
           <el-table-column label="操作" width="108" align="center">
             <template #default="{ row }">
-              <el-button link type="success" size="small" @click="handleReviewSample(row, 'APPROVED')">核准</el-button>
-              <el-button link type="danger" size="small" @click="handleReviewSample(row, 'REJECTED')">剔除</el-button>
+              <el-button
+                link
+                type="success"
+                size="small"
+                :disabled="row.reviewStatus === 'APPROVED'"
+                @click="handleReviewSample(row, 'APPROVED')"
+              >
+                核准
+              </el-button>
+              <el-button
+                link
+                type="danger"
+                size="small"
+                :disabled="row.reviewStatus === 'REJECTED'"
+                @click="handleReviewSample(row, 'REJECTED')"
+              >
+                剔除
+              </el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -503,7 +523,7 @@ onMounted(() => {
 
 .ft-grid {
   display: grid;
-  grid-template-columns: 292px minmax(0, 1fr);
+  grid-template-columns: 320px minmax(0, 1fr);
   gap: 16px;
 }
 

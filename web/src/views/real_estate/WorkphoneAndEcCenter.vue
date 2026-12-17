@@ -117,6 +117,13 @@ const { page: devPage, size: devSize, total: devTotal, pagedRows: pagedDevices }
 // --- 4. EC & 工作机双推配置 ---
 const config = ref<WorkphoneConfigDto | null>(null);
 const configSaving = ref(false);
+const showWebhookSecrets = ref(false);
+function maskWebhookUrl(url?: string | null): string {
+  if (!url) return "";
+  if (showWebhookSecrets.value) return url;
+  return url.replace(/([?&](?:secret|token|key)=)([^&]+)/gi, "$1••••••••");
+}
+
 const configForm = reactive({
   providerMode: "EC_DUAL_SYNC",
   ecEnabled: true,
@@ -993,7 +1000,7 @@ onMounted(() => {
                   <div style="width: 100%">
                     <el-switch
                       v-model="configForm.dualForwardEnabled"
-                      active-text="开启一式两份双推（EC 原软件与咱们系统同时收数据，互不抢占）"
+                      active-text="开启双系统并行推送（EC 原软件与天枢平台同步接收数据，互不抢占）"
                     />
                     <el-input
                       v-if="configForm.dualForwardEnabled"
@@ -1031,27 +1038,32 @@ onMounted(() => {
           <el-col :xs="24" :lg="11">
             <el-card shadow="never" style="margin-bottom: 12px">
               <template #header>
-                <strong>2. 咱们系统的接收地址（一键复制填到 EC / 定制机后台）</strong>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+                  <strong>2. 天枢系统回调接收地址（填入 EC / 定制机后台）</strong>
+                  <el-button size="small" link type="primary" @click="showWebhookSecrets = !showWebhookSecrets">
+                    {{ showWebhookSecrets ? "隐藏密钥" : "显示完整密钥" }}
+                  </el-button>
+                </div>
               </template>
               <div class="webhook-box">
                 <div class="wh-item">
                   <div class="wh-label">① EC 开放平台统一 Webhook 地址（自动识别通话与企微消息）</div>
                   <div class="wh-url-row">
-                    <code>{{ config?.ecWebhookUrl }}</code>
+                    <code>{{ maskWebhookUrl(config?.ecWebhookUrl) }}</code>
                     <el-button size="small" type="primary" plain @click="copyText(config?.ecWebhookUrl || '', 'EC Webhook 地址')">复制</el-button>
                   </div>
                 </div>
                 <div class="wh-item">
                   <div class="wh-label">② 定制工作机「通话录音」专用回调地址</div>
                   <div class="wh-url-row">
-                    <code>{{ config?.callWebhookUrl }}</code>
+                    <code>{{ maskWebhookUrl(config?.callWebhookUrl) }}</code>
                     <el-button size="small" plain @click="copyText(config?.callWebhookUrl || '', '通话录音回调地址')">复制</el-button>
                   </div>
                 </div>
                 <div class="wh-item">
                   <div class="wh-label">③ 定制工作机 / 企微「微信聊天记录」专用回调地址</div>
                   <div class="wh-url-row">
-                    <code>{{ config?.wechatWebhookUrl }}</code>
+                    <code>{{ maskWebhookUrl(config?.wechatWebhookUrl) }}</code>
                     <el-button size="small" plain @click="copyText(config?.wechatWebhookUrl || '', '微信消息回调地址')">复制</el-button>
                   </div>
                 </div>
@@ -1156,7 +1168,10 @@ onMounted(() => {
           <el-input v-model="uploadAudioForm.projectName" placeholder="如：中海·寰宇未来" />
         </el-form-item>
         <el-form-item label="录音文件" required>
-          <input type="file" accept=".mp3,.wav,.m4a,.aac,.amr,.ogg,.webm,audio/*" @change="onPickHubAudio" />
+          <label class="el-button el-button--primary el-button--small is-plain" style="cursor: pointer">
+            选择录音文件
+            <input type="file" accept=".mp3,.wav,.m4a,.aac,.amr,.ogg,.webm,audio/*" style="display: none" @change="onPickHubAudio" />
+          </label>
         </el-form-item>
         <el-form-item label="录音秒数">
           <el-input-number v-model="uploadAudioForm.durationSec" :min="1" :max="7200" />
@@ -1195,7 +1210,10 @@ onMounted(() => {
         <p style="margin: 0 0 10px; font-size: 12.5px; color: #64748b">
           直接上传手机或电脑微信聊天截图（PNG / JPG / WebP），AI 视觉模型将自动按气泡左右位置区分<strong>客户（左白）</strong>与<strong>顾问（右绿）</strong>，逐条归档并触发防飞单扫描、合并到客户全渠道研判。
         </p>
-        <input type="file" accept="image/png,image/jpeg,image/webp,image/*" @change="onPickHubWxImage" />
+        <label class="el-button el-button--primary el-button--small is-plain" style="cursor: pointer">
+          选择微信截图
+          <input type="file" accept="image/png,image/jpeg,image/webp,image/*" style="display: none" @change="onPickHubWxImage" />
+        </label>
         <div v-if="wxPreviewUrl" style="margin-top: 10px; max-height: 240px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px; background: #f8fafc">
           <img :src="wxPreviewUrl" alt="微信截图预览" style="max-width: 100%; display: block; border-radius: 4px" />
         </div>

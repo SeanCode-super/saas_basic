@@ -120,7 +120,7 @@ const SERVICE_TEMPLATES: ServiceTemplate[] = [
   {
     key: "spring_boot",
     name: "Spring Boot 微服务",
-    icon: "☕",
+    icon: "JVM",
     desc: "Java 17/21 独立后端微服务",
     serviceType: "JAR",
     driverType: "HOST_PROCESS",
@@ -136,7 +136,7 @@ const SERVICE_TEMPLATES: ServiceTemplate[] = [
   {
     key: "web_frontend",
     name: "Vue / Vite 前端工程",
-    icon: "🌐",
+    icon: "WEB",
     desc: "Vue 3 / React / Vite 响应式前端应用",
     serviceType: "NODE",
     driverType: "HOST_PROCESS",
@@ -152,7 +152,7 @@ const SERVICE_TEMPLATES: ServiceTemplate[] = [
   {
     key: "python_fastapi",
     name: "Python / AI 模型服务",
-    icon: "🐍",
+    icon: "PY",
     desc: "FastAPI / PyTorch / LLM 推理服务",
     serviceType: "SCRIPT",
     driverType: "HOST_PROCESS",
@@ -168,7 +168,7 @@ const SERVICE_TEMPLATES: ServiceTemplate[] = [
   {
     key: "golang_native",
     name: "Go 高性能微服务",
-    icon: "🐹",
+    icon: "GO",
     desc: "Golang 单二进制高并发服务",
     serviceType: "SCRIPT",
     driverType: "HOST_PROCESS",
@@ -184,7 +184,7 @@ const SERVICE_TEMPLATES: ServiceTemplate[] = [
   {
     key: "docker_container",
     name: "Docker 独立容器",
-    icon: "🐳",
+    icon: "DKR",
     desc: "Redis / Nginx / 任意 Docker 镜像",
     serviceType: "DOCKER",
     driverType: "DOCKER",
@@ -200,7 +200,7 @@ const SERVICE_TEMPLATES: ServiceTemplate[] = [
   {
     key: "custom",
     name: "自由自定义配置",
-    icon: "⚡",
+    icon: "CLI",
     desc: "完全自由定制任意启动命令",
     serviceType: "SCRIPT",
     driverType: "HOST_PROCESS",
@@ -540,7 +540,7 @@ async function handleStop(service: AppServiceItem, timeout = 15) {
 async function handleRestart(service: AppServiceItem) {
   const isCore = service.serviceCode === "backend-main";
   const confirmMsg = isCore
-    ? `⚠️ 您正在重启【平台核心主服务 (${service.serviceName})】！\n重启期间控制台将断开连接约 3~5 秒，并由守护进程自愈拉起。确认继续重启吗？`
+    ? `您正在重启【平台核心主服务 (${service.serviceName})】！\n重启期间控制台将断开连接约 3~5 秒，并由守护进程自愈拉起。确认继续重启吗？`
     : `确认重启服务 [${service.serviceName}] 吗？`;
 
   try {
@@ -863,9 +863,9 @@ async function executeBuild() {
           clearInterval(buildLogTimer);
           buildExecuting.value = false;
           if (current.status === "SUCCESS") {
-            ElMessage.success("🎉 全自动编译打包成功！已自动归档新制品。");
+            ElMessage.success("全自动编译打包成功，已自动归档新制品。");
           } else {
-            ElMessage.error("❌ 编译打包失败，请检查控制台错误信息。");
+            ElMessage.error("编译打包失败，请检查控制台错误信息。");
           }
           await loadServices(true);
         }
@@ -1056,7 +1056,7 @@ onUnmounted(() => {
 
         <div class="header-right">
           <div class="auto-refresh-box">
-            <el-icon color="#409eff"><Timer /></el-icon>
+            <el-icon color="#2563eb"><Timer /></el-icon>
             <span class="refresh-label">自动刷新:</span>
             <el-select v-model="autoRefreshSeconds" size="default" style="width: 105px;" @change="handleAutoRefreshChange">
               <el-option :value="0" label="关闭" />
@@ -1080,7 +1080,7 @@ onUnmounted(() => {
       <div class="stat-metrics-row">
         <div class="stat-metric-card">
           <div class="stat-label">
-            <el-icon color="#409eff"><Box /></el-icon>
+            <el-icon color="#2563eb"><Box /></el-icon>
             <span>总纳管服务</span>
           </div>
           <div class="stat-val">
@@ -1170,10 +1170,10 @@ onUnmounted(() => {
                   'icon-stopped': service.status === 'STOPPED'
                 }"
               >
-                <span v-if="service.serviceType === 'JAR'">☕</span>
-                <span v-else-if="service.serviceType === 'NODE'">🌐</span>
-                <span v-else-if="service.serviceType === 'DOCKER'">🐳</span>
-                <span v-else>⚡</span>
+                <span v-if="service.serviceType === 'JAR'" class="svc-badge-txt">JVM</span>
+                <span v-else-if="service.serviceType === 'NODE'" class="svc-badge-txt">WEB</span>
+                <span v-else-if="service.serviceType === 'DOCKER'" class="svc-badge-txt">DKR</span>
+                <span v-else class="svc-badge-txt">CLI</span>
               </div>
 
               <div class="service-name-box">
@@ -1581,7 +1581,7 @@ onUnmounted(() => {
       <div v-if="!editForm.id" class="template-selector-box mb-4">
         <div class="template-header">
           <div class="tpl-title">
-            <el-icon color="#409eff"><MagicStick /></el-icon>
+            <el-icon color="#2563eb"><MagicStick /></el-icon>
             <span>推荐应用架构模板（点击即可一键预填标准指令与探针）</span>
           </div>
           <el-tag size="small" type="success" effect="light">标准契约对齐</el-tag>
@@ -1626,10 +1626,10 @@ onUnmounted(() => {
           <el-col :span="12">
             <el-form-item label="服务架构类型">
               <el-select v-model="editForm.serviceType" style="width: 100%;">
-                <el-option value="JAR" label="☕ Java Jar 应用" />
-                <el-option value="NODE" label="🌐 Node.js / 前端应用" />
-                <el-option value="DOCKER" label="🐳 Docker 容器镜像" />
-                <el-option value="SCRIPT" label="⚡ 原生程序 / 脚本 (Python/Go/Shell)" />
+                <el-option value="JAR" label="Java Jar 应用" />
+                <el-option value="NODE" label="Node.js / 前端应用" />
+                <el-option value="DOCKER" label="Docker 容器镜像" />
+                <el-option value="SCRIPT" label="原生程序 / 脚本 (Python/Go/Shell)" />
               </el-select>
             </el-form-item>
           </el-col>

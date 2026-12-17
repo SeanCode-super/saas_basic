@@ -65,7 +65,14 @@ async function end(row:number,grantId?:number){try{await ElMessageBox.confirm(gr
       </article></section>
       <section v-if="panel.canManage"><h3>上传材料</h3><label>材料类型<el-select v-model="kind"><el-option v-for="(name,k) in buyerKinds" :key="k" :label="name" :value="k"/></el-select></label>
         <label>客户授权凭据<el-input v-model="basis" placeholder="填写书面授权编号或同意记录编号" maxlength="256"/></label>
-        <label>选择文件（PDF、JPG、PNG，最大 8 MB）<input ref="fileInput" type="file" accept="application/pdf,image/jpeg,image/png" @change="pick"></label>
+        <div class="file-picker-row">
+          <span class="file-picker-label">选择文件（PDF、JPG、PNG，最大 8 MB）</span>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+            <el-button size="small" plain @click="fileInput?.click()">选择附件</el-button>
+            <span style="font-size: 12px; color: #475569">{{ file ? file.name : '未选择文件' }}</span>
+          </div>
+          <input ref="fileInput" type="file" accept="application/pdf,image/jpeg,image/png" style="display: none" @change="pick" />
+        </div>
         <el-button type="primary" :disabled="busy || !file || !basis.trim() || file.size>8*1024*1024" @click="act(upload)">归档到当前买受人</el-button></section>
     </div><p v-else-if="panel">{{panel.canManage?"请先在成交单登记买受人。":"没有授权给你的买受人材料。"}}</p><p v-else-if="busy">正在读取材料…</p>
   </el-dialog>

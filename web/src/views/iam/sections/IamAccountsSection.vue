@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
+import { maskPhone } from "@/utils/display-format";
 import {
   CircleCheck,
   CopyDocument,
@@ -712,7 +713,7 @@ function handleExportUsers() {
                 <template #default="{ row }">
                   <div class="contact-cell">
                     <div v-if="row.mobile" class="contact-item">
-                      <span class="contact-val">{{ row.mobile }}</span>
+                      <span class="contact-val re-tabular">{{ maskPhone(row.mobile) }}</span>
                     </div>
                     <div v-if="row.email" class="contact-item text-muted">
                       <span class="contact-val">{{ row.email }}</span>

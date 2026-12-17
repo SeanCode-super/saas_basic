@@ -204,7 +204,9 @@ const USER_TYPE_LABELS: Record<string, string> = {
 
 const EMPLOYEE_STATUS_LABELS: Record<string, string> = {
   ACTIVE: "在职",
+  ENABLED: "在职",
   INACTIVE: "停用",
+  DISABLED: "停用",
   ONBOARDING: "待入职",
   OFFBOARDING: "离职流程中"
 };

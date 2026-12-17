@@ -18,10 +18,28 @@ const props = defineProps<{
     logRetentionDays: number;
   };
   loading?: boolean;
+  jobs?: Array<Record<string, unknown>>;
   logs: Array<Record<string, unknown>>;
   savePolicy: (message: string) => void;
   retryJob: (row: Record<string, unknown>) => void | Promise<void>;
 }>();
+
+const jobNameMap = computed(() => {
+  const map = new Map<string, string>();
+  for (const job of props.jobs ?? []) {
+    if (job.id != null && job.name) {
+      map.set(String(job.id), String(job.name));
+    }
+  }
+  return map;
+});
+
+function resolveJobName(row: any): string {
+  if (row?.jobName) return String(row.jobName);
+  const mapped = jobNameMap.value.get(String(row?.jobId ?? ""));
+  if (mapped) return mapped;
+  return row?.jobId != null ? `任务 #${row.jobId}` : "-";
+}
 
 const searchKw = ref("");
 const statusFilter = ref("ALL");
@@ -37,6 +55,7 @@ const filteredLogs = computed(() => {
       !kw ||
       String(log.executionNo || "").toLowerCase().includes(kw) ||
       String(log.traceId || "").toLowerCase().includes(kw) ||
+      resolveJobName(log).toLowerCase().includes(kw) ||
       String(log.jobId || "").includes(kw);
 
     const matchStatus = statusFilter.value === "ALL" || log.runStatus === statusFilter.value;
@@ -124,7 +143,11 @@ function handleClearLogs() {
             <code class="exec-no">{{ row.executionNo || "-" }}</code>
           </template>
         </el-table-column>
-        <el-table-column prop="jobId" label="任务" width="76" align="center" />
+        <el-table-column prop="jobId" label="调度任务" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span style="font-weight: 500; color: #0f172a">{{ resolveJobName(row) }}</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="runStatus" label="状态" width="90" align="center">
           <template #default="{ row }">
             <el-tag
@@ -178,7 +201,7 @@ function handleClearLogs() {
           <h4>执行概要</h4>
           <div class="meta-grid">
             <div class="meta-item"><span class="k">执行流水号:</span><span class="v">{{ selectedLog.executionNo || "-" }}</span></div>
-            <div class="meta-item"><span class="k">任务编号:</span><span class="v">{{ selectedLog.jobId ?? "-" }}</span></div>
+            <div class="meta-item"><span class="k">调度任务:</span><span class="v">{{ resolveJobName(selectedLog) }}</span></div>
             <div class="meta-item"><span class="k">状态:</span><span class="v">{{ formatEnumLabel(selectedLog.runStatus) }}</span></div>
             <div class="meta-item"><span class="k">追踪标识:</span><span class="v">{{ selectedLog.traceId || "-" }}</span></div>
             <div class="meta-item"><span class="k">触发时间:</span><span class="v">{{ formatDateTime(selectedLog.createdAt || selectedLog.startedAt) }}</span></div>

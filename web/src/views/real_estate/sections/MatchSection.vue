@@ -329,8 +329,8 @@ onMounted(initData);
         </div>
       </div>
       <div class="re-toolbar">
-        <el-select v-model="store.selectedOpportunityId" filterable placeholder="选定客户家庭" style="width: 260px">
-          <el-option v-for="o in store.opportunities" :key="o.id" :label="`${o.title} (${o.opportunityCode})`" :value="o.id" />
+        <el-select v-model="store.selectedOpportunityId" filterable :teleported="true" placeholder="选定客户家庭" style="width: 260px">
+          <el-option v-for="o in store.opportunities" :key="o.id" :label="o.title" :value="o.id" />
         </el-select>
         <el-button v-if="store.selectedOpportunityId" @click="loadCustomerMatchWorkspace">刷新数据</el-button>
       </div>
@@ -375,7 +375,7 @@ onMounted(initData);
         <el-card v-if="store.selectedOpportunity" shadow="never" style="margin-bottom: 12px">
           <div class="re-constraint-bar">
             <div>
-              <strong>{{ store.selectedOpportunity.title }}（{{ store.selectedOpportunity.opportunityCode }}）</strong>
+              <strong :title="store.selectedOpportunity.opportunityCode">{{ store.selectedOpportunity.title }}</strong>
               <div class="re-muted">
                 负责人：{{ store.selectedOpportunity.ownerUserName || "-" }} · 预算区间：{{ formatExactMoneyRange(store.selectedOpportunity.budgetMin, store.selectedOpportunity.budgetMax) }}
               </div>
@@ -403,7 +403,10 @@ onMounted(initData);
               <el-option label="公寓" value="APARTMENT" />
               <el-option label="车位" value="PARKING" />
             </el-select>
-            <ReMoneyInput v-model="filterForm.maxBudget" placeholder="最高预算(元)" />
+            <div class="re-inline-field">
+              <span class="re-filter-lbl">预算上限</span>
+              <ReMoneyInput v-model="filterForm.maxBudget" placeholder="最高预算(元)" />
+            </div>
             <el-input-number v-model="filterForm.minArea" :min="0" :controls="false" placeholder="最小㎡" style="width: 85px" />
             <span>-</span>
             <el-input-number v-model="filterForm.maxArea" :min="0" :controls="false" placeholder="最大㎡" style="width: 85px" />
@@ -711,6 +714,18 @@ onMounted(initData);
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.re-inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.re-filter-lbl {
+  font-size: 12px;
+  color: #475569;
+  white-space: nowrap;
 }
 
 .re-top3-grid {

@@ -286,15 +286,28 @@ function attachTableAutoLayout(proxy: ElTableProxyLike): void {
     }
   }
 
+  let fitTimer: ReturnType<typeof setTimeout> | null = null;
+
   function scheduleAutoFit(doubleFrame = false) {
     if (disposed || typeof requestAnimationFrame === "undefined") return;
     if (rafId !== null) cancelAnimationFrame(rafId);
+    if (fitTimer !== null) {
+      clearTimeout(fitTimer);
+      fitTimer = null;
+    }
+    const deferRun = () => {
+      rafId = null;
+      fitTimer = setTimeout(() => {
+        fitTimer = null;
+        runAutoFit();
+      }, 0);
+    };
     if (doubleFrame) {
       rafId = requestAnimationFrame(() => {
-        rafId = requestAnimationFrame(runAutoFit);
+        rafId = requestAnimationFrame(deferRun);
       });
     } else {
-      rafId = requestAnimationFrame(runAutoFit);
+      rafId = requestAnimationFrame(deferRun);
     }
   }
 
@@ -319,12 +332,17 @@ function attachTableAutoLayout(proxy: ElTableProxyLike): void {
   }
 
   let ro: ResizeObserver | null = null;
+  let roTimer: ReturnType<typeof setTimeout> | null = null;
   if (typeof ResizeObserver !== "undefined") {
     ro = new ResizeObserver((entries) => {
       const entry = entries[0];
       const nextW = Math.floor(entry?.contentRect?.width || 0);
       if (nextW > 60 && Math.abs(nextW - lastContainerWidth) >= 2) {
-        scheduleAutoFit();
+        if (roTimer !== null) clearTimeout(roTimer);
+        roTimer = setTimeout(() => {
+          roTimer = null;
+          scheduleAutoFit();
+        }, 16);
       }
     });
     ro.observe(rootEl);
@@ -334,6 +352,14 @@ function attachTableAutoLayout(proxy: ElTableProxyLike): void {
 
   proxy.__sbAutoLayoutCleanup = () => {
     disposed = true;
+    if (roTimer !== null) {
+      clearTimeout(roTimer);
+      roTimer = null;
+    }
+    if (fitTimer !== null) {
+      clearTimeout(fitTimer);
+      fitTimer = null;
+    }
     if (rafId !== null && typeof cancelAnimationFrame !== "undefined") {
       cancelAnimationFrame(rafId);
       rafId = null;

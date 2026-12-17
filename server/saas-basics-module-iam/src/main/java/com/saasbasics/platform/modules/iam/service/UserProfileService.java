@@ -92,8 +92,8 @@ public class UserProfileService {
         PasswordPolicyMapper policyMapper = passwordPolicyMapperProvider != null
                 ? passwordPolicyMapperProvider.getIfAvailable() : null;
         PasswordPolicyEntity policy = policyMapper != null ? policyMapper.selectActivePolicy(user.getTenantId()) : null;
-        Integer maxAgeDays = (policy != null && policy.getPasswordExpireDays() != null && policy.getPasswordExpireDays() > 0)
-                ? policy.getPasswordExpireDays() : 90;
+        Integer maxAgeDays = (policy != null && policy.getPasswordExpireDays() != null)
+                ? Math.max(0, policy.getPasswordExpireDays()) : 0;
         LocalDateTime pwdChanged = user.getPasswordChangedAt() != null ? user.getPasswordChangedAt() : user.getCreatedAt();
         Long daysRemaining = null;
         if (pwdChanged != null && maxAgeDays > 0) {
@@ -107,6 +107,18 @@ public class UserProfileService {
                 ? UserPreferencesHelper.normalizeLocale(user.getLocale()) : null;
         String effectiveTimezone = user.getTimezone() != null && !user.getTimezone().isBlank()
                 ? UserPreferencesHelper.normalizeTimezone(user.getTimezone()) : null;
+
+        LocalDateTime effectiveLastLoginAt = user.getLastLoginAt();
+        if (recentLogs != null) {
+            for (UserProfileResponse.PersonalLoginLogItem logItem : recentLogs) {
+                if (Boolean.TRUE.equals(logItem.success()) && logItem.occurredAt() != null) {
+                    if (effectiveLastLoginAt == null || logItem.occurredAt().isAfter(effectiveLastLoginAt)) {
+                        effectiveLastLoginAt = logItem.occurredAt();
+                    }
+                    break;
+                }
+            }
+        }
 
         return new UserProfileResponse(
                 user.getId(),
@@ -130,7 +142,7 @@ public class UserProfileService {
                 user.getUserType(),
                 user.getStatus(),
                 user.getCreatedAt(),
-                user.getLastLoginAt(),
+                effectiveLastLoginAt,
                 user.getLastLoginIp(),
                 user.getPasswordChangedAt(),
                 Boolean.TRUE.equals(user.getNeedResetPassword()),

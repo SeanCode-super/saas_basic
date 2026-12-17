@@ -30,7 +30,7 @@ function asLoginPolicyRows(rows: object[]) {
       :data="loginPolicies"
       :loading="loading"
       selectable
-      title="登录策略"
+      title="登录安全"
     >
       <template #toolbar>
         <el-button

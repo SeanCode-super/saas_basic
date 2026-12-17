@@ -25,7 +25,7 @@ const groupedApps = computed(() => {
 
   for (const app of props.apps) {
     const meta = resolveAppMeta(app.code, app.title, app.metaJson);
-    const key = meta.cluster;
+    const key = meta.standalone ? `standalone:${app.code}` : meta.cluster;
     const current = groups.get(key) || { key, label: meta.standalone ? app.title : localeStore.t(`cluster.${key}`), items: [] };
     current.items.push(...(meta.standalone ? app.children : [app]));
     groups.set(key, current);

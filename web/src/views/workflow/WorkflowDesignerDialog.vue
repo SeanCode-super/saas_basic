@@ -522,7 +522,7 @@ async function handleSave() {
                   <div class="desc-line"><strong>抄送对象：</strong>{{ getAssigneeDescription(step.node) }}</div>
                 </template>
                 <template v-else-if="step.node.type === 'END'">
-                  <div class="desc-line end-text">🎉 流程流转完毕，生成归档台账并发送通知</div>
+                  <div class="desc-line end-text">流程流转完毕，生成归档台账并发送通知</div>
                 </template>
               </div>
             </div>
@@ -530,7 +530,7 @@ async function handleSave() {
             <!-- 条件分支容器渲染 -->
             <div v-else class="branch-container">
               <div class="branch-bar">
-                <span class="branch-title">⚡ 条件智能分流 ({{ step.node.branches?.length || 0 }} 个分支)</span>
+                <span class="branch-title">条件智能分流 ({{ step.node.branches?.length || 0 }} 个分支)</span>
                 <el-button size="small" type="primary" plain @click="addBranchToNode(step.node)">
                   + 添加分支
                 </el-button>
@@ -596,7 +596,7 @@ async function handleSave() {
                     <span class="icon branch">🔀</span> 条件分支
                   </div>
                   <div class="add-item" @click="addNodeAfter(step.node, 'CC')">
-                    <span class="icon cc">✉️</span> 抄送人
+                    <span class="icon cc">抄</span> 抄送人
                   </div>
                 </div>
               </el-popover>
@@ -633,7 +633,7 @@ async function handleSave() {
 
           <!-- 选中字段属性编辑 -->
           <div v-if="selectedFieldIndex >= 0 && formFields[selectedFieldIndex]" class="field-editor-box">
-            <div class="editor-title">⚙️ 字段属性设置</div>
+            <div class="editor-title">字段属性设置</div>
             <el-form label-position="top" size="small">
               <el-form-item label="显示标题 (Label)">
                 <el-input v-model="formFields[selectedFieldIndex].fieldName" placeholder="如：请假天数、报销金额" />
@@ -736,7 +736,7 @@ async function handleSave() {
           <el-form-item label="流程图标">
             <el-select v-model="baseForm.icon" style="width: 100%">
               <el-option label="📅 日历请假" value="Calendar" />
-              <el-option label="💰 经费财务" value="Money" />
+              <el-option label="经费财务" value="Money" />
               <el-option label="📄 综合文件" value="Document" />
               <el-option label="🔑 权限密钥" value="Key" />
             </el-select>

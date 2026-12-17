@@ -20,6 +20,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -51,6 +53,8 @@ public class AppServiceLifecycleManager {
     private final AppArtifactMapper artifactMapper;
     private final ObjectProvider<AuditRecorder> auditRecorderProvider;
     private final Map<String, ServiceDriver> drivers = new ConcurrentHashMap<>();
+    @Autowired(required = false)
+    private Environment environment;
 
     public AppServiceLifecycleManager(AppServiceMapper serviceMapper,
                                      AppBuildRecordMapper buildRecordMapper,
@@ -104,6 +108,15 @@ public class AppServiceLifecycleManager {
                 dto.setThreadCount(info.getThreadCount());
                 dto.setPortListening(info.getPortListening());
                 dto.setHealthOk(info.getHealthOk());
+                if ("backend-main".equalsIgnoreCase(entity.getServiceCode()) && environment != null) {
+                    String rawPort = environment.getProperty("local.server.port", environment.getProperty("server.port"));
+                    if (rawPort != null && !rawPort.isBlank()) {
+                        try {
+                            dto.setPort(Integer.parseInt(rawPort));
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                }
 
                 // If DB status is out of sync, sync it silently
                 if (!info.getStatus().equalsIgnoreCase(entity.getStatus())) {

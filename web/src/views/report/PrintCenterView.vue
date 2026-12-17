@@ -34,7 +34,7 @@ const vatInvoiceData = ref({
     bankAccount: "招商银行杭州高新支行 571906281010801"
   },
   seller: {
-    name: "Antigravity 企业数字中台软件技术有限公司",
+    name: "天枢数字协同软件技术有限公司",
     taxId: "91320594MA27BXYZ88",
     addrTel: "江苏省苏州市工业园区纳米城 0512-68889999",
     bankAccount: "中国建设银行苏州独墅湖支行 3220198888005291"
@@ -47,7 +47,7 @@ const vatInvoiceData = ref({
   payee: "陈静敏",
   checker: "王雪峰",
   drawer: "平台开票专员",
-  remark: "对应合同编号: AGY-SaaS-2026-Q4-001。款项已全额结清。"
+  remark: "对应合同编号: TS-SaaS-2026-Q4-001。款项已全额结清。"
 });
 
 const totalVatGoodsAmount = computed(() => vatInvoiceData.value.items.reduce((s, i) => s + i.amount, 0));
@@ -97,9 +97,9 @@ const reimburseData = ref({
 
 const shippingData = ref({
   trackingNo: "SF1892837492801",
-  sender: "Antigravity 智能制造总仓 (李经理 13800138000)",
+  sender: "天枢智能制造总仓 (李经理 138****8000)",
   senderAddr: "江苏省苏州市工业园区金鸡湖大道 88 号高新智造谷",
-  receiver: "比亚迪汽车工业有限公司 (王主管 13911122233)",
+  receiver: "比亚迪汽车工业有限公司 (王主管 139****2233)",
   receiverAddr: "广东省深圳市坪山区比亚迪路 3009 号研发大楼 B 栋",
   productName: "精密智控网关主板及配套高精度传感器套件",
   weight: "4.8 kg",
@@ -322,7 +322,7 @@ onMounted(async () => {
         <strong>模板样张 · 示例数据</strong>
         <div class="shipping-card">
           <div class="shipping-header">
-            <span class="shipping-logo">⚡ 顺丰速运 特快特惠</span>
+            <span class="shipping-logo">顺丰速运 特快特惠</span>
             <div class="shipping-barcode">
               <div class="sim-barcode-lg">||| | |||| || ||| |||| | ||| || |||</div>
               <strong>{{ shippingData.trackingNo }}</strong>

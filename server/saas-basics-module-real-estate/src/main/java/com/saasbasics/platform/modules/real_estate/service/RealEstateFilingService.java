@@ -262,6 +262,7 @@ public class RealEstateFilingService {
     private FilingResponse toResponse(Map<String, Object> r) {
         String rawStatus = str(r.get("filingStatus")).toUpperCase();
         LocalDateTime expires = asDateTime(r.get("expiresAt"));
+        LocalDateTime expectedVisit = asDateTime(r.get("expectedVisitAt"));
         LocalDateTime now = LocalDateTime.now();
         long remainingHours = expires != null ? Duration.between(now, expires).toHours() : 0L;
 
@@ -278,6 +279,11 @@ public class RealEstateFilingService {
             statusLabel = "已过期";
             countdownText = "保护期已过，请续报备";
             remainingHours = 0L;
+        } else if (expectedVisit != null && expectedVisit.plusHours(24).isBefore(now)) {
+            effectiveStatus = "EXPIRING_SOON";
+            statusLabel = "已超预计到访";
+            long remDays = Math.max(1, (remainingHours + 23) / 24);
+            countdownText = "预计到访已超期 · 保护余 " + remDays + " 天";
         } else if (remainingHours <= 48) {
             effectiveStatus = "EXPIRING_SOON";
             statusLabel = "即将到期";

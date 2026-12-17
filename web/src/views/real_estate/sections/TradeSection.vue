@@ -790,7 +790,7 @@ onMounted(initData);
         </div>
         <el-table :data="pagedHolds" size="small" border>
           <el-table-column prop="id" label="锁房单" width="80" />
-          <el-table-column prop="unitId" label="房源 ID" width="90" />
+          <el-table-column prop="unitId" label="房源编号" width="90" />
           <el-table-column label="客户机会" min-width="180">
             <template #default="{ row }">{{ oppLabel(row.opportunityId) }}</template>
           </el-table-column>

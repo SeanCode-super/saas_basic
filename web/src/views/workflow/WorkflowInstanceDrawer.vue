@@ -20,6 +20,7 @@ import type {
 import { fetchIamUsers } from "@/api/modules/iam/service";
 import type { IamUserRow } from "@/api/modules/iam/types";
 import { useAuthStore } from "@/stores/modules/auth";
+import { formatDateTime, formatEnumLabel, formatUserDisplay } from "@/utils/display-format";
 
 const props = defineProps<{
   visible: boolean;
@@ -632,7 +633,7 @@ function resolveActionType(action: string): "primary" | "success" | "warning" | 
             </div>
             <div class="meta-item">
               <span>发起时间</span>
-              <strong class="time-text">{{ detail.instance.startTime }}</strong>
+              <strong class="time-text re-tabular">{{ formatDateTime(detail.instance.startTime) }}</strong>
             </div>
           </div>
         </div>
@@ -675,8 +676,8 @@ function resolveActionType(action: string): "primary" | "success" | "warning" | 
           </div>
           <div class="form-values-grid">
             <div v-for="item in parsedFormData" :key="item.label" class="form-val-item">
-              <span class="val-label">{{ item.label }}</span>
-              <span class="val-content">{{ item.value }}</span>
+              <span class="val-label">{{ formatEnumLabel(item.label, { type: "申请类型", priority: "优先级", reason: "申请事由", days: "天数", amount: "金额" }) }}</span>
+              <span class="val-content">{{ formatEnumLabel(item.value) }}</span>
             </div>
           </div>
         </div>
@@ -694,7 +695,7 @@ function resolveActionType(action: string): "primary" | "success" | "warning" | 
                 :key="log.id"
                 :type="resolveActionType(log.action)"
                 size="large"
-                :timestamp="log.createdAt"
+                :timestamp="formatDateTime(log.createdAt)"
               >
                 <div class="timeline-node">
                   <div class="node-head">
@@ -734,15 +735,15 @@ function resolveActionType(action: string): "primary" | "success" | "warning" | 
               </div>
               <div class="trace-info">
                 <div class="trace-line-1">
-                  <span class="trace-name">{{ act.activityName || act.activityId }}</span>
-                  <el-tag size="small" type="info" effect="plain">{{ act.activityType }}</el-tag>
+                  <span class="trace-name">{{ act.activityName || formatEnumLabel(act.activityId) }}</span>
+                  <el-tag size="small" type="info" effect="plain">{{ formatEnumLabel(act.activityType) }}</el-tag>
                   <el-tag size="small" :type="act.completed ? 'success' : 'warning'">
                     {{ act.completed ? '已执行' : '执行中' }}
                   </el-tag>
                 </div>
                 <div class="trace-line-2">
-                  <span v-if="act.assignee" class="trace-assignee">办理人: {{ act.assignee }}</span>
-                  <span class="trace-time">开始时间: {{ act.startTime }}</span>
+                  <span v-if="act.assignee" class="trace-assignee">办理人: {{ systemUsers.find(u => String(u.id) === String(act.assignee))?.nickname || formatUserDisplay(act.assignee) }}</span>
+                  <span class="trace-time re-tabular">开始时间: {{ formatDateTime(act.startTime) }}</span>
                   <span v-if="act.durationInMillis !== undefined" class="trace-duration">耗时: {{ act.durationInMillis }}ms</span>
                 </div>
               </div>
@@ -790,70 +791,28 @@ function resolveActionType(action: string): "primary" | "success" | "warning" | 
 
             <!-- 常规主审环节 -->
             <template v-else>
-              <!-- 自由退回至历史节点 -->
-              <el-button
-                type="warning"
-                plain
-                :icon="RefreshLeft"
-                :loading="submitting"
-                @click="openRollbackPicker"
-              >
-                退回历史环节
-              </el-button>
-
-              <!-- 转办全权移交 -->
-              <el-button
-                type="default"
-                plain
-                :icon="Right"
-                :loading="submitting"
-                @click="openTransferDialog"
-              >
-                转办移交
-              </el-button>
-
-              <!-- 委派代审 -->
-              <el-button
-                type="info"
-                plain
-                :icon="Share"
-                :loading="submitting"
-                @click="openDelegateDialog"
-              >
-                委派代审
-              </el-button>
-
-              <!-- 加签会签 -->
-              <el-button
-                type="primary"
-                plain
-                :icon="Plus"
-                :loading="submitting"
-                @click="openAddSignDialog"
-              >
-                加签会签
-              </el-button>
-
-              <!-- 驳回 -->
-              <el-button
-                type="danger"
-                plain
-                :icon="Close"
-                :loading="submitting"
-                @click="doHandle('REJECT')"
-              >
-                驳回申请
-              </el-button>
-
-              <!-- 同意 -->
-              <el-button
-                type="success"
-                :icon="Check"
-                :loading="submitting"
-                @click="doHandle('AGREE')"
-              >
-                同意审批
-              </el-button>
+              <div class="panel-actions-secondary">
+                <el-button size="small" type="warning" plain :icon="RefreshLeft" :loading="submitting" @click="openRollbackPicker">
+                  退回
+                </el-button>
+                <el-button size="small" plain :icon="Right" :loading="submitting" @click="openTransferDialog">
+                  转办
+                </el-button>
+                <el-button size="small" plain :icon="Share" :loading="submitting" @click="openDelegateDialog">
+                  委派
+                </el-button>
+                <el-button size="small" plain :icon="Plus" :loading="submitting" @click="openAddSignDialog">
+                  加签
+                </el-button>
+              </div>
+              <div class="panel-actions-primary">
+                <el-button type="danger" plain :icon="Close" :loading="submitting" @click="doHandle('REJECT')">
+                  驳回
+                </el-button>
+                <el-button type="success" :icon="Check" :loading="submitting" @click="doHandle('AGREE')">
+                  同意审批
+                </el-button>
+              </div>
             </template>
           </div>
         </div>
@@ -1425,9 +1384,9 @@ function resolveActionType(action: string): "primary" | "success" | "warning" | 
     .node-comment {
       margin: 4px 0 0;
       padding: 6px 12px;
-      border-radius: 4px;
+      border-radius: 6px;
       background: #f8fafc;
-      border-left: 3px solid #cbd5e1;
+      border: 1px solid #e2e8f0;
       font-size: 13px;
       color: #334155;
       line-height: 1.4;
@@ -1477,7 +1436,16 @@ function resolveActionType(action: string): "primary" | "success" | "warning" | 
   .panel-actions {
     display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .panel-actions-secondary,
+  .panel-actions-primary {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
   }
 
@@ -1695,7 +1663,7 @@ function resolveActionType(action: string): "primary" | "success" | "warning" | 
 }
 
 .flowable-trace-card {
-  border-left: 3px solid #10b981;
+  border-color: #d1fae5;
 }
 
 .header-title-box {

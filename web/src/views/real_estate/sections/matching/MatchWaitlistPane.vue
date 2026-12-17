@@ -236,7 +236,7 @@ onMounted(loadPlans);
           <el-table-column label="目标房源与实时状态" min-width="185">
             <template #default="{ row }">
               <span>{{ row.targetUnitLabel || "按意向条件候补" }}</span>
-              <el-tag v-if="row.targetUnitStatus === 'FOR_SALE'" type="success" size="small" style="margin-left: 6px">
+              <el-tag v-if="row.targetUnitStatus === 'AVAILABLE' || row.targetUnitStatus === 'FOR_SALE'" type="success" size="small" style="margin-left: 6px">
                 已释出可售
               </el-tag>
               <el-tag v-else-if="row.targetUnitStatus" type="info" size="small" style="margin-left: 6px">
@@ -249,7 +249,7 @@ onMounted(loadPlans);
             <template #default="{ row }">
               <template v-if="row.status === 'OPEN'">
                 <el-button
-                  v-if="row.targetUnitId && row.targetUnitStatus === 'FOR_SALE'"
+                  v-if="row.targetUnitId && (row.targetUnitStatus === 'AVAILABLE' || row.targetUnitStatus === 'FOR_SALE')"
                   link
                   type="success"
                   size="small"

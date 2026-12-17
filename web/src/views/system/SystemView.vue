@@ -170,7 +170,7 @@ const localePolicy = reactive({
   autoPublishI18n: true
 });
 const sequencePolicy = reactive({
-  tenantPrefix: "TEN",
+  tenantPrefix: "TNT",
   orderPrefix: "ORD",
   resetCycle: "DAILY",
   sequenceLength: 6
@@ -205,7 +205,7 @@ const sectionItems = [
   { key: "security", label: "安全策略", description: "统一密码复杂度、会话时长和多因子基线。" },
   { key: "locale", label: "语言字典", description: "管理国际化入口语言、回退语言和缓存周期。" },
   { key: "sequence", label: "序列规则", description: "约束租户编码、订单号和编号重置周期。" },
-  { key: "registry", label: "配置注册表", description: "维护参数分组、键名和值类型台账。" },
+  { key: "registry", label: "系统参数", description: "维护参数分组、键名和值类型台账。" },
   { key: "sessions", label: "在线会话", description: "实时监控当前租户活跃会话、登录终端与有效期，支持一键强退治理。" },
   { key: "infra", label: "运维监控", description: "Redis 缓存大屏、慢 SQL 智能诊断与 JVM 运行时监控台账。" },
   { key: "trash", label: "数据回收站", description: "核心业务逻辑软删除记录归集、一键无损自愈还原与物理销毁。" }

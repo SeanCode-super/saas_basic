@@ -139,13 +139,20 @@ function getTagType(field: DynamicFieldItem, value: unknown): "primary" | "succe
   return "primary";
 }
 
-// Find status field if exists
-const statusField = computed(() => {
+// Find explicit status field first (before falling back to any select field)
+const explicitStatusField = computed(() => {
   return fields.value.find((f) =>
-    f.fieldCode.includes("status") ||
-    f.fieldName.includes("状态") ||
-    (f.componentType === "select" && f.optionsJson)
+    f.fieldCode.toLowerCase().includes("status") ||
+    f.fieldCode.toLowerCase().includes("state") ||
+    f.fieldName.includes("状态")
   ) || null;
+});
+
+// Quick-filter select field (prefer explicit status, else first select with options)
+const statusField = computed(() => {
+  return explicitStatusField.value ||
+    fields.value.find((f) => f.componentType === "select" && f.optionsJson) ||
+    null;
 });
 
 // Find main numeric/amount field if exists
@@ -157,6 +164,13 @@ const numericField = computed(() => {
     f.fieldCode.includes("amount") ||
     f.fieldCode.includes("cost")
   ) || null;
+});
+
+const isCurrencyField = computed(() => {
+  if (!numericField.value) return false;
+  const sig = `${numericField.value.fieldCode || ""} ${numericField.value.fieldName || ""}`;
+  return /(price|amount|value|cost|money|fee|budget|原值|金额|价格|费用|预算|元)/i.test(sig)
+    && !/(count|qty|num|people|attend|人数|数量|件数|次数)/i.test(sig);
 });
 
 // Category field if exists
@@ -171,21 +185,23 @@ const categoryField = computed(() => {
 // KPI Calculations
 const kpiStats = computed(() => {
   const totalCount = total.value;
-  // Calculate total amount if numericField exists
   let totalAmount = 0;
   let activeCount = 0;
   let warningCount = 0;
+  const sf = explicitStatusField.value;
 
   for (const r of records.value) {
     if (numericField.value) {
       const val = Number(r[numericField.value.fieldCode]);
       if (!isNaN(val)) totalAmount += val;
     }
-    if (statusField.value) {
-      const sVal = String(r[statusField.value.fieldCode] || "");
-      if (sVal.includes("在用") || sVal.includes("完成") || sVal.includes("通过") || sVal.includes("IN_USE") || sVal.includes("CONFIRMED")) {
+    if (sf) {
+      const rawVal = String(r[sf.fieldCode] ?? "");
+      const labelVal = getOptionLabel(sf, r[sf.fieldCode]) || "";
+      const combined = `${rawVal} ${labelVal}`.toUpperCase();
+      if (/(在用|正常|完成|通过|已批准|已确认|已发放|有效|IN_USE|ACTIVE|NORMAL|CONFIRMED|APPROVED|DONE|COMPLETED|PASSED)/.test(combined)) {
         activeCount++;
-      } else if (sVal.includes("待") || sVal.includes("闲置") || sVal.includes("修") || sVal.includes("报废") || sVal.includes("IDLE") || sVal.includes("MAINTENANCE")) {
+      } else if (/(待|闲置|维修|送修|报废|异常|停用|驳回|取消|预警|IDLE|MAINTENANCE|REPAIR|PENDING|WARNING|DISABLED|REJECTED|SCRAPPED)/.test(combined)) {
         warningCount++;
       }
     }
@@ -653,15 +669,15 @@ onMounted(() => {
             </div>
             <div class="kpi-info">
               <div class="kpi-label">{{ numericField ? numericField.fieldName + '总计' : '核心指标规模' }}</div>
-              <div class="kpi-val">
+              <div class="kpi-val re-tabular">
                 <template v-if="numericField">
-                  ¥ {{ kpiStats.totalAmount.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 }) }}
+                  <template v-if="isCurrencyField">¥ </template>{{ kpiStats.totalAmount.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 }) }}
                 </template>
                 <template v-else>
-                  100 <span class="kpi-unit">%</span>
+                  {{ kpiStats.totalCount }} <span class="kpi-unit">条</span>
                 </template>
               </div>
-              <div class="kpi-sub">资产原值与资金体量</div>
+              <div class="kpi-sub">{{ isCurrencyField ? "当前页金额累计汇总" : numericField ? "当前页数量累计汇总" : "当前业务台账规模" }}</div>
             </div>
           </div>
         </el-col>
@@ -673,9 +689,9 @@ onMounted(() => {
               <el-icon><CircleCheck /></el-icon>
             </div>
             <div class="kpi-info">
-              <div class="kpi-label">正常运转 / 在用</div>
-              <div class="kpi-val">{{ kpiStats.activeCount }} <span class="kpi-unit">件</span></div>
-              <div class="kpi-sub">在网运转占比 {{ kpiStats.activeRate }}%</div>
+              <div class="kpi-label">正常 / 已生效</div>
+              <div class="kpi-val re-tabular">{{ kpiStats.activeCount }} <span class="kpi-unit">条</span></div>
+              <div class="kpi-sub">占当前页比例 {{ kpiStats.activeRate }}%</div>
             </div>
           </div>
         </el-col>
@@ -687,9 +703,9 @@ onMounted(() => {
               <el-icon><WarningFilled /></el-icon>
             </div>
             <div class="kpi-info">
-              <div class="kpi-label">闲置 / 待办预警</div>
-              <div class="kpi-val">{{ kpiStats.warningCount }} <span class="kpi-unit">项</span></div>
-              <div class="kpi-sub">需调度或维保处置</div>
+              <div class="kpi-label">待处理 / 异常</div>
+              <div class="kpi-val re-tabular">{{ kpiStats.warningCount }} <span class="kpi-unit">项</span></div>
+              <div class="kpi-sub">需跟进或流转处置</div>
             </div>
           </div>
         </el-col>
@@ -712,9 +728,9 @@ onMounted(() => {
             </el-radio-group>
           </div>
 
-          <!-- 快捷状态分类筛选 (仅在表格模式显示) -->
+          <!-- 快捷分类筛选 (仅在表格模式显示) -->
           <div v-if="viewMode === 'table' && statusOptions.length > 0" class="quick-status-pills">
-            <span class="pills-label">状态筛选：</span>
+            <span class="pills-label">{{ statusField ? `${statusField.fieldName}筛选：` : "快捷筛选：" }}</span>
             <el-check-tag
               :checked="activeStatusFilter === 'ALL'"
               @change="activeStatusFilter = 'ALL'"

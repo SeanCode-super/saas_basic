@@ -3,12 +3,14 @@
 <mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReCockpitMapper">
 
   <sql id="oppScope">
-    AND (#{all} OR o.owner_user_id=#{actor}
+    AND (#{all}
+      <if test="actor != null"> OR o.owner_user_id=#{actor}</if>
       <if test="depts != null and !depts.isEmpty()"> OR o.dept_id IN <foreach collection="depts" item="d" open="(" close=")" separator=",">#{d}</foreach></if>)
   </sql>
 
   <sql id="orderScope">
-    AND (#{all} OR ord.owner_user_id=#{actor}
+    AND (#{all}
+      <if test="actor != null"> OR ord.owner_user_id=#{actor}</if>
       <if test="depts != null and !depts.isEmpty()"> OR ord.owner_dept_id IN <foreach collection="depts" item="d" open="(" close=")" separator=",">#{d}</foreach></if>)
   </sql>
 
@@ -141,12 +143,12 @@
   <select id="queryProjectSellThrough" resultType="java.util.LinkedHashMap">
     SELECT p.id projectId, p.project_name projectName, p.city city, p.sale_status saleStatus,
       COUNT(u.id) totalUnits,
-      SUM(CASE WHEN u.unit_status='FOR_SALE' THEN 1 ELSE 0 END) forSaleUnits,
+      SUM(CASE WHEN u.unit_status IN ('AVAILABLE','FOR_SALE') THEN 1 ELSE 0 END) forSaleUnits,
       SUM(CASE WHEN u.unit_status IN ('HELD','SUBSCRIBED') THEN 1 ELSE 0 END) heldUnits,
       SUM(CASE WHEN u.unit_status='SIGNED' THEN 1 ELSE 0 END) signedUnits,
       COALESCE(SUM(u.total_price),0) totalValue,
       COALESCE(SUM(CASE WHEN u.unit_status='SIGNED' THEN u.total_price ELSE 0 END),0) soldValue,
-      SUM(CASE WHEN u.unit_status='FOR_SALE' AND (u.last_verified_at IS NULL OR u.last_verified_at &lt; DATE_SUB(NOW(), INTERVAL COALESCE(p.inventory_freshness_hours,72) HOUR)) THEN 1 ELSE 0 END) staleUnits
+      SUM(CASE WHEN u.unit_status IN ('AVAILABLE','FOR_SALE') AND (u.last_verified_at IS NULL OR u.last_verified_at &lt; DATE_SUB(NOW(), INTERVAL COALESCE(p.inventory_freshness_hours,72) HOUR)) THEN 1 ELSE 0 END) staleUnits
     FROM biz_re_project p
     LEFT JOIN biz_re_unit u ON u.project_id=p.id AND u.tenant_id=p.tenant_id AND u.deleted=0
     WHERE p.tenant_id=#{tenant} AND p.deleted=0

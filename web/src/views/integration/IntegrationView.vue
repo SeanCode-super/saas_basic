@@ -78,9 +78,9 @@ const sectionItems = [
   { key: "callback", label: "回调策略", description: "统一签名、重试、去重和死信队列策略。" },
   { key: "health", label: "健康检测", description: "监控连接可达性、异常补偿和平台健康信号。" },
   { key: "registry", label: "接入台账", description: "查看并管理数据源与接入对象台账。" },
-  { key: "message", label: "消息网关", description: "多渠道短信、邮件与群机器人统一分发及审计。" },
-  { key: "openapp", label: "开放平台", description: "企业外部应用接入、凭证托管与签名鉴权网关。" },
-  { key: "pay", label: "统一支付", description: "聚合微信支付、支付宝与沙箱收银台对账。" }
+  { key: "message", label: "消息与通知中心", description: "多渠道短信、邮件与群机器人统一分发及审计。" },
+  { key: "openapp", label: "企业开放平台", description: "企业外部应用接入、凭证托管与签名鉴权网关。" },
+  { key: "pay", label: "聚合支付中心", description: "聚合微信支付、支付宝与沙箱收银台对账。" }
 ];
 
 const { activeSection } = useModuleSection(sectionItems, {

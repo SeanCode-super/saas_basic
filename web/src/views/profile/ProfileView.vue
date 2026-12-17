@@ -42,6 +42,7 @@ import {
   type UserProfileData
 } from "@/api/modules/profile";
 import { useAuthStore } from "@/stores/modules/auth";
+import { formatDateTime as formatDateTimeStd, formatEnumLabel } from "@/utils/display-format";
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -115,6 +116,15 @@ const userTypeLabel = computed(() => {
   if (t === "TENANT_USER") return "企业成员";
   if (t === "STAFF") return "内部员工";
   return t || "普通用户";
+});
+
+const displayLastLoginAt = computed(() => {
+  const raw = profile.value?.lastLoginAt;
+  const latestLog = (profile.value?.recentLogs || []).find((item) => item?.success && item?.occurredAt);
+  if (latestLog?.occurredAt && (!raw || String(latestLog.occurredAt) > String(raw))) {
+    return latestLog.occurredAt;
+  }
+  return raw;
 });
 
 const sensitiveContactChanged = computed(() => {
@@ -460,7 +470,8 @@ function summarizeUserAgent(ua?: string): string {
 
 function formatDateTime(val?: string | null) {
   if (!val) return "--";
-  return val.replace("T", " ").slice(0, 19);
+  const formatted = formatDateTimeStd(val);
+  return formatted === "-" ? "--" : formatted;
 }
 
 onMounted(() => {
@@ -509,7 +520,9 @@ onMounted(() => {
             </div>
             <div class="hero-identity">
               <h3 class="nickname">{{ profile?.nickname || profile?.username || "--" }}</h3>
-              <p class="account-meta">账号：@{{ profile?.username }} · 编码 {{ profile?.userCode || `#${profile?.id}` }}</p>
+              <p class="account-meta">
+                账号：{{ profile?.username }} · {{ profile?.userCode ? formatEnumLabel(profile.userCode) : `编号 #${profile?.id}` }}
+              </p>
               <div class="badge-row">
                 <el-tag size="small" type="primary" effect="light">{{ userTypeLabel }}</el-tag>
                 <el-tag size="small" :type="profile?.status === 'ENABLED' ? 'success' : 'danger'" effect="plain">
@@ -573,7 +586,7 @@ onMounted(() => {
             </div>
             <div class="kv-row">
               <span class="kv-k">最近登录</span>
-              <span class="kv-v">{{ formatDateTime(profile?.lastLoginAt) }} ({{ profile?.lastLoginIp || '--' }})</span>
+              <span class="kv-v">{{ formatDateTime(displayLastLoginAt) }} ({{ profile?.lastLoginIp || '--' }})</span>
             </div>
             <div class="kv-row">
               <span class="kv-k">拥有角色</span>
@@ -587,7 +600,7 @@ onMounted(() => {
       </aside>
 
       <!-- 右侧：多标签工作台 -->
-      <main class="profile-main">
+      <section class="profile-main">
         <div class="glass-panel workbench-panel">
           <el-tabs v-model="activeTab" class="profile-tabs">
             <!-- Tab 1: 基本与扩展资料 -->
@@ -668,8 +681,8 @@ onMounted(() => {
                   <el-col :span="12">
                     <el-form-item label="默认界面语言">
                       <el-select v-model="basicForm.locale" style="width: 100%">
-                        <el-option label="简体中文 (zh-CN)" value="zh-CN" />
-                        <el-option label="English (en-US)" value="en-US" />
+                        <el-option label="简体中文" value="zh-CN" />
+                        <el-option label="English" value="en-US" />
                       </el-select>
                     </el-form-item>
                   </el-col>
@@ -720,7 +733,7 @@ onMounted(() => {
                     <el-descriptions-item label="所属部门">{{ profile.employeeInfo.deptFullPath || profile.employeeInfo.deptName || '--' }}</el-descriptions-item>
                     <el-descriptions-item label="主岗位">{{ profile.employeeInfo.positionName || '--' }}</el-descriptions-item>
                     <el-descriptions-item label="入职日期">{{ profile.employeeInfo.hireDate || '--' }}</el-descriptions-item>
-                    <el-descriptions-item label="在职状态">{{ profile.employeeInfo.employeeStatus || '--' }}</el-descriptions-item>
+                    <el-descriptions-item label="在职状态">{{ formatEnumLabel(profile.employeeInfo.employeeStatus) || '--' }}</el-descriptions-item>
                   </el-descriptions>
                 </div>
                 <el-empty v-else description="当前账号尚未关联内部员工档案" :image-size="60" />
@@ -764,7 +777,7 @@ onMounted(() => {
                     <el-table-column prop="scopeName" label="数据范围策略" min-width="160" />
                     <el-table-column prop="scopeType" label="范围类型" width="160">
                       <template #default="{ row }">
-                        <el-tag size="small" effect="plain">{{ row.scopeType }}</el-tag>
+                        <el-tag size="small" effect="plain">{{ formatEnumLabel(row.scopeType) }}</el-tag>
                       </template>
                     </el-table-column>
                   </el-table>
@@ -783,17 +796,17 @@ onMounted(() => {
                   <el-col :span="12">
                     <el-form-item label="控制台导航布局">
                       <el-select v-model="prefForm.layoutMode" style="width: 100%">
-                        <el-option label="全顶部横向模式 (Full Top)" value="top" />
-                        <el-option label="顶层主域置顶模式 (Mix)" value="mix" />
-                        <el-option label="左侧多级折叠树模式 (Side)" value="side" />
+                        <el-option label="全顶部横向导航" value="top" />
+                        <el-option label="顶层主域置顶导航" value="mix" />
+                        <el-option label="左侧多级折叠导航" value="side" />
                       </el-select>
                     </el-form-item>
                   </el-col>
                   <el-col :span="12">
                     <el-form-item label="侧边栏视觉风格">
                       <el-select v-model="prefForm.railTheme" style="width: 100%">
-                        <el-option label="极简雅白通透 (Light)" value="light" />
-                        <el-option label="深钛金灰暗色 (Dark)" value="dark" />
+                        <el-option label="极简雅白通透" value="light" />
+                        <el-option label="深钛金灰暗色" value="dark" />
                       </el-select>
                     </el-form-item>
                   </el-col>
@@ -803,8 +816,8 @@ onMounted(() => {
                   <el-col :span="12">
                     <el-form-item label="偏好语言">
                       <el-select v-model="prefForm.locale" style="width: 100%">
-                        <el-option label="简体中文 (zh-CN)" value="zh-CN" />
-                        <el-option label="English (en-US)" value="en-US" />
+                        <el-option label="简体中文" value="zh-CN" />
+                        <el-option label="English" value="en-US" />
                       </el-select>
                     </el-form-item>
                   </el-col>
@@ -860,14 +873,14 @@ onMounted(() => {
                     </el-tag>
                   </div>
                   <p class="sub-hint">
-                    上次修改时间：{{ formatDateTime(profile?.passwordChangedAt) }} · 租户策略有效期 {{ profile?.passwordMaxAgeDays || 90 }} 天
+                    上次修改时间：{{ formatDateTime(profile?.passwordChangedAt) }} · 租户策略有效期 {{ profile?.passwordMaxAgeDays === 0 ? '永不过期' : `${profile?.passwordMaxAgeDays || 90} 天` }}
                   </p>
                   <el-form
                     ref="passwordFormRef"
                     :model="passwordForm"
                     :rules="passwordRules"
                     label-position="top"
-                    style="max-width: 480px"
+                    style="max-width: 560px"
                   >
                     <el-form-item label="当前密码" prop="oldPassword">
                       <el-input v-model="passwordForm.oldPassword" type="password" show-password />
@@ -917,7 +930,9 @@ onMounted(() => {
 
                   <div v-if="profile?.identities?.length" style="margin-top: 14px">
                     <el-table :data="profile.identities" border size="small" style="width: 100%">
-                      <el-table-column prop="identityType" label="身份渠道" width="130" />
+                      <el-table-column prop="identityType" label="身份渠道" width="130">
+                        <template #default="{ row }">{{ formatEnumLabel(row.identityType) }}</template>
+                      </el-table-column>
                       <el-table-column prop="identifier" label="绑定账号标识" min-width="160" />
                       <el-table-column label="核验状态" width="110">
                         <template #default="{ row }">
@@ -1003,7 +1018,7 @@ onMounted(() => {
             </el-tab-pane>
           </el-tabs>
         </div>
-      </main>
+      </section>
     </div>
   </ControlSurface>
 </template>
@@ -1117,10 +1132,10 @@ onMounted(() => {
 
 .bio-quote {
   margin: 12px 0 0;
-  padding: 8px 12px;
+  padding: 10px 12px;
   background: #f8fafc;
-  border-left: 3px solid #3b82f6;
-  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
   font-size: 12.5px;
   color: #334155;
   line-height: 1.5;

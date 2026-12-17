@@ -3,19 +3,21 @@
 <mapper namespace="com.saasbasics.platform.modules.scheduler.mapper.JobLogMapper">
     <select id="selectLogList" resultType="com.saasbasics.platform.modules.scheduler.dto.JobLogResponse">
         SELECT
-          id,
-          tenant_id AS tenantId,
-          job_id AS jobId,
-          execution_no AS executionNo,
-          executor_id AS executorId,
-          started_at AS startedAt,
-          finished_at AS finishedAt,
-          run_status AS runStatus,
-          success,
-          retry_count AS retryCount,
-          error_message AS errorMessage,
-          trace_id AS traceId
-        FROM sched_job_log
-        ORDER BY id DESC
+          l.id,
+          l.tenant_id AS tenantId,
+          l.job_id AS jobId,
+          j.job_name AS jobName,
+          l.execution_no AS executionNo,
+          l.executor_id AS executorId,
+          l.started_at AS startedAt,
+          l.finished_at AS finishedAt,
+          l.run_status AS runStatus,
+          l.success,
+          l.retry_count AS retryCount,
+          l.error_message AS errorMessage,
+          l.trace_id AS traceId
+        FROM sched_job_log l
+        LEFT JOIN sched_job j ON j.id = l.job_id
+        ORDER BY l.id DESC
     </select>
 </mapper>

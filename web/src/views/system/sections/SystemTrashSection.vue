@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { formatEntityTableName } from "@/utils/display-format";
 import { ElMessage, ElMessageBox, ElNotification } from "element-plus";
 import {
   Delete,
@@ -253,9 +254,9 @@ onMounted(() => {
           </template>
         </el-table-column>
 
-        <el-table-column prop="tableName" label="物理表" min-width="108" show-overflow-tooltip>
+        <el-table-column prop="tableName" label="业务类型" min-width="112" show-overflow-tooltip>
           <template #default="{ row }">
-            <span class="table-name-mono">{{ row.tableName }}</span>
+            <span class="table-name-mono">{{ formatEntityTableName(row.tableName) }}</span>
           </template>
         </el-table-column>
 

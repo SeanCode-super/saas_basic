@@ -726,7 +726,7 @@ onUnmounted(() => {
       <header class="re-screen-head">
         <div class="re-screen-head__left">
           <div class="re-screen-nav-actions">
-            <button type="button" class="re-ghost-btn" @click="router.push('/apps/real_estate/team/roster')">
+            <button type="button" class="re-ghost-btn" @click="router.push('/dashboard')">
               <el-icon><ArrowLeft /></el-icon>
               <span>返回控制台</span>
             </button>
@@ -1993,14 +1993,7 @@ onUnmounted(() => {
 }
 
 .re-kpi-card::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2.5px;
-  background: var(--card-accent, #38bdf8);
-  opacity: 0.9;
+  display: none;
 }
 
 .re-kpi-card:hover {

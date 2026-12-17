@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
+import { formatDateTime, maskPhone } from "@/utils/display-format";
 import ReTablePager from "./components/ReTablePager.vue";
 import {
   createReOpportunityFiling,
@@ -178,7 +179,7 @@ onMounted(() => {
       <el-table-column label="报备楼盘与对接人" min-width="155" show-overflow-tooltip>
         <template #default="{ row }">
           <div class="cell-main">{{ row.projectName }}</div>
-          <div class="cell-sub">对接：{{ row.filingContactName || "-" }} {{ row.filingContactPhone || "" }}</div>
+          <div class="cell-sub">对接：{{ row.filingContactName || "-" }} {{ row.filingContactPhone ? maskPhone(row.filingContactPhone) : "" }}</div>
         </template>
       </el-table-column>
       <el-table-column label="客户信息" min-width="120" show-overflow-tooltip>
@@ -190,12 +191,12 @@ onMounted(() => {
       <el-table-column label="渠道顾问" width="112" show-overflow-tooltip>
         <template #default="{ row }">
           <div class="cell-main">{{ row.advisorName || "-" }}</div>
-          <div class="cell-sub">{{ row.advisorPhone || "" }}</div>
+          <div class="cell-sub">{{ row.advisorPhone ? maskPhone(row.advisorPhone) : "" }}</div>
         </template>
       </el-table-column>
       <el-table-column label="预计到访" width="124">
         <template #default="{ row }">
-          <span>{{ row.expectedVisitAt ? String(row.expectedVisitAt).replace("T", " ").slice(0, 16) : "-" }}</span>
+          <span class="re-tabular">{{ formatDateTime(row.expectedVisitAt, false) }}</span>
         </template>
       </el-table-column>
       <el-table-column label="保护期状态" width="152">
@@ -203,7 +204,7 @@ onMounted(() => {
           <el-tag :type="tagType(row.effectiveStatus)" size="small">
             {{ row.statusLabel }} · {{ row.countdownText }}
           </el-tag>
-          <div class="cell-sub" style="margin-top: 4px">至 {{ row.expiresAt ? String(row.expiresAt).replace("T", " ").slice(5, 16) : "-" }}</div>
+          <div class="cell-sub" style="margin-top: 4px">至 {{ formatDateTime(row.expiresAt, false).slice(5) }}</div>
         </template>
       </el-table-column>
       <el-table-column label="操作" width="186" align="center">

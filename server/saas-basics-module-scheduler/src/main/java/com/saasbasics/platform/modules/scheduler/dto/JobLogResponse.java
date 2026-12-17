@@ -6,6 +6,7 @@ public record JobLogResponse(
         Long id,
         Long tenantId,
         Long jobId,
+        String jobName,
         String executionNo,
         Long executorId,
         LocalDateTime startedAt,

@@ -406,7 +406,7 @@ onBeforeUnmount(() => {
                 </div>
               </template>
               <el-table :data="pagedCoops" size="small" border>
-                <el-table-column prop="opportunityId" label="机会ID" width="80" />
+                <el-table-column prop="opportunityId" label="商机编号" width="96" />
                 <el-table-column prop="partnerDeptId" label="协作门店" width="90" />
                 <el-table-column prop="partnerSplitPct" label="合作分成%" width="95" />
                 <el-table-column label="状态" width="120"><template #default="{row}">{{statusLabels[row.coopStatus] || row.coopStatus}}</template></el-table-column>
@@ -496,7 +496,7 @@ onBeforeUnmount(() => {
               <template #header><strong>按月生成法人对账单</strong></template>
               <el-form inline :disabled="generating" @submit.prevent="handleGenerateBatches">
                 <el-form-item label="结算月"><el-date-picker v-model="batchForm.settlementMonth" type="month" value-format="YYYY-MM" :clearable="false" /></el-form-item>
-                <el-form-item label="批次号"><el-input v-model="batchForm.batchNo" maxlength="64"/></el-form-item>
+                <el-form-item label="批次号"><el-input v-model="batchForm.batchNo" maxlength="64" style="width: 240px"/></el-form-item>
                 <el-form-item><el-button type="primary" native-type="submit" :loading="generating">生成对账单</el-button></el-form-item>
               </el-form>
               <el-alert v-if="batchError" :title="batchError" type="error" :closable="false"/>
@@ -533,7 +533,7 @@ onBeforeUnmount(() => {
               </el-radio-group>
               <el-button size="small" @click="downloadLegacyTemplate">下载模板 CSV</el-button>
               <el-upload :show-file-list="false" accept=".csv,.tsv,.txt" :before-upload="handleLegacyCsvUpload">
-                <el-button size="small" type="primary" plain>上传 CSV 文件</el-button>
+                <span class="el-button el-button--primary el-button--small is-plain">上传 CSV 文件</span>
               </el-upload>
             </div>
             <div class="re-toolbar">

@@ -105,7 +105,7 @@ async function handleGenerateBlueprint() {
     const res = await designAiApp(promptText.value.trim(), selectedAiModel.value);
     if (res.data) {
       designResult.value = res.data;
-      ElMessage.success("🎉 AI 架构设计完成！请核对下方字段与预览");
+      ElMessage.success("AI 架构设计完成，请核对下方字段与预览");
     }
   } catch (err: unknown) {
     ElMessage.error(err instanceof Error ? err.message : "AI 蓝图生成失败");

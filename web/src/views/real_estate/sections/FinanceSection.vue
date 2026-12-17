@@ -474,7 +474,7 @@ onMounted(initData);
         <el-select v-if="!handle || ['receipts','expenses','adjustments','schemes'].includes(page)" @change="loadFinanceData" v-model="selectedProjectId" clearable placeholder="全部项目口径" style="width: 190px">
           <el-option v-for="p in store.projects" :key="p.id" :label="p.projectName" :value="p.id" />
         </el-select>
-        <ReBuyerDocuments v-if="viewMode==='FINANCE_SETTLEMENT'"/>
+        <!-- 财务与佣金页签不再挂载无关的合同买受人材料按钮 -->
         <el-select v-if="overview" v-model="overviewCurrency" aria-label="经营账币种" @change="loadFinanceData" style="width:125px"><el-option label="人民币 CNY" value="CNY"/><el-option label="港币 HKD" value="HKD"/><el-option label="美元 USD" value="USD"/></el-select>
         <el-button v-if="page==='receipts' && recordId" @click="router.push('/apps/real_estate/funds/receipts')">查看全部收款</el-button>
         <el-button v-else-if="viewMode==='FINANCE_SETTLEMENT' && showTab('receipt','cashier') && financeTab==='receipt'" type="primary" @click="openReceipt()">登记收款</el-button>
@@ -599,39 +599,39 @@ onMounted(initData);
         </el-tab-pane>
 
         <el-tab-pane v-if="showTab('adjust','commission_adjust')" label="退房冲回与跨期调账" name="adjust">
-          <el-row :gutter="12">
+          <el-row :gutter="12" class="re-equal-cards">
             <el-col :xs="24" :lg="8">
-              <el-card shadow="never">
+              <el-card shadow="never" class="re-adjust-card">
                 <template #header><strong>退房佣金全链冲回</strong></template>
-                <el-form label-width="90px" size="small">
+                <el-form label-width="90px" size="small" class="re-adjust-form">
                   <el-form-item label="成交单">
                     <ReFinanceOrderPicker v-model="clawbackForm.orderId" :options="orders" :project-id="selectedProjectId" @select="rememberOrder"/>
                   </el-form-item>
-                  <el-form-item label="冲回账期"><el-date-picker v-model="clawbackForm.settlementMonth" type="month" value-format="YYYY-MM" /></el-form-item>
+                  <el-form-item label="冲回账期"><el-date-picker v-model="clawbackForm.settlementMonth" type="month" value-format="YYYY-MM" style="width: 100%" /></el-form-item>
                   <el-form-item label="没收定金"><ReMoneyInput v-model="clawbackForm.forfeitedPenaltyAmount" /></el-form-item>
                   <el-form-item label="原因"><el-input v-model="clawbackForm.reason" /></el-form-item>
-                  <el-form-item><el-button type="danger" @click="submitClawback">执行冲回</el-button></el-form-item>
+                  <el-form-item class="re-adjust-submit"><el-button type="danger" @click="submitClawback">执行冲回</el-button></el-form-item>
                 </el-form>
               </el-card>
             </el-col>
             <el-col :xs="24" :lg="8">
-              <el-card shadow="never">
+              <el-card shadow="never" class="re-adjust-card">
                 <template #header><strong>跨期调佣冲正</strong></template>
-                <el-form label-width="90px" size="small">
-                  <el-form-item label="原佣金明细"><el-select v-model="crossPeriodForm.originalLedgerId" filterable placeholder="按明细号、账期或金额查找" no-data-text="当前范围内还没有已计提的佣金">
+                <el-form label-width="90px" size="small" class="re-adjust-form">
+                  <el-form-item label="原佣金明细"><el-select v-model="crossPeriodForm.originalLedgerId" filterable placeholder="按明细号、账期或金额查找" no-data-text="当前范围内还没有已计提的佣金" style="width: 100%">
                   <el-option v-for="l in ledgers" :key="l.id" :value="l.id" :label="'#'+l.id+' · '+l.settlementMonth+' · '+ledgerLabel(l.contributionRole)+' · '+ledgerMoney(l.commissionAmount,l.currency)"/>
                 </el-select></el-form-item>
-                  <el-form-item label="调整差额(元)"><el-input-number v-model="crossPeriodForm.deltaAmount" :precision="2" :controls="false" placeholder="调增填正数，调减填负数" /></el-form-item>
-                  <el-form-item label="入账月份"><el-date-picker v-model="crossPeriodForm.settlementMonth" type="month" value-format="YYYY-MM" /></el-form-item>
+                  <el-form-item label="调整差额(元)"><el-input-number v-model="crossPeriodForm.deltaAmount" :precision="2" :controls="false" placeholder="调增填正数，调减填负数" style="width: 100%" /></el-form-item>
+                  <el-form-item label="入账月份"><el-date-picker v-model="crossPeriodForm.settlementMonth" type="month" value-format="YYYY-MM" style="width: 100%" /></el-form-item>
                   <el-form-item label="调账原因"><el-input v-model="crossPeriodForm.reason" /></el-form-item>
-                  <el-form-item><el-button type="warning" @click="submitCrossPeriodAdjust">生成跨期调整单</el-button></el-form-item>
+                  <el-form-item class="re-adjust-submit"><el-button type="warning" @click="submitCrossPeriodAdjust">生成跨期调整单</el-button></el-form-item>
                 </el-form>
               </el-card>
             </el-col>
             <el-col :xs="24" :lg="8">
-              <el-card shadow="never">
+              <el-card shadow="never" class="re-adjust-card">
                 <template #header><strong>阶梯跳档退回转欠款</strong></template>
-                <el-form label-width="90px" size="small">
+                <el-form label-width="90px" size="small" class="re-adjust-form">
                   <el-form-item label="项目">
                     <el-select v-model="tierRollbackForm.projectId" style="width: 100%">
                       <el-option v-for="p in store.projects" :key="p.id" :label="p.projectName" :value="p.id" />
@@ -645,7 +645,7 @@ onMounted(initData);
                       <el-option v-for="id in rollbackBeneficiaries" :key="id" :label="store.teamUsers.find(u=>u.id===id)?.nickname || '员工 '+id" :value="id" />
                     </el-select>
                   </el-form-item>
-                  <el-form-item><el-button type="warning" @click="submitTierRollback">回算阶梯差额欠款</el-button></el-form-item>
+                  <el-form-item class="re-adjust-submit"><el-button type="warning" @click="submitTierRollback">回算阶梯差额欠款</el-button></el-form-item>
                 </el-form>
               </el-card>
             </el-col>
@@ -713,11 +713,11 @@ onMounted(initData);
             <el-form-item label="适用业态"><el-select v-model="schemeForm.productType"><el-option label="全部业态" value="ANY"/><el-option label="住宅" value="RESIDENTIAL"/><el-option label="车位" value="PARKING"/><el-option label="商铺" value="SHOP"/><el-option label="办公" value="OFFICE"/></el-select></el-form-item>
             <el-form-item label="方案名称"><el-input v-model="schemeForm.schemeName" /></el-form-item>
             <el-form-item label="总佣金率(%)"><el-input-number v-model="schemeForm.commissionRatePct" :step="0.1" :precision="2" /></el-form-item>
-            <el-form-item label="报备/带看/成交%">
-              <div class="re-toolbar">
-                <el-input-number v-model="schemeForm.developerSplitPct" :min="0" :max="100" />
-                <el-input-number v-model="schemeForm.visitSplitPct" :min="0" :max="100" />
-                <el-input-number v-model="schemeForm.closerSplitPct" :min="0" :max="100" />
+            <el-form-item label="拓客/带看/成交%">
+              <div class="re-split-inputs">
+                <el-input-number v-model="schemeForm.developerSplitPct" :min="0" :max="100" :controls="false" placeholder="拓客%" />
+                <el-input-number v-model="schemeForm.visitSplitPct" :min="0" :max="100" :controls="false" placeholder="带看%" />
+                <el-input-number v-model="schemeForm.closerSplitPct" :min="0" :max="100" :controls="false" placeholder="成交%" />
               </div>
             </el-form-item>
             <el-form-item><el-button type="primary" @click="submitScheme">保存佣金方案</el-button></el-form-item>
@@ -738,7 +738,7 @@ onMounted(initData);
 
     <el-card v-if="page==='disputes' || (viewMode==='MY_COMMISSIONS' && deficits.length)" shadow="never">
       <template #header><strong>退佣待抵扣明细</strong></template>
-      <el-table :data="pagedDeficits" size="small" empty-text="当前范围内暂无退佣欠款。已发佣金发生冲回后，可在此核对来源和待抵扣金额。">
+      <el-table :data="pagedDeficits" size="small" empty-text="当前范围内暂无退佣待抵扣记录">
         <el-table-column v-if="viewMode!=='MY_COMMISSIONS'" prop="beneficiaryUserId" label="受益人编号"/>
         <el-table-column prop="orderId" label="原成交单编号"/><el-table-column prop="settlementMonth" label="账期"/>
         <el-table-column prop="triggerReason" label="产生原因"/><el-table-column prop="deficitAmount" label="退佣金额"/>
@@ -875,5 +875,48 @@ onMounted(initData);
 .re-muted {
   color: #64748b;
   font-size: 13px;
+}
+
+.re-equal-cards {
+  align-items: stretch;
+  margin-bottom: 16px;
+}
+
+.re-equal-cards > .el-col {
+  display: flex;
+}
+
+.re-adjust-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.re-adjust-card :deep(.el-card__body) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.re-adjust-form {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.re-adjust-submit {
+  margin-top: auto;
+  margin-bottom: 0;
+}
+
+.re-split-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.re-split-inputs :deep(.el-input-number) {
+  width: 100%;
 }
 </style>

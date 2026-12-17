@@ -7,15 +7,24 @@
 
 export function formatDateTime(value?: string | number | Date | null, withSeconds = true): string {
   if (value === undefined || value === null || value === "") return "-";
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) return "-";
+  const formatLocalDate = (d: Date) => {
     const pad = (n: number) => String(n).padStart(2, "0");
-    const base = `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())} ${pad(value.getHours())}:${pad(value.getMinutes())}`;
-    return withSeconds ? `${base}:${pad(value.getSeconds())}` : base;
+    const base = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return withSeconds ? `${base}:${pad(d.getSeconds())}` : base;
+  };
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? "-" : formatLocalDate(value);
   }
   const raw = String(value).trim();
   if (!raw) return "-";
-  const normalized = raw.replace("T", " ").replace(/(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/, "");
+  // 若带显式时区后缀（如 Z 或 +00:00 / +08:00），按浏览器本地时区转换，避免 8 小时 UTC 偏移
+  if (/(Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
+    const parsed = new Date(raw);
+    if (!Number.isNaN(parsed.getTime())) {
+      return formatLocalDate(parsed);
+    }
+  }
+  const normalized = raw.replace("T", " ").replace(/\.\d+$/, "");
   return withSeconds ? normalized.slice(0, 19) : normalized.slice(0, 16);
 }
 
@@ -206,8 +215,107 @@ const COMMON_ENUM_LABELS: Record<string, string> = {
   STANDARD: "标准版",
   PROFESSIONAL: "专业版",
   ENTERPRISE: "企业版",
-  SUPREME: "旗舰版"
+  SUPREME: "旗舰版",
+
+  // 扩展枚举（工作流 / 审计 / 权限 / 文件 / 房产 / AI）
+  LEAVE: "请假申请",
+  EXPENSE: "费用报销",
+  URGENT: "紧急",
+  NORMAL: "普通",
+  MODIFIED: "已变更",
+  ADDED: "已新增",
+  REMOVED: "已移除",
+  USER_AVATAR: "用户头像",
+  EXPORT: "数据导出",
+  DYNAMIC: "动态业务",
+  ORGANIZATION: "组织与成员",
+  ALL: "全部数据",
+  SELF: "仅本人数据",
+  DEPT: "本部门数据",
+  DEPT_AND_SUB: "本部门及下级",
+  CUSTOM: "自定义部门",
+  PLATFORM_ADMIN: "平台管理员",
+  OPENAI_COMPATIBLE: "OpenAI 兼容接口",
+  RAG_RULE_ANALYTICS: "知识库规则诊断",
+  RULE_BRUTE_FORCE: "暴力破解防护",
+  RULE_EXPORT_BURST: "高频敏感导出预警",
+  RULE_PRIV_ESCALATION: "越权提权检测",
+  RULE_GEO_ANOMALY: "异地异常登录检测",
+  AI_DEAL_COPILOT: "AI 谈单分析",
+  UPDATE_OPPORTUNITY: "更新客户商机",
+  OPPORTUNITY_DROP_TO_POOL: "商机退回公海",
+  LEAD_DISPATCH: "客资线索分配",
+  UNIT_CREATE: "录入房源",
+  PROJECT_UPSERT: "维护项目资料",
+  RE_OPPORTUNITY: "客户商机",
+  RE_UNIT: "在售房源",
+  RE_PROJECT: "在售项目",
+  STARTEVENT: "流程起点",
+  USERTASK: "人工审批节点",
+  SEQUENCEFLOW: "流转连线",
+  ENDEVENT: "流程结束",
+  EXCLUSIVEGATEWAY: "条件分支网关"
 };
+
+const ENTITY_TABLE_LABELS: Record<string, string> = {
+  iam_role: "角色档案",
+  iam_user: "用户账号",
+  iam_department: "组织部门",
+  iam_employee: "员工档案",
+  iam_position: "岗位体系",
+  iam_menu: "菜单资源",
+  iam_role_api: "角色接口权限",
+  wf_process_instance: "审批单据",
+  wf_process_definition: "审批流程模版",
+  sys_dict_type: "数据字典",
+  sys_config: "系统参数",
+  biz_re_work_plan: "工作计划",
+  biz_re_opportunity: "购房商机",
+  biz_re_project: "在售项目",
+  biz_re_unit: "房源销控",
+  plat_tenant: "企业租户",
+  plat_tenant_app: "应用订阅",
+  nl2sql_query: "智能取数查询",
+  organizationentity: "组织架构",
+  role_user: "成员角色分配",
+  re_opportunity: "购房商机",
+  re_unit: "在售房源",
+  re_project: "在售项目"
+};
+
+export function maskPhone(value?: string | null): string {
+  if (!value) return "-";
+  const raw = String(value).trim();
+  if (!raw) return "-";
+  return raw.replace(/\b(1[3-9]\d)\d{4}(\d{4})\b/g, "$1****$2");
+}
+
+export function formatUserDisplay(value?: string | null): string {
+  if (!value) return "-";
+  const raw = String(value).trim().replace(/^@/, "");
+  const lower = raw.toLowerCase();
+  if (lower === "admin") return "系统管理员";
+  if (lower === "scheduler") return "定时任务引擎";
+  if (lower === "lead_gateway") return "线索接入网关";
+  if (lower === "system") return "平台系统";
+  return raw;
+}
+
+export function formatEntityTableName(value?: string | null): string {
+  if (!value) return "-";
+  const raw = String(value).trim();
+  if (!raw) return "-";
+  const lower = raw.toLowerCase();
+  if (ENTITY_TABLE_LABELS[lower]) return ENTITY_TABLE_LABELS[lower];
+  // 处理 "OrganizationEntity: 01a27ea0-..." 或 "role_user: 22" 形式
+  const match = raw.match(/^([A-Za-z0-9_]+)\s*[:#]\s*(.+)$/);
+  if (match) {
+    const prefix = ENTITY_TABLE_LABELS[match[1].toLowerCase()] || formatEnumLabel(match[1]);
+    const idPart = match[2].length > 12 ? `${match[2].slice(0, 8)}…` : match[2];
+    return `${prefix} #${idPart}`;
+  }
+  return formatEnumLabel(raw);
+}
 
 export function formatEnumLabel(value?: unknown, customMap?: Record<string, string>): string {
   if (value === undefined || value === null || value === "") return "-";

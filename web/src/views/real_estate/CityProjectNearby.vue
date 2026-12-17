@@ -94,11 +94,11 @@ defineExpose({acceptPoint,reveal,reload:load});
       <form v-else @submit.prevent="save">
         <h4>{{ editing.row?'编辑周边地点':'新增周边地点' }}</h4>
         <label>地点名称<input v-model="form.name" required maxlength="128" placeholder="如街道、车站或学校的全名"></label>
-        <label>地点类型<select v-model="form.type"><option v-for="(name,key) in nearbyTypes" :key="key" :value="key">{{name}}</option></select></label>
+        <label>地点类型<el-select v-model="form.type" size="small" style="width: 100%"><el-option v-for="(name,key) in nearbyTypes" :key="key" :label="name" :value="key"/></el-select></label>
         <button type="button" class="nearby-button" :aria-pressed="picking" @click="emit('pick',!picking)">{{picking?'取消地图取点':'从地图选点'}}</button>
         <p v-if="picking" role="status" class="nearby-note">在左侧地图点击地点位置，经纬度会自动填入。</p>
         <div class="nearby-coordinates"><label>经度<input v-model="form.longitude" inputmode="decimal" required></label><label>纬度<input v-model="form.latitude" inputmode="decimal" required></label></div>
-        <label>坐标系<select v-model="form.system"><option v-for="s in ['WGS84','CGCS2000','GCJ02','BD09']" :key="s">{{s}}</option></select></label>
+        <label>坐标系<el-select v-model="form.system" size="small" style="width: 100%"><el-option v-for="s in ['WGS84','CGCS2000','GCJ02','BD09']" :key="s" :label="s" :value="s"/></el-select></label>
         <label v-if="form.type!=='ADVERSE'" class="nearby-check"><input v-model="form.adverse" type="checkbox">标为不利因素</label>
         <label>核验备注<textarea v-model="form.note" rows="2" maxlength="256"/></label>
         <div class="nearby-actions"><button type="submit" class="nearby-button primary" :disabled="busy">保存地点</button><button type="button" class="nearby-button" :disabled="busy" @click="cancel">取消</button></div>

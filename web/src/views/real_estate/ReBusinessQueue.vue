@@ -12,6 +12,7 @@ import ReGovernanceSettings from "./ReGovernanceSettings.vue";
 import ReMoneyInput from "./ReMoneyInput.vue";
 import ReFinanceOrderPicker from "./ReFinanceOrderPicker.vue";
 import ReTablePager from "./components/ReTablePager.vue";
+import { formatDateTime, formatEnumLabel, formatUserDisplay } from "@/utils/display-format";
 
 const props = defineProps<{source?: string; embedded?: boolean; projectId?:number; heading?:string}>();
 const {handle, recordId, route} = useReWorkPage();
@@ -136,13 +137,21 @@ function canRefund(row: WorkplaceRow) {
   return row.status === "CONFIRMED" && row.kind !== "DEVELOPER_ESCROW"
     && !["OFFSET","BARTER"].includes(String(row.channel)) && Number(row.refundable) > 0;
 }
-function display(value: unknown) { return value == null ? "待补充" : statusLabels[String(value)] || String(value).replace(/^(\d{4}-\d{2}-\d{2})T/, "$1 "); }
+function display(value: unknown) {
+  if (value == null || value === "") return "待补充";
+  const raw = String(value).trim();
+  if (statusLabels[raw]) return statusLabels[raw];
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(raw)) return formatDateTime(raw);
+  if (/^[A-Z][A-Z0-9_]{1,}$/.test(raw)) return formatEnumLabel(raw);
+  return raw;
+}
 function cellValue(row:WorkplaceRow,column:string) {
   if(key.value==="funds/accounts" && column==="status") {
     if(row.status==="PAID")return "已收齐";
     if(row.status==="PENDING")return Number(row.received)>0 || Number(row.developerReceived)>0 ? "部分已收":"待收款";
   }
   if(key.value.startsWith("funds/") && !row[column] && ["paidAt","paymentVoucher","refundRoute","authorization"].includes(column)) return "—";
+  if(column==="employee") return formatUserDisplay(row[column] as string);
   return display(row[column]);
 }
 function columnTitle(column:string) {
@@ -335,8 +344,26 @@ defineExpose({ reload: load });
     <ReGovernanceSettings v-if="['settings/privacy','settings/integrations'].includes(key)" :section="key.split('/')[1]"/>
     <el-alert v-if="error" type="error" :title="error" :closable="false"/>
     <el-table v-else v-loading="loading" :data="rows" :empty-text="loading ? '正在读取台账…' : emptyText" row-key="id">
-      <el-table-column v-for="column in columns" :key="column" :label="columnTitle(column)" min-width="108" show-overflow-tooltip>
-        <template #default="{row}">{{ cellValue(row,column) }}</template>
+      <el-table-column
+        v-for="column in columns"
+        :key="column"
+        :prop="column"
+        :label="columnTitle(column)"
+        :sortable="['total','available','signed','saleableValue','absorption','opportunities','invited','accepted','attended','targetUnits','targetAmount','actualAmount','amount'].includes(column)"
+        min-width="108"
+        show-overflow-tooltip
+      >
+        <template #default="{row}">
+          <el-button
+            v-if="key==='analytics/inventory' && column==='project' && (row.projectId || row.id)"
+            link
+            type="primary"
+            @click="go('projects/inventory/' + (row.projectId || row.id))"
+          >
+            {{ cellValue(row,column) }}
+          </el-button>
+          <span v-else>{{ cellValue(row,column) }}</span>
+        </template>
       </el-table-column>
       <el-table-column v-if="['matching/waitlist','aftersales/mortgages','team/roster','team/pipeline','commissions/contributions','commissions/payments','analytics/ownership','oa/notices','oa/training','funds/accounts','funds/receipts','funds/invoices','funds/partners','visits/invitations','visits/records','customers/assignments','settings/offline'].includes(key)" label="办理" fixed="right" min-width="155">
         <template #default="{row}">

@@ -37,7 +37,7 @@ function handleReloadDict() {
 function handleExportHealthReport() {
   const report = {
     timestamp: new Date().toISOString(),
-    system: "SaaS Basics Enterprise Cloud",
+    system: "天枢协同云平台",
     jvm: { heapUsedMb: 1240, heapMaxMb: 4096, gcStatus: "G1GC Young Gen Healthy", threadCount: 128 },
     database: { pool: "HikariCP", activeConnections: 8, idleConnections: 24, maxPoolSize: 32, pingMs: 0.6 },
     cache: { provider: "Caffeine + Redis Hybrid", hitRate: "99.4%", totalKeys: 1420 },

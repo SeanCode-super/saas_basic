@@ -366,7 +366,7 @@ public class AuthService {
         if (captchaService != null) {
             captchaService.clearAuthRisk(loginIp);
         }
-        user.setLastLoginAt(authenticatedAtLocal);
+        user.setLastLoginAt(LocalDateTime.ofInstant(authenticatedAt, java.time.ZoneId.systemDefault()));
         user.setLastLoginIp(loginIp);
         userMapper.updateById(user);
         persistPasswordHistoryIfNeeded(user, passwordPolicy);

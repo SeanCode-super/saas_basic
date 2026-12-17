@@ -55,7 +55,7 @@ const subForm = reactive({
 });
 
 const successRatePercent = computed(() => {
-  if (webhookEvents.value.length === 0) return 100;
+  if (webhookEvents.value.length === 0) return null;
   const succeeded = webhookEvents.value.filter((e) => e.status === "SUCCESS").length;
   return Math.round((succeeded / webhookEvents.value.length) * 100);
 });
@@ -166,7 +166,7 @@ onMounted(() => {
         <div class="telemetry-item">
           <span class="telemetry-icon green"><el-icon><CircleCheck /></el-icon></span>
           <span class="telemetry-label">投递成功率</span>
-          <strong class="telemetry-val">{{ successRatePercent }}%</strong>
+          <strong class="telemetry-val">{{ successRatePercent == null ? "-" : `${successRatePercent}%` }}</strong>
         </div>
         <div class="telemetry-divider" />
         <div class="telemetry-item">

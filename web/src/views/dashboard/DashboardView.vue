@@ -245,19 +245,20 @@ async function loadPlatformLayer() {
     fetchJvmInfo()
   ]);
   gatewayLatencyMs.value = Math.round(performance.now() - t0);
-  if (tRes.status === "fulfilled") tenants.value = (tRes.value as any)?.records || [];
-  if (uRes.status === "fulfilled") users.value = (uRes.value as any)?.records || [];
+  const unwrapList = (val: unknown): any[] => (Array.isArray(val) ? val : (val as any)?.records || []);
+  if (tRes.status === "fulfilled") tenants.value = unwrapList(tRes.value);
+  if (uRes.status === "fulfilled") users.value = unwrapList(uRes.value);
   if (dRes.status === "fulfilled") {
     const countNodes = (arr: any[]): number =>
       arr.reduce((s, n) => s + 1 + (Array.isArray(n.children) ? countNodes(n.children) : 0), 0);
     deptNodeCount.value = countNodes(Array.isArray(dRes.value) ? dRes.value : []);
   }
-  if (logRes.status === "fulfilled") operationLogs.value = (logRes.value as any)?.records || [];
+  if (logRes.status === "fulfilled") operationLogs.value = unwrapList(logRes.value);
   if (mRes.status === "fulfilled") meteringSummary.value = mRes.value;
   if (qRes.status === "fulfilled") tenantQuotaOverview.value = qRes.value;
   if (bRes.status === "fulfilled") tenantBills.value = Array.isArray(bRes.value) ? bRes.value : [];
   if (aiMRes.status === "fulfilled") aiModels.value = Array.isArray(aiMRes.value) ? aiMRes.value : [];
-  if (aiRRes.status === "fulfilled") aiRuns.value = (aiRRes.value as any)?.records || [];
+  if (aiRRes.status === "fulfilled") aiRuns.value = unwrapList(aiRRes.value);
   if (jobRes.status === "fulfilled") schedulerJobs.value = Array.isArray(jobRes.value) ? jobRes.value : [];
   if (jvmRes.status === "fulfilled") jvmInfo.value = jvmRes.value;
 }

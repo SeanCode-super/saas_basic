@@ -1,7 +1,16 @@
 <script setup lang="ts">
+import { ref } from "vue";
 import { Upload } from "@element-plus/icons-vue";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
 import type { AppArtifactItem, AppServiceItem } from "@/api/modules/devops";
+import { formatDateTime } from "@/utils/display-format";
+
+const selectedFileName = ref("");
+function handleFilePick(evt: Event) {
+  const f = (evt.target as HTMLInputElement).files?.[0];
+  selectedFileName.value = f ? f.name : "";
+  emit("file-change", evt);
+}
 
 const props = defineProps<{
   visible: boolean;
@@ -30,11 +39,14 @@ const emit = defineEmits<{
     <div v-if="props.service" class="artifact-content">
       <el-card shadow="never" class="mb-4 upload-card">
         <div class="upload-title">
-          <el-icon color="#409eff"><Upload /></el-icon>
+          <el-icon color="#2563eb"><Upload /></el-icon>
           <span>手动上传新制品部署 (Jar / Zip)</span>
         </div>
         <div class="upload-row">
-          <input type="file" class="file-picker" @change="emit('file-change', $event)" />
+          <label class="el-button el-button--default is-plain" style="cursor: pointer; flex-shrink: 0">
+            {{ selectedFileName || "选择制品文件" }}
+            <input type="file" style="display: none" @change="handleFilePick" />
+          </label>
           <el-input
             :model-value="props.uploadRemark"
             placeholder="发布备注 (如: 修复审批流回退漏洞)"
@@ -66,7 +78,7 @@ const emit = defineEmits<{
             <div class="art-meta font-mono">
               <span>大小: {{ (art.fileSizeBytes / (1024 * 1024)).toFixed(2) }} MB</span>
               <span>MD5: {{ art.fileMd5.slice(0, 8) }}...</span>
-              <span>时间: {{ art.createdAt ? art.createdAt.replace("T", " ").slice(0, 19) : "-" }}</span>
+              <span>时间: {{ formatDateTime(art.createdAt) }}</span>
               <span v-if="art.remark" class="text-secondary">备注: {{ art.remark }}</span>
             </div>
           </div>

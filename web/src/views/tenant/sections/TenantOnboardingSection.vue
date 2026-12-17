@@ -10,6 +10,7 @@ import {
 import { fetchSystemConfigs, upsertSystemConfigByKey } from "@/api/modules/system";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
 import { useAuthStore } from "@/stores/modules/auth";
+import { maskPhone } from "@/utils/display-format";
 
 const props = defineProps<{
   runtimePolicy: {
@@ -84,7 +85,7 @@ const localPolicy = reactive({
 });
 
 const welcomeTemplate = reactive({
-  emailSubject: "【SaaS Basics】您的企业租户空间已开通，初始管理员账号已就绪",
+  emailSubject: "【天枢协同云平台】您的企业租户空间已开通，初始管理员账号已就绪",
   smsTemplate: "【SaaS平台】尊敬的企业管理员，您的租户空间已交付，初始账号为 admin，请及时登入控制台配置组织架构。",
   webhookEndpoint: "https://api.enterprise.com/webhooks/tenant_provisioned"
 });
@@ -304,7 +305,7 @@ onMounted(() => {
         </el-table-column>
         <el-table-column prop="contactName" label="联系人" width="136" show-overflow-tooltip>
           <template #default="{ row }">
-            <span>{{ row.contactName }} ({{ row.contactMobile }})</span>
+            <span>{{ row.contactName }} ({{ maskPhone(row.contactMobile) }})</span>
           </template>
         </el-table-column>
         <el-table-column prop="packageTier" label="申请套餐" width="116" show-overflow-tooltip />

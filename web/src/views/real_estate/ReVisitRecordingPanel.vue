@@ -184,13 +184,16 @@ onBeforeUnmount(()=>{ disposed=true; clearInterval(meter); clearInterval(poll); 
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="capability && !capability.enabled">{{ capability.reason }}</p>
     <template v-if="capability?.enabled">
-      <label>本次带看 <select v-model="visitId" :disabled="phase!=='idle'"><option :value="undefined">请选择带看</option><option v-for="v in capability.visits" :key="v.id" :value="v.id">{{ v.scheduledStartAt.replace('T',' ') }} · {{ v.projectCode }}</option></select></label>
+      <label>本次带看 <el-select v-model="visitId" size="small" :disabled="phase!=='idle'" placeholder="请选择带看" clearable style="width: 240px"><el-option v-for="v in capability.visits" :key="v.id" :label="`${v.scheduledStartAt.replace('T',' ')} · ${v.projectCode}`" :value="v.id" /></el-select></label>
       <p v-if="!capability.visits.length">先在工作台登记这位客户的带看，再开始录音。</p>
       <label>在场人员 <input v-model="names" :disabled="phase!=='idle'" placeholder="各人称谓用顿号隔开" /></label>
       <label><input v-model="approved" type="checkbox" :disabled="phase!=='idle'" /> 已逐一告知并取得在场所有人同意</label>
       <div v-if="phase==='idle'">
         <el-button size="small" :disabled="!canStart || busy" @click="start">开始录音</el-button>
-        <label>导入现有音频 <input type="file" accept="audio/*,.m4a,.webm" :disabled="!canStart || busy" @change="chooseFile" /></label>
+        <label class="el-button el-button--small is-plain" :class="{ 'is-disabled': !canStart || busy }" style="cursor: pointer">
+          导入现有音频
+          <input type="file" accept="audio/*,.m4a,.webm" :disabled="!canStart || busy" style="display: none" @change="chooseFile" />
+        </label>
       </div>
       <div v-if="phase==='recording'||phase==='paused'">
         <strong>{{ phase==='paused'?'已暂停':'录音中' }} · {{ seconds }} 秒</strong>
@@ -218,9 +221,9 @@ onBeforeUnmount(()=>{ disposed=true; clearInterval(meter); clearInterval(poll); 
         <template v-if="reviewingId===r.id">
           <label><input v-model="selections[index].selected" type="checkbox" /> 归档此句</label>
           <template v-if="selections[index].selected">
-            <label>说话人 <select v-model="selections[index].role"><option value="UNKNOWN">待辨认</option><option value="ADVISOR">顾问</option><option v-for="m in members" :key="m.id" :value="'MEMBER-'+m.id">{{ m.salutation }}</option></select></label>
-            <label>所指房号 <select v-model="selections[index].unitLabel"><option value="">未确定</option><option v-for="u in capability?.visits.find(v=>v.id===r.visitAppointmentId)?.unitLabels" :key="u">{{ u }}</option></select></label>
-            <label>处理 <select v-model="selections[index].useAs"><option v-for="op in actions" :key="op[0]" :value="op[0]" :disabled="op[0]!=='NOTE' && !selections[index].role.startsWith('MEMBER-')">{{ op[1] }}</option></select></label>
+            <label>说话人 <el-select v-model="selections[index].role" size="small" style="width: 110px"><el-option label="待辨认" value="UNKNOWN" /><el-option label="顾问" value="ADVISOR" /><el-option v-for="m in members" :key="m.id" :label="m.salutation" :value="'MEMBER-'+m.id" /></el-select></label>
+            <label>所指房号 <el-select v-model="selections[index].unitLabel" size="small" style="width: 120px" clearable placeholder="未确定"><el-option v-for="u in capability?.visits.find(v=>v.id===r.visitAppointmentId)?.unitLabels" :key="u" :label="u" :value="u" /></el-select></label>
+            <label>处理 <el-select v-model="selections[index].useAs" size="small" style="width: 130px"><el-option v-for="op in actions" :key="op[0]" :label="op[1]" :value="op[0]" :disabled="op[0]!=='NOTE' && !selections[index].role.startsWith('MEMBER-')" /></el-select></label>
             <input v-if="!['NOTE','EXCLUDED_UNIT_ID'].includes(selections[index].useAs)" v-model="selections[index].confirmedValue" aria-label="确认后的需求值" placeholder="输入客户已确认的内容或数值" />
           </template>
         </template>

@@ -16,6 +16,7 @@ import BaseCard from "@/components/base/BaseCard.vue";
 import { fetchOnlineSessions, kickoutOnlineSession } from "@/api/modules/auth";
 import type { OnlineSession } from "@/api/modules/auth";
 import { useAuthStore } from "@/stores/modules/auth";
+import { formatDateTime, formatUserDisplay } from "@/utils/display-format";
 
 const authStore = useAuthStore();
 const loading = ref(false);
@@ -177,7 +178,7 @@ onMounted(() => {
         <div class="telemetry-item">
           <span class="telemetry-icon purple"><el-icon><CircleCheck /></el-icon></span>
           <span class="telemetry-label">本机登录</span>
-          <strong class="telemetry-val">{{ stats.current?.username || "当前终端" }} ({{ stats.current?.loginIp || "本地" }})</strong>
+          <strong class="telemetry-val">{{ formatUserDisplay(stats.current?.nickname || stats.current?.username || "当前终端") }} ({{ stats.current?.loginIp || "本地" }})</strong>
         </div>
       </div>
     </div>
@@ -223,7 +224,7 @@ onMounted(() => {
         <el-table-column label="账号 / 会话" min-width="155" show-overflow-tooltip>
           <template #default="{ row }">
             <div class="user-cell">
-              <div class="user-primary">{{ row.nickname || row.username }} <span style="font-weight:400;color:#64748b">@{{ row.username }}</span></div>
+              <div class="user-primary">{{ formatUserDisplay(row.nickname || row.username) }}</div>
               <div class="session-no-cell">
                 <span class="mono-code" :title="row.sessionNo">{{ String(row.sessionNo || "").slice(0, 14) }}</span>
                 <el-button
@@ -258,15 +259,15 @@ onMounted(() => {
           </template>
         </el-table-column>
 
-        <el-table-column label="登录时间" width="136">
+        <el-table-column label="登录时间" width="152">
           <template #default="{ row }">
-            <span class="time-text">{{ row.loginTime?.replace('T', ' ').substring(5, 19) }}</span>
+            <span class="time-text">{{ formatDateTime(row.loginTime) }}</span>
           </template>
         </el-table-column>
 
-        <el-table-column label="最近活跃" width="136">
+        <el-table-column label="最近活跃" width="152">
           <template #default="{ row }">
-            <span class="time-text">{{ (row.lastAccessAt || row.loginTime)?.replace('T', ' ').substring(5, 19) }}</span>
+            <span class="time-text">{{ formatDateTime(row.lastAccessAt || row.loginTime) }}</span>
           </template>
         </el-table-column>
 

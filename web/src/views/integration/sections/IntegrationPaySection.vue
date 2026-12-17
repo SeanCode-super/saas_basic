@@ -222,7 +222,7 @@ function resetForm() {
                 plain
                 disabled
               >
-                交易已完成 ({{ currentOrder.paidAt ? formatDateTime(currentOrder.paidAt) : '刚刚' }})
+                交易已完成 ({{ (currentOrder.successAt || currentOrder.paidAt) ? formatDateTime(currentOrder.successAt || currentOrder.paidAt) : '刚刚' }})
               </el-button>
 
               <el-button :icon="Refresh" :loading="loading" @click="handleRefreshCurrentStatus">
@@ -269,9 +269,9 @@ function resetForm() {
                 <span>{{ formatDateTime(row.expireAt, false) }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="paidAt" label="支付时间" width="116" show-overflow-tooltip>
+            <el-table-column prop="successAt" label="支付时间" width="116" show-overflow-tooltip>
               <template #default="{ row }">
-                <span>{{ row.paidAt ? formatDateTime(row.paidAt, false) : "-" }}</span>
+                <span>{{ (row.successAt || row.paidAt) ? formatDateTime(row.successAt || row.paidAt, false) : "-" }}</span>
               </template>
             </el-table-column>
             <el-table-column label="操作" width="76" align="center">

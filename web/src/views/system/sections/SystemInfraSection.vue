@@ -479,7 +479,7 @@ onUnmounted(() => {
       </BaseCard>
 
       <!-- TOP 耗时最长 SQL 诊断 -->
-      <BaseCard title="🔥 耗时最长 TOP 慢 SQL (按耗时降序)" class="mt-4">
+      <BaseCard title="耗时最长 TOP 慢 SQL (按耗时降序)" class="mt-4">
         <el-table
           :data="slowSqlReport?.topSlowestQueries || []"
           stripe
@@ -512,7 +512,7 @@ onUnmounted(() => {
       </BaseCard>
 
       <!-- 最近捕获的慢 SQL -->
-      <BaseCard title="⏱️ 最近捕获的慢 SQL (时间倒序)" class="mt-4">
+      <BaseCard title="最近捕获的慢 SQL (时间倒序)" class="mt-4">
         <el-table
           :data="slowSqlReport?.recentSlowQueries || []"
           stripe

@@ -52,7 +52,7 @@ export const employeeColumns: ProTableColumn[] = [
   { prop: "deptFullName", label: "所属部门", minWidth: 220, formatter: (row) => String(row.deptFullName ?? row.deptName ?? "-") },
   { prop: "positionName", label: "岗位", minWidth: 140 },
   { prop: "hireDate", label: "入职日期", minWidth: 120, formatter: (row) => String(row.hireDate ?? "-") },
-  { prop: "boundUserCount", label: "账号绑定", minWidth: 100, formatter: (row) => String(Number(row.boundUserCount ?? 0)) },
+  { prop: "boundUserCount", label: "账号绑定", minWidth: 100, formatter: (row) => (Number(row.boundUserCount ?? 0) > 0 ? "已绑定" : "未绑定") },
   { prop: "employeeStatus", label: "员工状态", minWidth: 110, slot: "employeeStatus" },
   { prop: "actions", label: "操作", minWidth: 250, slot: "actions" }
 ];
@@ -151,7 +151,12 @@ export const passwordPolicyColumns: ProTableColumn[] = [
     minWidth: 190,
     formatter: (row) => summarizePasswordRules(row as unknown as IamPasswordPolicyRow)
   },
-  { prop: "passwordExpireDays", label: "过期(天)", minWidth: 86 },
+  {
+    prop: "passwordExpireDays",
+    label: "口令有效期",
+    minWidth: 96,
+    formatter: (row) => (Number(row.passwordExpireDays ?? 0) <= 0 ? "永不过期" : `${row.passwordExpireDays} 天`)
+  },
   { prop: "passwordHistoryLimit", label: "历史记忆", minWidth: 86 },
   { prop: "status", label: "状态", minWidth: 78, slot: "status" },
   { prop: "actions", label: "操作", minWidth: 116, slot: "actions" }

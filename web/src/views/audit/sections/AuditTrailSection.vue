@@ -17,7 +17,7 @@ import {
 import { fetchLoginLogs, fetchOperationLogDiff, fetchOperationLogs } from "@/api/modules/audit";
 import type { LoginLog, OperationLog, OperationLogDiffResponse } from "@/api/modules/audit";
 import ExportDialog from "@/components/platform/ExportDialog.vue";
-import { formatDateTime, formatEnumLabel } from "@/utils/display-format";
+import { formatDateTime, formatEntityTableName, formatEnumLabel, formatUserDisplay } from "@/utils/display-format";
 
 defineProps<{
   auditPolicy: {
@@ -127,7 +127,9 @@ const MODULE_LABELS: Record<string, string> = {
   crm: "客户管理",
   erp: "进销存",
   ai: "AI 能力",
-  real_estate: "房产业务"
+  real_estate: "房产业务",
+  organization: "组织与成员",
+  org: "组织与成员"
 };
 
 function formatAuditModule(mod?: string): string {
@@ -184,26 +186,26 @@ onMounted(() => {
               <span class="mono-text">{{ formatDateTime(row.occurredAt) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="operatorName" label="操作人" width="108" show-overflow-tooltip>
+          <el-table-column prop="operatorName" label="操作人" min-width="112" show-overflow-tooltip>
             <template #default="{ row }">
-              <el-tag size="small" type="info" effect="plain">{{ row.operatorName || `用户 #${row.operatorUserId}` }}</el-tag>
+              <el-tag size="small" type="info" effect="plain">{{ formatUserDisplay(row.operatorName) !== '-' ? formatUserDisplay(row.operatorName) : `用户 #${row.operatorUserId}` }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="bizModule" label="模块" width="88">
+          <el-table-column prop="bizModule" label="模块" min-width="96">
             <template #default="{ row }">
               <el-tag size="small" type="primary">{{ formatAuditModule(row.bizModule) }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="operationType" label="操作动作" width="124" show-overflow-tooltip>
+          <el-table-column prop="operationType" label="操作动作" min-width="124" show-overflow-tooltip>
             <template #default="{ row }">
               <el-tag size="small" :type="row.operationType?.includes('DELETE') ? 'danger' : row.operationType?.includes('UPDATE') ? 'warning' : 'success'">
                 {{ formatEnumLabel(row.operationType) }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="业务对象" min-width="140" show-overflow-tooltip>
+          <el-table-column label="业务对象" min-width="160" show-overflow-tooltip>
             <template #default="{ row }">
-              <span class="mono-text">{{ formatEnumLabel(row.bizType) }}: {{ row.bizId || '-' }}</span>
+              <span class="mono-text">{{ formatEntityTableName(row.bizId ? `${row.bizType}: ${row.bizId}` : row.bizType) }}</span>
             </template>
           </el-table-column>
           <el-table-column prop="success" label="结果" width="70" align="center">
@@ -326,16 +328,16 @@ onMounted(() => {
     </el-tabs>
 
     <!-- Detail Drawer -->
-    <el-drawer v-model="detailDrawerVisible" title="审计日志全景详情" size="520px">
+    <el-drawer v-model="detailDrawerVisible" title="审计日志全景详情" size="640px">
       <div v-if="activeLogDetail" class="detail-box">
         <el-descriptions :column="1" border>
           <el-descriptions-item label="记录 ID">{{ activeLogDetail.id }}</el-descriptions-item>
           <el-descriptions-item label="租户 ID">{{ activeLogDetail.tenantId }}</el-descriptions-item>
           <el-descriptions-item label="操作时间">{{ formatDateTime(activeLogDetail.occurredAt) }}</el-descriptions-item>
-          <el-descriptions-item label="操作/登录人">{{ activeLogDetail.operatorName || activeLogDetail.username }}</el-descriptions-item>
+          <el-descriptions-item label="操作/登录人">{{ formatUserDisplay(activeLogDetail.operatorName || activeLogDetail.username) }}</el-descriptions-item>
           <el-descriptions-item v-if="activeLogDetail.bizModule" label="业务模块">{{ formatAuditModule(activeLogDetail.bizModule) }}</el-descriptions-item>
           <el-descriptions-item v-if="activeLogDetail.operationType" label="操作动作">{{ formatEnumLabel(activeLogDetail.operationType) }}</el-descriptions-item>
-          <el-descriptions-item v-if="activeLogDetail.bizType" label="对象类型">{{ activeLogDetail.bizType }}</el-descriptions-item>
+          <el-descriptions-item v-if="activeLogDetail.bizType" label="对象类型">{{ formatEntityTableName(activeLogDetail.bizType) }}</el-descriptions-item>
           <el-descriptions-item v-if="activeLogDetail.bizId" label="对象标识">{{ activeLogDetail.bizId }}</el-descriptions-item>
           <el-descriptions-item v-if="activeLogDetail.loginIp" label="客户端 IP">{{ activeLogDetail.loginIp }}</el-descriptions-item>
           <el-descriptions-item label="执行结果">
@@ -344,34 +346,39 @@ onMounted(() => {
           <el-descriptions-item v-if="activeLogDetail.failReason" label="失败原因">{{ activeLogDetail.failReason }}</el-descriptions-item>
         </el-descriptions>
         <div v-if="activeLogDetail.bizModule" v-loading="diffLoading" style="margin-top: 16px;">
-          <h4 style="margin-bottom: 8px; font-size: 14px; color: #1e293b;">字段级变更对照 (Before / After Diff)</h4>
+          <h4 style="margin-bottom: 8px; font-size: 14px; color: #1e293b;">字段级变更对照</h4>
           <el-table
             v-if="activeLogDiff && activeLogDiff.changedFields?.length"
             :data="activeLogDiff.changedFields"
             border
             size="small"
+            data-manual-columns
           >
-            <el-table-column prop="fieldPath" label="字段路径" min-width="130">
+            <el-table-column prop="fieldPath" label="字段路径" width="130">
               <template #default="{ row }"><code class="mono-text">{{ row.fieldPath }}</code></template>
             </el-table-column>
-            <el-table-column prop="changeType" label="类型" width="90" align="center">
+            <el-table-column prop="changeType" label="类型" width="84" align="center">
               <template #default="{ row }">
                 <el-tag
                   size="small"
                   :type="row.changeType === 'ADDED' ? 'success' : row.changeType === 'REMOVED' ? 'danger' : 'warning'"
                 >
-                  {{ row.changeType }}
+                  {{ formatEnumLabel(row.changeType) }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="beforeValue" label="变更前 (Before)" min-width="110" show-overflow-tooltip />
-            <el-table-column prop="afterValue" label="变更后 (After)" min-width="110" show-overflow-tooltip />
+            <el-table-column prop="beforeValue" label="变更前" min-width="170">
+              <template #default="{ row }"><div class="diff-val-wrap">{{ row.beforeValue || "-" }}</div></template>
+            </el-table-column>
+            <el-table-column prop="afterValue" label="变更后" min-width="170">
+              <template #default="{ row }"><div class="diff-val-wrap">{{ row.afterValue || "-" }}</div></template>
+            </el-table-column>
           </el-table>
           <el-empty v-else description="该记录未包含结构化前后对比字段" :image-size="48" />
         </div>
         <div class="json-dump">
-          <h4>原始事件载荷 (Event Payload)</h4>
-          <pre>{{ JSON.stringify(activeLogDetail, null, 2) }}</pre>
+          <h4>原始事件载荷</h4>
+          <pre>{{ JSON.stringify({ ...activeLogDetail, occurredAt: formatDateTime(activeLogDetail.occurredAt) }, null, 2) }}</pre>
         </div>
       </div>
     </el-drawer>
@@ -435,6 +442,14 @@ onMounted(() => {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
   color: var(--sb-text-secondary);
+}
+
+.diff-val-wrap {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #1e293b;
 }
 
 .policy-wrapper {

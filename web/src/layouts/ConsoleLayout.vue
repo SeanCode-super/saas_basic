@@ -1288,7 +1288,10 @@ onMounted(() => {
         <!-- 侧栏模式下的面包屑导航 (mix 模式顶栏主域导航优先，避免双栏挤压截断) -->
         <div v-else-if="showBreadcrumbs && layoutMode !== 'mix'" class="console-shell__breadcrumb-bar">
           <span class="console-shell__breadcrumb-app">{{ currentApp?.title ?? "控制台" }}</span>
-          <template v-for="node in activeTrail.slice(1)" :key="node.id">
+          <template
+            v-for="node in activeTrail.slice(1).filter((n, idx, arr) => n.title && n.title !== (idx === 0 ? currentApp?.title : arr[idx - 1].title))"
+            :key="node.id"
+          >
             <span class="console-shell__breadcrumb-sep">/</span>
             <span class="console-shell__breadcrumb-page">{{ node.title }}</span>
           </template>

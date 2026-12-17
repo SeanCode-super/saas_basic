@@ -57,6 +57,7 @@ import ProTable, { type ProTableColumn } from "@/components/pro/ProTable.vue";
 import SchemaForm, { type SchemaField } from "@/components/pro/SchemaForm.vue";
 import type { DimensionAxisConfig } from "@/utils/dimension-slice";
 import { useTenantStore } from "@/stores/modules/tenant";
+import { formatEnumLabel } from "@/utils/display-format";
 
 const props = defineProps<{
   query: Record<string, string>;
@@ -707,9 +708,9 @@ onMounted(() => {
           <el-col :span="12">
             <el-form-item label="生命周期状态">
               <el-select v-model="editForm.status" style="width: 100%">
-                <el-option label="正常履约 (ACTIVE)" value="ACTIVE" />
-                <el-option label="试用体验 (TRIAL)" value="TRIAL" />
-                <el-option label="已停用 (DISABLED)" value="DISABLED" />
+                <el-option label="正常履约" value="ACTIVE" />
+                <el-option label="试用体验" value="TRIAL" />
+                <el-option label="已停用" value="DISABLED" />
               </el-select>
             </el-form-item>
           </el-col>
@@ -963,7 +964,7 @@ onMounted(() => {
             <el-tag type="success" effect="dark" size="small">{{ drawerAuthTenant?.packageName || '默认套餐' }}</el-tag>
           </div>
           <div class="header-meta-row">
-            <span>隔离模式：<strong>{{ drawerAuthTenant?.isolationMode }}</strong></span>
+            <span>隔离模式：<strong>{{ ({ PLATFORM: '平台模式', SHARED_SCHEMA: '共享库隔离', ISOLATED_SCHEMA: '独立表隔离', DEDICATED_DATABASE: '独享库隔离' } as Record<string, string>)[drawerAuthTenant?.isolationMode || ''] || formatEnumLabel(drawerAuthTenant?.isolationMode) }}</strong></span>
             <span>履约状态：<strong>{{ drawerAuthTenant?.status === 'ACTIVE' ? '正常履约' : drawerAuthTenant?.status }}</strong></span>
             <span v-if="drawerAuthTenant?.daysRemaining != null">剩余有效期：<strong>{{ drawerAuthTenant.daysRemaining }} 天</strong></span>
           </div>

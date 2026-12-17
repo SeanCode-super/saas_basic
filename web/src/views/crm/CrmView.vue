@@ -1173,11 +1173,12 @@ onActivated(() => {
 
       <div class="crm-pagination-bar">
         <template v-if="activeTab==='customers'">
+          <span class="crm-page-total">本页 {{ customers.length }} 条</span>
           <el-select v-model="crmPageSize" size="small" aria-label="每页客户数量" style="width: 102px" @change="searchCustomers">
             <el-option v-for="n in [10,20,50,100]" :key="n" :value="n" :label="n+' 条/页'"/>
           </el-select>
           <el-button size="small" :disabled="loading || crmPage===1" @click="changeCustomerPage(-1)">上一页</el-button>
-          <span class="crm-page-num">第 {{ crmPage }} 页</span>
+          <el-tag size="small" type="primary" effect="plain">第 {{ crmPage }} 页</el-tag>
           <el-button size="small" :disabled="loading || !hasMoreCustomers" @click="changeCustomerPage(1)">下一页</el-button>
         </template>
         <el-pagination v-else

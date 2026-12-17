@@ -57,7 +57,7 @@ const mailResult = ref<MailSendResult | null>(null);
 const mailForm = reactive<MailSendPayload>({
   to: "admin@saasbasics.com",
   subject: "【系统通知】欢迎体验企业级多渠道消息网关",
-  content: "这是一封来自 SaaS 基础底座消息网关的测试邮件。\n系统已支持 Aliyun/Tencent 短信与 SMTP 邮件多渠道无缝调度。",
+  content: "这是一封来自天枢协同云平台消息网关的测试邮件。\n系统已支持阿里云/腾讯云短信与 SMTP 邮件多渠道调度。",
   isHtml: false,
   cc: ""
 });

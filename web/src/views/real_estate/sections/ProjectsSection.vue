@@ -285,13 +285,13 @@ function switchTab(tab: string | number) {
     openNearby(selectedProject.value);
     return false;
   }
-  if (tab === "floorplans") {
-    activeSubTab.value = "floorplans";
+  if (tab === "floorplans" || tab === "model3d" || tab === "layers") {
+    activeSubTab.value = tab;
     return true;
   }
   if (tab === activeSubTab.value) return true;
   if (!selectedProject.value || !router) return false;
-  const leaf:Record<string,string>={model3d:"materials",units:"inventory",layers:"list"};
+  const leaf:Record<string,string>={units:"inventory"};
   const name=String(tab);
   if (name === "units" && page.value === "inventory") {
     activeSubTab.value = "units";
@@ -1209,10 +1209,10 @@ onBeforeUnmount(()=>{active=false;stopInventoryPoll();loadSequence++;projectsReq
               <el-option v-for="p in projects" :key="p.id" :label="p.projectName" :value="p.id" />
             </el-select>
             <span v-if="!['pricing', 'checks'].includes(page) && (selectedProject.filingContactName || selectedProject.filingContactPhone)" class="re-muted">
-              报备人：{{ selectedProject.filingContactName || "-" }}{{ selectedProject.filingContactPhone ? `（${selectedProject.filingContactPhone}）` : "" }}
+              报备人：{{ selectedProject.filingContactName || "-" }}{{ selectedProject.filingContactPhone ? `（${selectedProject.filingContactPhone.replace(/\b(1[3-9]\d)\d{4}(\d{4})\b/g, "$1****$2")}）` : "" }}
             </span>
             <span v-if="!['pricing', 'checks'].includes(page) && selectedProject.contacts?.length" class="re-muted">
-              案场联系：{{ selectedProject.contacts.map((c) => `${c.name || c.contactName || ""}(${c.phone || c.role || ""})`).join(" / ") }}
+              案场联系：{{ selectedProject.contacts.map((c) => `${c.name || c.contactName || ""}(${String(c.phone || c.role || "").replace(/\b(1[3-9]\d)\d{4}(\d{4})\b/g, "$1****$2")})`).join(" / ") }}
             </span>
           </div>
           <div class="re-toolbar">
@@ -1381,7 +1381,7 @@ onBeforeUnmount(()=>{active=false;stopInventoryPoll();loadSequence++;projectsReq
           </div>
           <el-descriptions :column="3" border size="small" style="margin: 10px 0 14px">
             <el-descriptions-item label="报备人">{{ selectedProject.filingContactName || "-" }}</el-descriptions-item>
-            <el-descriptions-item label="报备人联系方式">{{ selectedProject.filingContactPhone || "-" }}</el-descriptions-item>
+            <el-descriptions-item label="报备人联系方式">{{ selectedProject.filingContactPhone ? selectedProject.filingContactPhone.replace(/\b(1[3-9]\d)\d{4}(\d{4})\b/g, "$1****$2") : "-" }}</el-descriptions-item>
             <el-descriptions-item label="合作方式">{{ saleModeLabel(selectedProject.saleMode) }}</el-descriptions-item>
             <el-descriptions-item label="项目地址">{{ selectedProject.address || "-" }}</el-descriptions-item>
             <el-descriptions-item label="售楼处地址">{{ selectedProject.salesOfficeAddress || "-" }}</el-descriptions-item>

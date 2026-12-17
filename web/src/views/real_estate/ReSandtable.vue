@@ -82,10 +82,9 @@ onBeforeUnmount(()=>{readVersion++;viewer?.destroy();});
       </div>
       <p v-if="!modelValue.nodes.length">尚无楼栋标注。</p>
       <div v-else class="sand-actions">
-        <select v-model="selected" class="building-code" aria-label="选择沙盘楼栋">
-          <option disabled value="">选择楼栋</option>
-          <option v-for="(n,i) in modelValue.nodes" :key="n.key" :value="n.key">{{ n.buildingCode || '待核位置 '+(i+1) }}</option>
-        </select>
+        <el-select v-model="selected" size="small" placeholder="选择楼栋" style="width: 170px" aria-label="选择沙盘楼栋">
+          <el-option v-for="(n,i) in modelValue.nodes" :key="n.key" :label="n.buildingCode || '待核位置 '+(i+1)" :value="n.key" />
+        </el-select>
         <el-button v-if="selectedNode?.verified && !editable" @click="emit('building',selectedNode!.buildingCode!)">查看该栋在售房号</el-button>
         <span v-if="selectedNode && !editable">{{ selectedNode.verified ? '楼栋已核对' : '楼号待核' }} · {{ selectedDossierFloors ? '地上 '+selectedDossierFloors+' 层（楼栋档案）' : selectedNode.floors ? '地上 '+selectedNode.floors+' 层（沙盘标注）' : '楼高示意' }}</span>
       </div>

@@ -57,20 +57,19 @@ onMounted(load);
 <template>
   <div v-if="jobs.error || jobs.roles.length > 1 || assignments.length > 1" class="estate-job-context" aria-label="当前房产工作范围">
     <span v-if="jobs.error">岗位信息加载失败 <button type="button" @click="load">重试</button></span>
-    <label v-else-if="jobs.roles.length > 1">
-      岗位视图
-      <select :value="jobs.selectedId" @change="selectRole(Number(($event.target as HTMLSelectElement).value))">
-        <option :value="0">我的全部岗位</option>
-        <option v-for="job in jobs.roles" :key="job.id" :value="job.id">{{ job.name }}</option>
-      </select>
+    <label v-else-if="jobs.roles.length > 1" class="job-ctx-field">
+      <span>岗位视图</span>
+      <el-select :model-value="jobs.selectedId" size="small" style="width: 170px" @update:model-value="selectRole(Number($event))">
+        <el-option :value="0" label="我的全部岗位" />
+        <el-option v-for="job in jobs.roles" :key="job.id" :value="job.id" :label="job.name" />
+      </el-select>
     </label>
     <span v-else>岗位 <b>{{ roleName }}</b></span>
-    <label v-if="assignments.length > 1">
-      任职
-      <select :value="assignmentId || ''" :disabled="changing" @change="selectAssignment(($event.target as HTMLSelectElement).value)">
-        <option value="" disabled>选择任职</option>
-        <option v-for="item in assignments" :key="item.publicId" :value="item.publicId">{{ [item.organizationName,item.unitName,item.positionName].filter(Boolean).join(" / ") || "任职资料待完善" }}</option>
-      </select>
+    <label v-if="assignments.length > 1" class="job-ctx-field">
+      <span>任职</span>
+      <el-select :model-value="assignmentId || ''" size="small" style="width: 220px" placeholder="选择任职" :disabled="changing" @update:model-value="selectAssignment(String($event))">
+        <el-option v-for="item in assignments" :key="item.publicId" :value="item.publicId" :label="[item.organizationName,item.unitName,item.positionName].filter(Boolean).join(' / ') || '任职资料待完善'" />
+      </el-select>
     </label>
     <span>组织 <b>{{ department || assignment?.organizationName || auth.currentUser?.tenantName || auth.currentUser?.tenantCode }}</b></span>
   </div>
@@ -86,15 +85,10 @@ onMounted(load);
   color: var(--el-text-color-regular);
 }
 
-.estate-job-context select {
-  max-width: 100%;
-  min-height: 32px;
-  margin-left: 4px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 4px;
-  background: var(--el-bg-color);
-  color: var(--el-text-color-primary);
-  font: inherit;
+.job-ctx-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .estate-job-context b {

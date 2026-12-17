@@ -137,6 +137,7 @@ export interface PayOrderRow {
   qrCodeUrl: string;
   expireAt: string;
   paidAt?: string;
+  successAt?: string;
 }
 
 export interface OpenAppRow {

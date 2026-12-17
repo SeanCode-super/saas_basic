@@ -71,6 +71,7 @@ export interface ServerSysInfo {
   osName: string;
   osArch: string;
   userDir: string;
+  serverPort?: number;
 }
 
 export interface RedisSummary {

@@ -121,7 +121,7 @@ onMounted(() => {
           <p class="rule-desc">{{ r.description || r.ruleExpr }}</p>
           <div class="rule-foot">
             <span class="action-label">处置动作：<strong>{{ formatEnumLabel(r.action) }}</strong></span>
-            <span class="mono-code">{{ r.code }}</span>
+            <span class="mono-code" :title="r.code">{{ formatEnumLabel(r.code) }}</span>
           </div>
         </div>
       </div>
@@ -132,7 +132,7 @@ onMounted(() => {
       <el-form label-position="top">
         <el-form-item label="选择被测安全规则">
           <el-select v-model="simForm.ruleType" style="width: 100%">
-            <el-option v-for="r in rules" :key="r.code" :label="`${r.name} (${r.code})`" :value="r.code" />
+            <el-option v-for="r in rules" :key="r.code" :label="r.name" :value="r.code" />
           </el-select>
         </el-form-item>
         <el-row :gutter="12">
@@ -156,7 +156,7 @@ onMounted(() => {
         <div class="result-title">
           <span>引擎决策判定:</span>
           <el-tag :type="simResult.decision.includes('BLOCK') ? 'danger' : 'success'" size="small" effect="dark">
-            {{ simResult.decision }}
+            {{ formatEnumLabel(simResult.decision) }}
           </el-tag>
           <span class="latency">决策耗时: {{ simResult.latencyMs }}ms</span>
         </div>
@@ -202,12 +202,9 @@ onMounted(() => {
 
 .rule-card {
   padding: 16px 18px;
-  border: 1px solid rgba(255, 255, 255, 0.88);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.90);
-  backdrop-filter: blur(28px) saturate(210%) contrast(104%);
-  -webkit-backdrop-filter: blur(28px) saturate(210%) contrast(104%);
-  box-shadow: inset 0 1.5px 2px 0 rgba(255, 255, 255, 0.98), 0 10px 25px -5px rgba(12, 34, 56, 0.05);
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
   display: flex;
   flex-direction: column;
   justify-content: space-between;

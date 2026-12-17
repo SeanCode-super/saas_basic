@@ -156,28 +156,19 @@
   box-shadow: var(--el-box-shadow-light);
 }
 
-.card-running {
-  border-left: 4px solid #10b981;
-}
-
-.card-compiling {
-  border-left: 4px solid #0ea5e9;
-}
-
-.card-starting {
-  border-left: 4px solid #f59e0b;
-}
-
-.card-stopping {
-  border-left: 4px solid #f97316;
-}
-
-.card-error {
-  border-left: 4px solid #ef4444;
-}
-
+.card-running,
+.card-compiling,
+.card-starting,
+.card-stopping,
+.card-error,
 .card-stopped {
-  border-left: 4px solid #94a3b8;
+  border-color: var(--el-border-color-light, #e2e8f0);
+}
+
+.svc-badge-txt {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
 /* 卡片顶部零高度微细光轨 (Hairline Progress, absolute 定位，完全不影响布局高度) */
@@ -761,18 +752,23 @@
 }
 
 .tpl-card:hover {
-  border-color: var(--el-color-primary, #409eff);
+  border-color: var(--el-color-primary, #2563eb);
   transform: translateY(-1px);
 }
 
 .tpl-card.active {
-  border-color: var(--el-color-primary, #409eff);
-  background: rgba(64, 158, 255, 0.08);
-  box-shadow: 0 0 0 1px var(--el-color-primary, #409eff);
+  border-color: var(--el-color-primary, #2563eb);
+  background: rgba(37, 99, 235, 0.08);
+  box-shadow: 0 0 0 1px var(--el-color-primary, #2563eb);
 }
 
 .tpl-card-icon {
-  font-size: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #1d4ed8;
   line-height: 1;
 }
 

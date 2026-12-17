@@ -1041,6 +1041,50 @@ onMounted(async () => {
 
     <el-alert v-if="oppError" :title="oppError" type="error" :closable="false" style="margin-bottom: 12px" />
 
+    <!-- 跟进记录专项视图：当从「跟进记录」入口进入时直接呈现选中客户的跟进流，不再重复展示整张我的客户台账 -->
+    <el-card v-if="handle === 'visits/followups'" shadow="never" style="margin-bottom: 12px">
+      <template #header>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap">
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+            <strong>客户跟进记录流</strong>
+            <el-select
+              :model-value="store.selectedOpportunityId || rows[0]?.id"
+              filterable
+              placeholder="选择客户查看跟进"
+              style="width: 260px"
+              @update:model-value="(val: number) => { store.selectedOpportunityId = val; }"
+            >
+              <el-option v-for="o in rows" :key="o.id" :label="`${o.primaryCustomerName || o.title} · ${o.title}`" :value="o.id" />
+            </el-select>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px">
+            <el-button
+              v-if="store.selectedOpportunityId || rows[0]?.id"
+              size="small"
+              type="primary"
+              @click="openDetail((store.selectedOpportunityId || rows[0]?.id)!, 'followups')"
+            >
+              记跟进 / AI 复盘
+            </el-button>
+            <el-button
+              v-if="store.selectedOpportunityId || rows[0]?.id"
+              size="small"
+              @click="openDetail((store.selectedOpportunityId || rows[0]?.id)!, 'timeline')"
+            >
+              查看全流程时间轴
+            </el-button>
+          </div>
+        </div>
+      </template>
+      <ReFollowUpHistory
+        v-if="store.selectedOpportunityId || rows[0]?.id"
+        :key="store.selectedOpportunityId || rows[0]?.id"
+        :opportunity-id="(store.selectedOpportunityId || rows[0]?.id)!"
+        :revision="detailRevision"
+      />
+      <el-empty v-else description="暂无客户档案，请先新建客户后记录跟进" :image-size="60" />
+    </el-card>
+
     <!-- 我的客户主列表 -->
     <el-card v-if="store.oppFilter.subView === 'list'" shadow="never" class="re-customer-list-card">
       <div class="re-resource-filter-bar">
@@ -1061,7 +1105,7 @@ onMounted(async () => {
       </div>
 
       <el-table v-loading="loading" :data="filteredRows" class="re-customer-table" @row-click="selectOpportunity">
-        <el-table-column label="客户与购房需求" min-width="200">
+        <el-table-column label="客户与购房需求" min-width="235">
           <template #default="{ row }">
             <div class="re-customer-identity">
               <span class="re-customer-avatar">{{ (row.primaryCustomerName || row.title || "客").slice(0, 1) }}</span>
@@ -1217,7 +1261,7 @@ onMounted(async () => {
           <el-table-column label="落海原因与破冰建议" min-width="220">
             <template #default="{ row }">
               <div>{{ row.dropReason || "主动释放至公海" }}</div>
-              <div v-if="row.aiHook" style="font-size:12px;color:#2563eb;margin-top:2px;">建议：{{ row.aiHook }}</div>
+              <div v-if="row.aiHook" style="font-size:12px;color:#2563eb;margin-top:2px;">{{ row.aiHook.startsWith("建议") ? row.aiHook : `建议：${row.aiHook}` }}</div>
               <div class="re-muted" style="font-size:12px;">原负责：{{ displayOwnerName(row.prevOwnerUserName) }} · {{ formatShortTime(row.droppedAt) }}</div>
             </template>
           </el-table-column>
@@ -1306,16 +1350,16 @@ onMounted(async () => {
             <el-button type="success" size="small" plain @click="emit('scheduleVisit', detail.id)">约带看</el-button>
             <el-button type="primary" size="small" plain @click="emit('goMatch', detail.id)">帮选房</el-button>
             <el-button type="warning" size="small" plain @click="emit('goTrade', detail.id)">报价/认购</el-button>
-            <el-button type="success" size="small" plain @click="detailTab = 'workphone'">微信/录音</el-button>
-            <el-button type="info" size="small" plain @click="detailTab = 'timeline'">全流程链路</el-button>
             <el-button type="primary" link size="small" @click="openAiCopilot(detail.id, detail.title)">AI 副驾驶</el-button>
-            <el-button type="success" link size="small" @click="openAiProposal(detail.id, detail.title)">AI 方案</el-button>
           </div>
           <el-dropdown trigger="click">
             <el-button size="small" plain>更多操作 ▾</el-button>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item @click="assignDialogVisible = true">派单 / 转交同事</el-dropdown-item>
+                <el-dropdown-item @click="openAiProposal(detail.id, detail.title)">生成 AI 购房方案</el-dropdown-item>
+                <el-dropdown-item @click="detailTab = 'workphone'">微信与通话留痕</el-dropdown-item>
+                <el-dropdown-item @click="detailTab = 'timeline'">全流程时间轴</el-dropdown-item>
+                <el-dropdown-item divided @click="assignDialogVisible = true">派单 / 转交同事</el-dropdown-item>
                 <el-dropdown-item
                   v-if="detail.primaryCustomerId && !detail.summaryRestricted"
                   @click="router.push({ path: '/crm/customer', query: { customerId: detail.primaryCustomerId } })"
@@ -1342,7 +1386,7 @@ onMounted(async () => {
 
         <el-tabs v-model="detailTab" class="re-detail-tabs">
           <!-- Tab 1: 档案编辑与全周期维护 -->
-          <el-tab-pane label="档案与需求" name="profile">
+          <el-tab-pane label="档案" name="profile">
             <div v-if="latestRecommendation && !detail.summaryRestricted" class="re-match-banner">
               <div class="re-match-banner-left">
                 <div class="re-match-banner-title">智能匹配房源概览</div>
@@ -1440,7 +1484,7 @@ onMounted(async () => {
           </el-tab-pane>
 
           <!-- Tab 2: 全流程链路（建档/下发/改派/跟进/带看含客户未到/认购签约 + AI全链路当前战况研判） -->
-          <el-tab-pane :label="`全流程链路 (${timelineEvents.length})`" name="timeline">
+          <el-tab-pane :label="`全流程 (${timelineEvents.length})`" name="timeline">
             <ReCustomerFullJourneyAiCard v-if="detailVisible && detailTab === 'timeline' && !detail.summaryRestricted" :opportunity-id="detail.id" />
             <div class="re-timeline-bar">
               <div class="re-resource-pills">
@@ -1470,7 +1514,7 @@ onMounted(async () => {
                   v-for="ev in filteredTimelineEvents"
                   :key="ev.eventId"
                   :type="timelineBadgeType(ev.badgeType)"
-                  :timestamp="ev.occurredAt || '-'"
+                  :timestamp="ev.occurredAt ? String(ev.occurredAt).replace('T', ' ').slice(0, 16) : '-'"
                   placement="top"
                 >
                   <div class="re-tl-card" :class="{ 'is-danger': ev.status === 'NO_SHOW' }">
@@ -1495,7 +1539,7 @@ onMounted(async () => {
           </el-tab-pane>
 
           <!-- Tab 2: 家庭成员与共同诉求 -->
-          <el-tab-pane label="家庭成员与诉求" name="members">
+          <el-tab-pane label="家庭诉求" name="members">
             <el-table :data="detail.familyMembers || []" size="small" border style="margin-bottom: 12px">
               <el-table-column prop="salutation" label="成员称谓" width="110" />
               <el-table-column label="角色" width="150">
@@ -1565,7 +1609,7 @@ onMounted(async () => {
           </el-tab-pane>
 
           <!-- Tab 3: 跟进历史 + AI 复盘 + 现场录音（清爽纵向分层卡片） -->
-          <el-tab-pane label="跟进与复盘" name="followups">
+          <el-tab-pane label="跟进复盘" name="followups">
             <el-card shadow="never" class="re-section-card">
               <template #header>
                 <div class="re-section-card-head">
@@ -1623,7 +1667,7 @@ onMounted(async () => {
           </el-tab-pane>
 
           <!-- Tab 4: 档案查重、合并与拆档 -->
-          <el-tab-pane label="查重合并与拆档" name="dedup">
+          <el-tab-pane label="查重合并" name="dedup">
             <div class="re-toolbar" style="margin-bottom: 10px">
               <el-input v-model="dedupMobileInput" placeholder="输入手机号核验撞单/重号档案" style="width: 240px" />
               <el-button type="primary" @click="runDedupSearch">查询重号档案</el-button>
@@ -1670,7 +1714,7 @@ onMounted(async () => {
           </el-tab-pane>
 
           <!-- Tab 5: 一页购房情况汇总 -->
-          <el-tab-pane label="购房情况汇总" name="situation">
+          <el-tab-pane label="购房汇总" name="situation">
             <RealEstateV13Panel
               mode="situation"
               :default-opportunity-id="detail.id"
@@ -1682,7 +1726,7 @@ onMounted(async () => {
           </el-tab-pane>
 
           <!-- Tab 6: EC双推 / 定制工作手机 微信会话还原与通话录音质检 -->
-          <el-tab-pane label="微信与通话留痕" name="workphone">
+          <el-tab-pane label="微信录音" name="workphone">
             <ReCustomerCommPanel
               v-if="detailVisible && detailTab === 'workphone'"
               :opportunity-id="detail.id"
@@ -2287,8 +2331,8 @@ onMounted(async () => {
 .re-customer-identity {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: nowrap;
+  gap: 4px 6px;
+  flex-wrap: wrap;
   margin-bottom: 3px;
   min-width: 0;
 }
@@ -2298,9 +2342,7 @@ onMounted(async () => {
   font-weight: 650;
   color: var(--sb-text-primary, #0f172a);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 145px;
+  flex-shrink: 0;
 }
 
 .re-customer-phone {

@@ -10,6 +10,9 @@ import com.zaxxer.hikari.HikariPoolMXBean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import oshi.SystemInfo;
 import oshi.hardware.CentralProcessor;
@@ -40,6 +43,10 @@ public class ServerMonitorService {
     private final ObjectProvider<InfraMonitorService> infraMonitorServiceProvider;
 
     private final PlatformWorkflowMetricsMapper workflowMetrics;
+    @Autowired(required = false)
+    private Environment environment;
+    @Autowired(required = false)
+    private ApplicationContext applicationContext;
 
     // Cache previous ticks for CPU measurement to prevent long blocking
     private volatile long[] prevCpuTicks;
@@ -48,6 +55,11 @@ public class ServerMonitorService {
     private volatile double cachedCpuSys = 0.0;
     private volatile double cachedCpuUser = 0.0;
     private volatile double cachedCpuIdle = 100.0;
+    private volatile List<DiskInfo> cachedDisks = List.of();
+    private volatile long lastDiskSampleTime = 0;
+    private volatile String cachedHostName;
+    private volatile String cachedServerIp;
+    private volatile Set<String> cachedLoadedModules;
 
     public ServerMonitorService(ObjectProvider<DataSource> dataSourceProvider,
                                 ObjectProvider<InfraMonitorService> infraMonitorServiceProvider,
@@ -257,12 +269,16 @@ public class ServerMonitorService {
     }
 
     private List<DiskInfo> collectDiskInfo() {
+        long now = System.currentTimeMillis();
+        if (!cachedDisks.isEmpty() && now - lastDiskSampleTime < 30_000) {
+            return cachedDisks;
+        }
         List<DiskInfo> list = new ArrayList<>();
         if (systemInfo != null) {
             try {
                 OperatingSystem os = systemInfo.getOperatingSystem();
                 FileSystem fs = os.getFileSystem();
-                List<OSFileStore> stores = fs.getFileStores();
+                List<OSFileStore> stores = fs.getFileStores(true);
                 for (OSFileStore store : stores) {
                     long total = store.getTotalSpace();
                     long free = store.getUsableSpace();
@@ -306,24 +322,47 @@ public class ServerMonitorService {
                 }
             }
         }
-        return list;
+        cachedDisks = List.copyOf(list);
+        lastDiskSampleTime = now;
+        return cachedDisks;
     }
 
     private ServerSysInfo collectServerSysInfo() {
-        String computerName = "localhost";
-        String serverIp = "127.0.0.1";
-        try {
-            InetAddress local = InetAddress.getLocalHost();
-            computerName = local.getHostName();
-            serverIp = local.getHostAddress();
-        } catch (Exception ignored) {}
+        if (cachedHostName == null) {
+            String envHost = System.getenv("HOSTNAME");
+            cachedHostName = (envHost != null && !envHost.isBlank()) ? envHost.trim() : "localhost";
+            cachedServerIp = "127.0.0.1";
+            Thread resolver = new Thread(() -> {
+                try {
+                    InetAddress local = InetAddress.getLocalHost();
+                    if (local.getHostName() != null && !local.getHostName().isBlank()) {
+                        cachedHostName = local.getHostName();
+                    }
+                    if (local.getHostAddress() != null && !local.getHostAddress().isBlank()) {
+                        cachedServerIp = local.getHostAddress();
+                    }
+                } catch (Exception ignored) {
+                }
+            }, "server-monitor-host-resolver");
+            resolver.setDaemon(true);
+            resolver.start();
+        }
+        int serverPort = 8080;
+        if (environment != null) {
+            String rawPort = environment.getProperty("local.server.port", environment.getProperty("server.port", "8080"));
+            try {
+                serverPort = Integer.parseInt(rawPort);
+            } catch (NumberFormatException ignored) {
+            }
+        }
 
         return new ServerSysInfo(
-                computerName,
-                serverIp,
+                cachedHostName,
+                cachedServerIp,
                 System.getProperty("os.name", "macOS"),
                 System.getProperty("os.arch", "aarch64"),
-                System.getProperty("user.dir", ".")
+                System.getProperty("user.dir", "."),
+                serverPort
         );
     }
 
@@ -410,19 +449,47 @@ public class ServerMonitorService {
         );
 
         List<AppStatusInfo.ModuleHealthItem> modules = List.of(
-                new AppStatusInfo.ModuleHealthItem("工作流与审批引擎", "workflow", "UNVERIFIED", "应用模块", "完整版轻量 BPMN 状态机，流程模型与流转任务全托管"),
-                new AppStatusInfo.ModuleHealthItem("IAM 身份与多租户权限", "iam", "UNVERIFIED", "应用模块", "多租户行级与数据范围过滤，双 Token 无感刷新与会话踢出"),
-                new AppStatusInfo.ModuleHealthItem("进销存 ERP 供应链中枢", "erp", "UNVERIFIED", "应用模块", "商品 SKU、多仓库存看板、采购单全流程履约与出入库台账"),
-                new AppStatusInfo.ModuleHealthItem("分布式定时任务中心", "scheduler", "UNVERIFIED", "应用模块", "Spring Task 线程池，支持 Cron 动态注册、即时触发与日志追踪"),
-                new AppStatusInfo.ModuleHealthItem("代码生成引擎 3.0", "codegen", "UNVERIFIED", "应用模块", "支持单表 CRUD、1:N 主子表与 Tree 树表全栈代码级联生成"),
-                new AppStatusInfo.ModuleHealthItem("审计日志与安全合规", "audit", "UNVERIFIED", "应用模块", "异步操作日志切面，高风险操作预警与 IP 黑名单阻断"),
-                new AppStatusInfo.ModuleHealthItem("消息网关与 WebSocket", "integration", "UNVERIFIED", "应用模块", "实时站内信广播、用户级审批通知推送与系统告警"),
-                new AppStatusInfo.ModuleHealthItem("文件对象存储中枢", "file", "UNVERIFIED", "应用模块", "本地磁盘与 MinIO/S3 兼容存储，支持分片与防盗链签名"),
-                new AppStatusInfo.ModuleHealthItem("多租户与套餐治理", "tenant", "UNVERIFIED", "应用模块", "租户开通、配额限制、租户数据隔离与套餐权限包"),
-                new AppStatusInfo.ModuleHealthItem("系统核心与字典服务", "system", "UNVERIFIED", "应用模块", "动态系统参数、多级语言字典、慢 SQL 拦截与全局监控")
+                new AppStatusInfo.ModuleHealthItem("房产营销与案场交易中枢", "real_estate", resolveModuleStatus("real_estate"), "业务应用", "城市楼盘、客源带看、案场认购签约与佣金台账全闭环"),
+                new AppStatusInfo.ModuleHealthItem("工作流与审批引擎", "workflow", resolveModuleStatus("workflow"), "应用模块", "完整版轻量 BPMN 状态机，流程模型与流转任务全托管"),
+                new AppStatusInfo.ModuleHealthItem("IAM 身份与多租户权限", "iam", resolveModuleStatus("iam"), "应用模块", "多租户行级与数据范围过滤，双 Token 无感刷新与会话踢出"),
+                new AppStatusInfo.ModuleHealthItem("进销存 ERP 供应链中枢", "erp", resolveModuleStatus("erp"), "应用模块", "商品 SKU、多仓库存看板、采购单全流程履约与出入库台账"),
+                new AppStatusInfo.ModuleHealthItem("分布式定时任务中心", "scheduler", resolveModuleStatus("scheduler"), "应用模块", "Spring Task 线程池，支持 Cron 动态注册、即时触发与日志追踪"),
+                new AppStatusInfo.ModuleHealthItem("代码生成引擎 3.0", "codegen", resolveModuleStatus("codegen"), "应用模块", "支持单表 CRUD、1:N 主子表与 Tree 树表全栈代码级联生成"),
+                new AppStatusInfo.ModuleHealthItem("审计日志与安全合规", "audit", resolveModuleStatus("audit"), "应用模块", "异步操作日志切面，高风险操作预警与 IP 黑名单阻断"),
+                new AppStatusInfo.ModuleHealthItem("消息网关与 WebSocket", "integration", resolveModuleStatus("integration"), "应用模块", "实时站内信广播、用户级审批通知推送与系统告警"),
+                new AppStatusInfo.ModuleHealthItem("文件对象存储中枢", "file", resolveModuleStatus("file"), "应用模块", "本地磁盘与 MinIO/S3 兼容存储，支持分片与防盗链签名"),
+                new AppStatusInfo.ModuleHealthItem("多租户与套餐治理", "tenant", resolveModuleStatus("tenant"), "应用模块", "租户开通、配额限制、租户数据隔离与套餐权限包"),
+                new AppStatusInfo.ModuleHealthItem("系统核心与字典服务", "system", resolveModuleStatus("system"), "应用模块", "动态系统参数、多级语言字典、慢 SQL 拦截与全局监控")
         );
 
         return new AppStatusInfo("单体架构集成部署 (Monolith)", "RESPONDING", wfStatus, modules);
+    }
+
+    private String resolveModuleStatus(String moduleCode) {
+        if (applicationContext == null) {
+            return "UNVERIFIED";
+        }
+        Set<String> loaded = cachedLoadedModules;
+        if (loaded == null) {
+            Set<String> detected = new HashSet<>();
+            String prefix = "com.saasbasics.platform.modules.";
+            for (String beanName : applicationContext.getBeanDefinitionNames()) {
+                try {
+                    Class<?> type = applicationContext.getType(beanName);
+                    if (type != null && type.getName().startsWith(prefix)) {
+                        String rest = type.getName().substring(prefix.length());
+                        int dot = rest.indexOf('.');
+                        if (dot > 0) {
+                            detected.add(rest.substring(0, dot));
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            cachedLoadedModules = Set.copyOf(detected);
+            loaded = cachedLoadedModules;
+        }
+        return loaded.contains(moduleCode) ? "HEALTHY" : "UNVERIFIED";
     }
 
     public Map<String, Object> triggerAlarmTest(String webhookUrl, String channel) {
@@ -441,7 +508,7 @@ public class ServerMonitorService {
         boolean hasDeadlock = metrics.jvm() != null && metrics.jvm().hasDeadlock();
         alarmResult.put("hasDeadlock", hasDeadlock);
         alarmResult.put("alarmMessage", String.format(
-                "【Antigravity SaaS 运维哨兵告警测试】\n" +
+                "【天枢协同云平台 运维哨兵告警测试】\n" +
                 "服务器IP: %s\n" +
                 "CPU使用率: %.2f%%\n" +
                 "JVM堆占用: %d MB\n" +

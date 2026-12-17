@@ -395,7 +395,10 @@ onMounted(() => void loadData());
         <p style="margin: 0 0 10px; font-size: 13px; color: #64748b">
           直接上传微信聊天截图（PNG / JPG / WebP），AI 视觉模型将自动按气泡左右位置区分<strong>客户（左侧白底）</strong>与<strong>顾问（右侧绿底）</strong>，逐条归档并执行防飞单扫描、同步更新全渠道研判。
         </p>
-        <input type="file" accept="image/png,image/jpeg,image/webp,image/*" @change="onPickScreenshot" />
+        <label class="el-button el-button--primary el-button--small is-plain" style="cursor: pointer">
+          选择微信聊天截图
+          <input type="file" accept="image/png,image/jpeg,image/webp,image/*" style="display: none" @change="onPickScreenshot" />
+        </label>
         <div v-if="screenshotPreviewUrl" style="margin-top: 10px; max-height: 260px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px; background: #f8fafc">
           <img :src="screenshotPreviewUrl" alt="微信截图预览" style="max-width: 100%; display: block; border-radius: 4px" />
         </div>
@@ -426,16 +429,19 @@ onMounted(() => void loadData());
       <el-form label-width="96px" size="small">
         <el-form-item label="录音场景" required>
           <el-radio-group v-model="uploadForm.sceneType">
-            <el-radio-button value="CALL">📞 电话外呼</el-radio-button>
-            <el-radio-button value="VISIT_ONSITE">🏠 现场带看</el-radio-button>
-            <el-radio-button value="NEGOTIATION">🤝 案场谈单</el-radio-button>
+            <el-radio-button value="CALL">电话外呼</el-radio-button>
+            <el-radio-button value="VISIT_ONSITE">现场带看</el-radio-button>
+            <el-radio-button value="NEGOTIATION">案场谈单</el-radio-button>
           </el-radio-group>
         </el-form-item>
         <el-form-item v-if="uploadForm.sceneType !== 'CALL'" label="涉及楼盘">
           <el-input v-model="uploadForm.projectName" placeholder="如：中海·寰宇未来" />
         </el-form-item>
         <el-form-item label="录音音频文件" required>
-          <input type="file" accept=".mp3,.wav,.m4a,.aac,.amr,.ogg,.webm,audio/*" @change="onPickAudio" />
+          <label class="el-button el-button--primary el-button--small is-plain" style="cursor: pointer">
+            选择录音音频文件
+            <input type="file" accept=".mp3,.wav,.m4a,.aac,.amr,.ogg,.webm,audio/*" style="display: none" @change="onPickAudio" />
+          </label>
         </el-form-item>
         <el-form-item v-if="uploadForm.sceneType === 'CALL'" label="呼叫方向">
           <el-radio-group v-model="uploadForm.direction">

@@ -166,38 +166,39 @@ public class RealEstateFeedAiService {
                 deals = realDeals;
                 visits = realVisits;
             } else {
-                // 渠道投放计划尚在等待 EC 持续同步时，给出基于渠道类型与花费规模的基线诊断
-                if (code.contains("WECHAT") || platform.contains("朋友圈")) {
-                    connectRate = 58.5; validRate = 34.2; highIntentRate = 24.5; visits = Math.max(18, leads / 14); deals = Math.max(3, leads / 110);
-                } else if (code.contains("HAIDIAN") || name.contains("学区")) {
-                    connectRate = 52.0; validRate = 29.5; highIntentRate = 21.0; visits = Math.max(26, leads / 18); deals = Math.max(5, leads / 140);
-                } else if (code.contains("BAIDU") || platform.contains("百度")) {
-                    connectRate = 31.2; validRate = 11.4; highIntentRate = 6.2; visits = Math.max(4, leads / 45); deals = 0;
-                } else {
-                    connectRate = 43.8; validRate = 18.6; highIntentRate = 12.8; visits = Math.max(14, leads / 32); deals = Math.max(2, leads / 260);
-                }
+                // 未回传真实 EC/外呼通时数据时保持真实口径（不伪造基线带看与成单）
+                connectRate = 0.0;
+                validRate = 0.0;
+                highIntentRate = 0.0;
+                visits = realVisits;
+                deals = realDeals;
             }
 
             BigDecimal cpl = leads > 0 ? spend.divide(BigDecimal.valueOf(leads), 0, RoundingMode.HALF_UP) : BigDecimal.ZERO;
-            BigDecimal cac = deals > 0 ? spend.divide(BigDecimal.valueOf(deals), 0, RoundingMode.HALF_UP) : spend;
+            BigDecimal cac = deals > 0 ? spend.divide(BigDecimal.valueOf(deals), 0, RoundingMode.HALF_UP) : BigDecimal.ZERO;
 
             String decision;
             String decisionType;
             String reason;
-            if (deals == 0 && spend.compareTo(BigDecimal.valueOf(20000)) >= 0) {
+            if (ecSynced == 0 && realVisits == 0 && realDeals == 0) {
+                decision = "待同步转化数据";
+                decisionType = "info";
+                reason = String.format("已配置预算 ¥%s、登记线索 %d 条，暂未回传外呼通时与带看转化数据，完成企微/EC 同步后自动核算真实 ROI。",
+                        fmtMoney(spend), leads);
+            } else if (deals == 0 && spend.compareTo(BigDecimal.valueOf(20000)) >= 0) {
                 decision = "立即停投止损";
                 decisionType = "danger";
-                reason = String.format("本月已烧费 ¥%s，有效通时率仅 %.1f%%、真意向率 %.1f%% 且 0 成单，建议立刻关停并将预算挪给高转化计划。",
+                reason = String.format("本月已投入 ¥%s，有效通时率 %.1f%%、真意向率 %.1f%% 且暂未成单，建议复盘渠道质量并调整预算分配。",
                         fmtMoney(spend), validRate, highIntentRate);
-            } else if (highIntentRate >= 20.0 && cac.compareTo(BigDecimal.valueOf(25000)) <= 0) {
+            } else if (highIntentRate >= 20.0 && deals > 0 && cac.compareTo(BigDecimal.valueOf(25000)) <= 0) {
                 decision = "加大预算扩量";
                 decisionType = "success";
-                reason = String.format("单均成单获客成本仅 ¥%s（远优于3万红线），AI 识别真意向率高达 %.1f%%，建议承接停投计划腾出的预算。",
+                reason = String.format("单均成单获客成本 ¥%s（优于 3 万红线），AI 识别真意向率 %.1f%%，建议承接低效计划腾出的预算。",
                         fmtMoney(cac), highIntentRate);
             } else {
                 decision = "优化首呼与创意";
                 decisionType = "warning";
-                reason = String.format("单条线索 ¥%s 但有效通时率偏低（%.1f%%），建议启用「黄金5分钟抢救」+ 落地页过滤低预算表单。",
+                reason = String.format("单条线索 ¥%s，有效通时率 %.1f%%，建议启用「黄金5分钟首呼」并优化表单预算筛选。",
                         fmtMoney(cpl), validRate);
             }
 

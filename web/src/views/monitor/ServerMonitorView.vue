@@ -109,11 +109,12 @@ function formatUptime(seconds?: number): string {
 function getProgressColor(rate: number): string {
   if (rate >= 90) return "#f56c6c";
   if (rate >= 75) return "#e6a23c";
-  if (rate >= 50) return "#409eff";
+  if (rate >= 50) return "#2563eb";
   return "#67c23a";
 }
 
 async function loadData() {
+  if (loading.value) return;
   loading.value = true;
   try {
     const [monRes, telRes, apiStatsRes, rulesRes, eventsRes] = await Promise.all([
@@ -331,7 +332,7 @@ onUnmounted(() => {
       <div class="header-content">
         <div>
           <div class="header-title-row">
-            <el-icon class="title-icon" color="#409eff"><Monitor /></el-icon>
+            <el-icon class="title-icon" color="#2563eb"><Monitor /></el-icon>
             <h2 class="panel-title">应用与服务监控中心</h2>
             <el-tag type="success" size="small" effect="plain" class="ml-2">
               <span class="pulse-beacon"></span> 运行中
@@ -378,7 +379,7 @@ onUnmounted(() => {
           <div class="inst-role">核心业务主服务</div>
           <div class="inst-meta-grid">
             <div class="meta-cell">
-              <span class="val font-mono">8080</span>
+              <span class="val font-mono">{{ monitorData?.sys?.serverPort || 8080 }}</span>
               <span class="lbl">监听端口</span>
             </div>
             <div class="meta-cell">

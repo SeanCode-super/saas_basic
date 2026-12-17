@@ -20,6 +20,22 @@ import "./assets/styles/index.scss";
 
 NProgress.configure({ showSpinner: false });
 
+if (typeof window !== "undefined" && typeof window.ResizeObserver === "function") {
+  const NativeResizeObserver = window.ResizeObserver;
+  window.ResizeObserver = class FrameDeferredResizeObserver extends NativeResizeObserver {
+    constructor(callback: ResizeObserverCallback) {
+      let rafId: number | null = null;
+      super((entries, observer) => {
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          rafId = null;
+          callback(entries, observer);
+        });
+      });
+    }
+  };
+}
+
 const app = createApp(App);
 const pinia = createPinia();
 

@@ -532,6 +532,7 @@ onMounted(() => {
         :data="filteredCatalog"
         row-key="appCode"
         size="default"
+        style="width: 100%"
         class="clean-matrix-table"
       >
         <!-- Col 1: App Identity -->
@@ -872,6 +873,7 @@ onMounted(() => {
 
 /* VIEW A: Matrix Table */
 .matrix-table-container {
+  min-width: 0;
   background: rgba(255, 255, 255, 0.90);
   backdrop-filter: blur(28px) saturate(210%) contrast(104%);
   -webkit-backdrop-filter: blur(28px) saturate(210%) contrast(104%);

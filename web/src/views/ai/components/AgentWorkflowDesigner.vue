@@ -472,7 +472,7 @@ onMounted(() => {
           <el-option
             v-for="m in models"
             :key="m.modelId"
-            :label="`[${m.providerType || 'OPENAI'}] ${m.modelName} (${m.modelId})`"
+            :label="`${m.modelName} (${m.modelId})`"
             :value="m.modelId"
           />
         </el-select>
@@ -709,7 +709,7 @@ onMounted(() => {
                     <el-option
                       v-for="m in models"
                       :key="m.modelId"
-                      :label="`[${m.providerType || 'OPENAI'}] ${m.modelName} (${m.modelId})`"
+                      :label="`${m.modelName} (${m.modelId})`"
                       :value="m.modelId"
                     />
                   </el-select>

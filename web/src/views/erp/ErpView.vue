@@ -39,9 +39,9 @@ import type {
 type ErpSectionKey = "inventory" | "products" | "purchase" | "records";
 
 const erpSectionItems: Array<{ key: ErpSectionKey; label: string; description: string }> = [
-  { key: "inventory", label: "实时库存看板", description: "多仓实时可用库存、安全预警线与资产估值监控。" },
+  { key: "inventory", label: "实时库存台账", description: "多仓实时可用库存、安全预警线与资产估值监控。" },
   { key: "products", label: "物料商品档案", description: "统一维护商品物料编码、分类规格与采销指导价。" },
-  { key: "purchase", label: "采购履约管理", description: "采购订单下单、在途履约与一键入库核销台账。" },
+  { key: "purchase", label: "采购订单履约", description: "采购订单下单、在途履约与一键入库核销台账。" },
   { key: "records", label: "出入库流水台账", description: "采购入库、销售出库及调拨操作全链路审计流水。" }
 ];
 
@@ -113,6 +113,7 @@ const products = ref<ErpProductRow[]>([]);
 const productSearch = ref("");
 const productDialogVisible = ref(false);
 const productForm = reactive({
+  id: undefined as number | undefined,
   productCode: "",
   productName: "",
   category: "IT设施",
@@ -215,10 +216,10 @@ const productColumns: ProTableColumn[] = [
   { prop: "category", label: "分类", width: 88, slot: "category" },
   { prop: "specification", label: "规格型号", minWidth: 108 },
   { prop: "unit", label: "单位", width: 56, align: "center" },
-  { prop: "purchasePrice", label: "采购价", width: 88, numeric: true, slot: "purchasePrice" },
-  { prop: "salePrice", label: "指导价", width: 88, numeric: true, slot: "salePrice" },
+  { prop: "purchasePrice", label: "采购价", width: 112, numeric: true, slot: "purchasePrice" },
+  { prop: "salePrice", label: "指导价", width: 112, numeric: true, slot: "salePrice" },
   { prop: "minStock", label: "预警值", width: 70, align: "center", numeric: true },
-  { prop: "actions", label: "操作", width: 64, align: "center", slot: "actions" }
+  { prop: "actions", label: "操作", width: 108, align: "center", slot: "actions" }
 ];
 
 const productDimensions: DimensionAxisConfig[] = [
@@ -311,7 +312,12 @@ onMounted(() => {
   void loadAll();
 });
 
+function formatErpMoney(val?: number | null): string {
+  return `¥ ${Number(val ?? 0).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
 function openAddProductDialog() {
+  productForm.id = undefined;
   productForm.productCode = `PRD-${Date.now().toString(36).toUpperCase()}`;
   productForm.productName = "";
   productForm.category = "IT设施";
@@ -325,6 +331,21 @@ function openAddProductDialog() {
   productDialogVisible.value = true;
 }
 
+function openEditProductDialog(row: ErpProductRow) {
+  productForm.id = row.id;
+  productForm.productCode = row.productCode;
+  productForm.productName = row.productName;
+  productForm.category = row.category || "IT设施";
+  productForm.specification = row.specification || "";
+  productForm.unit = row.unit || "台";
+  productForm.purchasePrice = Number(row.purchasePrice ?? 0);
+  productForm.salePrice = Number(row.salePrice ?? 0);
+  productForm.minStock = Number(row.minStock ?? 10);
+  productForm.status = row.status || "ENABLED";
+  productForm.remark = row.remark || "";
+  productDialogVisible.value = true;
+}
+
 async function handleSaveProduct() {
   if (!productForm.productCode || !productForm.productName) {
     ElMessage.warning("请填写物料编码与名称");
@@ -332,7 +353,7 @@ async function handleSaveProduct() {
   }
   try {
     await saveErpProduct(productForm);
-    ElMessage.success("物料商品已成功录入，并完成库存初始化！");
+    ElMessage.success(productForm.id ? "物料商品档案已更新" : "物料商品已成功录入，并完成库存初始化！");
     productDialogVisible.value = false;
     await loadAll();
   } catch (err: unknown) {
@@ -451,7 +472,7 @@ async function handleStockIn(order: ErpPurchaseOrderRow) {
           <el-tag v-else type="success" size="small" :icon="CircleCheck">充足</el-tag>
         </template>
         <template #totalValue="{ row }">
-          ¥ {{ (row.totalValue || 0).toLocaleString() }}
+          <span class="money-nowrap">{{ formatErpMoney(row.totalValue) }}</span>
         </template>
       </ProTable>
 
@@ -479,9 +500,10 @@ async function handleStockIn(order: ErpPurchaseOrderRow) {
         <template #category="{ row }">
           <span>{{ formatEnumLabel(row.category) }}</span>
         </template>
-        <template #purchasePrice="{ row }">¥ {{ row.purchasePrice?.toFixed(2) }}</template>
-        <template #salePrice="{ row }">¥ {{ row.salePrice?.toFixed(2) }}</template>
+        <template #purchasePrice="{ row }"><span class="money-nowrap">{{ formatErpMoney(row.purchasePrice) }}</span></template>
+        <template #salePrice="{ row }"><span class="money-nowrap">{{ formatErpMoney(row.salePrice) }}</span></template>
         <template #actions="{ row }">
+          <el-button link type="primary" size="small" @click="openEditProductDialog(row)">编辑</el-button>
           <el-button link type="danger" size="small" @click="handleDeleteProduct(row.id)">删除</el-button>
         </template>
       </ProTable>
@@ -499,7 +521,7 @@ async function handleStockIn(order: ErpPurchaseOrderRow) {
         dimension-storage-key="erp-purchase"
       >
         <template #warehouseName="{ row }">{{ row.warehouseName || "-" }}</template>
-        <template #totalAmount="{ row }">¥ {{ row.totalAmount?.toLocaleString() }}</template>
+        <template #totalAmount="{ row }"><span class="money-nowrap">{{ formatErpMoney(row.totalAmount) }}</span></template>
         <template #status="{ row }">
           <el-tag v-if="row.status === 'IN_STORAGE'" size="small" type="success">已入库</el-tag>
           <el-tag v-else-if="row.status === 'PENDING' && (!row.warehouseId || !row.items.length)" size="small" type="warning">待核对</el-tag>
@@ -540,8 +562,8 @@ async function handleStockIn(order: ErpPurchaseOrderRow) {
       </ProTable>
     </ModuleWorkbench>
 
-    <!-- 新建物料 WorkspacePanel -->
-    <WorkspacePanel v-model="productDialogVisible" title="录入物料商品档案" width="600px">
+    <!-- 新建/编辑物料 WorkspacePanel -->
+    <WorkspacePanel v-model="productDialogVisible" :title="productForm.id ? '编辑物料商品档案' : '录入物料商品档案'" width="600px">
       <el-form label-position="top">
         <el-row :gutter="12">
           <el-col :span="12">
@@ -611,9 +633,14 @@ async function handleStockIn(order: ErpPurchaseOrderRow) {
 
 <style scoped>
 .erp-container {
-  padding: 0 0 16px;
+  padding: 0 0 28px;
   background: transparent;
   box-sizing: border-box;
+}
+
+.money-nowrap {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .stock-badge {

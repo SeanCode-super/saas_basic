@@ -296,8 +296,8 @@ public class InfraMonitorService {
     private Map<String, String> fetchRedisInfoMap() {
         Map<String, String> map = new HashMap<>();
         try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress(redisHost, redisPort), 1000);
-            socket.setSoTimeout(1000);
+            socket.connect(new InetSocketAddress(redisHost, redisPort), 400);
+            socket.setSoTimeout(400);
 
             OutputStream out = socket.getOutputStream();
             BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
@@ -308,12 +308,12 @@ public class InfraMonitorService {
                 reader.readLine();
             }
 
-            out.write("INFO\r\n".getBytes(StandardCharsets.UTF_8));
+            out.write("INFO\r\nQUIT\r\n".getBytes(StandardCharsets.UTF_8));
             out.flush();
 
             String line;
             while ((line = reader.readLine()) != null) {
-                if (line.equals("$0") || line.equals("$-1")) break;
+                if (line.equals("$0") || line.equals("$-1") || line.equals("+OK")) break;
                 int colon = line.indexOf(':');
                 if (colon > 0) {
                     map.put(line.substring(0, colon).trim(), line.substring(colon + 1).trim());
@@ -326,8 +326,8 @@ public class InfraMonitorService {
     private List<String> executeRedisCommand(String cmd) {
         List<String> lines = new ArrayList<>();
         try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress(redisHost, redisPort), 1000);
-            socket.setSoTimeout(1000);
+            socket.connect(new InetSocketAddress(redisHost, redisPort), 400);
+            socket.setSoTimeout(400);
 
             OutputStream out = socket.getOutputStream();
             BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
@@ -338,12 +338,13 @@ public class InfraMonitorService {
                 reader.readLine();
             }
 
-            out.write(cmd.getBytes(StandardCharsets.UTF_8));
+            out.write((cmd + "QUIT\r\n").getBytes(StandardCharsets.UTF_8));
             out.flush();
 
             String line;
             int count = 0;
             while ((line = reader.readLine()) != null && count++ < 100) {
+                if (line.equals("+OK")) break;
                 if (!line.startsWith("*") && !line.startsWith("$") && !line.startsWith("+") && !line.isBlank()) {
                     lines.add(line);
                 }

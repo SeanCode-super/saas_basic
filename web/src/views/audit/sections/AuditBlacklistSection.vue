@@ -15,6 +15,7 @@ import {
   type BlacklistItem
 } from "@/api/modules/audit";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
+import { formatDateTime, formatUserDisplay } from "@/utils/display-format";
 
 defineProps<{
   riskPolicy: {
@@ -154,9 +155,15 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column prop="reason" label="封禁原因" min-width="145" show-overflow-tooltip />
-        <el-table-column prop="blockedAt" label="阻断时间" width="128" show-overflow-tooltip />
-        <el-table-column prop="expireAt" label="有效期至" width="110" show-overflow-tooltip />
-        <el-table-column prop="operator" label="操作人" width="82" show-overflow-tooltip />
+        <el-table-column prop="blockedAt" label="阻断时间" width="152" show-overflow-tooltip>
+          <template #default="{ row }">{{ formatDateTime(row.blockedAt) }}</template>
+        </el-table-column>
+        <el-table-column prop="expireAt" label="有效期至" width="152" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.expireAt ? formatDateTime(row.expireAt) : "永久阻断" }}</template>
+        </el-table-column>
+        <el-table-column prop="operator" label="操作人" width="100" show-overflow-tooltip>
+          <template #default="{ row }">{{ formatUserDisplay(row.operator) }}</template>
+        </el-table-column>
         <el-table-column label="操作" width="76" align="center">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="handleUnblock(row)">解封</el-button>

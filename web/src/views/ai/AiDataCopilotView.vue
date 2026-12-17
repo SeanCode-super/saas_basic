@@ -470,7 +470,6 @@ onUnmounted(() => {
 .insights-banner {
   background: rgba(239, 246, 255, 0.94);
   border: 1px solid #bfdbfe;
-  border-left: 4px solid #2563eb;
   border-radius: 10px;
   padding: 12px 16px;
   margin-bottom: 14px;

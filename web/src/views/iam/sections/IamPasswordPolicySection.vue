@@ -30,7 +30,7 @@ function asPasswordPolicyRows(rows: object[]) {
       :data="passwordPolicies"
       :loading="loading"
       selectable
-      title="密码策略"
+      title="密码规则"
     >
       <template #toolbar>
         <el-button

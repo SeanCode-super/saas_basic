@@ -4,6 +4,7 @@ import { Plus, DocumentChecked, View, Download, Warning } from "@element-plus/ic
 import ProTable from "@/components/pro/ProTable.vue";
 import type { ProTableColumn } from "@/components/pro/ProTable.vue";
 import WorkspacePanel from "@/components/platform/WorkspacePanel.vue";
+import { formatDateTime } from "@/utils/display-format";
 
 const props = defineProps<{
   loading?: boolean;
@@ -110,7 +111,7 @@ function resolveActionBadge(action: any) {
         empty-title="暂无文件访问记录"
       >
         <template #fileId="{ row }">
-          <el-tag size="small" type="info" effect="plain">FILE #{{ row.fileId }}</el-tag>
+          <el-tag size="small" type="info" effect="plain">文件 #{{ row.fileId }}</el-tag>
         </template>
 
         <template #accessType="{ row }">
@@ -131,7 +132,7 @@ function resolveActionBadge(action: any) {
 
         <template #occurredAt="{ row }">
           <span style="font-size: 13px; color: #475569">
-            {{ String(row.occurredAt || "").replace("T", " ").substring(0, 19) }}
+            {{ formatDateTime(row.occurredAt as string) }}
           </span>
         </template>
       </ProTable>
@@ -158,9 +159,9 @@ function resolveActionBadge(action: any) {
 
         <el-form-item label="访问动作类型" required>
           <el-select v-model="accessLogForm.accessType" style="width: 100%">
-            <el-option label="预览文件 (PREVIEW)" value="PREVIEW" />
-            <el-option label="下载文件 (DOWNLOAD)" value="DOWNLOAD" />
-            <el-option label="外链分享 (SHARE)" value="SHARE" />
+            <el-option label="预览文件" value="PREVIEW" />
+            <el-option label="下载文件" value="DOWNLOAD" />
+            <el-option label="外链分享" value="SHARE" />
           </el-select>
         </el-form-item>
 

@@ -117,7 +117,7 @@ onMounted(() => {
         :icon="User"
         @click="editors.openEmployeeCreate()"
       >
-        + 员工入职一表通
+        员工入职一表通
       </el-button>
     </template>
 

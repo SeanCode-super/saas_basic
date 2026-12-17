@@ -2,6 +2,7 @@
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from "vue";
 import * as echarts from "echarts";
 import { ElMessage, ElMessageBox } from "element-plus";
+import { formatDateTime, formatEntityTableName, formatUserDisplay } from "@/utils/display-format";
 import {
   createReSubtreeDepartment,
   createReTeamCoaching,
@@ -898,7 +899,9 @@ onUnmounted(() => {
           <el-table-column prop="title" label="审批事项" min-width="175" show-overflow-tooltip />
           <el-table-column prop="applicantName" label="申请人" width="90" />
           <el-table-column prop="summary" label="详情摘要" min-width="190" show-overflow-tooltip />
-          <el-table-column prop="createdAt" label="提交时间" width="145" />
+          <el-table-column prop="createdAt" label="提交时间" min-width="148">
+            <template #default="{ row }">{{ formatDateTime(row.createdAt, false) }}</template>
+          </el-table-column>
           <el-table-column v-if="canTeam" label="一键直批" width="140" fixed="right">
             <template #default="{ row }">
               <el-button size="small" type="success" link :loading="actionBusy" @click="handleDecideApproval(row, true)">
@@ -982,7 +985,9 @@ onUnmounted(() => {
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="nextActionDueAt" label="下次跟进截止" width="145" />
+          <el-table-column prop="nextActionDueAt" label="下次跟进截止" min-width="148">
+            <template #default="{ row }">{{ formatDateTime(row.nextActionDueAt, false) }}</template>
+          </el-table-column>
           <el-table-column label="AI 跟进建议" width="155" fixed="right">
             <template #default="{ row }">
               <el-button size="small" link type="primary" @click="openAiCopilot(row)">AI 副驾驶</el-button>
@@ -1115,7 +1120,9 @@ onUnmounted(() => {
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="occurredAt" label="时间" width="150" />
+          <el-table-column prop="occurredAt" label="时间" min-width="148">
+            <template #default="{ row }">{{ formatDateTime(row.occurredAt, false) }}</template>
+          </el-table-column>
           <el-table-column prop="operatorName" label="执行人" width="90" />
           <el-table-column prop="opportunityTitle" label="关联商机" min-width="135" show-overflow-tooltip />
           <el-table-column prop="summary" label="沟通/带看摘要" min-width="190" show-overflow-tooltip />
@@ -1169,10 +1176,16 @@ onUnmounted(() => {
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="createdAt" label="时间" width="150" />
-            <el-table-column prop="actorUserName" label="操作人" width="90" />
-            <el-table-column prop="actionLabel" label="动作类型" width="135" />
-            <el-table-column prop="targetType" label="对象类型" width="115" />
+            <el-table-column prop="createdAt" label="时间" min-width="148">
+              <template #default="{ row }">{{ formatDateTime(row.createdAt, false) }}</template>
+            </el-table-column>
+            <el-table-column prop="actorUserName" label="操作人" min-width="96">
+              <template #default="{ row }">{{ formatUserDisplay(row.actorUserName) }}</template>
+            </el-table-column>
+            <el-table-column prop="actionLabel" label="动作类型" min-width="135" />
+            <el-table-column prop="targetType" label="对象类型" min-width="115">
+              <template #default="{ row }">{{ formatEntityTableName(row.targetType) }}</template>
+            </el-table-column>
             <el-table-column prop="detailSummary" label="审计留痕摘要" min-width="200" show-overflow-tooltip />
           </el-table>
         </div>

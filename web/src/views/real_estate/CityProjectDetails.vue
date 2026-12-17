@@ -6,6 +6,7 @@ import type { ProjectInventoryPage } from "../../../../shared/real-estate/projec
 import { projectFieldGroups } from "../../../../shared/real-estate/project";
 import { getReProject, type ReProjectRow } from "@/api/modules/real-estate";
 import { formatExactMoney } from "@/utils/re-money";
+import { maskPhone } from "@/utils/display-format";
 import CityProjectInventory from "./CityProjectInventory.vue";
 import RePublishedBuildingModels from "./RePublishedBuildingModels.vue";
 import ReSandtable from "./ReSandtable.vue";
@@ -50,7 +51,7 @@ const contacts = computed(() => (detail.value?.contacts || []).filter(p => p.nam
 const summary = computed(() => [
   ["合作方式", projectSaleModeLabel(props.project.saleMode)],
   ["报备人", detail.value?.filingContactName],
-  ["报备人联系方式", detail.value?.filingContactPhone],
+  ["报备人联系方式", detail.value?.filingContactPhone ? maskPhone(detail.value.filingContactPhone) : undefined],
   ["备案名称", detail.value?.registeredName],
   ["开发企业", detail.value?.developerName],
   ["物业公司", detail.value?.propertyCompany],

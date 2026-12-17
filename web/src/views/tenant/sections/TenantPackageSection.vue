@@ -98,7 +98,8 @@ const FEATURE_LABEL_MAP: Record<string, string> = {
   "saas.dashboard.all": "经营总览",
   "saas.iam.basic": "身份与权限",
   "saas.iam.all": "身份与权限",
-  "saas.org.basic": "身份与权限",
+  "saas.org.basic": "组织与成员",
+  "saas.org.all": "组织与成员",
   "saas.tenant.all": "租户与计量",
   "saas.system.basic": "系统设置",
   "saas.system.all": "系统设置",
@@ -129,6 +130,7 @@ const LEGACY_APP_CODE_MAP: Record<string, string> = {
   "saas.iam.basic": "iam",
   "saas.iam.all": "iam",
   "saas.org.basic": "iam",
+  "saas.org.all": "iam",
   "saas.system.basic": "system",
   "saas.system.all": "system",
   "saas.workflow.basic": "workflow",
@@ -512,17 +514,17 @@ onMounted(() => {
           <el-col :span="12">
             <el-form-item label="套餐定位类型">
               <el-select v-model="form.packageType" style="width: 100%">
-                <el-option label="标准通用型 (STANDARD)" value="STANDARD" />
-                <el-option label="中大企业型 (ENTERPRISE)" value="ENTERPRISE" />
-                <el-option label="平台旗舰型 (PLATFORM)" value="PLATFORM" />
+                <el-option label="标准通用型" value="STANDARD" />
+                <el-option label="中大企业型" value="ENTERPRISE" />
+                <el-option label="平台旗舰型" value="PLATFORM" />
               </el-select>
             </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item label="开放状态">
               <el-select v-model="form.status" style="width: 100%">
-                <el-option label="正常开放 (ENABLED)" value="ENABLED" />
-                <el-option label="暂停订阅 (DISABLED)" value="DISABLED" />
+                <el-option label="正常开放" value="ENABLED" />
+                <el-option label="暂停订阅" value="DISABLED" />
               </el-select>
             </el-form-item>
           </el-col>
@@ -532,12 +534,12 @@ onMounted(() => {
 
         <el-row :gutter="16">
           <el-col :span="12">
-            <el-form-item label="最大账号席位 (User Quota)" required>
+            <el-form-item label="最大账号席位" required>
               <el-input-number v-model="form.maxUserCount" :min="1" :max="1000000" style="width: 100%" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="最大组织部门 (Dept Quota)" required>
+            <el-form-item label="最大组织部门" required>
               <el-input-number v-model="form.maxDeptCount" :min="1" :max="100000" style="width: 100%" />
             </el-form-item>
           </el-col>
@@ -550,7 +552,7 @@ onMounted(() => {
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="API每分钟请求限流 (Throttle)" required>
+            <el-form-item label="API 每分钟请求限流" required>
               <el-input-number v-model="form.maxApiPerMinute" :min="100" :max="10000000" style="width: 100%" />
             </el-form-item>
           </el-col>
@@ -701,20 +703,11 @@ onMounted(() => {
       border-color: var(--sb-primary-color);
     }
 
-    &.is-supreme {
-      border-top: 4px solid #7c3aed;
-    }
-
-    &.is-enterprise {
-      border-top: 4px solid var(--sb-primary-color);
-    }
-
-    &.is-pro {
-      border-top: 4px solid #10b981;
-    }
-
+    &.is-supreme,
+    &.is-enterprise,
+    &.is-pro,
     &.is-basic {
-      border-top: 4px solid var(--sb-text-muted);
+      border-color: var(--sb-border-subtle);
     }
 
     .plan-card-header {

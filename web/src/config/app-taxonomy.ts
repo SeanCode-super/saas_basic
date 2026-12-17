@@ -92,10 +92,10 @@ export const APP_TAXONOMY: Record<string, AppMeta> = {
       user: { label: "用户管理", description: "管理登录账号、账号状态和员工绑定关系。" },
       role: { label: "角色管理", description: "维护角色注册表、角色类型和数据范围基线。" },
       "api-resource": { label: "权限资源", description: "维护接口级权限资源和资源编码口径。" },
-      menu: { label: "菜单中心", description: "直接治理当前控制台的应用菜单、子菜单和入口编排。" },
+      menu: { label: "菜单管理", description: "直接治理当前控制台的应用菜单、子菜单和入口编排。" },
       "data-scope": { label: "数据权限", description: "配置数据范围策略和访问边界模型。" },
-      "login-policy": { label: "登录策略", description: "定义登录方式、锁定阈值、白名单和设备信任。" },
-      "password-policy": { label: "密码策略", description: "定义密码复杂度、历史记忆和过期周期。" },
+      "login-policy": { label: "登录安全", description: "定义登录方式、锁定阈值、白名单和设备信任。" },
+      "password-policy": { label: "密码规则", description: "定义密码复杂度、历史记忆和过期周期。" },
       "user-role": { label: "用户角色", description: "管理账号与角色的最终分配关系。" },
       "role-api": { label: "角色权限", description: "管理角色与权限资源的最终分配关系。" }
     }
@@ -111,7 +111,7 @@ export const APP_TAXONOMY: Record<string, AppMeta> = {
       security: { label: "安全策略", description: "统一密码复杂度、会话、MFA 和历史密码控制。" },
       locale: { label: "语言字典", description: "统一默认语言、回退语言、字典缓存和发布策略。" },
       sequence: { label: "序列规则", description: "统一租户编码、业务编号和周期重置规则。" },
-      registry: { label: "配置注册表", description: "管理所有系统级参数的分组、键名和值类型。" },
+      registry: { label: "系统参数", description: "管理所有系统级参数的分组、键名和值类型。" },
       sessions: { label: "在线会话", description: "查看实时登录活跃会话并支持强退下线。" },
       infra: { label: "运维监控", description: "Redis 缓存大屏与慢 SQL 智能诊断台账。" },
       trash: { label: "数据回收站", description: "核心业务逻辑删除数据归集与一键无损自愈还原。" }

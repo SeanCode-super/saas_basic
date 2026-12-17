@@ -6,6 +6,7 @@ import { BookOpen, Clock, Copy, Download, RefreshCw, ShieldAlert, Sparkles } fro
 import ReMicroMotionBadge from "@/components/real_estate/ReMicroMotionBadge.vue";
 import { useSpringNumber } from "@/composables/useSpringNumber";
 import { renderSafeMarkdown } from "@/utils/safe-markdown";
+import { formatEnumLabel } from "@/utils/display-format";
 import {
   getReMgmtBriefingDetail,
   getReMgmtLossAttribution,
@@ -334,7 +335,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="ma-diag-box">
-          <div class="ma-section-lbl">AI 营销总归因诊断（{{ lossData.aiSource }}）</div>
+          <div class="ma-section-lbl">AI 营销归因诊断（{{ formatEnumLabel(lossData.aiSource) }}）</div>
           <p class="ma-diag-txt">{{ lossData.executiveDiagnosis }}</p>
         </div>
 
