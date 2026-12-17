@@ -882,48 +882,48 @@ onActivated(() => {
           </div>
 
           <el-table :data="paginatedCrmList" v-loading="loading" stripe border style="width: 100%">
-            <el-table-column prop="customerCode" label="编号" width="122" sortable show-overflow-tooltip />
-            <el-table-column prop="name" label="客户名称" min-width="112" show-overflow-tooltip>
+            <el-table-column prop="customerCode" label="编号" min-width="148" sortable show-overflow-tooltip />
+            <el-table-column prop="name" label="客户名称" min-width="168" show-overflow-tooltip>
               <template #default="{ row }">
                 <span class="customer-name-link" @click="openFollowUpDrawer('CUSTOMER', row.id, row.name)">{{ row.name }}</span>
                 <el-tag size="small" type="danger" v-if="row.lockStatus === 1" style="margin-left: 6px">锁定</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="level" label="级别" width="68" align="center" sortable>
+            <el-table-column prop="level" label="级别" width="84" align="center" sortable>
               <template #default="{ row }">
                 <el-tag size="small" :type="row.level === 'A' ? 'danger' : row.level === 'B' ? 'warning' : 'info'" effect="plain">
                   {{ row.level }}级
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="industry" label="行业" width="84" show-overflow-tooltip>
+            <el-table-column prop="industry" label="行业" min-width="96" show-overflow-tooltip>
               <template #default="{ row }">
                 <span>{{ formatIndustry(row.industry) }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="mobile" label="联系电话" width="110" show-overflow-tooltip>
+            <el-table-column prop="mobile" label="联系电话" width="124" show-overflow-tooltip>
               <template #default="{ row }">
                 <span class="re-tabular">{{ maskMobile(row.mobile) }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="dealStatus" label="状态" width="74" align="center" sortable>
+            <el-table-column prop="dealStatus" label="状态" width="96" align="center" sortable>
               <template #default="{ row }">
                 <el-tag size="small" :type="row.dealStatus === 1 ? 'success' : 'info'">
                   {{ row.dealStatus === 1 ? "已成交" : "未成交" }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="ownerUserName" label="归属" width="86" show-overflow-tooltip>
+            <el-table-column prop="ownerUserName" label="归属" min-width="96" show-overflow-tooltip>
               <template #default="{ row }">
                 <span :class="row.isPool === 1 ? 'pool-owner' : 'active-owner'">{{ formatOwnerName(row.ownerUserName, row.isPool) }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="lastContactTime" label="最近跟进" width="128" sortable show-overflow-tooltip>
+            <el-table-column prop="lastContactTime" label="最近跟进" min-width="150" sortable show-overflow-tooltip>
               <template #default="{ row }">
                 <span class="re-tabular">{{ formatDateTime(row.lastContactTime, false) }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="104" align="center">
+            <el-table-column label="操作" width="108" align="center" fixed="right">
               <template #default="{ row }">
                 <template v-if="row.isPool === 1 && auth.hasPermission('crm:customer:claim')">
                   <el-button link type="success" size="small" @click="handleClaim(row)">认领</el-button>
@@ -974,28 +974,34 @@ onActivated(() => {
           </div>
 
           <el-table :data="paginatedCrmList" v-loading="loading" stripe border style="width: 100%">
-            <el-table-column prop="name" label="线索名称" min-width="136" show-overflow-tooltip />
-            <el-table-column prop="contactName" label="联系人" width="84" show-overflow-tooltip />
-            <el-table-column prop="mobile" label="手机号" width="108" show-overflow-tooltip />
-            <el-table-column prop="source" label="渠道" width="84" show-overflow-tooltip>
+            <el-table-column prop="name" label="线索名称" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="contactName" label="联系人" min-width="96" show-overflow-tooltip />
+            <el-table-column prop="mobile" label="手机号" width="124" show-overflow-tooltip>
+              <template #default="{ row }">
+                <span class="re-tabular">{{ maskMobile(row.mobile) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="source" label="渠道" min-width="96" show-overflow-tooltip>
               <template #default="{ row }">
                 <span>{{ formatEnumLabel(row.source, { ONLINE: "线上渠道" }) }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="status" label="状态" width="84" align="center">
+            <el-table-column prop="status" label="状态" width="94" align="center" sortable>
               <template #default="{ row }">
                 <el-tag size="small" :type="row.status === 'CONVERTED' ? 'success' : row.status === 'FOLLOWING' ? 'warning' : 'info'">
                   {{ row.status === 'CONVERTED' ? '已转化' : row.status === 'FOLLOWING' ? '跟进中' : row.status === 'UNFOLLOWED' ? '未跟进' : '已关闭' }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="ownerUserName" label="负责人" width="80" show-overflow-tooltip />
-            <el-table-column prop="nextContactTime" label="下次跟进" width="114" show-overflow-tooltip>
+            <el-table-column prop="ownerUserName" label="负责人" min-width="96" show-overflow-tooltip>
+              <template #default="{ row }">{{ formatOwnerName(row.ownerUserName, 0) }}</template>
+            </el-table-column>
+            <el-table-column prop="nextContactTime" label="下次跟进" min-width="150" sortable show-overflow-tooltip>
               <template #default="{ row }">
-                <span>{{ formatDateTime(row.nextContactTime, false) }}</span>
+                <span class="re-tabular">{{ formatDateTime(row.nextContactTime, false) }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="144" align="center">
+            <el-table-column label="操作" width="148" align="center" fixed="right">
               <template #default="{ row }">
                 <el-button link type="primary" size="small" @click="openFollowUpDrawer('CLUE', row.id, row.name)">跟进</el-button>
                 <el-button v-if="row.status !== 'CONVERTED'" link type="success" size="small" @click="handleConvertClue(row)">转客户</el-button>
@@ -1017,40 +1023,40 @@ onActivated(() => {
                 <el-option label="输单归档 (0%)" value="LOST" />
               </el-select>
               <el-input v-model="businessSearch" placeholder="搜索商机/客户" clearable style="width: 220px; margin-left: 12px" @keyup.enter="loadBusinesses" />
-              <el-button type="primary" :icon="RefreshRight" @click="loadBusinesses" style="margin-left: 8px">查询</el-button>
+              <el-button type="primary" size="small" :icon="Search" @click="loadBusinesses" style="margin-left: 8px">查询</el-button>
             </div>
             <div class="right-actions">
-              <el-button type="primary" :icon="Plus" @click="businessDialogVisible = true">新建商机</el-button>
+              <el-button type="primary" size="small" :icon="Plus" @click="businessDialogVisible = true">新建商机</el-button>
             </div>
           </div>
 
           <el-table :data="paginatedCrmList" v-loading="loading" stripe border style="width: 100%">
-            <el-table-column prop="businessCode" label="编号" width="96" show-overflow-tooltip />
-            <el-table-column prop="name" label="商机名称" min-width="118" show-overflow-tooltip />
-            <el-table-column prop="customerName" label="关联客户" min-width="102" show-overflow-tooltip />
-            <el-table-column prop="totalPrice" label="预计金额" width="122" align="right">
+            <el-table-column prop="businessCode" label="编号" min-width="136" sortable show-overflow-tooltip />
+            <el-table-column prop="name" label="商机名称" min-width="156" show-overflow-tooltip />
+            <el-table-column prop="customerName" label="关联客户" min-width="128" show-overflow-tooltip />
+            <el-table-column prop="totalPrice" label="预计金额" min-width="128" align="right" sortable>
               <template #default="{ row }">
                 <span class="money-text" style="white-space: nowrap">¥{{ Number(row.totalPrice).toLocaleString() }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="stage" label="阶段" width="84" align="center">
+            <el-table-column prop="stage" label="阶段" width="96" align="center">
               <template #default="{ row }">
                 <el-tag size="small" :type="row.stage === 'WON' ? 'success' : row.stage === 'LOST' ? 'danger' : 'primary'" effect="plain">
                   {{ crmStageLabel(row.stage) }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="winRate" label="赢率" width="112">
+            <el-table-column prop="winRate" label="赢率" width="116" sortable>
               <template #default="{ row }">
                 <el-progress :percentage="row.winRate || 0" :status="row.stage === 'WON' ? 'success' : row.stage === 'LOST' ? 'exception' : ''" />
               </template>
             </el-table-column>
-            <el-table-column prop="dealDate" label="结单日" width="92" show-overflow-tooltip>
+            <el-table-column prop="dealDate" label="结单日" width="112" sortable show-overflow-tooltip>
               <template #default="{ row }">
-                <span>{{ formatDateShort(row.dealDate) }}</span>
+                <span class="re-tabular">{{ formatDateShort(row.dealDate) }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="126" align="center">
+            <el-table-column label="操作" width="136" align="center" fixed="right">
               <template #default="{ row }">
                 <el-button v-if="row.opportunityId && canSeeDemands && auth.hasPermission('biz_real_estate:trade')" link type="primary" size="small" @click="router.push({path:'/apps/real_estate/contracts/quotes',query:{opportunityId:row.opportunityId}})">办理</el-button>
                 <el-button v-else-if="!row.opportunityId" link type="primary" size="small" @click="openStageDialog(row)">推进</el-button>
@@ -1072,35 +1078,35 @@ onActivated(() => {
                 <el-option label="草稿" value="DRAFT" />
               </el-select>
               <el-input v-model="contractSearch" placeholder="搜索合同编号/名称/客户" clearable style="width: 240px; margin-left: 12px" @keyup.enter="loadContracts" />
-              <el-button type="primary" :icon="RefreshRight" @click="loadContracts" style="margin-left: 8px">查询</el-button>
+              <el-button type="primary" size="small" :icon="Search" @click="loadContracts" style="margin-left: 8px">查询</el-button>
             </div>
             <div class="right-actions">
-              <el-button type="primary" :icon="Plus" @click="contractDialogVisible = true">拟定新合同</el-button>
+              <el-button type="primary" size="small" :icon="Plus" @click="contractDialogVisible = true">拟定新合同</el-button>
             </div>
           </div>
 
           <el-table :data="paginatedCrmList" v-loading="loading" stripe border style="width: 100%">
-            <el-table-column prop="contractNo" label="合同编号" width="112" show-overflow-tooltip />
-            <el-table-column prop="name" label="合同名称" min-width="136" show-overflow-tooltip />
-            <el-table-column prop="customerName" label="签约客户" min-width="112" show-overflow-tooltip />
-            <el-table-column prop="totalPrice" label="合同金额" width="108" align="right">
+            <el-table-column prop="contractNo" label="合同编号" min-width="142" sortable show-overflow-tooltip />
+            <el-table-column prop="name" label="合同名称" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="customerName" label="签约客户" min-width="132" show-overflow-tooltip />
+            <el-table-column prop="totalPrice" label="合同金额" min-width="124" align="right" sortable>
               <template #default="{ row }">
                 <span class="money-text">¥{{ Number(row.totalPrice).toLocaleString() }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="startTime" label="合同周期" width="150" show-overflow-tooltip>
+            <el-table-column prop="startTime" label="合同周期" min-width="172" show-overflow-tooltip>
               <template #default="{ row }">
-                {{ formatDateShort(row.startTime) }} ~ {{ formatDateShort(row.endTime) }}
+                <span class="re-tabular">{{ formatDateShort(row.startTime) }} ~ {{ formatDateShort(row.endTime) }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="status" label="状态" width="84" align="center">
+            <el-table-column prop="status" label="状态" width="94" align="center" sortable>
               <template #default="{ row }">
                 <el-tag size="small" :type="row.status === 'APPROVED' ? 'success' : row.status === 'APPROVING' ? 'warning' : 'danger'">
                   {{ row.status === 'APPROVED' ? '已生效' : row.status === 'APPROVING' ? '审批中' : row.status === 'REJECTED' ? '已驳回' : '草稿' }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="144" align="center">
+            <el-table-column label="操作" width="148" align="center" fixed="right">
               <template #default="{ row }">
                 <template v-if="row.status === 'APPROVING'">
                   <el-button link type="success" size="small" @click="handleApproveContract(row, true)">通过</el-button>
@@ -1129,32 +1135,32 @@ onActivated(() => {
           </div>
 
           <el-table :data="paginatedCrmList" v-loading="loading" stripe border style="width: 100%">
-            <el-table-column prop="receivableNo" label="回款单号" width="112" show-overflow-tooltip />
-            <el-table-column prop="contractName" label="对应合同" min-width="132" show-overflow-tooltip />
-            <el-table-column prop="customerName" label="付款方" min-width="110" show-overflow-tooltip />
-            <el-table-column prop="price" label="回款金额" width="106" align="right">
+            <el-table-column prop="receivableNo" label="回款单号" min-width="142" sortable show-overflow-tooltip />
+            <el-table-column prop="contractName" label="对应合同" min-width="156" show-overflow-tooltip />
+            <el-table-column prop="customerName" label="付款方" min-width="132" show-overflow-tooltip />
+            <el-table-column prop="price" label="回款金额" min-width="124" align="right" sortable>
               <template #default="{ row }">
                 <span class="money-text green">¥{{ Number(row.price).toLocaleString() }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="payType" label="结算方式" width="96" align="center">
+            <el-table-column prop="payType" label="结算方式" min-width="104" align="center">
               <template #default="{ row }">
                 <el-tag size="small" effect="plain">{{ formatEnumLabel(row.payType) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="returnTime" label="到账日期" width="96" show-overflow-tooltip>
+            <el-table-column prop="returnTime" label="到账日期" width="114" sortable show-overflow-tooltip>
               <template #default="{ row }">
-                <span>{{ formatDateShort(row.returnTime) }}</span>
+                <span class="re-tabular">{{ formatDateShort(row.returnTime) }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="status" label="状态" width="84" align="center">
+            <el-table-column prop="status" label="状态" width="94" align="center" sortable>
               <template #default="{ row }">
                 <el-tag size="small" :type="row.status === 'APPROVED' ? 'success' : 'warning'">
                   {{ row.status === 'APPROVED' ? '已核销' : '待审核' }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="120" align="center">
+            <el-table-column label="操作" width="132" align="center" fixed="right">
               <template #default="{ row }">
                 <el-button v-if="row.status === 'PENDING'" link type="success" size="small" @click="handleApproveReceivable(row)">确认到账</el-button>
                 <span v-else style="color: #909399; font-size: 12px; margin-right: 6px">已归档</span>
@@ -1167,12 +1173,12 @@ onActivated(() => {
 
       <div class="crm-pagination-bar">
         <template v-if="activeTab==='customers'">
-          <el-select v-model="crmPageSize" aria-label="每页客户数量" style="width:110px" @change="searchCustomers">
+          <el-select v-model="crmPageSize" size="small" aria-label="每页客户数量" style="width: 102px" @change="searchCustomers">
             <el-option v-for="n in [10,20,50,100]" :key="n" :value="n" :label="n+' 条/页'"/>
           </el-select>
-          <el-button :disabled="loading || crmPage===1" @click="changeCustomerPage(-1)">上一页</el-button>
-          <span>第 {{crmPage}} 页</span>
-          <el-button :disabled="loading || !hasMoreCustomers" @click="changeCustomerPage(1)">下一页</el-button>
+          <el-button size="small" :disabled="loading || crmPage===1" @click="changeCustomerPage(-1)">上一页</el-button>
+          <span class="crm-page-num">第 {{ crmPage }} 页</span>
+          <el-button size="small" :disabled="loading || !hasMoreCustomers" @click="changeCustomerPage(1)">下一页</el-button>
         </template>
         <el-pagination v-else
           v-model:current-page="crmPage"
@@ -1668,9 +1674,18 @@ onActivated(() => {
 
 .crm-pagination-bar {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
-  padding: 16px 8px 8px;
+  gap: 8px;
+  padding: 14px 8px 4px;
   margin-top: 12px;
   border-top: 1px solid rgba(226, 232, 240, 0.6);
+}
+
+.crm-page-num {
+  font-size: 12.5px;
+  color: var(--sb-text-secondary, #475569);
+  font-variant-numeric: tabular-nums;
+  padding: 0 4px;
 }
 </style>

@@ -283,44 +283,44 @@ onMounted(loadRankings);
                 <span v-else>{{ row.displayRank }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="userName" label="销售顾问" width="108" show-overflow-tooltip />
-            <el-table-column prop="deptName" label="所属组织" min-width="110" show-overflow-tooltip />
-            <el-table-column prop="signedGmv" label="签约金额" min-width="116" sortable="custom" :sort-orders="SORT_ORDERS">
+            <el-table-column prop="userName" label="销售顾问" min-width="112" show-overflow-tooltip />
+            <el-table-column prop="deptName" label="所属组织" min-width="124" show-overflow-tooltip />
+            <el-table-column prop="signedGmv" label="签约金额" min-width="124" sortable="custom" :sort-orders="SORT_ORDERS">
               <template #default="{ row }">
                 <span :class="{ 'is-sort-active': sortState.personal.prop === 'signedGmv' }">
                   {{ formatExactMoney(row.signedGmv) }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column prop="signedUnits" label="套数" width="80" align="center" sortable="custom" :sort-orders="SORT_ORDERS">
+            <el-table-column prop="signedUnits" label="套数" min-width="88" align="center" sortable="custom" :sort-orders="SORT_ORDERS">
               <template #default="{ row }">
                 <span :class="{ 'is-sort-active': sortState.personal.prop === 'signedUnits' }">
                   {{ row.signedUnits }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column prop="cashReceived" label="实收回款" width="112" sortable="custom" :sort-orders="SORT_ORDERS">
+            <el-table-column prop="cashReceived" label="实收回款" min-width="120" sortable="custom" :sort-orders="SORT_ORDERS">
               <template #default="{ row }">
                 <span :class="{ 'is-sort-active': sortState.personal.prop === 'cashReceived' }">
                   {{ formatExactMoney(row.cashReceived) }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column prop="visitCount" label="带看" width="80" align="center" sortable="custom" :sort-orders="SORT_ORDERS">
+            <el-table-column prop="visitCount" label="带看" min-width="88" align="center" sortable="custom" :sort-orders="SORT_ORDERS">
               <template #default="{ row }">
                 <span :class="{ 'is-sort-active': sortState.personal.prop === 'visitCount' }">
                   {{ row.visitCount }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column prop="conversionPct" label="转化率" width="90" align="center" sortable="custom" :sort-orders="SORT_ORDERS">
+            <el-table-column prop="conversionPct" label="转化率" min-width="96" align="center" sortable="custom" :sort-orders="SORT_ORDERS">
               <template #default="{ row }">
                 <span :class="{ 'is-sort-active': sortState.personal.prop === 'conversionPct' }">
                   {{ row.conversionPct }}%
                 </span>
               </template>
             </el-table-column>
-            <el-table-column prop="achievementPct" label="目标达成" width="118" sortable="custom" :sort-orders="SORT_ORDERS">
+            <el-table-column prop="achievementPct" label="目标达成" min-width="126" sortable="custom" :sort-orders="SORT_ORDERS">
               <template #default="{ row }">
                 <el-progress :percentage="Math.min(100, Number(row.achievementPct || 0))" :stroke-width="8" />
               </template>
@@ -342,35 +342,35 @@ onMounted(loadRankings);
             <el-table-column prop="displayRank" label="排名" width="62" align="center" />
             <el-table-column prop="deptName" label="组织 / 门店名称" min-width="145" show-overflow-tooltip />
             <el-table-column prop="memberCount" label="人数" width="66" align="center" />
-            <el-table-column prop="signedGmv" label="签约金额" min-width="120" sortable="custom" :sort-orders="SORT_ORDERS">
+            <el-table-column prop="signedGmv" label="签约金额" min-width="124" sortable="custom" :sort-orders="SORT_ORDERS">
               <template #default="{ row }">
                 <span :class="{ 'is-sort-active': sortState.team.prop === 'signedGmv' }">
                   {{ formatExactMoney(row.signedGmv) }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column prop="signedUnits" label="套数" width="80" align="center" sortable="custom" :sort-orders="SORT_ORDERS">
+            <el-table-column prop="signedUnits" label="套数" min-width="88" align="center" sortable="custom" :sort-orders="SORT_ORDERS">
               <template #default="{ row }">
                 <span :class="{ 'is-sort-active': sortState.team.prop === 'signedUnits' }">
                   {{ row.signedUnits }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column prop="perCapitaGmv" label="人均产值" width="116" sortable="custom" :sort-orders="SORT_ORDERS">
+            <el-table-column prop="perCapitaGmv" label="人均产值" min-width="122" sortable="custom" :sort-orders="SORT_ORDERS">
               <template #default="{ row }">
                 <span :class="{ 'is-sort-active': sortState.team.prop === 'perCapitaGmv' }">
                   {{ formatExactMoney(row.perCapitaGmv) }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column prop="visitCount" label="带看" width="80" align="center" sortable="custom" :sort-orders="SORT_ORDERS">
+            <el-table-column prop="visitCount" label="带看" min-width="88" align="center" sortable="custom" :sort-orders="SORT_ORDERS">
               <template #default="{ row }">
                 <span :class="{ 'is-sort-active': sortState.team.prop === 'visitCount' }">
                   {{ row.visitCount }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column prop="achievementPct" label="目标达成" width="120" sortable="custom" :sort-orders="SORT_ORDERS">
+            <el-table-column prop="achievementPct" label="目标达成" min-width="126" sortable="custom" :sort-orders="SORT_ORDERS">
               <template #default="{ row }">
                 <el-progress :percentage="Math.min(100, Number(row.achievementPct || 0))" :stroke-width="9" />
               </template>

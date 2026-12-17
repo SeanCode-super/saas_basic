@@ -1062,21 +1062,21 @@ onUnmounted(() => {
                     <span>{{ row.moduleName }} · {{ row.controllerName }}</span>
                   </template>
                 </el-table-column>
-                <el-table-column prop="totalCalls" label="总调用" width="85" align="right" sortable />
-                <el-table-column prop="encryptedCalls" label="密文" width="80" align="right" sortable />
-                <el-table-column prop="plaintextCalls" label="明文" width="80" align="right" sortable />
-                <el-table-column prop="rejectedCalls" label="拦截" width="75" align="right" sortable />
+                <el-table-column prop="totalCalls" label="总调用" min-width="96" align="right" sortable />
+                <el-table-column prop="encryptedCalls" label="密文" min-width="88" align="right" sortable />
+                <el-table-column prop="plaintextCalls" label="明文" min-width="88" align="right" sortable />
+                <el-table-column prop="rejectedCalls" label="拦截" min-width="88" align="right" sortable />
                 <el-table-column label="均值" width="82" align="right">
                   <template #default="{ row }">
                     <span class="font-mono">{{ row.avgLatencyMs }}ms</span>
                   </template>
                 </el-table-column>
-                <el-table-column prop="p95LatencyMs" label="P95" width="82" align="right" sortable>
+                <el-table-column prop="p95LatencyMs" label="P95" min-width="88" align="right" sortable>
                   <template #default="{ row }">
                     <span class="font-mono">{{ row.p95LatencyMs ?? 0 }}ms</span>
                   </template>
                 </el-table-column>
-                <el-table-column prop="p99LatencyMs" label="P99" width="82" align="right" sortable>
+                <el-table-column prop="p99LatencyMs" label="P99" min-width="88" align="right" sortable>
                   <template #default="{ row }">
                     <span class="font-mono" :class="{ 'text-danger': (row.p99LatencyMs ?? 0) >= 500 }">
                       {{ row.p99LatencyMs ?? 0 }}ms
