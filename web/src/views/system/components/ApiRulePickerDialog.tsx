@@ -183,8 +183,8 @@ export function ApiRulePickerDialog({
         </div>
 
         <div className="max-h-[380px] overflow-auto rounded-xl border border-line-subtle">
-          {catalogQ.isLoading ? (
-            <div className="py-12 text-center text-fg-muted">正在拉取后端 Spring MVC 接口目录...</div>
+          {catalogQ.isLoading && !catalogQ.data ? (
+            <div className="sb-delayed-loading py-12 text-center text-fg-muted">正在拉取后端 Spring MVC 接口目录...</div>
           ) : viewMode === "groups" ? (
             <table className="w-full border-collapse text-left">
               <thead className="sticky top-0 bg-surface-subtle">

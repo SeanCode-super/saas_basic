@@ -1,6 +1,5 @@
 import { lazy, useEffect, useMemo, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import NProgress from "nprogress";
 import { toast } from "sonner";
 import { pluginRegistry } from "@saas-basics/plugin-sdk";
 import { buildPortalLoginQuery } from "@saas-basics/core-sdk";
@@ -41,21 +40,10 @@ const IndustryApplication = lazy(() => import("@/views/industry/IndustryApplicat
 const RegisterIndustry = lazy(() => import("@/views/industry/RegisterIndustry"));
 const DataScreenView = lazy(() => import("@/views/screen/DataScreenView"));
 
-NProgress.configure({ showSpinner: false });
-
 function AuthShellGate({ children }: { children: ReactNode }) {
   const location = useLocation();
   const { token, bootstrapped, bootstrap, isPlatformTenant } = useAuthStore();
   const { bootstrapped: menusBootstrapped, bootstrap: bootstrapMenus } = useMenuStore();
-
-  useEffect(() => {
-    NProgress.start();
-    const timer = window.setTimeout(() => NProgress.done(), 180);
-    return () => {
-      window.clearTimeout(timer);
-      NProgress.done();
-    };
-  }, [location.pathname, location.search]);
 
   useEffect(() => {
     if (!bootstrapped) {

@@ -876,7 +876,7 @@ export function IamUsersSection() {
             )}
           </div>
 
-          {rolesQuery.isLoading || userRoleQuery.isLoading ? (
+          {(rolesQuery.isLoading || userRoleQuery.isLoading) && filteredRoles.length === 0 ? (
             <div className="flex flex-col gap-2">
               {Array.from({ length: 5 }).map((_, i) => (
                 <Skeleton key={i} className="h-14 w-full rounded-xl" />

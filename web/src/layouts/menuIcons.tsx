@@ -387,7 +387,7 @@ const KEYWORD_ICON_RULES: Array<[RegExp, IconComponent]> = [
   [/对账|稽核|调账/i, Scale],
   [/报价|定价|调价|折扣/i, Tag],
   [/沙盘|地图|区位|物料/i, Compass],
-  [/项目|楼盘|在售/i, Building2],
+  [/项目|在售/i, Building2],
   [/家庭|置业档案/i, Home],
   [/公海|线索池/i, Globe],
   [/派单|分配|线索分发/i, Send],

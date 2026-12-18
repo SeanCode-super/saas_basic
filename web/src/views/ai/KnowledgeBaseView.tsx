@@ -62,8 +62,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   COMPLIANCE: "法务合规",
   OPERATIONS: "运营制度",
   ENGINEERING: "技术研发",
-  GENERAL: "通用知识",
-  REAL_ESTATE: "房产业务"
+  GENERAL: "通用知识"
 };
 
 const VISIBILITY_LABELS: Record<string, string> = {
@@ -383,7 +382,7 @@ export default function KnowledgeBaseView() {
     }
   ];
 
-  // Plugin header slots (e.g., Real Estate live SHA-256 sync injects cleanly here without coupling main!)
+  // Plugin header slots (industry plugins inject actions here without coupling the core)
   const kbPluginHeaderSlots = pluginRegistry.getSlots("ai.knowledge.header-actions");
 
   const handleRefreshAll = () => {

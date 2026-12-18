@@ -1,11 +1,12 @@
-import { QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, QueryClient } from "@tanstack/react-query";
 import { getApiErrorStatus } from "@saas-basics/core-sdk";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 30_000,
-      gcTime: 5 * 60_000,
+      staleTime: 3 * 60_000,
+      gcTime: 15 * 60_000,
+      placeholderData: keepPreviousData,
       refetchOnWindowFocus: false,
       retry(failureCount, error) {
         const status = getApiErrorStatus(error);

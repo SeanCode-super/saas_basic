@@ -1035,7 +1035,7 @@ export function IamRolesSection() {
                 </div>
               </div>
 
-              {menusQuery.isLoading || roleMenuIdsQuery.isLoading ? (
+              {(menusQuery.isLoading || roleMenuIdsQuery.isLoading) && menuTree.length === 0 ? (
                 <div className="flex flex-col gap-2">
                   {Array.from({ length: 6 }).map((_, i) => (
                     <Skeleton key={i} className="h-9 w-full rounded-lg" />
@@ -1082,7 +1082,7 @@ export function IamRolesSection() {
                 )}
               </div>
 
-              {apiResourcesQuery.isLoading || roleApisQuery.isLoading ? (
+              {(apiResourcesQuery.isLoading || roleApisQuery.isLoading) && groupedApis.length === 0 ? (
                 <div className="flex flex-col gap-2">
                   {Array.from({ length: 5 }).map((_, i) => (
                     <Skeleton key={i} className="h-14 w-full rounded-xl" />

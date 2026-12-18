@@ -228,7 +228,7 @@ export function OrgTreeSidebar({
       </div>
 
       <div role="tree" className="flex-1 overflow-y-auto p-2 space-y-0.5 min-h-[320px]">
-        {loading ? (
+        {loading && filteredTree.length === 0 ? (
           <div className="space-y-2 p-2">
             {Array.from({ length: 6 }).map((_, idx) => (
               <Skeleton key={idx} className="h-7 w-full" />

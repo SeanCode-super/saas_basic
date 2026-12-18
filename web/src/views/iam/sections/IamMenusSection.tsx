@@ -799,7 +799,7 @@ export function IamMenusSection() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line-subtle">
-              {menusQuery.isLoading ? (
+              {menusQuery.isLoading && visibleTreeRows.length === 0 ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i}>
                     {Array.from({ length: 6 }).map((__, colIdx) => (

@@ -448,8 +448,8 @@ export function ExportDialog({
             </div>
           </div>
           <div className="max-h-56 divide-y divide-line-subtle overflow-y-auto">
-            {loadingMeta ? (
-              <div className="py-8 text-center text-fg-muted">加载导出元数据中...</div>
+            {loadingMeta && orderedFields.length === 0 ? (
+              <div className="sb-delayed-loading py-8 text-center text-fg-muted">加载导出元数据中...</div>
             ) : orderedFields.length === 0 ? (
               <div className="py-8 text-center text-fg-muted">暂无可导出字段</div>
             ) : (

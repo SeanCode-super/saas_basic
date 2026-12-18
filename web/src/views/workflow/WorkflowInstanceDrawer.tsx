@@ -496,10 +496,10 @@ export function WorkflowInstanceDrawer({
         subtitle={
           detail
             ? `${detail.instance.instanceNo} · ${detail.instance.processName} · 发起人：${detail.instance.initiatorName}`
-            : "加载单据快照与流转轨迹..."
+            : undefined
         }
       >
-        {detailQuery.isLoading ? (
+        {detailQuery.isLoading && !detail ? (
           <div className="flex flex-col gap-4">
             <Skeleton className="h-24 w-full rounded-xl" />
             <Skeleton className="h-32 w-full rounded-xl" />
