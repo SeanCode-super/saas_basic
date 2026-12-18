@@ -32,8 +32,10 @@ import {
   cn
 } from "@saas-basics/ui";
 import { useAuthStore } from "@/stores/auth";
+import { CodegenAiBuilderSection } from "./sections/CodegenAiBuilderSection";
+import { ProjectWorkbenchSection } from "./sections/ProjectWorkbenchSection";
 
-export type CodegenTabKey = "overview" | "metadata" | "template" | "artifact" | "gate";
+export type CodegenTabKey = "overview" | "metadata" | "template" | "artifact" | "gate" | "ai-builder" | "workbench";
 
 function toPascalCase(str: string): string {
   return str
@@ -188,6 +190,8 @@ export function CodegenView({ initialTab = "overview" }: { initialTab?: CodegenT
           onChange={setTab}
           options={[
             { value: "overview", label: "工程配置" },
+            { value: "ai-builder", label: "AI 应用工坊" },
+            { value: "workbench", label: "工程蓝图工坊" },
             { value: "metadata", label: "数据表建模", badge: tables.length },
             { value: "artifact", label: "代码预览与交付", badge: previewFiles.length }
           ]}
@@ -204,6 +208,10 @@ export function CodegenView({ initialTab = "overview" }: { initialTab?: CodegenT
             { label: "本次生成产物", value: previewFiles.length, tone: "success" }
           ]}
         />
+
+        {tab === "ai-builder" && <CodegenAiBuilderSection />}
+
+        {tab === "workbench" && <ProjectWorkbenchSection />}
 
         {tab === "overview" && (
           <SurfaceCard>

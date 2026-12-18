@@ -17,6 +17,7 @@ import {
   fetchPayOrders,
   fetchWebhookDeliveries,
   fetchWebhookSubscriptions,
+  getPayOrderStatus,
   mockPaySuccess,
   probeAllDatasources,
   probeDatasource,
@@ -287,6 +288,20 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
       meta: { align: "right" },
       cell: ({ row }) => (
         <div className="inline-flex gap-1">
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() =>
+              void getPayOrderStatus(row.original.orderNo)
+                .then((res) => {
+                  toast.success(`通道实查状态：${res.status}（¥${Number(res.amount ?? 0).toFixed(2)}）`);
+                  void qc.invalidateQueries({ queryKey: ["integration", "pay-orders"] });
+                })
+                .catch((e) => toast.error(extractApiErrorMessage(e, "查单失败")))
+            }
+          >
+            查单
+          </Button>
           {row.original.status === "PENDING" && (
             <Button
               variant="soft"

@@ -3,8 +3,10 @@ import { useLocation, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { Pencil, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { Columns3, Download, Pencil, Plus, RefreshCw, Sparkles, Trash2, Upload } from "lucide-react";
 import {
+  addModelField,
+  batchImportDynamicRecords,
   createDynamicRecord,
   deleteDynamicRecord,
   fetchDynamicMeta,
@@ -12,6 +14,7 @@ import {
   seedDynamicMock,
   updateDynamicRecord
 } from "@saas-basics/core-sdk/api/codegen";
+import { ExportDialog } from "@/components/platform/ExportDialog";
 import { extractApiErrorMessage } from "@saas-basics/core-sdk";
 import {
   Button,
@@ -38,6 +41,11 @@ export default function DynamicDataView() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formData, setFormData] = useState<Record<string, string>>({});
+  const [fieldModalOpen, setFieldModalOpen] = useState(false);
+  const [newField, setNewField] = useState({ fieldCode: "", fieldName: "", type: "input" });
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importJsonText, setImportJsonText] = useState("[]");
+  const [exportOpen, setExportOpen] = useState(false);
 
   const metaQ = useQuery({
     queryKey: ["dynamic", "meta", modelCode],
@@ -81,6 +89,38 @@ export default function DynamicDataView() {
       void qc.invalidateQueries({ queryKey: ["dynamic", "page", modelCode] });
     },
     onError: (e) => toast.error(extractApiErrorMessage(e, "填充仿真数据失败"))
+  });
+
+  const addFieldMut = useMutation({
+    mutationFn: () => {
+      if (!metaQ.data?.id) throw new Error("模型尚未加载");
+      return addModelField(metaQ.data.id, {
+        fieldCode: newField.fieldCode.trim(),
+        fieldName: newField.fieldName.trim(),
+        type: newField.type
+      });
+    },
+    onSuccess: () => {
+      toast.success("新字段已动态追加并同步表结构");
+      setFieldModalOpen(false);
+      setNewField({ fieldCode: "", fieldName: "", type: "input" });
+      void qc.invalidateQueries({ queryKey: ["dynamic", "meta", modelCode] });
+    },
+    onError: (e) => toast.error(extractApiErrorMessage(e, "追加字段失败"))
+  });
+
+  const importMut = useMutation({
+    mutationFn: async () => {
+      const parsed = JSON.parse(importJsonText);
+      if (!Array.isArray(parsed)) throw new Error("请输入合法的 JSON 对象数组");
+      return batchImportDynamicRecords(modelCode, parsed as Array<Record<string, unknown>>);
+    },
+    onSuccess: () => {
+      toast.success("批量导入成功");
+      setImportModalOpen(false);
+      void qc.invalidateQueries({ queryKey: ["dynamic", "page", modelCode] });
+    },
+    onError: (e) => toast.error(extractApiErrorMessage(e, "批量导入失败"))
   });
 
   const columns = useMemo<ColumnDef<Record<string, unknown>, unknown>[]>(() => {
@@ -151,6 +191,18 @@ export default function DynamicDataView() {
           loading={metaQ.isLoading || pageQ.isLoading}
           toolbarRight={
             <>
+              <Button variant="outline" size="xs" onClick={() => setFieldModalOpen(true)}>
+                <Columns3 className="h-3.5 w-3.5" />
+                在线加字段
+              </Button>
+              <Button variant="outline" size="xs" onClick={() => setImportModalOpen(true)}>
+                <Upload className="h-3.5 w-3.5" />
+                批量导入
+              </Button>
+              <Button variant="outline" size="xs" onClick={() => setExportOpen(true)}>
+                <Download className="h-3.5 w-3.5" />
+                安全导出
+              </Button>
               <Button variant="outline" size="xs" loading={seedMut.isPending} onClick={() => seedMut.mutate()}>
                 <Sparkles className="h-3.5 w-3.5" />
                 生成演示数据
@@ -208,6 +260,73 @@ export default function DynamicDataView() {
           ))}
         </div>
       </ModalDialog>
+
+      <ModalDialog
+        open={fieldModalOpen}
+        onOpenChange={setFieldModalOpen}
+        title="在线动态扩展业务字段"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setFieldModalOpen(false)}>取消</Button>
+            <Button variant="primary" loading={addFieldMut.isPending} onClick={() => addFieldMut.mutate()}>
+              确认追加
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <Input
+            value={newField.fieldCode}
+            onChange={(e) => setNewField({ ...newField, fieldCode: e.target.value })}
+            placeholder="字段编码（英文下划线，如 remark_note）"
+          />
+          <Input
+            value={newField.fieldName}
+            onChange={(e) => setNewField({ ...newField, fieldName: e.target.value })}
+            placeholder="字段中文名称（如 备注说明）"
+          />
+          <select
+            value={newField.type}
+            onChange={(e) => setNewField({ ...newField, type: e.target.value })}
+            className="h-8 w-full rounded-lg border border-line bg-surface px-2.5 text-xs"
+          >
+            <option value="input">单行文本</option>
+            <option value="textarea">多行文本</option>
+            <option value="number">数字金额</option>
+            <option value="date">日期</option>
+          </select>
+        </div>
+      </ModalDialog>
+
+      <ModalDialog
+        open={importModalOpen}
+        onOpenChange={setImportModalOpen}
+        title="批量导入动态业务数据 (JSON 数组)"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setImportModalOpen(false)}>取消</Button>
+            <Button variant="primary" loading={importMut.isPending} onClick={() => importMut.mutate()}>
+              执行导入
+            </Button>
+          </>
+        }
+      >
+        <Textarea
+          rows={8}
+          value={importJsonText}
+          onChange={(e) => setImportJsonText(e.target.value)}
+          placeholder='[{"field_1": "示例值"}]'
+        />
+      </ModalDialog>
+
+      <ExportDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        defaultTitle={metaQ.data?.modelName || modelCode}
+        adHocColumns={fields.map((f) => f.fieldCode)}
+        adHocColumnLabels={Object.fromEntries(fields.map((f) => [f.fieldCode, f.fieldName]))}
+        adHocRows={pageQ.data?.records ?? []}
+      />
     </ControlSurface>
   );
 }
