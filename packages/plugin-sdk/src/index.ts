@@ -65,6 +65,8 @@ export interface FrontendPluginManifest {
   viewResolvers?: Record<string, () => Promise<{ default: ComponentType<Record<string, unknown>> }>>;
   slots?: PluginSlotContribution[];
   mobilePages?: MobilePluginPageManifest[];
+  /** Optional route data/chunk prefetcher invoked on hover, pointerdown, and atomic navigation. */
+  prefetchRoute?: (path: string, queryClient: unknown) => Promise<void> | void;
   onMount?: () => void;
   onUnmount?: () => void;
 }
@@ -125,6 +127,21 @@ export const pluginRegistry = {
       }
     }
     return null;
+  },
+
+  async prefetchRoute(path: string, queryClient: unknown): Promise<void> {
+    const tasks: Array<Promise<void>> = [];
+    for (const plugin of plugins.values()) {
+      if (typeof plugin.prefetchRoute === "function") {
+        const res = plugin.prefetchRoute(path, queryClient);
+        if (res && typeof (res as Promise<void>).then === "function") {
+          tasks.push((res as Promise<void>).catch(() => undefined));
+        }
+      }
+    }
+    if (tasks.length > 0) {
+      await Promise.all(tasks);
+    }
   },
 
   subscribe(listener: Listener): () => void {

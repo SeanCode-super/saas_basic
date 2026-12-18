@@ -1,10 +1,12 @@
 import { createElement } from "react";
+import type { QueryClient } from "@tanstack/react-query";
 import type { FrontendPluginManifest } from "@saas-basics/plugin-sdk";
 import { EstateJobContextBar, type EstateJobContextUser } from "./web/EstateJobContextBar";
 import { KnowledgeSyncSlotButton } from "./web/KnowledgeSyncSlotButton";
 import { ReNotificationCenter } from "./web/ReNotificationCenter";
 import { RealEstateView } from "./web/RealEstateView";
 import { ReExecutiveDashboard } from "./web/ReExecutiveDashboard";
+import { prefetchRealEstateRoute } from "./web/reQueryCache";
 import {
   FullPublicFloorPlanView,
   FullPublicShareView,
@@ -32,6 +34,7 @@ export const realEstatePlugin: FrontendPluginManifest = {
   name: "房地产全案销售云插件",
   version: "2.0.0",
   appCode: "real_estate",
+  prefetchRoute: (path, qc) => prefetchRealEstateRoute(path, qc as QueryClient),
   routes: [
     {
       path: "/apps/real_estate",

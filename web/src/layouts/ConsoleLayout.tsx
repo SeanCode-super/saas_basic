@@ -56,7 +56,7 @@ import {
   isMenuSectionActive,
   matchMenuTrail
 } from "@/utils/menuNavigation";
-import { prefetchRoute, warmCoreRouteChunks } from "@/router/prefetch";
+import { navigateSmooth, prefetchRoute, warmCoreRouteChunks } from "@/router/prefetch";
 import { KeepAliveOutlet } from "./KeepAliveOutlet";
 import { MenuIcon } from "./menuIcons";
 import { NavigationAtlasDialog } from "./NavigationAtlasDialog";
@@ -323,7 +323,7 @@ export function ConsoleLayout() {
         item.path && item.menuType !== "DIR" && item.menuType !== "DIRECTORY" ? item : firstMenuPage(item);
       if (target?.path) {
         const nextUrl = buildNavLink(target);
-        startTransition(() => navigate(nextUrl));
+        void navigateSmooth(navigate, nextUrl);
       }
     },
     [navigate]
@@ -587,6 +587,7 @@ export function ConsoleLayout() {
                     data-nav-leaf-active={pActive ? "true" : undefined}
                     onMouseEnter={() => prefetchMenuItem(page)}
                     onFocus={() => prefetchMenuItem(page)}
+                    onPointerDown={() => prefetchMenuItem(page)}
                     onClick={() => go(page)}
                     className={cn(
                       "console-rail__item flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer",
@@ -616,6 +617,7 @@ export function ConsoleLayout() {
         data-nav-leaf-active={exactActive ? "true" : undefined}
         onMouseEnter={() => prefetchMenuItem(app)}
         onFocus={() => prefetchMenuItem(app)}
+        onPointerDown={() => prefetchMenuItem(app)}
         onClick={() => go(app)}
         className={cn(
           "console-rail__item flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors cursor-pointer",
@@ -651,6 +653,7 @@ export function ConsoleLayout() {
           title={sidebarCollapsed ? group.label : undefined}
           onMouseEnter={() => prefetchMenuItem(only)}
           onFocus={() => prefetchMenuItem(only)}
+          onPointerDown={() => prefetchMenuItem(only)}
           onClick={() => go(only)}
           className={cn(
             "console-rail__item flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors cursor-pointer",
@@ -701,6 +704,7 @@ export function ConsoleLayout() {
                       key={app.id}
                       type="button"
                       onMouseEnter={() => prefetchMenuItem(app)}
+                      onPointerDown={() => prefetchMenuItem(app)}
                       onClick={() => go(app)}
                       className={cn(
                         "flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs cursor-pointer",
@@ -722,6 +726,7 @@ export function ConsoleLayout() {
                           key={p.id}
                           type="button"
                           onMouseEnter={() => prefetchMenuItem(p)}
+                          onPointerDown={() => prefetchMenuItem(p)}
                           onClick={() => go(p)}
                           className={cn(
                             "flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs cursor-pointer",

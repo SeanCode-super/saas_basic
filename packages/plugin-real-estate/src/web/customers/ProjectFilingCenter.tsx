@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { extractApiErrorMessage } from "@saas-basics/core-sdk";
 import {
@@ -22,6 +23,7 @@ import {
   type ReProjectRow
 } from "../../api";
 import { copyTextWithToast, formatLocalDateTime, maskPhone, ReTablePager } from "./_shared";
+import { RE_QUERY_KEYS, type ReFilingsPagedCache } from "../reQueryCache";
 
 type FilingStatusFilter = "ALL" | "ACTIVE" | "EXPIRING_SOON" | "EXPIRED" | "VISITED";
 
@@ -38,20 +40,22 @@ function toApiDateTime(localDt: string): string | undefined {
 }
 
 export function ProjectFilingCenter() {
-  const [loading, setLoading] = useState(true);
-  const [rows, setRows] = useState<ReProjectFilingRecord[]>([]);
+  const qc = useQueryClient();
+  const cachedFilings = qc.getQueryData<ReFilingsPagedCache>(RE_QUERY_KEYS.filingsDefault());
+  const [loading, setLoading] = useState(!cachedFilings);
+  const [rows, setRows] = useState<ReProjectFilingRecord[]>(() => cachedFilings?.items ?? []);
   const [keyword, setKeyword] = useState("");
   const [statusFilter, setStatusFilter] = useState<FilingStatusFilter>("ALL");
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
-  const [total, setTotal] = useState(0);
-  const [kpiTotals, setKpiTotals] = useState({
-    total: 0,
-    active: 0,
-    expiring: 0,
-    expired: 0,
-    visited: 0
-  });
+  const [total, setTotal] = useState(() => cachedFilings?.total ?? 0);
+  const [kpiTotals, setKpiTotals] = useState(() => ({
+    total: cachedFilings?.allCount ?? cachedFilings?.total ?? 0,
+    active: cachedFilings?.activeCount ?? 0,
+    expiring: cachedFilings?.expiringCount ?? 0,
+    expired: cachedFilings?.expiredCount ?? 0,
+    visited: cachedFilings?.visitedCount ?? 0
+  }));
 
   const [createVisible, setCreateVisible] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -80,6 +84,9 @@ export function ProjectFilingCenter() {
           page: nextPage,
           size: nextSize
         });
+        if (!nextKw.trim() && nextStatus === "ALL" && nextPage === 1) {
+          qc.setQueryData(RE_QUERY_KEYS.filingsDefault(), res);
+        }
         setRows(res.items || []);
         setTotal(res.total || 0);
         setKpiTotals({

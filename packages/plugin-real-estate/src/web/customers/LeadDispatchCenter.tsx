@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { extractApiErrorMessage } from "@saas-basics/core-sdk";
 import {
@@ -83,18 +84,24 @@ function formatBudget(min?: number, max?: number): string {
   return "预算待确认";
 }
 
+import { RE_QUERY_KEYS } from "../reQueryCache";
+
+const EMPTY_LEDGER: ReLeadDispatchLedgerResponse = {
+  totalDispatched: 0,
+  todayDispatched: 0,
+  uncontactedCount: 0,
+  activeFollowingCount: 0,
+  overdueCount: 0,
+  dealCount: 0,
+  lostCount: 0,
+  items: []
+};
+
 export function LeadDispatchCenter() {
-  const [loading, setLoading] = useState(true);
-  const [ledger, setLedger] = useState<ReLeadDispatchLedgerResponse>({
-    totalDispatched: 0,
-    todayDispatched: 0,
-    uncontactedCount: 0,
-    activeFollowingCount: 0,
-    overdueCount: 0,
-    dealCount: 0,
-    lostCount: 0,
-    items: []
-  });
+  const qc = useQueryClient();
+  const cachedLedger = qc.getQueryData<ReLeadDispatchLedgerResponse>(RE_QUERY_KEYS.dispatchLedger());
+  const [loading, setLoading] = useState(!cachedLedger);
+  const [ledger, setLedger] = useState<ReLeadDispatchLedgerResponse>(() => cachedLedger ?? EMPTY_LEDGER);
   const [targets, setTargets] = useState<ReSubtreePeerOption[]>([]);
 
   const [statusTab, setStatusTab] = useState<StatusTab>("ALL");
@@ -185,6 +192,7 @@ export function LeadDispatchCenter() {
         targets.length ? Promise.resolve(targets) : listReLeadDispatchTargets()
       ]);
       setLedger(ledgerRes);
+      qc.setQueryData(RE_QUERY_KEYS.dispatchLedger(), ledgerRes);
       setTargets(targetRes);
     } catch (e) {
       toast.error(extractApiErrorMessage(e, "加载客资管理台账失败"));

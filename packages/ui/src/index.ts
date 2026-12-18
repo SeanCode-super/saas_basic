@@ -20,5 +20,13 @@ export {
 export { InlineAlert, type InlineAlertProps } from "./components/Alert";
 export { ControlSurface, type ControlSurfaceProps } from "./components/ControlSurface";
 export { KpiStrip, type KpiItem, type KpiStripProps } from "./components/KpiStrip";
-export { Skeleton, EmptyState, ErrorBoundary, useDeferredLoading, useManualRefresh, type EmptyStateProps } from "./components/Feedback";
+export {
+  Skeleton,
+  EmptyState,
+  ErrorBoundary,
+  useDeferredLoading,
+  useManualRefresh,
+  gateOpen,
+  type EmptyStateProps
+} from "./components/Feedback";
 export { ProDataTable, type ProDataTableProps } from "./components/ProDataTable";

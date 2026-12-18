@@ -15,6 +15,11 @@ import {
   subjectHasPermission
 } from "@saas-basics/shared-domain";
 import { queryClient } from "@/app/queryClient";
+import {
+  activatePersistedQueryCache,
+  buildCacheScope,
+  clearPersistedQueryCache
+} from "@/app/queryPersister";
 import { useTenantStore } from "./tenant";
 import { useThemeStore } from "./theme";
 
@@ -116,9 +121,36 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       useTenantStore.getState().bootstrap();
       return;
     }
+
+    const cachedUser = get().currentUser;
+    if (cachedUser?.userId) {
+      // Local-First SWR boot: hydrate tenant + IndexedDB Query cache in ~10ms so F5 renders
+      // populated workspace immediately without splash screen, while revalidating session silently.
+      useTenantStore.getState().syncWithUser(cachedUser);
+      const scope = buildCacheScope(cachedUser.tenantCode, cachedUser.userId);
+      inflightBootstrap = activatePersistedQueryCache(scope)
+        .catch(() => false)
+        .then(() => {
+          set({ bootstrapped: true });
+          // Silent background session verification
+          void get()
+            .refreshCurrentUser()
+            .catch(async () => {
+              await get().logout();
+            });
+        })
+        .finally(() => {
+          inflightBootstrap = null;
+        });
+      return inflightBootstrap;
+    }
+
     inflightBootstrap = get()
       .refreshCurrentUser()
-      .then(() => {
+      .then(async (user) => {
+        if (user?.userId) {
+          await activatePersistedQueryCache(buildCacheScope(user.tenantCode, user.userId));
+        }
         set({ bootstrapped: true });
       })
       .catch(async () => {
@@ -140,6 +172,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     persistUser(res.currentUser);
     queryClient.clear();
+    void activatePersistedQueryCache(buildCacheScope(res.currentUser.tenantCode, res.currentUser.userId));
     set({
       token: res.accessToken,
       refreshToken: res.refreshToken ?? "",
@@ -159,6 +192,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     persistUser(res.currentUser);
     queryClient.clear();
+    void activatePersistedQueryCache(buildCacheScope(res.currentUser.tenantCode, res.currentUser.userId));
     set({
       token: res.accessToken,
       refreshToken: res.refreshToken ?? "",
@@ -171,6 +205,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   async logout() {
     const token = get().token;
+    const prevUser = get().currentUser;
     if (token) {
       try {
         await logoutSession();
@@ -183,6 +218,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       localStorage.removeItem(REFRESH_KEY);
       localStorage.removeItem(USER_KEY);
     }
+    clearPersistedQueryCache(buildCacheScope(prevUser?.tenantCode, prevUser?.userId));
     queryClient.clear();
     set({ token: "", refreshToken: "", currentUser: null, bootstrapped: true });
     useTenantStore.getState().bootstrap();
@@ -206,6 +242,7 @@ configureAuthBridge({
       localStorage.removeItem(REFRESH_KEY);
       localStorage.removeItem(USER_KEY);
     }
+    clearPersistedQueryCache();
     queryClient.clear();
     useAuthStore.setState({ token: "", refreshToken: "", currentUser: null, bootstrapped: true });
     if (typeof window !== "undefined" && window.location.pathname !== "/login") {

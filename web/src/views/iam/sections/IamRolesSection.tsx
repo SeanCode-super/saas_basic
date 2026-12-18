@@ -51,6 +51,7 @@ import {
   Switch,
   Textarea,
   WorkspaceDrawer,
+  gateOpen,
   useManualRefresh,
   cn
 } from "@saas-basics/ui";
@@ -654,7 +655,35 @@ export function IamRolesSection() {
                     queryFn: () => fetchRoleApiAssignment(r.id, tid)
                   });
                 }}
-                onClick={() => openRoleDrawer(r, "menus")}
+                onPointerDown={() => {
+                  const tid = r.tenantId || tenantId;
+                  void qc.prefetchQuery({
+                    queryKey: iamQueryKeys.roleMenuIds(r.id),
+                    queryFn: () => fetchRoleMenuIds(r.id)
+                  });
+                  void qc.prefetchQuery({
+                    queryKey: iamQueryKeys.roleApis(r.id, tid),
+                    queryFn: () => fetchRoleApiAssignment(r.id, tid)
+                  });
+                }}
+                onClick={() => {
+                  const tid = r.tenantId || tenantId;
+                  void gateOpen(
+                    () =>
+                      Promise.all([
+                        qc.prefetchQuery({
+                          queryKey: iamQueryKeys.roleMenuIds(r.id),
+                          queryFn: () => fetchRoleMenuIds(r.id)
+                        }),
+                        qc.prefetchQuery({
+                          queryKey: iamQueryKeys.roleApis(r.id, tid),
+                          queryFn: () => fetchRoleApiAssignment(r.id, tid)
+                        })
+                      ]),
+                    () => openRoleDrawer(r, "menus"),
+                    150
+                  );
+                }}
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 授权配置

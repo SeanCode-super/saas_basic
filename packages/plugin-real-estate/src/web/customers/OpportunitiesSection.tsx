@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -21,8 +22,14 @@ import {
   Switch,
   Textarea,
   WorkspaceDrawer,
+  gateOpen,
   cn
 } from "@saas-basics/ui";
+import {
+  RE_QUERY_KEYS,
+  prefetchOpportunityDetail,
+  type ReOpportunitiesPagedCache
+} from "../reQueryCache";
 import {
   acceptReAssignment,
   addReFamilyMember,
@@ -309,19 +316,27 @@ export function OpportunitiesSection({
     }
   }, [handle, page, initialSubView]);
 
+  const qc = useQueryClient();
+  const cachedOpps = qc.getQueryData<ReOpportunitiesPagedCache>(RE_QUERY_KEYS.opportunitiesDefault());
+
   // 列表与公海状态
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!cachedOpps);
   const [saving, setSaving] = useState(false);
   const [oppError, setOppError] = useState("");
   const [keyword, setKeyword] = useState("");
   const [stageFilter, setStageFilter] = useState("");
   const [resourceTab, setResourceTab] = useState<ResourceTab>("ALL");
 
-  const [rows, setRows] = useState<ReOpportunitySummary[]>([]);
+  const [rows, setRows] = useState<ReOpportunitySummary[]>(() => cachedOpps?.items ?? []);
   const [oppPage, setOppPage] = useState(1);
   const [oppSize, setOppSize] = useState(20);
-  const [oppTotal, setOppTotal] = useState(0);
-  const [oppCounts, setOppCounts] = useState({ all: 0, company: 0, self: 0, overdue: 0 });
+  const [oppTotal, setOppTotal] = useState(() => cachedOpps?.total ?? cachedOpps?.items?.length ?? 0);
+  const [oppCounts, setOppCounts] = useState(() => ({
+    all: cachedOpps?.allCount ?? cachedOpps?.items?.length ?? 0,
+    company: cachedOpps?.companyCount ?? 0,
+    self: cachedOpps?.selfCount ?? 0,
+    overdue: cachedOpps?.overdueCount ?? 0
+  }));
 
   const [poolRows, setPoolRows] = useState<RePoolCard[]>([]);
   const [poolPage, setPoolPage] = useState(1);
@@ -559,6 +574,9 @@ export function OpportunitiesSection({
         ]);
 
         const items = pagedRes.items || [];
+        if (!nextKw.trim() && !nextStage && nextResTab === "ALL" && nextOppPage === 1) {
+          qc.setQueryData(RE_QUERY_KEYS.opportunitiesDefault(), pagedRes);
+        }
         setRows(items);
         setOppTotal(pagedRes.total ?? items.length);
         setOppCounts({
@@ -618,7 +636,11 @@ export function OpportunitiesSection({
   const openDetail = useCallback(
     async (id: number, defaultTab: DetailTab = "profile") => {
       const sequence = ++detailSequenceRef.current;
-      if (detail?.id !== id) {
+      const cachedDetail = qc.getQueryData<ReOpportunityDetail>(RE_QUERY_KEYS.opportunityDetail(id));
+      if (cachedDetail) {
+        setDetail(cachedDetail);
+        syncEditForm(cachedDetail);
+      } else if (detail?.id !== id) {
         setDetail(null);
         setFollowUpDialogVisible(false);
         setAiDraft(null);
@@ -645,6 +667,7 @@ export function OpportunitiesSection({
           void ensureTeamChoices();
         }
         if (sequence !== detailSequenceRef.current) return;
+        qc.setQueryData(RE_QUERY_KEYS.opportunityDetail(id), d);
         setDetail(d);
         syncEditForm(d);
         setDetailRevision((r) => r + 1);
@@ -1615,10 +1638,34 @@ export function OpportunitiesSection({
 
                         <td className="px-3 py-2.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                           <div className="inline-flex items-center gap-2">
-                            <Button size="xs" variant="link" onClick={() => openFromQueue(row.id)}>
+                            <Button
+                              size="xs"
+                              variant="link"
+                              onMouseEnter={() => void prefetchOpportunityDetail(qc, row.id)}
+                              onPointerDown={() => void prefetchOpportunityDetail(qc, row.id)}
+                              onClick={() =>
+                                void gateOpen(
+                                  () => prefetchOpportunityDetail(qc, row.id),
+                                  () => openFromQueue(row.id),
+                                  140
+                                )
+                              }
+                            >
                               详情
                             </Button>
-                            <Button size="xs" variant="link" onClick={() => void openDetail(row.id, "followups")}>
+                            <Button
+                              size="xs"
+                              variant="link"
+                              onMouseEnter={() => void prefetchOpportunityDetail(qc, row.id)}
+                              onPointerDown={() => void prefetchOpportunityDetail(qc, row.id)}
+                              onClick={() =>
+                                void gateOpen(
+                                  () => prefetchOpportunityDetail(qc, row.id),
+                                  () => void openDetail(row.id, "followups"),
+                                  140
+                                )
+                              }
+                            >
                               跟进
                             </Button>
                             <Button

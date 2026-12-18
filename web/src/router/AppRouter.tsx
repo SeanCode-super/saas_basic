@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { pluginRegistry } from "@saas-basics/plugin-sdk";
@@ -52,8 +52,20 @@ function AuthShellGate({ children }: { children: ReactNode }) {
     }
   }, [bootstrapped, bootstrap]);
 
+  const revalidatedMenusRef = useRef(false);
+
   useEffect(() => {
-    if (bootstrapped && token && !menusBootstrapped) {
+    if (!bootstrapped || !token) {
+      revalidatedMenusRef.current = false;
+      return;
+    }
+    const hydrated = useMenuStore.getState().hydrateFromCache();
+    if (hydrated) {
+      if (!revalidatedMenusRef.current) {
+        revalidatedMenusRef.current = true;
+        void bootstrapMenus(true);
+      }
+    } else if (!menusBootstrapped) {
       void bootstrapMenus();
     }
   }, [bootstrapped, token, menusBootstrapped, bootstrapMenus]);

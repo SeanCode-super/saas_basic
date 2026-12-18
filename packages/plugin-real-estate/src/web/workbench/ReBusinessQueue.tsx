@@ -8,6 +8,7 @@ import {
   useState
 } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowUpDown, RefreshCw } from "lucide-react";
 import {
@@ -20,6 +21,7 @@ import {
   WorkspaceDrawer
 } from "@saas-basics/ui";
 import { getEstatePage } from "../../navigation";
+import { RE_QUERY_KEYS, type ReQueuePageCache } from "../reQueryCache";
 import {
   acceptReAssignment,
   estateTeamMembers,
@@ -424,15 +426,17 @@ export const ReBusinessQueue = forwardRef<ReBusinessQueueRef, ReBusinessQueuePro
       [embedded, key, recordId]
     );
 
-    const [rows, setRows] = useState<WorkplaceRow[]>([]);
+    const qc = useQueryClient();
+    const cachedQueue = key ? qc.getQueryData<ReQueuePageCache>(RE_QUERY_KEYS.queue(key)) : undefined;
+    const [rows, setRows] = useState<WorkplaceRow[]>(() => cachedQueue?.rows ?? []);
     const [staff, setStaff] = useState<TeamMember[]>([]);
     const [staffKeyword, setStaffKeyword] = useState("");
     const [orders, setOrders] = useState<ReOrderRow[]>([]);
     const [pageNo, setPageNo] = useState(1);
     const [pageSize, setPageSize] = useState(20);
-    const [totalCount, setTotalCount] = useState(0);
+    const [totalCount, setTotalCount] = useState(() => cachedQueue?.total ?? cachedQueue?.rows?.length ?? 0);
     const [error, setError] = useState("");
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(!cachedQueue);
     const [saving, setSaving] = useState(false);
     const [sortState, setSortState] = useState<{ col: string; dir: "asc" | "desc" } | null>(null);
 
@@ -477,6 +481,9 @@ export const ReBusinessQueue = forwardRef<ReBusinessQueueRef, ReBusinessQueuePro
           });
           if (request === revisionRef.current) {
             const list = data.rows || [];
+            if (p === 1 && !detailId && !projectId && !ownerQuery) {
+              qc.setQueryData(RE_QUERY_KEYS.queue(key), data);
+            }
             setRows(list);
             setTotalCount(
               typeof data.total === "number"

@@ -39,7 +39,8 @@ import {
   StatusBadge,
   SurfaceCard,
   Switch,
-  WorkspaceDrawer
+  WorkspaceDrawer,
+  gateOpen
 } from "@saas-basics/ui";
 import { useEChart } from "@/app/useEChart";
 
@@ -177,7 +178,36 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
       size: 98,
       meta: { align: "right" },
       cell: ({ row }) => (
-        <Button variant="ghost" size="xs" onClick={() => setDiffLogId(row.original.id)}>
+        <Button
+          variant="ghost"
+          size="xs"
+          onMouseEnter={() => {
+            const logId = row.original.id;
+            void qc.prefetchQuery({
+              queryKey: ["audit", "diff", logId],
+              queryFn: () => fetchOperationLogDiff(logId)
+            });
+          }}
+          onPointerDown={() => {
+            const logId = row.original.id;
+            void qc.prefetchQuery({
+              queryKey: ["audit", "diff", logId],
+              queryFn: () => fetchOperationLogDiff(logId)
+            });
+          }}
+          onClick={() => {
+            const logId = row.original.id;
+            void gateOpen(
+              () =>
+                qc.prefetchQuery({
+                  queryKey: ["audit", "diff", logId],
+                  queryFn: () => fetchOperationLogDiff(logId)
+                }),
+              () => setDiffLogId(logId),
+              150
+            );
+          }}
+        >
           <Diff className="h-3.5 w-3.5" />
           比对
         </Button>

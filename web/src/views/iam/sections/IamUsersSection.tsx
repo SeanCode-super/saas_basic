@@ -43,6 +43,7 @@ import {
   Switch,
   Textarea,
   WorkspaceDrawer,
+  gateOpen,
   useManualRefresh,
   cn
 } from "@saas-basics/ui";
@@ -474,7 +475,25 @@ export function IamUsersSection() {
                       queryFn: () => fetchUserRoleAssignment(u.id, tid)
                     });
                   }}
-                  onClick={() => openAssignRolesDrawer(u)}
+                  onPointerDown={() => {
+                    const tid = u.tenantId || tenantId;
+                    void qc.prefetchQuery({
+                      queryKey: iamQueryKeys.userRoles(u.id, tid),
+                      queryFn: () => fetchUserRoleAssignment(u.id, tid)
+                    });
+                  }}
+                  onClick={() => {
+                    const tid = u.tenantId || tenantId;
+                    void gateOpen(
+                      () =>
+                        qc.prefetchQuery({
+                          queryKey: iamQueryKeys.userRoles(u.id, tid),
+                          queryFn: () => fetchUserRoleAssignment(u.id, tid)
+                        }),
+                      () => openAssignRolesDrawer(u),
+                      150
+                    );
+                  }}
                 >
                   <ShieldCheck className="h-3.5 w-3.5 text-brand" />
                   角色

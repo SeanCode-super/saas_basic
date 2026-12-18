@@ -54,7 +54,8 @@ import {
   StatusBadge,
   SurfaceCard,
   Textarea,
-  WorkspaceDrawer
+  WorkspaceDrawer,
+  gateOpen
 } from "@saas-basics/ui";
 import { useEChart } from "@/app/useEChart";
 
@@ -295,7 +296,32 @@ export default function CrmView() {
           <Button
             variant="ghost"
             size="xs"
-            onClick={() => setFollowTarget({ bizType: "CUSTOMER", bizId: row.original.id, title: row.original.name })}
+            onMouseEnter={() => {
+              const bizId = row.original.id;
+              void qc.prefetchQuery({
+                queryKey: ["crm", "followups", "CUSTOMER", bizId],
+                queryFn: async () => (await listCrmFollowUpRecords({ bizType: "CUSTOMER", bizId })).data ?? []
+              });
+            }}
+            onPointerDown={() => {
+              const bizId = row.original.id;
+              void qc.prefetchQuery({
+                queryKey: ["crm", "followups", "CUSTOMER", bizId],
+                queryFn: async () => (await listCrmFollowUpRecords({ bizType: "CUSTOMER", bizId })).data ?? []
+              });
+            }}
+            onClick={() => {
+              const bizId = row.original.id;
+              void gateOpen(
+                () =>
+                  qc.prefetchQuery({
+                    queryKey: ["crm", "followups", "CUSTOMER", bizId],
+                    queryFn: async () => (await listCrmFollowUpRecords({ bizType: "CUSTOMER", bizId })).data ?? []
+                  }),
+                () => setFollowTarget({ bizType: "CUSTOMER", bizId, title: row.original.name }),
+                150
+              );
+            }}
           >
             <MessageSquarePlus className="h-3.5 w-3.5" />
             跟进

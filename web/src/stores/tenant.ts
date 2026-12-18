@@ -3,6 +3,7 @@ import { fetchTenantPage } from "@saas-basics/core-sdk/api/tenant";
 import type { AuthCurrentUser } from "@saas-basics/core-sdk/api/auth";
 import { extractSubdomainTenant } from "@saas-basics/core-sdk";
 import { queryClient } from "@/app/queryClient";
+import { activatePersistedQueryCache, buildCacheScope } from "@/app/queryPersister";
 
 export interface TenantSnapshot {
   id: number;
@@ -106,5 +107,14 @@ export const useTenantStore = create<TenantState>((set, get) => ({
     set({ currentTenant: target });
     // Strict enterprise isolation: flush entire server cache on tenant switch
     queryClient.clear();
+    try {
+      const rawUser = typeof localStorage !== "undefined" ? localStorage.getItem("sb-current-user") : null;
+      const uid = rawUser ? (JSON.parse(rawUser) as { userId?: number }).userId : undefined;
+      if (uid) {
+        void activatePersistedQueryCache(buildCacheScope(target.code, uid));
+      }
+    } catch {
+      // ignore
+    }
   }
 }));

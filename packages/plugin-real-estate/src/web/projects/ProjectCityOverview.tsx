@@ -9,6 +9,7 @@ import {
   type KeyboardEvent
 } from "react";
 import { createPortal } from "react-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   ChevronDown,
@@ -33,6 +34,7 @@ import {
   type ReTenantMapConfig
 } from "../../api/real-estate";
 import { DEFAULT_PROJECT_CITY } from "../../../../../shared/real-estate/map-location";
+import { RE_QUERY_KEYS } from "../reQueryCache";
 import {
   cityKey,
   displayProjectCity,
@@ -85,9 +87,11 @@ export const ProjectCityOverview = forwardRef<ProjectCityOverviewHandle, Project
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const [city, setCity] = useState<string>(() =>
-      String(initialSaved?.city || searchParams.get("city") || DEFAULT_PROJECT_CITY)
-    );
+    const qc = useQueryClient();
+    const initialCity = String(initialSaved?.city || searchParams.get("city") || DEFAULT_PROJECT_CITY);
+    const cachedCities = qc.getQueryData<ProjectCity[]>(RE_QUERY_KEYS.projectCities());
+    const cachedCityRows = qc.getQueryData<ProjectDirectoryItem[]>(RE_QUERY_KEYS.cityProjects(initialCity));
+    const [city, setCity] = useState<string>(() => initialCity);
     const [keyword, setKeyword] = useState<string>(() => initialSaved?.keyword || "");
     const [mode, setMode] = useState<string>(() => initialSaved?.mode || "");
     const [pickedId, setPickedId] = useState<number | undefined>(() => {
@@ -106,10 +110,10 @@ export const ProjectCityOverview = forwardRef<ProjectCityOverviewHandle, Project
     const [listOpen, setListOpen] = useState<boolean>(() => Boolean(initialSaved?.listOpen));
     const [compactSearchOpen, setCompactSearchOpen] = useState(false);
     const [listLimit, setListLimit] = useState(40);
-    const [cities, setCities] = useState<ProjectCity[]>([]);
-    const [citiesReady, setCitiesReady] = useState(false);
-    const [rows, setRows] = useState<ProjectDirectoryItem[]>([]);
-    const [ready, setReady] = useState(false);
+    const [cities, setCities] = useState<ProjectCity[]>(() => cachedCities ?? []);
+    const [citiesReady, setCitiesReady] = useState(() => Boolean(cachedCities?.length));
+    const [rows, setRows] = useState<ProjectDirectoryItem[]>(() => cachedCityRows ?? []);
+    const [ready, setReady] = useState(() => Boolean(cachedCityRows));
     const [busy, setBusy] = useState(false);
     const [dataIssue, setDataIssue] = useState("");
     const [citiesIssue, setCitiesIssue] = useState("");
@@ -274,16 +278,24 @@ export const ProjectCityOverview = forwardRef<ProjectCityOverviewHandle, Project
           clearTimeout(pollRef.current);
           return;
         }
+        const existingCached = qc.getQueryData<ProjectDirectoryItem[]>(RE_QUERY_KEYS.cityProjects(scope));
         if (!quiet) {
-          setReady(false);
-          setRows([]);
-          setBusy(true);
+          if (existingCached) {
+            setRows(existingCached);
+            setReady(true);
+            setBusy(false);
+          } else {
+            setReady(false);
+            setRows([]);
+            setBusy(true);
+          }
           setDataIssue("");
         }
         clearTimeout(pollRef.current);
         try {
           const projects = await listReCityProjects(scope, current.signal);
           if (!activeRef.current || current.signal.aborted || stateRef.current.city !== scope) return;
+          qc.setQueryData(RE_QUERY_KEYS.cityProjects(scope), projects);
           setRows(projects);
           if (!quiet && projects.length && !projects.some(projectHasMapPoint)) setListOpen(true);
           setReady(true);
