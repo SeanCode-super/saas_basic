@@ -3,11 +3,13 @@ import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { EChartsOption } from "echarts";
 import { ArrowLeft, Maximize2, Minimize2, RefreshCw } from "lucide-react";
-import { fetchTenantMeteringSummary, fetchTenantPage } from "@saas-basics/core-sdk/api/tenant";
-import { fetchAuditOverview, fetchOperationLogs } from "@saas-basics/core-sdk/api/audit";
+import { fetchTenantBills, fetchTenantMeteringSummary, fetchTenantPage } from "@saas-basics/core-sdk/api/tenant";
+import { fetchAuditOverview, fetchLoginLogs, fetchOperationLogs } from "@saas-basics/core-sdk/api/audit";
 import { listCrmContracts } from "@saas-basics/core-sdk/api/crm";
-import { fetchAiModels, fetchAiRuns } from "@saas-basics/core-sdk/api/ai";
+import { fetchAiModels, fetchAiRuns, fetchAiTenantQuota } from "@saas-basics/core-sdk/api/ai";
 import { fetchJvmInfo, fetchRedisInfo } from "@saas-basics/core-sdk/api/system";
+import { fetchWorkflowInstances } from "@saas-basics/core-sdk/api/workflow";
+import { fetchDatasources, fetchPayOrders } from "@saas-basics/core-sdk/api/integration";
 import { useEChart } from "@/app/useEChart";
 
 export default function DataScreenView() {
@@ -31,6 +33,12 @@ export default function DataScreenView() {
   const runsQ = useQuery({ queryKey: ["screen", "runs"], queryFn: fetchAiRuns, refetchInterval: 30000 });
   const jvmQ = useQuery({ queryKey: ["screen", "jvm"], queryFn: fetchJvmInfo, refetchInterval: 15000 });
   const redisQ = useQuery({ queryKey: ["screen", "redis"], queryFn: fetchRedisInfo, refetchInterval: 15000 });
+  const wfQ = useQuery({ queryKey: ["screen", "workflows"], queryFn: () => fetchWorkflowInstances().catch(() => []), refetchInterval: 30000 });
+  const payQ = useQuery({ queryKey: ["screen", "pay-orders"], queryFn: () => fetchPayOrders().catch(() => []), refetchInterval: 30000 });
+  const dsQ = useQuery({ queryKey: ["screen", "datasources"], queryFn: () => fetchDatasources().catch(() => []), refetchInterval: 60000 });
+  const billsQ = useQuery({ queryKey: ["screen", "bills"], queryFn: () => fetchTenantBills().catch(() => []), refetchInterval: 60000 });
+  const aiQuotaQ = useQuery({ queryKey: ["screen", "ai-quota"], queryFn: () => fetchAiTenantQuota().catch(() => null), refetchInterval: 60000 });
+  const loginLogsQ = useQuery({ queryKey: ["screen", "login-logs"], queryFn: () => fetchLoginLogs().catch(() => []), refetchInterval: 30000 });
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -202,6 +210,22 @@ export default function DataScreenView() {
               <span className="text-slate-400">风控规则拦截命中</span>
               <span className="font-mono text-amber-400">{Number(auditQ.data?.riskMatchesToday ?? 0).toLocaleString()}</span>
             </div>
+            <div className="rounded-lg bg-slate-800/60 p-3 flex items-center justify-between">
+              <span className="text-slate-400">审批流程实例 / 支付单</span>
+              <span className="font-mono text-sky-400">{wfQ.data?.length ?? 0} 流程 · {payQ.data?.length ?? 0} 支付单</span>
+            </div>
+            <div className="rounded-lg bg-slate-800/60 p-3 flex items-center justify-between">
+              <span className="text-slate-400">数据源 / 账单 / 登录流</span>
+              <span className="font-mono text-emerald-400">{dsQ.data?.length ?? 0} 源 · {billsQ.data?.length ?? 0} 账单 · {loginLogsQ.data?.length ?? 0} 登录</span>
+            </div>
+            {aiQuotaQ.data && (
+              <div className="rounded-lg bg-slate-800/60 p-3 flex items-center justify-between">
+                <span className="text-slate-400">AI 月度 Token 配额</span>
+                <span className="font-mono text-cyan-400">
+                  {Number(aiQuotaQ.data.usedTokensMonth ?? 0).toLocaleString()} / {Number(aiQuotaQ.data.monthlyTokenLimit ?? 0).toLocaleString()}
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </main>

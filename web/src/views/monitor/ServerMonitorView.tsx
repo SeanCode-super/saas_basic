@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { EChartsOption } from "echarts";
 import { toast } from "sonner";
-import { Activity, Bell, Check, Cpu, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Activity, Bell, Check, Cpu, Pencil, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import {
   acknowledgeAlertEvent,
   createAlertRule,
@@ -16,6 +16,7 @@ import {
   fetchServerTelemetry,
   fetchThreadDump,
   testAlarmWebhook,
+  updateAlertRule,
   type AlertEventItem,
   type AlertRuleItem,
   type ThreadDumpItem
@@ -50,6 +51,7 @@ export default function ServerMonitorView() {
   const [autoRefresh, setAutoRefresh] = useState(false);
 
   const [ruleModalOpen, setRuleModalOpen] = useState(false);
+  const [editingRuleId, setEditingRuleId] = useState<number | null>(null);
   const [ruleForm, setRuleForm] = useState({
     ruleCode: "",
     ruleName: "",
@@ -100,13 +102,14 @@ export default function ServerMonitorView() {
   });
 
   const createRuleMut = useMutation({
-    mutationFn: () => createAlertRule(ruleForm),
+    mutationFn: () => (editingRuleId ? updateAlertRule(editingRuleId, ruleForm) : createAlertRule(ruleForm)),
     onSuccess: () => {
-      toast.success("监控告警规则已创建");
+      toast.success(editingRuleId ? "监控告警规则已更新" : "监控告警规则已创建");
       setRuleModalOpen(false);
+      setEditingRuleId(null);
       void qc.invalidateQueries({ queryKey: ["monitor", "alert-rules"] });
     },
-    onError: (e) => toast.error(extractApiErrorMessage(e, "创建规则失败"))
+    onError: (e) => toast.error(extractApiErrorMessage(e, "保存规则失败"))
   });
 
   const evalRulesMut = useMutation({
@@ -211,18 +214,43 @@ export default function ServerMonitorView() {
       size: 74,
       meta: { align: "right" },
       cell: ({ row }) => (
-        <Button
-          variant="ghost"
-          size="iconSm"
-          onClick={() =>
-            void deleteAlertRule(row.original.id).then(() => {
-              toast.success("告警规则已删除");
-              void qc.invalidateQueries({ queryKey: ["monitor", "alert-rules"] });
-            })
-          }
-        >
-          <Trash2 className="h-3.5 w-3.5 text-danger" />
-        </Button>
+        <div className="inline-flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="iconSm"
+            title="编辑规则"
+            onClick={() => {
+              const r = row.original;
+              setEditingRuleId(r.id);
+              setRuleForm({
+                ruleCode: r.ruleCode,
+                ruleName: r.ruleName,
+                metricType: r.metricType,
+                comparisonOp: r.comparisonOp || "GTE",
+                thresholdValue: r.thresholdValue,
+                severity: r.severity || "HIGH",
+                cooldownSeconds: r.cooldownSeconds || 300,
+                notifyChannels: r.notifyChannels || "INBOX",
+                enabled: r.enabled !== false
+              });
+              setRuleModalOpen(true);
+            }}
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="iconSm"
+            onClick={() =>
+              void deleteAlertRule(row.original.id).then(() => {
+                toast.success("告警规则已删除");
+                void qc.invalidateQueries({ queryKey: ["monitor", "alert-rules"] });
+              })
+            }
+          >
+            <Trash2 className="h-3.5 w-3.5 text-danger" />
+          </Button>
+        </div>
       )
     }
   ];
@@ -381,7 +409,14 @@ export default function ServerMonitorView() {
                       <Play className="h-3.5 w-3.5" />
                       立即评估全部规则
                     </Button>
-                    <Button variant="primary" size="xs" onClick={() => setRuleModalOpen(true)}>
+                    <Button
+                      variant="primary"
+                      size="xs"
+                      onClick={() => {
+                        setEditingRuleId(null);
+                        setRuleModalOpen(true);
+                      }}
+                    >
                       <Plus className="h-3.5 w-3.5" />
                       新建告警规则
                     </Button>
@@ -399,8 +434,11 @@ export default function ServerMonitorView() {
 
       <ModalDialog
         open={ruleModalOpen}
-        onOpenChange={setRuleModalOpen}
-        title="新建系统监控告警规则"
+        onOpenChange={(o) => {
+          setRuleModalOpen(o);
+          if (!o) setEditingRuleId(null);
+        }}
+        title={editingRuleId ? "编辑系统监控告警规则" : "新建系统监控告警规则"}
         footer={
           <>
             <Button variant="outline" onClick={() => setRuleModalOpen(false)}>取消</Button>
