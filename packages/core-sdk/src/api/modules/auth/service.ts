@@ -1,5 +1,31 @@
+import { sha256 } from "@noble/hashes/sha2.js";
 import { http } from "../../../http";
 import type { ApiResponse } from "../../../types/http";
+
+const powTextEncoder = new TextEncoder();
+
+function powBytesToHex(bytes: Uint8Array): string {
+  let hex = "";
+  for (let i = 0; i < bytes.length; i++) {
+    hex += bytes[i].toString(16).padStart(2, "0");
+  }
+  return hex;
+}
+
+export async function solveSmartCaptchaPow(salt: string, difficulty: number): Promise<string> {
+  const prefix = "0".repeat(Math.max(1, difficulty));
+  for (let i = 0; i < 400_000; i++) {
+    if (i > 0 && i % 4096 === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    const nonce = i.toString(16);
+    const hashHex = powBytesToHex(sha256(powTextEncoder.encode(`${salt}:${nonce}`)));
+    if (hashHex.startsWith(prefix)) {
+      return nonce;
+    }
+  }
+  return "0";
+}
 import type {
   AuthCurrentUser,
   AuthLoginRequest,

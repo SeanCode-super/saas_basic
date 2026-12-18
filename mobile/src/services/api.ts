@@ -107,8 +107,31 @@ export interface MobileIndustryEntry {
   columns?: Array<{ key: string; label: string }>;
 }
 
+export interface MobilePortalEntry {
+  tenantCode: string;
+  clientId: string;
+  clientName?: string;
+  portalTitle?: string;
+  welcomeTitle?: string;
+  logoUrl?: string;
+}
+
 export const mobileApi = {
-  login: (payload: { tenantCode?: string; username: string; password: string }) =>
+  portalEntry: (params: { tenantCode?: string; terminalCode?: string }) =>
+    request<MobilePortalEntry>({
+      url: "/api/portal/entry",
+      method: "GET",
+      params,
+      silent: true
+    }),
+  login: (payload: {
+    tenantCode?: string;
+    clientId?: string;
+    terminalCode?: string;
+    totpCode?: string;
+    username: string;
+    password: string;
+  }) =>
     request<{ accessToken: string; refreshToken?: string; currentUser?: MobileUser }>({
       url: "/api/auth/login",
       method: "POST",

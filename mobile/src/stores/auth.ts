@@ -14,7 +14,14 @@ interface MobileAuthState {
   user: MobileUser | null;
   bootstrapped: boolean;
   bootstrap: () => Promise<void>;
-  login: (payload: { tenantCode: string; username: string; password: string }) => Promise<void>;
+  login: (payload: {
+    tenantCode?: string;
+    clientId?: string;
+    terminalCode?: string;
+    totpCode?: string;
+    username: string;
+    password: string;
+  }) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -41,12 +48,21 @@ export const useAuthStore = create<MobileAuthState>((set) => ({
     }
   },
 
-  login: async ({ tenantCode, username, password }) => {
-    setMobileTenantCode(tenantCode);
-    const res = await mobileApi.login({ tenantCode, username, password });
+  login: async ({ tenantCode, clientId, terminalCode, totpCode, username, password }) => {
+    const cleanTenant = tenantCode?.trim() || "platform";
+    setMobileTenantCode(cleanTenant);
+    const res = await mobileApi.login({
+      tenantCode: tenantCode?.trim() || undefined,
+      clientId,
+      terminalCode: terminalCode || "h5",
+      totpCode,
+      username,
+      password
+    });
     setMobileAuthTokens(res.accessToken, res.refreshToken);
     const user = res.currentUser || (await mobileApi.me());
-    set({ token: res.accessToken, tenantCode: user.tenantCode || tenantCode, user, bootstrapped: true });
+    if (user?.tenantCode) setMobileTenantCode(user.tenantCode);
+    set({ token: res.accessToken, tenantCode: user.tenantCode || cleanTenant, user, bootstrapped: true });
   },
 
   logout: async () => {

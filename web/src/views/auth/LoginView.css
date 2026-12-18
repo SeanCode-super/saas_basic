@@ -1,0 +1,810 @@
+.login-universe {
+  --portal-glow: #6366f1;
+  --portal-glow-rgb: 99, 102, 241;
+  --portal-btn-mid: #4338ca;
+  --portal-secondary: #0ea5e9;
+  --portal-secondary-rgb: 14, 165, 233;
+
+  --sb-control-bg: rgba(248, 250, 252, 0.94);
+  --sb-control-bg-hover: #ffffff;
+  --sb-border-color: rgba(148, 163, 184, 0.36);
+  --sb-border-strong: rgba(var(--portal-glow-rgb), 0.72);
+  --sb-primary-color: var(--portal-glow);
+  --sb-text-primary: #0f172a;
+  --sb-text-secondary: #0f172a;
+  --sb-text-muted: #64748b;
+
+  position: relative;
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px clamp(20px, 5vw, 72px);
+  overflow-x: hidden;
+  background: radial-gradient(circle at 28% 45%, #dbeafe 0%, #eef2ff 50%, #f8fafc 100%);
+  color: #0f172a;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.login-universe.is-dark {
+  --sb-control-bg: rgba(17, 25, 48, 0.88);
+  --sb-control-bg-hover: rgba(22, 33, 62, 0.95);
+  --sb-border-color: rgba(148, 163, 184, 0.34);
+  --sb-text-primary: #ffffff;
+  --sb-text-secondary: #ffffff;
+  --sb-text-muted: #cbd5e1;
+
+  background: radial-gradient(circle at 28% 45%, #0a1535 0%, #060b1e 48%, #030614 100%);
+  color: #f8fafc;
+}
+
+.login-universe .universe-aurora {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.login-universe .aurora-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(96px);
+  transition: background 280ms ease;
+}
+
+.login-universe .orb-primary {
+  top: -140px;
+  left: 6%;
+  width: 680px;
+  height: 680px;
+  background: radial-gradient(circle, rgba(var(--portal-glow-rgb), 0.24) 0%, transparent 70%);
+}
+
+.login-universe .orb-secondary {
+  right: -100px;
+  bottom: -160px;
+  width: 620px;
+  height: 620px;
+  background: radial-gradient(circle, rgba(var(--portal-secondary-rgb), 0.20) 0%, transparent 70%);
+}
+
+.login-universe .orb-core {
+  top: 50%;
+  left: 34%;
+  width: 540px;
+  height: 540px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(var(--portal-secondary-rgb), 0.14) 0%, transparent 72%);
+}
+
+.login-universe.is-dark .orb-primary {
+  background: radial-gradient(circle, rgba(var(--portal-glow-rgb), 0.34) 0%, transparent 70%);
+}
+
+.login-universe.is-dark .orb-secondary {
+  background: radial-gradient(circle, rgba(var(--portal-secondary-rgb), 0.24) 0%, transparent 70%);
+}
+
+.login-universe.is-dark .orb-core {
+  background: radial-gradient(circle, rgba(var(--portal-secondary-rgb), 0.16) 0%, transparent 72%);
+}
+
+.login-universe .universe-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(79, 70, 229, 0.065) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(79, 70, 229, 0.065) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 88% 82% at 38% 50%, #000 30%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 88% 82% at 38% 50%, #000 30%, transparent 100%);
+}
+
+.login-universe.is-dark .universe-grid {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+}
+
+.login-universe .universe-stars {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 18%, rgba(79, 70, 229, 0.42), transparent),
+    radial-gradient(1.5px 1.5px at 26% 74%, rgba(2, 132, 199, 0.45), transparent),
+    radial-gradient(1.5px 1.5px at 44% 12%, rgba(99, 102, 241, 0.36), transparent),
+    radial-gradient(1.5px 1.5px at 62% 84%, rgba(2, 132, 199, 0.34), transparent),
+    radial-gradient(1.5px 1.5px at 84% 24%, rgba(79, 70, 229, 0.36), transparent);
+}
+
+.login-universe.is-dark .universe-stars {
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 18%, rgba(255, 255, 255, 0.45), transparent),
+    radial-gradient(1.5px 1.5px at 26% 74%, rgba(56, 189, 248, 0.48), transparent),
+    radial-gradient(1px 1px at 44% 12%, rgba(165, 180, 252, 0.42), transparent),
+    radial-gradient(1.5px 1.5px at 62% 84%, rgba(255, 255, 255, 0.36), transparent),
+    radial-gradient(1.5px 1.5px at 84% 24%, rgba(56, 189, 248, 0.40), transparent),
+    radial-gradient(1px 1px at 90% 68%, rgba(165, 180, 252, 0.35), transparent);
+}
+
+/* 右上角外观切换栏：亮色 / 暗色 / 跟随系统 + 5 套光谱点 */
+.login-universe .floating-controls {
+  position: fixed;
+  top: 20px;
+  right: 24px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.80);
+  border: 1px solid rgba(203, 213, 225, 0.78);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 8px 24px -8px rgba(15, 23, 42, 0.12);
+}
+
+.login-universe.is-dark .floating-controls {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(148, 163, 184, 0.24);
+  box-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.45);
+}
+
+.login-universe .mode-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.login-universe .mode-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+
+.login-universe .mode-pill-btn:hover {
+  color: #0f172a;
+}
+
+.login-universe .mode-pill-btn.is-active {
+  background: #ffffff;
+  color: var(--portal-glow);
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+}
+
+.login-universe.is-dark .mode-pill-btn {
+  color: #94a3b8;
+}
+
+.login-universe.is-dark .mode-pill-btn:hover {
+  color: #f8fafc;
+}
+
+.login-universe.is-dark .mode-pill-btn.is-active {
+  background: rgba(var(--portal-glow-rgb), 0.28);
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(var(--portal-glow-rgb), 0.45);
+}
+
+.login-universe .controls-divider {
+  width: 1px;
+  height: 14px;
+  background: rgba(148, 163, 184, 0.35);
+}
+
+.login-universe .spectrum-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.login-universe .spectrum-dot-btn {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 160ms ease, transform 160ms ease;
+}
+
+.login-universe .spectrum-dot-btn:hover {
+  transform: scale(1.1);
+}
+
+.login-universe .spectrum-dot-btn.is-active {
+  border-color: var(--portal-glow);
+}
+
+.login-universe.is-dark .spectrum-dot-btn.is-active {
+  border-color: #ffffff;
+}
+
+.login-universe .dot-core {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: block;
+}
+
+/* 左右分域舞台 */
+.login-universe .universe-layout {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 1240px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) 396px;
+  gap: clamp(32px, 5vw, 88px);
+  align-items: center;
+}
+
+/* 左侧大型全息星轨动效 */
+.login-universe .cosmic-astrolabe-zone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  user-select: none;
+}
+
+.login-universe .grand-astrolabe {
+  display: block;
+  width: min(100%, 640px);
+  height: auto;
+  overflow: visible;
+}
+
+.login-universe .astro-ring-outer {
+  transform-origin: 320px 320px;
+  animation: astroRotate 70s linear infinite;
+}
+
+.login-universe .astro-ring-middle {
+  transform-origin: 320px 320px;
+  animation: astroRotateReverse 48s linear infinite;
+}
+
+.login-universe .astro-radar-sweep {
+  transform-origin: 320px 320px;
+  animation: astroRotate 12s linear infinite;
+}
+
+.login-universe .astro-pulse-track {
+  animation: astroTrackFlow 4.8s linear infinite;
+}
+
+.login-universe .astro-pulse-track-rev {
+  animation: astroTrackFlowRev 5.6s linear infinite;
+}
+
+.login-universe .astro-core-star {
+  transform-origin: 320px 320px;
+  animation: astroStarFloat 5.2s ease-in-out infinite;
+}
+
+.login-universe .astro-resonance-ring {
+  transform-origin: 320px 320px;
+  animation: astroResonance 3.8s ease-out infinite;
+}
+
+.login-universe .astro-satellites {
+  animation: astroSatellitePulse 3.6s ease-in-out infinite;
+}
+
+/* 右侧极简自适应琉璃登录舱 */
+.login-universe .auth-prism-card {
+  position: relative;
+  width: 100%;
+  padding: 36px 32px 28px;
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(28px) saturate(190%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 28px 72px -18px rgba(15, 23, 42, 0.16),
+    0 4px 16px -4px rgba(15, 23, 42, 0.05);
+  overflow: hidden;
+  transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.login-universe.is-dark .auth-prism-card {
+  background: rgba(10, 16, 34, 0.78);
+  border-color: rgba(148, 163, 184, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 30px 72px -18px rgba(0, 0, 0, 0.68);
+}
+
+.login-universe .card-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 26px;
+}
+
+.login-universe .custom-portal-logo {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.login-universe .card-brand__name {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.login-universe.is-dark .card-brand__name {
+  color: #f8fafc;
+}
+
+.login-universe .prism-form {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.login-universe .prism-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 46px;
+  padding: 0 14px;
+  gap: 10px;
+  border-radius: 12px;
+  background: rgba(248, 250, 252, 0.95);
+  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.36) inset;
+  transition: box-shadow 180ms ease, background 180ms ease;
+}
+
+.login-universe .prism-input-wrap:hover {
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(var(--portal-glow-rgb), 0.56) inset;
+}
+
+.login-universe .prism-input-wrap:focus-within {
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1.5px var(--portal-glow) inset,
+    0 0 22px -6px rgba(var(--portal-glow-rgb), 0.38);
+}
+
+.login-universe .prism-input-icon {
+  color: #64748b;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.login-universe .prism-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 500;
+  caret-color: var(--portal-glow);
+}
+
+.login-universe .prism-input::placeholder {
+  color: #64748b;
+  font-weight: 400;
+}
+
+.login-universe .prism-input:-webkit-autofill {
+  -webkit-text-fill-color: #0f172a;
+  -webkit-box-shadow: 0 0 0 1000px #f8fafc inset;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+.login-universe .prism-eye-btn {
+  border: 0;
+  background: transparent;
+  padding: 2px;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.login-universe .prism-eye-btn:hover {
+  color: #0f172a;
+}
+
+.login-universe.is-dark .prism-input-wrap {
+  background: rgba(17, 25, 48, 0.88);
+  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.34) inset;
+}
+
+.login-universe.is-dark .prism-input-wrap:hover {
+  background: rgba(22, 33, 62, 0.95);
+  box-shadow: 0 0 0 1px rgba(var(--portal-glow-rgb), 0.68) inset;
+}
+
+.login-universe.is-dark .prism-input-wrap:focus-within {
+  background: rgba(24, 36, 68, 0.98);
+  box-shadow:
+    0 0 0 1.5px var(--portal-glow) inset,
+    0 0 22px -5px rgba(var(--portal-glow-rgb), 0.58);
+}
+
+.login-universe.is-dark .prism-input {
+  color: #ffffff;
+  caret-color: var(--portal-secondary);
+}
+
+.login-universe.is-dark .prism-input::placeholder {
+  color: rgba(148, 163, 184, 0.78);
+}
+
+.login-universe.is-dark .prism-input:-webkit-autofill {
+  -webkit-text-fill-color: #ffffff;
+  -webkit-box-shadow: 0 0 0 1000px #111930 inset;
+}
+
+.login-universe.is-dark .prism-input-icon,
+.login-universe.is-dark .prism-eye-btn {
+  color: rgba(203, 213, 225, 0.85);
+}
+
+.login-universe.is-dark .prism-eye-btn:hover {
+  color: #ffffff;
+}
+
+.login-universe .auth-error-alert {
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #dc2626;
+  background: rgba(254, 242, 242, 0.92);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+}
+
+.login-universe.is-dark .auth-error-alert {
+  color: #fca5a5;
+  background: rgba(127, 29, 29, 0.36);
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.login-universe .auth-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin: -6px 2px 0;
+}
+
+.login-universe .meta-link-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--portal-glow);
+  cursor: pointer;
+  transition: color 150ms ease, opacity 150ms ease;
+}
+
+.login-universe .meta-link-btn:hover {
+  opacity: 0.82;
+}
+
+.login-universe.is-dark .meta-link-btn {
+  color: #7dd3fc;
+}
+
+.login-universe.is-dark .meta-link-btn:hover {
+  color: #ffffff;
+  opacity: 1;
+}
+
+/* 主登录行动按钮：亮暗双态高定主色景深 + 顶部高光倒角 */
+.login-universe .cyber-submit-btn {
+  position: relative;
+  width: 100%;
+  height: 48px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--portal-glow) 0%, #2563eb 55%, #4f46e5 100%);
+  background-size: 160% 100%;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 2px rgba(15, 23, 42, 0.18);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.30),
+    0 12px 26px -8px rgba(var(--portal-glow-rgb), 0.48),
+    0 2px 6px -1px rgba(15, 23, 42, 0.10);
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease,
+    background-position 260ms ease,
+    opacity 180ms ease;
+}
+
+.login-universe .cyber-submit-btn:hover:not(:disabled) {
+  background-position: 85% 0;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 16px 32px -8px rgba(var(--portal-glow-rgb), 0.58),
+    0 4px 10px -2px rgba(15, 23, 42, 0.12);
+}
+
+.login-universe .cyber-submit-btn:active:not(:disabled) {
+  transform: scale(0.988);
+}
+
+.login-universe .cyber-submit-btn:hover:not(:disabled) .btn-sheen {
+  transform: translateX(120%);
+}
+
+.login-universe .cyber-submit-btn:disabled {
+  opacity: 0.68;
+  cursor: not-allowed;
+}
+
+.login-universe .btn-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.65) 48%, transparent 72%);
+  transform: translateX(-110%);
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.login-universe.is-dark .cyber-submit-btn {
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: linear-gradient(110deg, var(--portal-glow) 0%, var(--portal-btn-mid) 52%, var(--portal-secondary) 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 14px 30px -8px rgba(var(--portal-glow-rgb), 0.52);
+}
+
+.login-universe.is-dark .cyber-submit-btn:hover:not(:disabled) {
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 18px 36px -8px rgba(var(--portal-glow-rgb), 0.65);
+}
+
+.login-universe.is-dark .cyber-submit-btn .btn-sheen {
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.28) 48%, transparent 72%);
+}
+
+/* 极简纯图标 SSO 行 */
+.login-universe .sso-icon-row {
+  margin-top: 22px;
+}
+
+.login-universe .sso-hairline {
+  height: 1px;
+  width: 100%;
+  background: linear-gradient(90deg, transparent, rgba(148, 163, 184, 0.32), transparent);
+  margin-bottom: 16px;
+}
+
+.login-universe .sso-icons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.login-universe .sso-icon-btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: rgba(248, 250, 252, 0.88);
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.login-universe .sso-icon-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+.login-universe .sso-icon-btn:hover {
+  border-color: var(--portal-glow);
+  background: rgba(var(--portal-glow-rgb), 0.12);
+  color: var(--portal-glow);
+  transform: translateY(-1px);
+}
+
+.login-universe.is-dark .sso-icon-btn {
+  border-color: rgba(148, 163, 184, 0.32);
+  background: rgba(15, 23, 42, 0.62);
+  color: rgba(226, 232, 240, 0.92);
+}
+
+.login-universe.is-dark .sso-icon-btn:hover {
+  border-color: var(--portal-secondary);
+  background: rgba(var(--portal-glow-rgb), 0.22);
+  color: #ffffff;
+}
+
+.login-universe .prism-skeleton {
+  height: 290px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.16) 25%, rgba(148, 163, 184, 0.28) 50%, rgba(148, 163, 184, 0.16) 75%);
+  background-size: 200% 100%;
+  animation: prismShimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes prismShimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes astroRotate {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes astroRotateReverse {
+  from {
+    transform: rotate(360deg);
+  }
+
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes astroTrackFlow {
+  from {
+    stroke-dashoffset: 0;
+  }
+
+  to {
+    stroke-dashoffset: -508;
+  }
+}
+
+@keyframes astroTrackFlowRev {
+  from {
+    stroke-dashoffset: 0;
+  }
+
+  to {
+    stroke-dashoffset: 476;
+  }
+}
+
+@keyframes astroStarFloat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.045);
+  }
+}
+
+@keyframes astroResonance {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.92);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+@keyframes astroSatellitePulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 960px) {
+  .login-universe .universe-layout {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 410px;
+  }
+
+  .login-universe .cosmic-astrolabe-zone {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .login-universe {
+    padding: 68px 16px 24px;
+  }
+
+  .login-universe .floating-controls {
+    top: 14px;
+    right: 12px;
+    gap: 6px;
+    padding: 3px 6px 3px 3px;
+  }
+
+  .login-universe .mode-pill-btn {
+    padding: 0 7px;
+    font-size: 11px;
+  }
+
+  .login-universe .auth-prism-card {
+    padding: 28px 20px 24px;
+    border-radius: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-universe .astro-ring-outer,
+  .login-universe .astro-ring-middle,
+  .login-universe .astro-radar-sweep,
+  .login-universe .astro-pulse-track,
+  .login-universe .astro-pulse-track-rev,
+  .login-universe .astro-core-star,
+  .login-universe .astro-resonance-ring,
+  .login-universe .astro-satellites {
+    animation: none;
+  }
+}

@@ -2,6 +2,7 @@ import { create } from "zustand";
 import {
   fetchCurrentUser,
   loginByPassword,
+  loginBySso,
   logoutSession,
   type AuthCurrentUser
 } from "@saas-basics/core-sdk/api/auth";
@@ -60,6 +61,7 @@ interface AuthState {
   bootstrap: () => Promise<void>;
   refreshCurrentUser: () => Promise<AuthCurrentUser | null>;
   login: (payload: LoginPayload) => Promise<AuthCurrentUser>;
+  loginWithSso: (payload: { channel: string; authCode: string; state?: string; tenantCode?: string }) => Promise<AuthCurrentUser>;
   logout: () => Promise<void>;
   updateUserSnapshot: (partial: Partial<AuthCurrentUser>) => void;
   setAccessToken: (token: string) => void;
@@ -131,6 +133,25 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   async login(payload) {
     const res = await loginByPassword(payload);
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(TOKEN_KEY, res.accessToken);
+      if (res.refreshToken) localStorage.setItem(REFRESH_KEY, res.refreshToken);
+      else localStorage.removeItem(REFRESH_KEY);
+    }
+    persistUser(res.currentUser);
+    queryClient.clear();
+    set({
+      token: res.accessToken,
+      refreshToken: res.refreshToken ?? "",
+      currentUser: res.currentUser,
+      bootstrapped: true
+    });
+    useTenantStore.getState().syncWithUser(res.currentUser);
+    return res.currentUser;
+  },
+
+  async loginWithSso(payload) {
+    const res = await loginBySso(payload);
     if (typeof localStorage !== "undefined") {
       localStorage.setItem(TOKEN_KEY, res.accessToken);
       if (res.refreshToken) localStorage.setItem(REFRESH_KEY, res.refreshToken);
