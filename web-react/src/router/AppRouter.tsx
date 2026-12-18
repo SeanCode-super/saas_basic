@@ -15,6 +15,10 @@ const DashboardView = lazy(() => import("@/views/dashboard/DashboardView"));
 const ProfileView = lazy(() => import("@/views/profile/ProfileView"));
 const NotFoundView = lazy(() => import("@/views/error/NotFoundView"));
 const KnowledgeBaseView = lazy(() => import("@/views/ai/KnowledgeBaseView"));
+const OrganizationView = lazy(() => import("@/views/organization/OrganizationView"));
+const IamView = lazy(() => import("@/views/iam/IamView"));
+const TenantView = lazy(() => import("@/views/tenant/TenantView"));
+const WorkflowView = lazy(() => import("@/views/workflow/WorkflowView"));
 
 NProgress.configure({ showSpinner: false });
 
@@ -117,6 +121,14 @@ export function AppRouter() {
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<DashboardView />} />
         <Route path="profile" element={<ProfileView />} />
+        <Route path="organization" element={<OrganizationView />} />
+        <Route path="organization/*" element={<OrganizationView />} />
+        <Route path="iam" element={<IamView />} />
+        <Route path="iam/*" element={<IamView />} />
+        <Route path="tenant" element={<TenantView />} />
+        <Route path="tenant/*" element={<TenantView />} />
+        <Route path="workflow" element={<WorkflowView />} />
+        <Route path="workflow/*" element={<WorkflowView />} />
         <Route path="ai/knowledge" element={<KnowledgeBaseView />} />
         <Route path="knowledge-base" element={<Navigate to="/ai/knowledge" replace />} />
 

@@ -1,0 +1,952 @@
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ColumnDef } from "@tanstack/react-table";
+import { toast } from "sonner";
+import {
+  Eye,
+  EyeOff,
+  KeyRound,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  UserCheck
+} from "lucide-react";
+import {
+  createIamUser,
+  fetchIamEmployees,
+  fetchIamRoles,
+  fetchIamUsers,
+  fetchUserRoleAssignment,
+  saveUserRoleAssignment,
+  updateIamUser,
+  updateIamUserStatus,
+  type IamUserRow,
+  type IamUserSavePayload
+} from "@saas-basics/core-sdk/api/iam";
+import { extractApiErrorMessage } from "@saas-basics/core-sdk";
+import {
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  InlineAlert,
+  Input,
+  KpiStrip,
+  ModalDialog,
+  ProDataTable,
+  Select,
+  Skeleton,
+  StatusBadge,
+  Switch,
+  Textarea,
+  WorkspaceDrawer,
+  cn
+} from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
+import { useTenantStore } from "@/stores/tenant";
+import {
+  USER_TYPE_OPTIONS,
+  generateStrongPassword,
+  iamQueryKeys,
+  localizeRoleType,
+  localizeScopeType,
+  localizeUserType,
+  userTypeTone
+} from "../iamMeta";
+
+interface UserFormState {
+  userCode: string;
+  username: string;
+  nickname: string;
+  employeeId: string;
+  userType: string;
+  status: string;
+  mobile: string;
+  email: string;
+  password: string;
+  needResetPassword: boolean;
+  remark: string;
+}
+
+function emptyUserForm(): UserFormState {
+  return {
+    userCode: "",
+    username: "",
+    nickname: "",
+    employeeId: "0",
+    userType: "EMPLOYEE",
+    status: "ENABLED",
+    mobile: "",
+    email: "",
+    password: "",
+    needResetPassword: true,
+    remark: ""
+  };
+}
+
+export function IamUsersSection() {
+  const qc = useQueryClient();
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+  const currentUser = useAuthStore((s) => s.currentUser);
+  const currentTenant = useTenantStore((s) => s.currentTenant);
+  const tenantId = currentUser?.tenantId ?? currentTenant.id ?? 1;
+
+  const canWrite = hasPermission("iam:user:write");
+  const canAssignRole = hasPermission("iam:user-role:write") || hasPermission("iam:user-role:query");
+  const canSaveRole = hasPermission("iam:user-role:write");
+
+  // Filters
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [typeFilter, setTypeFilter] = useState("ALL");
+
+  // Create / Edit User Modal
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<IamUserRow | null>(null);
+  const [userForm, setUserForm] = useState<UserFormState>(emptyUserForm);
+  const [showCreatePwd, setShowCreatePwd] = useState(false);
+
+  // Reset Password Modal
+  const [resetTarget, setResetTarget] = useState<IamUserRow | null>(null);
+  const [resetPwd, setResetPwd] = useState("");
+  const [resetPwdConfirm, setResetPwdConfirm] = useState("");
+  const [resetRequireChange, setResetRequireChange] = useState(true);
+  const [showResetPwd, setShowResetPwd] = useState(false);
+
+  // Assign Roles Drawer
+  const [assigningUser, setAssigningUser] = useState<IamUserRow | null>(null);
+  const [roleSearch, setRoleSearch] = useState("");
+  const [draftRoleIds, setDraftRoleIds] = useState<number[] | null>(null);
+
+  // Deactivate / Delete Confirmation
+  const [deleteTarget, setDeleteTarget] = useState<IamUserRow | null>(null);
+
+  // Queries
+  const usersQuery = useQuery({
+    queryKey: iamQueryKeys.users(),
+    queryFn: fetchIamUsers
+  });
+
+  const employeesQuery = useQuery({
+    queryKey: iamQueryKeys.employees(),
+    queryFn: fetchIamEmployees
+  });
+
+  const rolesQuery = useQuery({
+    queryKey: iamQueryKeys.roles(),
+    queryFn: fetchIamRoles,
+    enabled: Boolean(assigningUser)
+  });
+
+  const assigningUserId = assigningUser?.id ?? 0;
+  const assigningUserTenantId = assigningUser?.tenantId || tenantId;
+
+  const userRoleQuery = useQuery({
+    queryKey: iamQueryKeys.userRoles(assigningUserId, assigningUserTenantId),
+    queryFn: () => {
+      if (!assigningUserId) {
+        return Promise.resolve({ userId: 0, tenantId: assigningUserTenantId, roleIds: [] });
+      }
+      return fetchUserRoleAssignment(assigningUserId, assigningUserTenantId);
+    },
+    enabled: assigningUserId > 0
+  });
+
+  const users = useMemo(() => usersQuery.data ?? [], [usersQuery.data]);
+  const employees = useMemo(() => employeesQuery.data ?? [], [employeesQuery.data]);
+  const roles = useMemo(() => rolesQuery.data ?? [], [rolesQuery.data]);
+
+  const employeeMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
+
+  const filteredUsers = useMemo(() => {
+    const kw = search.trim().toLowerCase();
+    return users.filter((u) => {
+      if (statusFilter !== "ALL" && u.status !== statusFilter) return false;
+      if (typeFilter !== "ALL" && u.userType !== typeFilter) return false;
+      if (!kw) return true;
+      return (
+        (u.username || "").toLowerCase().includes(kw) ||
+        (u.nickname || "").toLowerCase().includes(kw) ||
+        (u.userCode || "").toLowerCase().includes(kw) ||
+        (u.mobile || "").toLowerCase().includes(kw) ||
+        (u.email || "").toLowerCase().includes(kw)
+      );
+    });
+  }, [users, search, statusFilter, typeFilter]);
+
+  const stats = useMemo(() => {
+    const total = users.length;
+    const enabled = users.filter((u) => u.status === "ENABLED").length;
+    const bound = users.filter((u) => Number(u.employeeId) > 0).length;
+    const privileged = users.filter((u) => u.userType === "SUPER_ADMIN" || u.userType === "PLATFORM" || u.userType === "SYSTEM").length;
+    return { total, enabled, disabled: total - enabled, bound, privileged };
+  }, [users]);
+
+  // Mutations
+  const saveUserMut = useMutation({
+    mutationFn: async () => {
+      const username = userForm.username.trim();
+      const nickname = userForm.nickname.trim();
+      if (!username) throw new Error("请输入登录账号");
+      if (!nickname) throw new Error("请输入显示姓名");
+      if (!editingUser && userForm.password.trim().length < 6) {
+        throw new Error("请为新建用户设置至少 6 位初始密码");
+      }
+
+      const basePayload: IamUserSavePayload = {
+        tenantId: editingUser?.tenantId || tenantId,
+        userCode: userForm.userCode.trim() || username,
+        username,
+        nickname,
+        employeeId: Number(userForm.employeeId) > 0 ? Number(userForm.employeeId) : undefined,
+        userType: userForm.userType,
+        status: userForm.status,
+        mobile: userForm.mobile.trim() || undefined,
+        email: userForm.email.trim() || undefined,
+        needResetPassword: userForm.needResetPassword,
+        remark: userForm.remark.trim() || undefined
+      };
+
+      if (editingUser) {
+        return updateIamUser(editingUser.id, basePayload);
+      }
+      return createIamUser({ ...basePayload, password: userForm.password.trim() });
+    },
+    onSuccess: () => {
+      toast.success(editingUser ? "用户信息已更新" : "用户账号已创建");
+      setEditorOpen(false);
+      setEditingUser(null);
+      void qc.invalidateQueries({ queryKey: iamQueryKeys.users() });
+      void qc.invalidateQueries({ queryKey: iamQueryKeys.overview() });
+    },
+    onError: (err) => toast.error(extractApiErrorMessage(err, "保存用户失败"))
+  });
+
+  const toggleStatusMut = useMutation({
+    mutationFn: ({ id, status }: { id: number; status: "ENABLED" | "DISABLED" }) =>
+      updateIamUserStatus(id, { status }),
+    onSuccess: (_data, vars) => {
+      toast.success(vars.status === "ENABLED" ? "账号已启用" : "账号已停用");
+      setDeleteTarget(null);
+      void qc.invalidateQueries({ queryKey: iamQueryKeys.users() });
+      void qc.invalidateQueries({ queryKey: iamQueryKeys.overview() });
+    },
+    onError: (err) => toast.error(extractApiErrorMessage(err, "更新用户状态失败"))
+  });
+
+  const resetPwdMut = useMutation({
+    mutationFn: async () => {
+      if (!resetTarget) throw new Error("未选中用户");
+      if (resetPwd.trim().length < 8) throw new Error("新密码长度不能少于 8 位");
+      if (resetPwd !== resetPwdConfirm) throw new Error("两次输入的密码不一致");
+
+      return updateIamUser(resetTarget.id, {
+        tenantId: resetTarget.tenantId || tenantId,
+        userCode: resetTarget.userCode || resetTarget.username,
+        username: resetTarget.username,
+        nickname: resetTarget.nickname,
+        employeeId: resetTarget.employeeId > 0 ? resetTarget.employeeId : undefined,
+        userType: resetTarget.userType,
+        status: resetTarget.status,
+        mobile: resetTarget.mobile || undefined,
+        email: resetTarget.email || undefined,
+        password: resetPwd.trim(),
+        needResetPassword: resetRequireChange,
+        remark: resetTarget.remark || undefined
+      });
+    },
+    onSuccess: () => {
+      toast.success(`已重置「${resetTarget?.nickname || resetTarget?.username}」的登录密码`);
+      setResetTarget(null);
+      setResetPwd("");
+      setResetPwdConfirm("");
+      void qc.invalidateQueries({ queryKey: iamQueryKeys.users() });
+    },
+    onError: (err) => toast.error(extractApiErrorMessage(err, "重置密码失败"))
+  });
+
+  const saveRolesMut = useMutation({
+    mutationFn: async (nextRoleIds: number[]) => {
+      if (!assigningUser) throw new Error("未选中用户");
+      return saveUserRoleAssignment({
+        userId: assigningUser.id,
+        tenantId: assigningUser.tenantId || tenantId,
+        roleIds: nextRoleIds
+      });
+    },
+    onSuccess: () => {
+      toast.success(`已保存「${assigningUser?.nickname || assigningUser?.username}」的角色授权`);
+      if (assigningUser) {
+        void qc.invalidateQueries({
+          queryKey: iamQueryKeys.userRoles(assigningUser.id, assigningUser.tenantId || tenantId)
+        });
+      }
+      setAssigningUser(null);
+      setDraftRoleIds(null);
+    },
+    onError: (err) => toast.error(extractApiErrorMessage(err, "保存角色分配失败"))
+  });
+
+  // Handlers
+  const openCreateModal = () => {
+    setEditingUser(null);
+    setUserForm(emptyUserForm());
+    setShowCreatePwd(false);
+    setEditorOpen(true);
+  };
+
+  const openEditModal = (row: IamUserRow) => {
+    setEditingUser(row);
+    setUserForm({
+      userCode: row.userCode || "",
+      username: row.username || "",
+      nickname: row.nickname || "",
+      employeeId: row.employeeId > 0 ? String(row.employeeId) : "0",
+      userType: row.userType || "EMPLOYEE",
+      status: row.status || "ENABLED",
+      mobile: row.mobile || "",
+      email: row.email || "",
+      password: "",
+      needResetPassword: false,
+      remark: row.remark || ""
+    });
+    setEditorOpen(true);
+  };
+
+  const openResetPwdModal = (row: IamUserRow) => {
+    setResetTarget(row);
+    setResetPwd("");
+    setResetPwdConfirm("");
+    setResetRequireChange(true);
+    setShowResetPwd(false);
+  };
+
+  const openAssignRolesDrawer = (row: IamUserRow) => {
+    setAssigningUser(row);
+    setRoleSearch("");
+    setDraftRoleIds(null);
+  };
+
+  const effectiveRoleIds = draftRoleIds ?? userRoleQuery.data?.roleIds ?? [];
+  const filteredRoles = useMemo(() => {
+    const kw = roleSearch.trim().toLowerCase();
+    return roles.filter((r) => {
+      if (!kw) return true;
+      return r.roleName.toLowerCase().includes(kw) || r.roleCode.toLowerCase().includes(kw);
+    });
+  }, [roles, roleSearch]);
+
+  const toggleRoleChecked = (roleId: number) => {
+    const set = new Set(effectiveRoleIds);
+    if (set.has(roleId)) set.delete(roleId);
+    else set.add(roleId);
+    setDraftRoleIds(Array.from(set));
+  };
+
+  const employeeSelectOptions = useMemo(
+    () => [
+      { label: "未绑定（独立账号）", value: "0" },
+      ...employees.map((e) => ({
+        label: `${e.employeeName} (${e.employeeNo}${e.deptName ? ` · ${e.deptName}` : ""})`,
+        value: String(e.id)
+      }))
+    ],
+    [employees]
+  );
+
+  const columns = useMemo<ColumnDef<IamUserRow, unknown>[]>(
+    () => [
+      {
+        accessorKey: "username",
+        header: "用户账号",
+        cell: ({ row }) => {
+          const u = row.original;
+          const initial = (u.nickname || u.username || "U").slice(0, 1).toUpperCase();
+          return (
+            <div className="flex items-center gap-2.5 min-w-0 max-w-[230px]">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-xs font-semibold text-brand-text">
+                {initial}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="truncate font-medium text-fg">{u.nickname || u.username}</span>
+                  <span className="truncate text-[11.5px] text-fg-muted">@{u.username}</span>
+                </div>
+                <div className="truncate font-mono text-[11px] text-fg-muted">{u.userCode || u.publicId}</div>
+              </div>
+            </div>
+          );
+        }
+      },
+      {
+        accessorKey: "userType",
+        header: "身份类型",
+        cell: ({ row }) => (
+          <StatusBadge tone={userTypeTone(row.original.userType)}>
+            {localizeUserType(row.original.userType)}
+          </StatusBadge>
+        )
+      },
+      {
+        accessorKey: "employeeId",
+        header: "实名员工",
+        cell: ({ row }) => {
+          const emp = row.original.employeeId > 0 ? employeeMap.get(row.original.employeeId) : undefined;
+          if (!emp && row.original.employeeId <= 0) {
+            return <span className="text-xs text-fg-muted">独立账号</span>;
+          }
+          return (
+            <div className="min-w-0 max-w-[170px]">
+              <div className="flex items-center gap-1 truncate text-xs font-medium text-fg">
+                <UserCheck className="h-3.5 w-3.5 shrink-0 text-success" />
+                <span className="truncate">{emp?.employeeName ?? `员工 #${row.original.employeeId}`}</span>
+              </div>
+              {emp?.deptName && <div className="truncate text-[11px] text-fg-muted">{emp.deptName}</div>}
+            </div>
+          );
+        }
+      },
+      {
+        id: "contact",
+        header: "联系方式",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const { mobile, email } = row.original;
+          if (!mobile && !email) return <span className="text-xs text-fg-muted">-</span>;
+          return (
+            <div className="min-w-0 max-w-[180px] text-xs">
+              {mobile && <div className="truncate tabular-nums text-fg">{mobile}</div>}
+              {email && <div className="truncate text-[11px] text-fg-muted">{email}</div>}
+            </div>
+          );
+        }
+      },
+      {
+        accessorKey: "status",
+        header: "状态",
+        meta: { align: "center" },
+        cell: ({ row }) => {
+          const isEnabled = row.original.status === "ENABLED";
+          return (
+            <div className="inline-flex items-center gap-2">
+              <Switch
+                checked={isEnabled}
+                disabled={!canWrite || toggleStatusMut.isPending}
+                aria-label={`切换 ${row.original.username} 状态`}
+                onCheckedChange={(checked) =>
+                  toggleStatusMut.mutate({ id: row.original.id, status: checked ? "ENABLED" : "DISABLED" })
+                }
+              />
+              <StatusBadge tone={isEnabled ? "success" : "neutral"} dot>
+                {isEnabled ? "启用" : "停用"}
+              </StatusBadge>
+            </div>
+          );
+        }
+      },
+      {
+        id: "actions",
+        header: "操作",
+        enableSorting: false,
+        enableHiding: false,
+        meta: { align: "right" },
+        cell: ({ row }) => {
+          const u = row.original;
+          return (
+            <div className="inline-flex items-center justify-end gap-1">
+              {canAssignRole && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  title="分配角色"
+                  onClick={() => openAssignRolesDrawer(u)}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 text-brand" />
+                  角色
+                </Button>
+              )}
+              {canWrite && (
+                <>
+                  <Button variant="ghost" size="xs" title="编辑用户" onClick={() => openEditModal(u)}>
+                    <Pencil className="h-3.5 w-3.5" />
+                    编辑
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    title="重置登录密码"
+                    onClick={() => openResetPwdModal(u)}
+                  >
+                    <KeyRound className="h-3.5 w-3.5" />
+                    改密
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    disabled={u.status === "DISABLED"}
+                    title={u.status === "DISABLED" ? "账号已停用" : "停用移除账号"}
+                    className="text-danger hover:bg-danger-soft hover:text-danger"
+                    onClick={() => setDeleteTarget(u)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </>
+              )}
+            </div>
+          );
+        }
+      }
+    ],
+    [canAssignRole, canWrite, employeeMap, toggleStatusMut]
+  );
+
+  return (
+    <div className="flex flex-col gap-4 min-w-0">
+      <KpiStrip
+        columns={4}
+        items={[
+          { label: "用户账号总数", value: stats.total, hint: `已停用 ${stats.disabled} 个` },
+          {
+            label: "活跃启用账号",
+            value: stats.enabled,
+            tone: "success",
+            hint: stats.total > 0 ? `启用率 ${Math.round((stats.enabled / stats.total) * 100)}%` : "-"
+          },
+          { label: "管理/特权账号", value: stats.privileged, tone: "brand", hint: "平台与系统管理身份" },
+          {
+            label: "实名员工绑定",
+            value: stats.bound,
+            hint: stats.total > 0 ? `绑定率 ${Math.round((stats.bound / stats.total) * 100)}%` : "-"
+          }
+        ]}
+      />
+
+      <ProDataTable
+        tableId="iam-users"
+        data={filteredUsers}
+        columns={columns}
+        loading={usersQuery.isLoading}
+        emptyText="未找到匹配的用户账号"
+        searchPlaceholder="搜索用户名、姓名、编码、手机或邮箱..."
+        searchValue={search}
+        onSearchChange={setSearch}
+        toolbarLeft={
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              size="sm"
+              className="w-28"
+              value={statusFilter}
+              onValueChange={setStatusFilter}
+              options={[
+                { label: "全部状态", value: "ALL" },
+                { label: "已启用", value: "ENABLED" },
+                { label: "已停用", value: "DISABLED" }
+              ]}
+            />
+            <Select
+              size="sm"
+              className="w-32"
+              value={typeFilter}
+              onValueChange={setTypeFilter}
+              options={[{ label: "全部类型", value: "ALL" }, ...USER_TYPE_OPTIONS]}
+            />
+          </div>
+        }
+        toolbarRight={
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              loading={usersQuery.isFetching}
+              onClick={() => void qc.invalidateQueries({ queryKey: iamQueryKeys.users() })}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              刷新
+            </Button>
+            {canWrite && (
+              <Button variant="primary" size="sm" onClick={openCreateModal}>
+                <Plus className="h-3.5 w-3.5" />
+                新增用户
+              </Button>
+            )}
+          </div>
+        }
+      />
+
+      {/* Create / Edit User Modal */}
+      <ModalDialog
+        open={editorOpen}
+        onOpenChange={setEditorOpen}
+        title={editingUser ? `编辑用户 · ${editingUser.username}` : "新增用户账号"}
+        description={
+          editingUser
+            ? "更新用户基础资料、员工实名绑定与身份类型；修改密码请使用重置密码功能。"
+            : "创建新的控制台登录账号，并设置初始登录密码与首次改密要求。"
+        }
+        maxWidth="620px"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setEditorOpen(false)} disabled={saveUserMut.isPending}>
+              取消
+            </Button>
+            <Button variant="primary" loading={saveUserMut.isPending} onClick={() => saveUserMut.mutate()}>
+              {editingUser ? "保存修改" : "创建账号"}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium text-fg-secondary">
+                登录账号 <span className="text-danger">*</span>
+              </label>
+              <Input
+                value={userForm.username}
+                onChange={(e) => setUserForm({ ...userForm, username: e.target.value })}
+                placeholder="例如 zhangsan"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium text-fg-secondary">
+                显示姓名 / 昵称 <span className="text-danger">*</span>
+              </label>
+              <Input
+                value={userForm.nickname}
+                onChange={(e) => setUserForm({ ...userForm, nickname: e.target.value })}
+                placeholder="例如 张三"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium text-fg-secondary">用户编码</label>
+              <Input
+                value={userForm.userCode}
+                onChange={(e) => setUserForm({ ...userForm, userCode: e.target.value })}
+                placeholder="留空默认与登录账号一致"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium text-fg-secondary">身份类型</label>
+              <Select
+                value={userForm.userType}
+                onValueChange={(val) => setUserForm({ ...userForm, userType: val })}
+                options={[...USER_TYPE_OPTIONS]}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium text-fg-secondary">关联实名员工</label>
+              <Select
+                value={userForm.employeeId}
+                onValueChange={(val) => setUserForm({ ...userForm, employeeId: val })}
+                options={employeeSelectOptions}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium text-fg-secondary">账号状态</label>
+              <Select
+                value={userForm.status}
+                onValueChange={(val) => setUserForm({ ...userForm, status: val })}
+                options={[
+                  { label: "正常启用", value: "ENABLED" },
+                  { label: "停用", value: "DISABLED" }
+                ]}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium text-fg-secondary">手机号码</label>
+              <Input
+                value={userForm.mobile}
+                onChange={(e) => setUserForm({ ...userForm, mobile: e.target.value })}
+                placeholder="13800138000"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium text-fg-secondary">电子邮箱</label>
+              <Input
+                value={userForm.email}
+                onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
+                placeholder="user@company.com"
+              />
+            </div>
+          </div>
+
+          {!editingUser && (
+            <div className="rounded-xl border border-line bg-surface-subtle p-3.5 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-medium text-fg-secondary">
+                  初始登录密码 <span className="text-danger">*</span>
+                </label>
+                <Button
+                  type="button"
+                  variant="soft"
+                  size="xs"
+                  onClick={() => {
+                    const generated = generateStrongPassword(12);
+                    setUserForm({ ...userForm, password: generated });
+                    setShowCreatePwd(true);
+                  }}
+                >
+                  <Sparkles className="h-3 w-3" />
+                  生成强密码
+                </Button>
+              </div>
+              <Input
+                type={showCreatePwd ? "text" : "password"}
+                value={userForm.password}
+                onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
+                placeholder="需符合当前租户密码复杂度基线（建议 10 位以上含大小写/数字/特殊符号）"
+                trailingNode={
+                  <button
+                    type="button"
+                    onClick={() => setShowCreatePwd((v) => !v)}
+                    className="text-fg-muted hover:text-fg cursor-pointer"
+                    aria-label="切换密码显示"
+                  >
+                    {showCreatePwd ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  </button>
+                }
+              />
+              <Switch
+                checked={userForm.needResetPassword}
+                onCheckedChange={(checked) => setUserForm({ ...userForm, needResetPassword: checked })}
+                label="要求该用户首次登录时强制修改密码"
+              />
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-fg-secondary">备注</label>
+            <Textarea
+              rows={2}
+              value={userForm.remark}
+              onChange={(e) => setUserForm({ ...userForm, remark: e.target.value })}
+              placeholder="选填，记录岗位或使用用途"
+            />
+          </div>
+        </div>
+      </ModalDialog>
+
+      {/* Reset Password Modal */}
+      <ModalDialog
+        open={Boolean(resetTarget)}
+        onOpenChange={(open) => {
+          if (!open) setResetTarget(null);
+        }}
+        title="重置用户登录密码"
+        description={
+          resetTarget ? `目标账号：${resetTarget.nickname} (@${resetTarget.username})` : undefined
+        }
+        maxWidth="460px"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setResetTarget(null)} disabled={resetPwdMut.isPending}>
+              取消
+            </Button>
+            <Button variant="primary" loading={resetPwdMut.isPending} onClick={() => resetPwdMut.mutate()}>
+              确认重置密码
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3.5">
+          <InlineAlert tone="warning" title="密码校验遵循当前租户安全策略">
+            重置后的密码将由服务端密码策略引擎进行复杂度校验，请妥善通过安全通道通知用户。
+          </InlineAlert>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-fg-secondary">
+                新密码 <span className="text-danger">*</span>
+              </label>
+              <Button
+                type="button"
+                variant="soft"
+                size="xs"
+                onClick={() => {
+                  const pwd = generateStrongPassword(12);
+                  setResetPwd(pwd);
+                  setResetPwdConfirm(pwd);
+                  setShowResetPwd(true);
+                }}
+              >
+                <Sparkles className="h-3 w-3" />
+                生成合规强密码
+              </Button>
+            </div>
+            <Input
+              type={showResetPwd ? "text" : "password"}
+              value={resetPwd}
+              onChange={(e) => setResetPwd(e.target.value)}
+              placeholder="请输入至少 8 位新密码"
+              trailingNode={
+                <button
+                  type="button"
+                  onClick={() => setShowResetPwd((v) => !v)}
+                  className="text-fg-muted hover:text-fg cursor-pointer"
+                  aria-label="切换密码显示"
+                >
+                  {showResetPwd ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                </button>
+              }
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-fg-secondary">
+              确认新密码 <span className="text-danger">*</span>
+            </label>
+            <Input
+              type={showResetPwd ? "text" : "password"}
+              value={resetPwdConfirm}
+              onChange={(e) => setResetPwdConfirm(e.target.value)}
+              placeholder="请再次输入新密码"
+            />
+          </div>
+          <Switch
+            checked={resetRequireChange}
+            onCheckedChange={setResetRequireChange}
+            label="下次登录强制用户修改密码"
+          />
+        </div>
+      </ModalDialog>
+
+      {/* Assign Roles Drawer */}
+      <WorkspaceDrawer
+        open={Boolean(assigningUser)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAssigningUser(null);
+            setDraftRoleIds(null);
+          }
+        }}
+        title={assigningUser ? `分配角色 · ${assigningUser.nickname || assigningUser.username}` : "分配角色"}
+        subtitle={
+          assigningUser
+            ? `@${assigningUser.username} · 已选 ${effectiveRoleIds.length} 个角色`
+            : undefined
+        }
+        width="540px"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setAssigningUser(null);
+                setDraftRoleIds(null);
+              }}
+              disabled={saveRolesMut.isPending}
+            >
+              取消
+            </Button>
+            {canSaveRole && (
+              <Button
+                variant="primary"
+                loading={saveRolesMut.isPending}
+                onClick={() => saveRolesMut.mutate(effectiveRoleIds)}
+              >
+                保存角色授权 ({effectiveRoleIds.length})
+              </Button>
+            )}
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <Input
+              value={roleSearch}
+              onChange={(e) => setRoleSearch(e.target.value)}
+              placeholder="搜索角色名称或编码..."
+              leadingIcon={<Search className="h-3.5 w-3.5" />}
+              className="flex-1"
+            />
+            {canSaveRole && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={() => setDraftRoleIds(roles.filter((r) => r.status === "ENABLED").map((r) => r.id))}
+                >
+                  全选启用
+                </Button>
+                <Button variant="ghost" size="xs" onClick={() => setDraftRoleIds([])}>
+                  清空
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {rolesQuery.isLoading || userRoleQuery.isLoading ? (
+            <div className="flex flex-col gap-2">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton key={i} className="h-14 w-full rounded-xl" />
+              ))}
+            </div>
+          ) : filteredRoles.length === 0 ? (
+            <EmptyState title="暂无可分配的角色" description="请先在角色与授权页面创建角色" />
+          ) : (
+            <div className="flex flex-col gap-2">
+              {filteredRoles.map((role) => {
+                const checked = effectiveRoleIds.includes(role.id);
+                const disabled = !canSaveRole || role.status !== "ENABLED";
+                return (
+                  <label
+                    key={role.id}
+                    className={cn(
+                      "flex items-start gap-3 rounded-xl border p-3 transition-colors",
+                      checked ? "border-brand-border bg-brand-soft/60" : "border-line bg-surface hover:bg-surface-subtle",
+                      disabled ? "opacity-60 cursor-not-allowed" : "cursor-pointer"
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={disabled}
+                      onChange={() => toggleRoleChecked(role.id)}
+                      className="mt-0.5 h-4 w-4 accent-brand rounded shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[13px] font-medium text-fg">{role.roleName}</span>
+                        <span className="font-mono text-[11px] text-fg-muted">{role.roleCode}</span>
+                        {role.status !== "ENABLED" && <StatusBadge tone="neutral">已停用</StatusBadge>}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <StatusBadge tone="neutral">{localizeRoleType(role.roleType)}</StatusBadge>
+                        <StatusBadge tone="primary">{localizeScopeType(role.dataScopeType)}</StatusBadge>
+                        {role.remark && (
+                          <span className="truncate text-[11.5px] text-fg-muted">{role.remark}</span>
+                        )}
+                      </div>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </WorkspaceDrawer>
+
+      {/* Delete / Deactivate Confirmation */}
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="停用并移除登录权限"
+        description={
+          deleteTarget
+            ? `确认停用账号「${deleteTarget.nickname} (@${deleteTarget.username})」？停用后该账号将无法继续登录系统，历史审计与权限追踪数据按合规策略予以留存。`
+            : undefined
+        }
+        confirmLabel="确认停用"
+        danger
+        loading={toggleStatusMut.isPending}
+        onConfirm={() => {
+          if (!deleteTarget) return;
+          toggleStatusMut.mutate({ id: deleteTarget.id, status: "DISABLED" });
+        }}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,956 @@
+import { useCallback, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ColumnDef } from "@tanstack/react-table";
+import { toast } from "sonner";
+import {
+  Archive,
+  ArrowUpCircle,
+  Blocks,
+  Edit,
+  Gauge,
+  Link2,
+  MoreHorizontal,
+  Plus,
+  Power,
+  RefreshCw
+} from "lucide-react";
+import {
+  createTenant,
+  fetchTenantPackages,
+  fetchTenantPage,
+  updateTenant,
+  updateTenantPlan,
+  updateTenantStatus,
+  type TenantCreateReceipt,
+  type TenantRow
+} from "@saas-basics/core-sdk/api/tenant";
+import { buildTenantSubdomainUrl, extractApiErrorMessage, queryKeys } from "@saas-basics/core-sdk";
+import {
+  Button,
+  ConfirmDialog,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  InlineAlert,
+  Input,
+  ModalDialog,
+  ProDataTable,
+  Select,
+  StatusBadge,
+  SurfaceCard,
+  Switch,
+  Textarea
+} from "@saas-basics/ui";
+import { TenantCredentialsModal } from "../components/TenantCredentialsModal";
+import { TenantQuotaDrawer } from "../components/TenantQuotaDrawer";
+import { TenantAppAuthDrawer } from "../components/TenantAppAuthDrawer";
+import { TenantSnapshotModal } from "../components/TenantSnapshotModal";
+import {
+  copyTextToClipboard,
+  formatDateOnly,
+  formatStorageFromMb,
+  getDefaultExpireDate,
+  getIsolationModeMeta,
+  getTenantStatusMeta,
+  isTenantActive,
+  ISOLATION_TIERS,
+  normalizeIsolationMode,
+  TENANT_QUERY_KEYS
+} from "../tenantHelpers";
+
+export interface TenantLedgerSectionProps {
+  isOnboarding?: boolean;
+  initialOpenCreate?: boolean;
+  initialAppsTenantId?: number;
+  onClearCreateIntent?: () => void;
+}
+
+interface TenantFormState {
+  tenantCode: string;
+  tenantName: string;
+  packageId: string;
+  status: string;
+  isolationMode: string;
+  expireAt: string;
+  contactName: string;
+  contactMobile: string;
+  contactEmail: string;
+  remark: string;
+}
+
+function buildEmptyTenantForm(defaultPackageId?: number): TenantFormState {
+  return {
+    tenantCode: "",
+    tenantName: "",
+    packageId: String(defaultPackageId ?? 1),
+    status: "ACTIVE",
+    isolationMode: "SHARED_SCHEMA",
+    expireAt: getDefaultExpireDate(365),
+    contactName: "",
+    contactMobile: "",
+    contactEmail: "",
+    remark: ""
+  };
+}
+
+export function TenantLedgerSection({
+  isOnboarding = false,
+  initialOpenCreate = false,
+  initialAppsTenantId,
+  onClearCreateIntent
+}: TenantLedgerSectionProps) {
+  const qc = useQueryClient();
+
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+
+  // Create & Credentials Receipt
+  const [createOpen, setCreateOpen] = useState(() => initialOpenCreate);
+  const [createForm, setCreateForm] = useState<TenantFormState>(() => buildEmptyTenantForm());
+  const [createdReceipt, setCreatedReceipt] = useState<TenantCreateReceipt | null>(null);
+
+  // Edit Tenant
+  const [editingTenant, setEditingTenant] = useState<TenantRow | null>(null);
+  const [editForm, setEditForm] = useState<TenantFormState>(() => buildEmptyTenantForm());
+
+  // Enable / Disable confirmation
+  const [statusTarget, setStatusTarget] = useState<{ tenant: TenantRow; nextStatus: string } | null>(null);
+
+  // Upgrade Plan Modal
+  const [planTenant, setPlanTenant] = useState<TenantRow | null>(null);
+  const [planForm, setPlanForm] = useState({ packageId: "1", expireAt: "", remark: "" });
+
+  // Drawers & Snapshot Modal
+  const [quotaTenant, setQuotaTenant] = useState<TenantRow | null>(null);
+  const [appAuthTenant, setAppAuthTenant] = useState<TenantRow | null>(null);
+  const [dismissedInitialAppDrawer, setDismissedInitialAppDrawer] = useState(false);
+  const [snapshotTenant, setSnapshotTenant] = useState<TenantRow | null>(null);
+
+  const tenantsQuery = useQuery({
+    queryKey: queryKeys.tenants.list(),
+    queryFn: fetchTenantPage
+  });
+
+  const packagesQuery = useQuery({
+    queryKey: queryKeys.tenants.packages(),
+    queryFn: fetchTenantPackages
+  });
+
+  const tenants = useMemo(() => tenantsQuery.data ?? [], [tenantsQuery.data]);
+  const packages = useMemo(() => packagesQuery.data ?? [], [packagesQuery.data]);
+
+  const effectiveAppAuthTenant = useMemo(() => {
+    if (appAuthTenant) return appAuthTenant;
+    if (initialAppsTenantId && !dismissedInitialAppDrawer) {
+      return tenants.find((t) => t.id === initialAppsTenantId) ?? null;
+    }
+    return null;
+  }, [appAuthTenant, initialAppsTenantId, dismissedInitialAppDrawer, tenants]);
+
+  const packageSelectOptions = useMemo(
+    () =>
+      packages.map((p) => ({
+        value: String(p.id),
+        label: `${p.packageName} (${p.packageCode}) · ${p.maxUserCount}席 · ${formatStorageFromMb(p.maxStorageMb)}`
+      })),
+    [packages]
+  );
+
+  const filteredTenants = useMemo(() => {
+    const kw = search.trim().toLowerCase();
+    return tenants.filter((item) => {
+      const matchKw =
+        !kw ||
+        item.tenantCode.toLowerCase().includes(kw) ||
+        item.tenantName.toLowerCase().includes(kw) ||
+        (item.packageName ?? "").toLowerCase().includes(kw) ||
+        (item.contactName ?? "").toLowerCase().includes(kw);
+      const normalizedStatus = (item.status ?? "").toUpperCase();
+      const matchStatus =
+        statusFilter === "ALL" ||
+        normalizedStatus === statusFilter ||
+        (statusFilter === "ACTIVE" && normalizedStatus === "ENABLED");
+      return matchKw && matchStatus;
+    });
+  }, [tenants, search, statusFilter]);
+
+  const createMut = useMutation({
+    mutationFn: () =>
+      createTenant({
+        tenantCode: createForm.tenantCode.trim(),
+        tenantName: createForm.tenantName.trim(),
+        packageId: Number(createForm.packageId) || packages[0]?.id || 1,
+        status: createForm.status,
+        isolationMode: createForm.isolationMode,
+        expireAt: createForm.expireAt ? `${createForm.expireAt} 23:59:59` : undefined,
+        contactName: createForm.contactName.trim() || undefined,
+        contactMobile: createForm.contactMobile.trim() || undefined,
+        contactEmail: createForm.contactEmail.trim() || undefined,
+        remark: createForm.remark.trim() || undefined
+      }),
+    onSuccess: (receipt) => {
+      setCreateOpen(false);
+      onClearCreateIntent?.();
+      setCreatedReceipt(receipt);
+      setCreateForm(buildEmptyTenantForm(packages[0]?.id));
+      toast.success(`租户「${receipt.tenantName}」开通成功，请保存初始管理员凭据`);
+      void qc.invalidateQueries({ queryKey: queryKeys.tenants.all });
+    },
+    onError: (err) => toast.error(extractApiErrorMessage(err, "创建租户空间失败"))
+  });
+
+  const updateMut = useMutation({
+    mutationFn: () =>
+      updateTenant(editingTenant!.id, {
+        tenantCode: editForm.tenantCode.trim(),
+        tenantName: editForm.tenantName.trim(),
+        packageId: Number(editForm.packageId) || editingTenant!.packageId || 1,
+        status: editForm.status,
+        isolationMode: editForm.isolationMode,
+        expireAt: editForm.expireAt ? `${editForm.expireAt} 23:59:59` : undefined,
+        contactName: editForm.contactName.trim() || undefined,
+        contactMobile: editForm.contactMobile.trim() || undefined,
+        contactEmail: editForm.contactEmail.trim() || undefined,
+        remark: editForm.remark.trim() || undefined
+      }),
+    onSuccess: (updated) => {
+      toast.success(`租户「${updated.tenantName}」基础档案已更新`);
+      setEditingTenant(null);
+      void qc.invalidateQueries({ queryKey: queryKeys.tenants.all });
+    },
+    onError: (err) => toast.error(extractApiErrorMessage(err, "更新租户信息失败"))
+  });
+
+  const toggleStatusMut = useMutation({
+    mutationFn: ({ id, status }: { id: number; status: string }) => updateTenantStatus(id, status),
+    onSuccess: (updated) => {
+      const enabled = isTenantActive(updated.status);
+      toast.success(`租户「${updated.tenantName}」已${enabled ? "恢复启用" : "停用挂起"}`);
+      setStatusTarget(null);
+      void qc.invalidateQueries({ queryKey: queryKeys.tenants.all });
+    },
+    onError: (err) => toast.error(extractApiErrorMessage(err, "切换租户状态失败"))
+  });
+
+  const upgradePlanMut = useMutation({
+    mutationFn: () =>
+      updateTenantPlan(planTenant!.id, {
+        packageId: Number(planForm.packageId),
+        expireAt: planForm.expireAt ? `${planForm.expireAt} 23:59:59` : undefined,
+        remark: planForm.remark.trim() || undefined
+      }),
+    onSuccess: (updated) => {
+      toast.success(`租户「${updated.tenantName}」已升级至「${updated.packageName}」`);
+      const targetId = planTenant?.id;
+      setPlanTenant(null);
+      void qc.invalidateQueries({ queryKey: queryKeys.tenants.all });
+      if (targetId) {
+        void qc.invalidateQueries({ queryKey: TENANT_QUERY_KEYS.quotas(targetId) });
+      }
+    },
+    onError: (err) => toast.error(extractApiErrorMessage(err, "升级订阅套餐失败"))
+  });
+
+  const openCreateModal = () => {
+    setCreateForm(buildEmptyTenantForm(packages[0]?.id));
+    setCreateOpen(true);
+  };
+
+  const openEditModal = useCallback(
+    (row: TenantRow) => {
+      setEditingTenant(row);
+      setEditForm({
+        tenantCode: row.tenantCode,
+        tenantName: row.tenantName,
+        packageId: String(row.packageId ?? packages[0]?.id ?? 1),
+        status: row.status || "ACTIVE",
+        isolationMode: row.isolationMode || "SHARED_SCHEMA",
+        expireAt: row.expireAt ? row.expireAt.slice(0, 10) : "",
+        contactName: row.contactName || "",
+        contactMobile: row.contactMobile || "",
+        contactEmail: row.contactEmail || "",
+        remark: row.remark || ""
+      });
+    },
+    [packages]
+  );
+
+  const openPlanModal = useCallback(
+    (row: TenantRow) => {
+      setPlanTenant(row);
+      setPlanForm({
+        packageId: String(row.packageId ?? packages[0]?.id ?? 1),
+        expireAt: row.expireAt ? row.expireAt.slice(0, 10) : getDefaultExpireDate(365),
+        remark: row.remark || ""
+      });
+    },
+    [packages]
+  );
+
+  const requestStatusToggle = useCallback(
+    (row: TenantRow, nextEnabled: boolean) => {
+      if (row.id === 1 && !nextEnabled) {
+        toast.warning("平台根租户受保护，不可停用");
+        return;
+      }
+      const nextStatus = nextEnabled ? "ACTIVE" : "DISABLED";
+      if (!nextEnabled) {
+        setStatusTarget({ tenant: row, nextStatus });
+      } else {
+        toggleStatusMut.mutate({ id: row.id, status: nextStatus });
+      }
+    },
+    [toggleStatusMut]
+  );
+
+  const handleCopySubdomain = useCallback(async (row: TenantRow) => {
+    const url = buildTenantSubdomainUrl(row.tenantCode);
+    const ok = await copyTextToClipboard(url);
+    if (ok) {
+      toast.success(`已复制「${row.tenantName}」专属子域名：${url}`);
+    } else {
+      toast.info(`专属子域名：${url}`);
+    }
+  }, []);
+
+  const columns = useMemo<ColumnDef<TenantRow, unknown>[]>(
+    () => [
+      {
+        accessorKey: "tenantName",
+        header: "租户空间",
+        cell: ({ row }) => (
+          <div className="min-w-0 max-w-[210px]">
+            <div className="truncate font-semibold text-fg" title={row.original.tenantName}>
+              {row.original.tenantName}
+            </div>
+            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-fg-muted">
+              <span className="font-mono truncate">{row.original.tenantCode}</span>
+              {row.original.contactName && (
+                <>
+                  <span>·</span>
+                  <span className="truncate">{row.original.contactName}</span>
+                </>
+              )}
+            </div>
+          </div>
+        )
+      },
+      {
+        accessorKey: "packageName",
+        header: "订阅套餐",
+        size: 118,
+        cell: ({ row }) => (
+          <StatusBadge tone="primary">{row.original.packageName || "未分配"}</StatusBadge>
+        )
+      },
+      {
+        accessorKey: "isolationMode",
+        header: "隔离模式",
+        size: 108,
+        cell: ({ row }) => {
+          const meta = getIsolationModeMeta(row.original.isolationMode);
+          return <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>;
+        }
+      },
+      {
+        accessorKey: "expireAt",
+        header: "履约到期",
+        size: 130,
+        cell: ({ row }) => {
+          const days = row.original.daysRemaining;
+          return (
+            <div className="flex flex-col text-xs tabular-nums">
+              <span className="text-fg">{formatDateOnly(row.original.expireAt)}</span>
+              {days !== null && days !== undefined ? (
+                <span
+                  className={
+                    days < 0
+                      ? "text-[11px] font-medium text-danger"
+                      : days <= 15
+                        ? "text-[11px] font-medium text-warning"
+                        : "text-[11px] text-fg-muted"
+                  }
+                >
+                  {days < 0 ? `已逾期 ${Math.abs(days)} 天` : `剩余 ${days} 天`}
+                </span>
+              ) : (
+                <span className="text-[11px] text-fg-muted">长期有效</span>
+              )}
+            </div>
+          );
+        }
+      },
+      {
+        accessorKey: "status",
+        header: "状态 / 启停",
+        size: 134,
+        cell: ({ row }) => {
+          const meta = getTenantStatusMeta(row.original.status);
+          const active = isTenantActive(row.original.status);
+          const busy = toggleStatusMut.isPending && toggleStatusMut.variables?.id === row.original.id;
+          return (
+            <div className="flex items-center gap-2">
+              <Switch
+                checked={active}
+                disabled={busy || (row.original.id === 1 && active)}
+                onCheckedChange={(checked) => requestStatusToggle(row.original, checked)}
+                aria-label={`切换租户 ${row.original.tenantName} 启停状态`}
+              />
+              <StatusBadge tone={meta.tone} dot>
+                {meta.label}
+              </StatusBadge>
+            </div>
+          );
+        }
+      },
+      {
+        id: "actions",
+        header: "操作",
+        size: 174,
+        meta: { align: "right" },
+        cell: ({ row }) => {
+          const active = isTenantActive(row.original.status);
+          return (
+            <div className="inline-flex items-center justify-end gap-1">
+              <Button variant="ghost" size="xs" onClick={() => setQuotaTenant(row.original)}>
+                <Gauge className="h-3.5 w-3.5" />
+                配额
+              </Button>
+              <Button variant="ghost" size="xs" onClick={() => setAppAuthTenant(row.original)}>
+                <Blocks className="h-3.5 w-3.5" />
+                应用
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="iconSm" aria-label="更多租户操作">
+                    <MoreHorizontal className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuLabel>{row.original.tenantCode}</DropdownMenuLabel>
+                  <DropdownMenuItem onSelect={() => openEditModal(row.original)}>
+                    <Edit className="h-3.5 w-3.5" />
+                    编辑租户档案
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => openPlanModal(row.original)}>
+                    <ArrowUpCircle className="h-3.5 w-3.5" />
+                    升级 / 续期套餐
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setSnapshotTenant(row.original)}>
+                    <Archive className="h-3.5 w-3.5" />
+                    ZIP 快照备份与恢复
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void handleCopySubdomain(row.original)}>
+                    <Link2 className="h-3.5 w-3.5" />
+                    复制专属子域名
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    danger={active}
+                    disabled={row.original.id === 1 && active}
+                    onSelect={() => requestStatusToggle(row.original, !active)}
+                  >
+                    <Power className="h-3.5 w-3.5" />
+                    {active ? "停用租户空间" : "启用租户空间"}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          );
+        }
+      }
+    ],
+    [
+      handleCopySubdomain,
+      openEditModal,
+      openPlanModal,
+      requestStatusToggle,
+      toggleStatusMut.isPending,
+      toggleStatusMut.variables?.id
+    ]
+  );
+
+  const isolationSelectOptions = useMemo(
+    () =>
+      ISOLATION_TIERS.map((tier) => ({
+        value: tier.code,
+        label: `${tier.label} (${tier.shortLabel})`
+      })),
+    []
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      {isOnboarding && (
+        <InlineAlert tone="info" title="租户开通交付工作台">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <span>
+              标准交付流程：填写全局唯一租户编码与商业套餐 → 自动初始化配额水位与应用授权基线 → 签发一次性管理员初始凭据。
+            </span>
+            <Button variant="primary" size="xs" onClick={openCreateModal}>
+              <Plus className="h-3.5 w-3.5" />
+              立即开通新租户
+            </Button>
+          </div>
+        </InlineAlert>
+      )}
+
+      {tenantsQuery.isError && (
+        <InlineAlert tone="danger" title="加载租户台账失败">
+          {extractApiErrorMessage(tenantsQuery.error, "无法获取平台租户列表")}
+        </InlineAlert>
+      )}
+
+      <SurfaceCard>
+        <ProDataTable
+          tableId="tenant-ledger-table"
+          data={filteredTenants}
+          columns={columns}
+          loading={tenantsQuery.isLoading}
+          searchValue={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="搜索租户编码、企业名称、套餐或联系人..."
+          enableColumnToggle={false}
+          emptyText="暂无符合条件的租户记录"
+          toolbarLeft={
+            <Select
+              size="sm"
+              value={statusFilter}
+              onValueChange={setStatusFilter}
+              className="w-36"
+              options={[
+                { value: "ALL", label: "全部生命周期" },
+                { value: "ACTIVE", label: "正常履约" },
+                { value: "TRIAL", label: "试用中" },
+                { value: "EXPIRING", label: "临期预警" },
+                { value: "EXPIRED", label: "已到期" },
+                { value: "SUSPENDED", label: "已冻结" },
+                { value: "DISABLED", label: "已停用" }
+              ]}
+            />
+          }
+          toolbarRight={
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                loading={tenantsQuery.isFetching}
+                onClick={() => void tenantsQuery.refetch()}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                刷新
+              </Button>
+              <Button variant="primary" size="sm" onClick={openCreateModal}>
+                <Plus className="h-3.5 w-3.5" />
+                新建租户空间
+              </Button>
+            </>
+          }
+        />
+      </SurfaceCard>
+
+      {/* Create Tenant Modal */}
+      <ModalDialog
+        open={createOpen}
+        onOpenChange={(open) => {
+          setCreateOpen(open);
+          if (!open) onClearCreateIntent?.();
+        }}
+        title="新建企业租户空间"
+        description="开通后将自动初始化套餐配额、权限基线并签发一次性初始管理员凭据。"
+        maxWidth="620px"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setCreateOpen(false);
+                onClearCreateIntent?.();
+              }}
+            >
+              取消
+            </Button>
+            <Button
+              variant="primary"
+              loading={createMut.isPending}
+              onClick={() => {
+                if (!createForm.tenantCode.trim()) {
+                  toast.warning("请填写全局唯一租户编码");
+                  return;
+                }
+                if (!createForm.tenantName.trim()) {
+                  toast.warning("请填写企业或租户全称");
+                  return;
+                }
+                createMut.mutate();
+              }}
+            >
+              确认开通并签发凭据
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3.5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-fg-secondary">租户编码 *</label>
+              <Input
+                value={createForm.tenantCode}
+                onChange={(e) => setCreateForm({ ...createForm, tenantCode: e.target.value })}
+                placeholder="英文小写标识，如 acme_corp"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-fg-secondary">企业 / 租户全称 *</label>
+              <Input
+                value={createForm.tenantName}
+                onChange={(e) => setCreateForm({ ...createForm, tenantName: e.target.value })}
+                placeholder="如 某某科技有限公司"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-medium text-fg-secondary">订阅商业套餐 *</label>
+            <Select
+              value={createForm.packageId}
+              onValueChange={(v) => setCreateForm({ ...createForm, packageId: v })}
+              options={
+                packageSelectOptions.length > 0
+                  ? packageSelectOptions
+                  : [{ value: "1", label: "默认标准套餐" }]
+              }
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-fg-secondary">初始状态</label>
+              <Select
+                value={createForm.status}
+                onValueChange={(v) => setCreateForm({ ...createForm, status: v })}
+                options={[
+                  { value: "ACTIVE", label: "正常履约 (ACTIVE)" },
+                  { value: "TRIAL", label: "试用体验 (TRIAL)" },
+                  { value: "DISABLED", label: "预先停用 (DISABLED)" }
+                ]}
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-fg-secondary">数据隔离模式</label>
+              <Select
+                value={createForm.isolationMode}
+                onValueChange={(v) => setCreateForm({ ...createForm, isolationMode: v })}
+                options={isolationSelectOptions}
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-fg-secondary">履约到期日</label>
+              <Input
+                type="date"
+                value={createForm.expireAt}
+                onChange={(e) => setCreateForm({ ...createForm, expireAt: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-fg-secondary">主联系人</label>
+              <Input
+                value={createForm.contactName}
+                onChange={(e) => setCreateForm({ ...createForm, contactName: e.target.value })}
+                placeholder="选填"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-fg-secondary">联系电话</label>
+              <Input
+                value={createForm.contactMobile}
+                onChange={(e) => setCreateForm({ ...createForm, contactMobile: e.target.value })}
+                placeholder="选填"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-fg-secondary">联系邮箱</label>
+              <Input
+                type="email"
+                value={createForm.contactEmail}
+                onChange={(e) => setCreateForm({ ...createForm, contactEmail: e.target.value })}
+                placeholder="选填"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-medium text-fg-secondary">备注说明</label>
+            <Textarea
+              rows={2}
+              value={createForm.remark}
+              onChange={(e) => setCreateForm({ ...createForm, remark: e.target.value })}
+              placeholder="商务合同编号、所属行业或交付备注..."
+            />
+          </div>
+        </div>
+      </ModalDialog>
+
+      {/* Edit Tenant Modal */}
+      <ModalDialog
+        open={Boolean(editingTenant)}
+        onOpenChange={(open) => {
+          if (!open) setEditingTenant(null);
+        }}
+        title="编辑租户档案"
+        description={editingTenant ? `租户编码：${editingTenant.tenantCode}` : undefined}
+        maxWidth="620px"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setEditingTenant(null)}>
+              取消
+            </Button>
+            <Button
+              variant="primary"
+              loading={updateMut.isPending}
+              onClick={() => {
+                if (!editForm.tenantName.trim()) {
+                  toast.warning("企业/租户全称不能为空");
+                  return;
+                }
+                updateMut.mutate();
+              }}
+            >
+              保存更改
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3.5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-fg-secondary">租户编码</label>
+              <Input value={editForm.tenantCode} disabled />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-fg-secondary">企业 / 租户全称 *</label>
+              <Input
+                value={editForm.tenantName}
+                onChange={(e) => setEditForm({ ...editForm, tenantName: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-fg-secondary">生命周期状态</label>
+              <Select
+                value={editForm.status}
+                onValueChange={(v) => setEditForm({ ...editForm, status: v })}
+                options={[
+                  { value: "ACTIVE", label: "正常履约 (ACTIVE)" },
+                  { value: "TRIAL", label: "试用中 (TRIAL)" },
+                  { value: "EXPIRING", label: "临期预警 (EXPIRING)" },
+                  { value: "SUSPENDED", label: "已冻结 (SUSPENDED)" },
+                  { value: "DISABLED", label: "已停用 (DISABLED)" }
+                ]}
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-fg-secondary">数据隔离模式</label>
+              <Select
+                value={
+                  normalizeIsolationMode(editForm.isolationMode) === "PLATFORM"
+                    ? "SHARED_SCHEMA"
+                    : normalizeIsolationMode(editForm.isolationMode)
+                }
+                disabled={editingTenant?.id === 1}
+                onValueChange={(v) => setEditForm({ ...editForm, isolationMode: v })}
+                options={isolationSelectOptions}
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-fg-secondary">履约到期日</label>
+              <Input
+                type="date"
+                value={editForm.expireAt}
+                onChange={(e) => setEditForm({ ...editForm, expireAt: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-fg-secondary">主联系人</label>
+              <Input
+                value={editForm.contactName}
+                onChange={(e) => setEditForm({ ...editForm, contactName: e.target.value })}
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-fg-secondary">联系电话</label>
+              <Input
+                value={editForm.contactMobile}
+                onChange={(e) => setEditForm({ ...editForm, contactMobile: e.target.value })}
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-fg-secondary">联系邮箱</label>
+              <Input
+                type="email"
+                value={editForm.contactEmail}
+                onChange={(e) => setEditForm({ ...editForm, contactEmail: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-medium text-fg-secondary">备注说明</label>
+            <Textarea
+              rows={2}
+              value={editForm.remark}
+              onChange={(e) => setEditForm({ ...editForm, remark: e.target.value })}
+            />
+          </div>
+        </div>
+      </ModalDialog>
+
+      {/* Upgrade Plan Modal */}
+      <ModalDialog
+        open={Boolean(planTenant)}
+        onOpenChange={(open) => {
+          if (!open) setPlanTenant(null);
+        }}
+        title="升级 / 续期租户订阅套餐"
+        description={
+          planTenant
+            ? `${planTenant.tenantName} (${planTenant.tenantCode}) · 当前：${planTenant.packageName || "默认套餐"}`
+            : undefined
+        }
+        maxWidth="540px"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setPlanTenant(null)}>
+              取消
+            </Button>
+            <Button
+              variant="primary"
+              loading={upgradePlanMut.isPending}
+              onClick={() => upgradePlanMut.mutate()}
+            >
+              确认变更套餐并刷新配额
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3.5">
+          <InlineAlert tone="info" title="实时同步配额基线与特性缓存">
+            套餐变更提交后，系统将自动更新该租户的账号席位、存储容量与 API 限流上限，并立即刷新功能特性缓存。
+          </InlineAlert>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-medium text-fg-secondary">目标订阅套餐</label>
+            <Select
+              value={planForm.packageId}
+              onValueChange={(v) => setPlanForm({ ...planForm, packageId: v })}
+              options={
+                packageSelectOptions.length > 0
+                  ? packageSelectOptions
+                  : [{ value: "1", label: "默认标准套餐" }]
+              }
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-fg-secondary">新履约到期时间</label>
+              <div className="flex items-center gap-1">
+                {[
+                  { label: "+30天", days: 30 },
+                  { label: "+180天", days: 180 },
+                  { label: "+1年", days: 365 }
+                ].map((preset) => (
+                  <Button
+                    key={preset.days}
+                    variant="ghost"
+                    size="xs"
+                    onClick={() =>
+                      setPlanForm((prev) => ({ ...prev, expireAt: getDefaultExpireDate(preset.days) }))
+                    }
+                  >
+                    {preset.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <Input
+              type="date"
+              value={planForm.expireAt}
+              onChange={(e) => setPlanForm({ ...planForm, expireAt: e.target.value })}
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-medium text-fg-secondary">变更 / 续费批注</label>
+            <Textarea
+              rows={2}
+              value={planForm.remark}
+              onChange={(e) => setPlanForm({ ...planForm, remark: e.target.value })}
+              placeholder="如：年度增购续费合同 #2026-089"
+            />
+          </div>
+        </div>
+      </ModalDialog>
+
+      {/* Disable Confirmation */}
+      <ConfirmDialog
+        open={Boolean(statusTarget)}
+        onOpenChange={(open) => {
+          if (!open) setStatusTarget(null);
+        }}
+        title="确认停用租户空间"
+        description={
+          statusTarget
+            ? `确定将租户「${statusTarget.tenant.tenantName} (${statusTarget.tenant.tenantCode})」置为停用状态吗？停用后该租户下所有成员会话将被即时阻断。`
+            : ""
+        }
+        confirmLabel="确认停用"
+        danger
+        loading={toggleStatusMut.isPending}
+        onConfirm={() => {
+          if (!statusTarget) return;
+          toggleStatusMut.mutate({ id: statusTarget.tenant.id, status: statusTarget.nextStatus });
+        }}
+      />
+
+      {/* Initial Admin Credentials Receipt Modal */}
+      <TenantCredentialsModal
+        receipt={createdReceipt}
+        onClose={() => setCreatedReceipt(null)}
+      />
+
+      {/* Tenant Quota Drawer */}
+      <TenantQuotaDrawer
+        tenant={quotaTenant}
+        onClose={() => setQuotaTenant(null)}
+        onRequestUpgradePlan={(t) => openPlanModal(t)}
+      />
+
+      {/* Tenant App Store Authorization Drawer */}
+      <TenantAppAuthDrawer
+        tenant={effectiveAppAuthTenant}
+        onClose={() => {
+          setAppAuthTenant(null);
+          setDismissedInitialAppDrawer(true);
+        }}
+      />
+
+      {/* Tenant ZIP Snapshot Export & Restore Modal */}
+      <TenantSnapshotModal
+        tenant={snapshotTenant}
+        onClose={() => setSnapshotTenant(null)}
+      />
+    </div>
+  );
+}
