@@ -15,6 +15,15 @@ export default defineAppConfig({
     "pages/ai/index",
     "pages/dynamic/records",
     "pages/industry/app",
+    "pages/real-estate/workbench",
+    "pages/real-estate/opportunities",
+    "pages/real-estate/projects",
+    "pages/real-estate/trade",
+    "pages/real-estate/finance",
+    "pages/real-estate/dispatch",
+    "pages/real-estate/team",
+    "pages/real-estate/queue",
+    "pages/real-estate/directory",
     "pages/login/login"
   ],
   window: {

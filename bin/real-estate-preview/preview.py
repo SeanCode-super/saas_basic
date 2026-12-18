@@ -367,8 +367,8 @@ def launch_spec(name,config,db_port):
     env["VITE_API_PROXY_TARGET"]=API
     if name=="pc":
         return ["node",VITE,"--host","127.0.0.1","--port","9528","--strictPort"],ROOT/"web",env
-    require((ROOT/"mobile/dist/build/h5/index.html").is_file(),"缺少 H5 构建产物，请在 mobile 下执行 npm run build:h5")
-    return ["node",VITE,"preview",ROOT/"mobile","--config",H5_CONFIG,"--outDir","dist/build/h5",
+    require((ROOT/"mobile/dist/h5/index.html").is_file(),"缺少 H5 构建产物，请在根目录执行 pnpm build:mobile:h5")
+    return ["node",VITE,"preview",ROOT/"mobile","--config",H5_CONFIG,"--outDir","dist/h5",
             "--host","127.0.0.1","--port","5174","--strictPort"],ROOT,env
 
 

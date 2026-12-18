@@ -103,7 +103,13 @@ export default function WorkbenchPage() {
                 key={app.code}
                 className="m-row"
                 style={{ padding: "8px 0", borderBottom: "1px solid #f1f5f9" }}
-                onClick={() => nav.to(`/pages/industry/app?code=${encodeURIComponent(app.code)}&name=${encodeURIComponent(app.name)}`)}
+                onClick={() =>
+                  nav.to(
+                    app.code === "real_estate"
+                      ? "/pages/real-estate/workbench"
+                      : `/pages/industry/app?code=${encodeURIComponent(app.code)}&name=${encodeURIComponent(app.name)}`
+                  )
+                }
               >
                 <View className="m-col" style={{ gap: "2px" }}>
                   <Text style={{ fontWeight: 600 }}>{app.name}</Text>
