@@ -33,8 +33,8 @@ web-react/.vite/
 mobile/node_modules/
 mobile/dist/
 mobile/.vite/
-mobile-react/node_modules/
-mobile-react/dist/
+**/.swc/
+**/.taro/
 *.tsbuildinfo
 
 # Local environment and credentials

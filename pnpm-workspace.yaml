@@ -1,7 +1,7 @@
 packages:
   - "packages/*"
-  - "web-react"
-  - "mobile-react"
+  - "web"
+  - "mobile"
 
 onlyBuiltDependencies:
   - "@parcel/watcher"

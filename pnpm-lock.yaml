@@ -8,7 +8,7 @@ importers:
 
   .: {}
 
-  mobile-react:
+  mobile:
     dependencies:
       '@saas-basics/core-sdk':
         specifier: workspace:*
@@ -204,7 +204,7 @@ importers:
         specifier: ^5.7.3
         version: 5.9.3
 
-  web-react:
+  web:
     dependencies:
       '@hookform/resolvers':
         specifier: ^5.0.1
