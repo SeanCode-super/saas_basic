@@ -35,12 +35,26 @@ export const ReVisitorRadarCard = forwardRef<ReVisitorRadarCardRef, ReVisitorRad
   function ReVisitorRadarCard({ opportunityId, limit = 5 }, ref) {
     const navigate = useNavigate();
     const [loading, setLoading] = useState(false);
-    const [items, setItems] = useState<VisitorRadarItem[]>([]);
+    const [items, setItems] = useState<Array<VisitorRadarItem & { repeatCount: number }>>([]);
 
     const load = useCallback(async () => {
       setLoading(true);
       try {
-        setItems(await listRecentVisitorRadar(opportunityId, limit));
+        const raw = await listRecentVisitorRadar(opportunityId, Math.max(limit * 4, 16));
+        const grouped: Array<VisitorRadarItem & { repeatCount: number }> = [];
+        const seen = new Map<string, number>();
+        for (const row of raw) {
+          const dedupeKey = `${row.opportunityId}:${row.eventType}`;
+          const existingIdx = seen.get(dedupeKey);
+          if (existingIdx !== undefined) {
+            grouped[existingIdx].repeatCount += 1;
+            continue;
+          }
+          seen.set(dedupeKey, grouped.length);
+          grouped.push({ ...row, repeatCount: 1 });
+          if (grouped.length >= limit) break;
+        }
+        setItems(grouped);
       } catch {
         setItems([]);
       } finally {
@@ -90,6 +104,7 @@ export const ReVisitorRadarCard = forwardRef<ReVisitorRadarCardRef, ReVisitorRad
                   <div className="re-radar-row-top">
                     <span className={`re-radar-badge ${item.eventType === "FAVORITE_UNIT" ? "is-hot" : ""}`}>
                       {eventLabel(item.eventType)}
+                      {item.repeatCount > 1 ? ` ×${item.repeatCount}` : ""}
                     </span>
                     <strong className="re-radar-opp">{item.opportunityTitle}</strong>
                     <span className="re-radar-time re-tabular">{shortTime(item.createdAt)}</span>

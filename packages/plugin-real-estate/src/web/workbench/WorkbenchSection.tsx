@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronUp, Plus, RefreshCw } from "lucide-react";
 import {
   Button,
   EmptyState,
@@ -175,6 +175,7 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [offlineConflicts, setOfflineConflicts] = useState<any[]>([]);
   const [actionCenter, setActionCenter] = useState<ReWorkbenchActionCenter | null>(null);
+  const [overdueExpanded, setOverdueExpanded] = useState(false);
   const [reminderRevision, setReminderRevision] = useState(0);
   const [approverChoices, setApproverChoices] = useState<Record<number, number | undefined>>({});
 
@@ -826,12 +827,35 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
       cockpitBrief.pendingActions.pendingCoops
     : 0;
 
+  const isTodayMode = !handle || page === "today";
+  const isTwoColumn = showAgenda && (showReminders || showLeave);
+  const totalUrgentCount = actionCenter
+    ? actionCenter.upcomingVisits.length +
+      actionCenter.overduePlans.length +
+      actionCenter.overdueOpportunities.length
+    : 0;
+
+  const urgentItems = useMemo(() => {
+    if (!actionCenter) return [];
+    const list: Array<
+      | { kind: "VISIT"; key: string; data: ReWorkbenchActionCenter["upcomingVisits"][number] }
+      | { kind: "PLAN"; key: string; data: ReWorkbenchActionCenter["overduePlans"][number] }
+      | { kind: "OPP"; key: string; data: ReWorkbenchActionCenter["overdueOpportunities"][number] }
+    > = [];
+    for (const up of actionCenter.upcomingVisits) list.push({ kind: "VISIT", key: `up-${up.id}`, data: up });
+    for (const op of actionCenter.overduePlans) list.push({ kind: "PLAN", key: `op-${op.id}`, data: op });
+    for (const oo of actionCenter.overdueOpportunities) list.push({ kind: "OPP", key: `oo-${oo.id}`, data: oo });
+    return list;
+  }, [actionCenter]);
+
+  const visibleUrgentItems = overdueExpanded ? urgentItems : urgentItems.slice(0, 4);
+
   return (
     <div className="re-wb-root">
       {handle && pageLabel && <h2 className="mb-3 text-lg font-bold text-fg">{pageLabel}</h2>}
 
       {/* 能力驱动的管理者经营简报条 */}
-      {hasManagementCapability && cockpitBrief && (!handle || page === "today") && (
+      {hasManagementCapability && cockpitBrief && isTodayMode && (
         <SurfaceCard padding="sm" className="mb-3">
           <div className="re-wb-topbar" style={{ marginBottom: 0 }}>
             <div className="re-wb-toolbar text-xs text-fg">
@@ -866,259 +890,327 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
         </SurfaceCard>
       )}
 
-      {/* 销售顾问 AI 行动流 + 秒回外挂 + 战前卡 + 实战对练 */}
-      {(!handle || page === "today") && (
-        <ReAdvisorAiWorkbenchCard onOpenCustomer={handleOpenCustomer} />
-      )}
+      {/* 顶部统一筛选与快捷操作栏 */}
+      <SurfaceCard padding="sm" className="mb-3.5">
+        <div className="re-wb-topbar" style={{ marginBottom: 0 }}>
+          {showAgenda && (
+            <div className="re-wb-toolbar">
+              {canViewTeam && (
+                <div className="inline-flex rounded-lg border border-line bg-surface-subtle p-0.5">
+                  <Button
+                    size="xs"
+                    variant={workbenchFilter.viewScope === "MY" ? "primary" : "ghost"}
+                    onClick={() => setWorkbenchFilter({ viewScope: "MY" })}
+                  >
+                    我的工作
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant={workbenchFilter.viewScope === "TEAM" ? "primary" : "ghost"}
+                    onClick={() => setWorkbenchFilter({ viewScope: "TEAM" })}
+                  >
+                    团队工作
+                  </Button>
+                </div>
+              )}
 
-      {/* 顶部日期与操作工具栏 */}
-      <div className="re-wb-topbar">
-        {showAgenda && (
-          <div className="re-wb-toolbar">
-            {canViewTeam && (
               <div className="inline-flex rounded-lg border border-line bg-surface-subtle p-0.5">
                 <Button
                   size="xs"
-                  variant={workbenchFilter.viewScope === "MY" ? "primary" : "ghost"}
-                  onClick={() => setWorkbenchFilter({ viewScope: "MY" })}
+                  variant={workbenchFilter.calendarMode === "DAY" ? "primary" : "ghost"}
+                  onClick={() => setWorkbenchFilter({ calendarMode: "DAY" })}
                 >
-                  我的工作
+                  按日
                 </Button>
                 <Button
                   size="xs"
-                  variant={workbenchFilter.viewScope === "TEAM" ? "primary" : "ghost"}
-                  onClick={() => setWorkbenchFilter({ viewScope: "TEAM" })}
+                  variant={workbenchFilter.calendarMode === "WEEK" ? "primary" : "ghost"}
+                  onClick={() => setWorkbenchFilter({ calendarMode: "WEEK" })}
                 >
-                  团队工作
+                  完整周历
                 </Button>
               </div>
+
+              <div className="inline-flex gap-1">
+                <Button
+                  size="xs"
+                  variant={workbenchFilter.activeDate === todayStr ? "primary" : "outline"}
+                  onClick={() => setWorkbenchFilter({ activeDate: todayStr })}
+                >
+                  今天
+                </Button>
+                <Button
+                  size="xs"
+                  variant={workbenchFilter.activeDate === tomorrowStr ? "primary" : "outline"}
+                  onClick={() => setWorkbenchFilter({ activeDate: tomorrowStr })}
+                >
+                  明天
+                </Button>
+              </div>
+
+              <Input
+                aria-label="查看哪一天的日程"
+                type="date"
+                className="h-8 w-[142px] text-xs"
+                value={workbenchFilter.activeDate}
+                onChange={(e) => {
+                  if (e.target.value) setWorkbenchFilter({ activeDate: e.target.value });
+                }}
+              />
+            </div>
+          )}
+
+          <div className="re-wb-toolbar">
+            {isTodayMode && (
+              <>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => navigate("/apps/real_estate/customers/opportunities")}
+                >
+                  + 极速录客
+                </Button>
+                <Button variant="soft" size="sm" onClick={() => openFollowUpModal()}>
+                  记跟进
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => navigate("/apps/real_estate/projects/inventory")}
+                >
+                  查销控算价
+                </Button>
+              </>
+            )}
+            {showAgenda && page !== "tasks" && (
+              <Button variant="outline" size="sm" onClick={() => openVisitModal()}>
+                约带看
+              </Button>
+            )}
+            {showAgenda && page !== "schedule" && (
+              <Button variant="outline" size="sm" onClick={openPlanModal}>
+                加计划
+              </Button>
+            )}
+            {showLeave && (
+              <Button variant="outline" size="sm" onClick={() => void openLeaveModal()}>
+                请假代班
+              </Button>
+            )}
+          </div>
+        </div>
+      </SurfaceCard>
+
+      {/* 主两栏工作台：左栏（待处理预警 + 今日日程 + AI重点客户行动流） / 右栏（访客雷达 + 智能提醒 + 请假代班） */}
+      <div className={`re-wb-grid ${isTwoColumn ? "" : "is-single"}`}>
+        {showAgenda && (
+          <div className="re-wb-main-col">
+            {/* 1. 待处理预警（收束在主栏内，避免超宽屏整行拉伸与视线割裂） */}
+            {isTodayMode && actionCenter && totalUrgentCount > 0 && (
+              <SurfaceCard padding="none" className="re-wb-urgent-card overflow-hidden">
+                <div className="re-wb-urgent-head">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-danger shrink-0" aria-hidden="true" />
+                    <strong className="text-sm text-fg">待立即处理预警</strong>
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      {actionCenter.overduePlans.length > 0 && (
+                        <StatusBadge tone="danger">
+                          逾期计划 {actionCenter.overduePlans.length}
+                        </StatusBadge>
+                      )}
+                      {actionCenter.overdueOpportunities.length > 0 && (
+                        <StatusBadge tone="danger">
+                          逾期跟进 {actionCenter.overdueOpportunities.length}
+                        </StatusBadge>
+                      )}
+                      {actionCenter.upcomingVisits.length > 0 && (
+                        <StatusBadge tone="warning">
+                          临近带看 {actionCenter.upcomingVisits.length}
+                        </StatusBadge>
+                      )}
+                    </div>
+                  </div>
+                  {urgentItems.length > 4 && (
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => setOverdueExpanded((prev) => !prev)}
+                    >
+                      {overdueExpanded ? (
+                        <>
+                          收起 <ChevronUp className="h-3.5 w-3.5" />
+                        </>
+                      ) : (
+                        <>
+                          展开全部（{urgentItems.length}） <ChevronDown className="h-3.5 w-3.5" />
+                        </>
+                      )}
+                    </Button>
+                  )}
+                </div>
+
+                <div className="divide-y divide-line-subtle px-4">
+                  {visibleUrgentItems.map((entry) => {
+                    if (entry.kind === "VISIT") {
+                      const up = entry.data;
+                      return (
+                        <div key={entry.key} className="re-wb-overdue-row">
+                          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-xs">
+                            <StatusBadge tone="warning">临近带看</StatusBadge>
+                            <strong className="text-fg">{up.opportunityTitle}</strong>
+                            <span className="text-fg-muted">
+                              {up.projectCode} · {up.scheduledStartAt}（{up.minutesUntilStart} 分钟后）
+                            </span>
+                          </div>
+                          <div className="re-wb-toolbar shrink-0">
+                            <Button size="xs" variant="link" onClick={() => handleOpenCustomer(up.opportunityId)}>
+                              查看客户
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    }
+                    if (entry.kind === "PLAN") {
+                      const op = entry.data;
+                      return (
+                        <div key={entry.key} className="re-wb-overdue-row">
+                          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-xs">
+                            <StatusBadge tone="danger">逾期 {op.overdueDays} 天</StatusBadge>
+                            <strong className="text-fg">{op.title}</strong>
+                            <span className="text-fg-muted">原定 {op.planDate}</span>
+                          </div>
+                          <div className="re-wb-toolbar shrink-0">
+                            <Button size="xs" variant="link" onClick={() => void handleCompleteOverduePlan(op.id)}>
+                              完成
+                            </Button>
+                            <Button size="xs" variant="link" onClick={() => void handleCarryOverToTomorrow(op.id)}>
+                              顺延明日
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    }
+                    const oo = entry.data;
+                    return (
+                      <div key={entry.key} className="re-wb-overdue-row">
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-xs">
+                          <StatusBadge tone="danger">逾期跟进</StatusBadge>
+                          <strong className="text-fg">{oo.title}</strong>
+                          <span className="text-fg-muted">
+                            {oo.nextAction}（已超 {oo.overdueHours} 小时）
+                          </span>
+                        </div>
+                        <div className="re-wb-toolbar shrink-0">
+                          <Button size="xs" variant="link" onClick={() => openFollowUpModal(oo.id)}>
+                            记跟进
+                          </Button>
+                          <Button size="xs" variant="ghost" onClick={() => handleOpenCustomer(oo.id)}>
+                            档案
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </SurfaceCard>
             )}
 
-            <div className="inline-flex rounded-lg border border-line bg-surface-subtle p-0.5">
-              <Button
-                size="xs"
-                variant={workbenchFilter.calendarMode === "DAY" ? "primary" : "ghost"}
-                onClick={() => setWorkbenchFilter({ calendarMode: "DAY" })}
+            {/* 2. 待接收派单客户提示 */}
+            {isTodayMode && (displayedAssignments.length > 0 || requestedAssignment) && (
+              <InlineAlert
+                tone="info"
+                title={
+                  requestedAssignment
+                    ? `派单交接 #${requestedAssignment}`
+                    : `待接收客户（${displayedAssignments.length}）`
+                }
               >
-                按日
-              </Button>
-              <Button
-                size="xs"
-                variant={workbenchFilter.calendarMode === "WEEK" ? "primary" : "ghost"}
-                onClick={() => setWorkbenchFilter({ calendarMode: "WEEK" })}
-              >
-                完整周历
-              </Button>
-            </div>
-
-            <div className="inline-flex gap-1">
-              <Button
-                size="xs"
-                variant={workbenchFilter.activeDate === todayStr ? "primary" : "outline"}
-                onClick={() => setWorkbenchFilter({ activeDate: todayStr })}
-              >
-                今天
-              </Button>
-              <Button
-                size="xs"
-                variant={workbenchFilter.activeDate === tomorrowStr ? "primary" : "outline"}
-                onClick={() => setWorkbenchFilter({ activeDate: tomorrowStr })}
-              >
-                明天
-              </Button>
-            </div>
-
-            <Input
-              aria-label="查看哪一天的日程"
-              type="date"
-              className="h-8 w-[142px] text-xs"
-              value={workbenchFilter.activeDate}
-              onChange={(e) => {
-                if (e.target.value) setWorkbenchFilter({ activeDate: e.target.value });
-              }}
-            />
-          </div>
-        )}
-
-        <div className="re-wb-toolbar">
-          {(!handle || page === "today") && (
-            <>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => navigate("/apps/real_estate/customers/opportunities")}
-              >
-                + 极速录客
-              </Button>
-              <Button variant="soft" size="sm" onClick={() => openFollowUpModal()}>
-                记跟进
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => navigate("/apps/real_estate/projects/inventory")}
-              >
-                查销控算价
-              </Button>
-            </>
-          )}
-          {showAgenda && page !== "tasks" && (
-            <Button variant="outline" size="sm" onClick={() => openVisitModal()}>
-              约带看
-            </Button>
-          )}
-          {showAgenda && page !== "schedule" && (
-            <Button variant="outline" size="sm" onClick={openPlanModal}>
-              加计划
-            </Button>
-          )}
-          {showLeave && (
-            <Button variant="outline" size="sm" onClick={() => void openLeaveModal()}>
-              请假代班
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* 历史逾期计划 & 逾期客户跟进 & 即将开始带看（置顶预警） */}
-      {(!handle || page === "today") &&
-        actionCenter &&
-        (actionCenter.overduePlans.length > 0 ||
-          actionCenter.overdueOpportunities.length > 0 ||
-          actionCenter.upcomingVisits.length > 0) && (
-          <SurfaceCard className="re-wb-overdue-card">
-            <div className="mb-2 border-b border-red-100 pb-2">
-              <strong className="text-sm text-red-700">
-                需立即处理预警（逾期计划 {actionCenter.overduePlans.length} · 逾期跟进{" "}
-                {actionCenter.overdueOpportunities.length} · 临近带看 {actionCenter.upcomingVisits.length}）
-              </strong>
-            </div>
-
-            {actionCenter.upcomingVisits.map((up) => (
-              <div key={`up-${up.id}`} className="re-wb-overdue-row">
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <StatusBadge tone="warning">临近带看</StatusBadge>
-                  <strong>{up.opportunityTitle}</strong>
-                  <span className="text-fg-muted">
-                    {up.projectCode} · {up.scheduledStartAt}（{up.minutesUntilStart} 分钟后）
-                  </span>
-                </div>
-                <Button size="xs" variant="link" onClick={() => handleOpenCustomer(up.opportunityId)}>
-                  查看客户
-                </Button>
-              </div>
-            ))}
-
-            {actionCenter.overduePlans.map((op) => (
-              <div key={`op-${op.id}`} className="re-wb-overdue-row">
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <StatusBadge tone="danger">逾期 {op.overdueDays} 天</StatusBadge>
-                  <strong>{op.title}</strong>
-                  <span className="text-fg-muted">原定 {op.planDate}</span>
-                </div>
-                <div className="re-wb-toolbar">
-                  <Button size="xs" variant="link" onClick={() => void handleCompleteOverduePlan(op.id)}>
-                    完成
-                  </Button>
-                  <Button size="xs" variant="link" onClick={() => void handleCarryOverToTomorrow(op.id)}>
-                    顺延至明日
-                  </Button>
-                </div>
-              </div>
-            ))}
-
-            {actionCenter.overdueOpportunities.map((oo) => (
-              <div key={`oo-${oo.id}`} className="re-wb-overdue-row">
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <StatusBadge tone="danger">逾期跟进</StatusBadge>
-                  <strong>{oo.title}</strong>
-                  <span className="text-fg-muted">
-                    计划：{oo.nextAction}（已超 {oo.overdueHours} 小时）
-                  </span>
-                </div>
-                <div className="re-wb-toolbar">
-                  <Button size="xs" variant="link" onClick={() => openFollowUpModal(oo.id)}>
-                    立即记跟进
-                  </Button>
-                  <Button size="xs" variant="ghost" onClick={() => handleOpenCustomer(oo.id)}>
-                    打开档案
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </SurfaceCard>
-        )}
-
-      {/* 待接收派单客户提示 */}
-      {(!handle || page === "today") && (displayedAssignments.length > 0 || requestedAssignment) && (
-        <InlineAlert
-          tone="info"
-          className="mb-3"
-          title={
-            requestedAssignment
-              ? `派单交接 #${requestedAssignment}`
-              : `待接收客户（${displayedAssignments.length}）`
-          }
-        >
-          {requestedAssignment && !loading && displayedAssignments.length === 0 && (
-            <p className="mt-1">此单已不在你的待接收列表。</p>
-          )}
-          {displayedAssignments.map((a) => (
-            <div key={a.id} className="mt-1.5 flex items-center justify-between gap-2 flex-wrap">
-              <span>
-                机会 #{a.opportunityId} · 原因：{a.reason || "团队派单"}
-              </span>
-              <div className="re-wb-toolbar">
-                <Button size="xs" variant="primary" onClick={() => void handleAssignment(a.id, true)}>
-                  接收跟进
-                </Button>
-                <Button size="xs" variant="outline" onClick={() => void handleAssignment(a.id, false)}>
-                  退回
-                </Button>
-              </div>
-            </div>
-          ))}
-        </InlineAlert>
-      )}
-
-      {/* 主两栏布局：左日程排班 / 右访客雷达+智能提醒+请假代班+离线冲突 */}
-      <div className={`re-wb-grid ${showAgenda && (showReminders || showLeave) ? "" : "is-single"}`}>
-        {showAgenda && (
-          <SurfaceCard>
-            <div className="mb-3 flex items-center justify-between gap-2 border-b border-line-subtle pb-2.5">
-              <strong className="text-sm text-fg">
-                {workbenchFilter.calendarMode === "WEEK"
-                  ? `${rangeWindow.start} 至 ${rangeWindow.end} 周排班`
-                  : `${workbenchFilter.activeDate} 日程安排`}
-                （{unifiedAgenda.length} 项）
-              </strong>
-              <Button size="xs" variant="outline" loading={loading} onClick={() => void loadAgenda()}>
-                <RefreshCw className="h-3 w-3" />
-                刷新
-              </Button>
-            </div>
-
-            {scheduleError && (
-              <InlineAlert tone="danger" title={scheduleError} className="mb-3">
-                <Button variant="link" size="xs" onClick={() => void loadAgenda()}>
-                  重新加载
-                </Button>
+                {requestedAssignment && !loading && displayedAssignments.length === 0 && (
+                  <p className="mt-1">此单已不在你的待接收列表。</p>
+                )}
+                {displayedAssignments.map((a) => (
+                  <div key={a.id} className="mt-1.5 flex items-center justify-between gap-2 flex-wrap">
+                    <span>
+                      机会 #{a.opportunityId} · 原因：{a.reason || "团队派单"}
+                    </span>
+                    <div className="re-wb-toolbar">
+                      <Button size="xs" variant="primary" onClick={() => void handleAssignment(a.id, true)}>
+                        接收跟进
+                      </Button>
+                      <Button size="xs" variant="outline" onClick={() => void handleAssignment(a.id, false)}>
+                        退回
+                      </Button>
+                    </div>
+                  </div>
+                ))}
               </InlineAlert>
             )}
 
-            {!loading && !scheduleError && unifiedAgenda.length === 0 ? (
-              <EmptyState
-                title={`${
-                  workbenchFilter.calendarMode === "WEEK"
-                    ? "这一周"
-                    : workbenchFilter.activeDate === todayStr
-                      ? "今天"
-                      : workbenchFilter.activeDate === tomorrowStr
-                        ? "明天"
-                        : "当天"
-                }还没有安排`}
-              />
-            ) : (
+            {/* 3. 今日 / 本周日程安排 */}
+            <SurfaceCard>
+              <div className="mb-3 flex items-center justify-between gap-2 border-b border-line-subtle pb-2.5">
+                <div className="flex items-center gap-2">
+                  <strong className="text-sm text-fg">
+                    {workbenchFilter.calendarMode === "WEEK"
+                      ? `${rangeWindow.start} 至 ${rangeWindow.end} 周排班`
+                      : `${workbenchFilter.activeDate} 日程安排`}
+                  </strong>
+                  <span className="rounded-full bg-surface-subtle px-2 py-0.5 text-xs font-medium text-fg-muted re-tabular">
+                    {unifiedAgenda.length} 项
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {workbenchFilter.calendarMode === "DAY" && (
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => setWorkbenchFilter({ calendarMode: "WEEK" })}
+                    >
+                      看本周
+                    </Button>
+                  )}
+                  <Button size="xs" variant="outline" loading={loading} onClick={() => void loadAgenda()}>
+                    <RefreshCw className="h-3 w-3" />
+                    刷新
+                  </Button>
+                </div>
+              </div>
+
+              {scheduleError && (
+                <InlineAlert tone="danger" title={scheduleError} className="mb-3">
+                  <Button variant="link" size="xs" onClick={() => void loadAgenda()}>
+                    重新加载
+                  </Button>
+                </InlineAlert>
+              )}
+
+              {!loading && !scheduleError && unifiedAgenda.length === 0 ? (
+                <div className="re-wb-empty-strip">
+                  <div className="text-xs text-fg-muted">
+                    {workbenchFilter.calendarMode === "WEEK"
+                      ? "这一周暂无带看或待办计划"
+                      : workbenchFilter.activeDate === todayStr
+                        ? "今日暂无排期，可快捷安排带看或待办计划"
+                        : workbenchFilter.activeDate === tomorrowStr
+                          ? "明日暂无排期"
+                          : "当天暂无排期"}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {page !== "tasks" && (
+                      <Button size="xs" variant="soft" onClick={() => openVisitModal()}>
+                        <Plus className="h-3 w-3" />
+                        约带看
+                      </Button>
+                    )}
+                    {page !== "schedule" && (
+                      <Button size="xs" variant="outline" onClick={openPlanModal}>
+                        <Plus className="h-3 w-3" />
+                        加计划
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ) : (
               <div className="re-wb-agenda-list">
                 {unifiedAgenda.map((item) => (
                   <div key={item.sortKey} className="re-wb-agenda-row">
@@ -1249,17 +1341,24 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
                 ))}
               </div>
             )}
-          </SurfaceCard>
+            </SurfaceCard>
+
+            {/* 4. 销售顾问 AI 重点客户行动清单（融入主工作流，与右栏高度均衡） */}
+            {isTodayMode && (
+              <ReAdvisorAiWorkbenchCard onOpenCustomer={handleOpenCustomer} />
+            )}
+          </div>
         )}
 
         {(showReminders || showLeave) && (
-          <div>
+          <div className="re-wb-side-col">
             {showReminders && page !== "notifications" && <ReVisitorRadarCard limit={4} />}
 
             {showReminders && (
               <ReReminderInbox
                 recordId={page === "notifications" ? recordId : undefined}
                 revision={reminderRevision}
+                compactRail={isTwoColumn}
               />
             )}
 

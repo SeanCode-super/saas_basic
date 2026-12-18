@@ -32,6 +32,7 @@ export interface ReReminderInboxProps {
   recordId?: number;
   revision?: number;
   embedded?: boolean;
+  compactRail?: boolean;
   pageSize?: number;
   onRead?: () => void;
   onNavigate?: (path: string, query?: Record<string, string>) => void;
@@ -101,6 +102,7 @@ export function ReReminderInbox({
   recordId,
   revision = 0,
   embedded = false,
+  compactRail = false,
   pageSize = 5,
   onRead,
   onNavigate
@@ -372,7 +374,9 @@ export function ReReminderInbox({
   };
 
   return (
-    <section className={`re-inbox-shell ${embedded ? "is-embedded" : "is-card"}`}>
+    <section
+      className={`re-inbox-shell ${embedded ? "is-embedded" : "is-card"} ${compactRail ? "is-compact-rail" : ""}`}
+    >
       {!embedded && (
         <header className="re-inbox-head">
           <div className="re-inbox-title-group">
@@ -464,7 +468,7 @@ export function ReReminderInbox({
             {/* 实时聚合业务提醒（来自工作台徽标引擎，支持直达业务页或公海一键抢入） */}
             {filteredBizItems.length > 0 && (
               <div className="re-inbox-list" style={{ marginBottom: entries.length > 0 ? 6 : 0 }}>
-                {filteredBizItems.slice(0, 4).map((item) => (
+                {filteredBizItems.slice(0, compactRail ? 2 : 4).map((item) => (
                   <article
                     key={`biz-${item.id}`}
                     className={`re-inbox-row ${item.routePath ? "clickable" : ""}`}
