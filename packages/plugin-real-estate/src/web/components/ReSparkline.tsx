@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type PointerEvent } from "react";
+import { useId, useMemo, useState, type CSSProperties, type PointerEvent } from "react";
 import "./ReSparkline.css";
 
 export type SparkTone = "blue" | "emerald" | "indigo" | "violet" | "amber" | "cyan" | "rose";
@@ -55,6 +55,8 @@ export interface ReSparklineProps {
   height?: number;
   unit?: string;
   interactive?: boolean;
+  className?: string;
+  style?: CSSProperties;
 }
 
 const W = 148;
@@ -79,7 +81,9 @@ export function ReSparkline({
   tone = "blue",
   height = 36,
   unit = "",
-  interactive = true
+  interactive = true,
+  className,
+  style
 }: ReSparklineProps) {
   const uid = useId().replace(/:/g, "");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -138,7 +142,7 @@ export function ReSparkline({
   };
 
   return (
-    <div className="re-sparkline" style={{ height: `${height}px` }}>
+    <div className={`re-sparkline${className ? ` ${className}` : ""}`} style={{ height: `${height}px`, ...style }}>
       <svg
         viewBox={`0 0 ${W} ${height}`}
         preserveAspectRatio="none"

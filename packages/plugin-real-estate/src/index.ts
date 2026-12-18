@@ -2,19 +2,28 @@ import { createElement } from "react";
 import type { FrontendPluginManifest } from "@saas-basics/plugin-sdk";
 import { KnowledgeSyncSlotButton } from "./web/KnowledgeSyncSlotButton";
 import { RealEstateView } from "./web/RealEstateView";
-import { RealEstateDataScreenView } from "./web/RealEstateDataScreenView";
 import { ReExecutiveDashboard } from "./web/ReExecutiveDashboard";
 import {
-  PublicFloorPlanView,
-  PublicShareView,
-  RealEstateAccessIssue,
-  ReWecomSidebarView
-} from "./web/PublicPages";
+  FullPublicFloorPlanView,
+  FullPublicShareView,
+  FullRealEstateAccessIssue,
+  FullRealEstateDataScreen,
+  FullReWecomSidebarView
+} from "./web/trade-governance";
 
 export * from "./api";
 export * from "./navigation";
 export * from "./stores/estateJob";
-export { KnowledgeSyncSlotButton, RealEstateView, RealEstateDataScreenView, ReExecutiveDashboard };
+export {
+  KnowledgeSyncSlotButton,
+  RealEstateView,
+  ReExecutiveDashboard,
+  FullRealEstateDataScreen as RealEstateDataScreenView,
+  FullPublicShareView as PublicShareView,
+  FullPublicFloorPlanView as PublicFloorPlanView,
+  FullReWecomSidebarView as ReWecomSidebarView,
+  FullRealEstateAccessIssue as RealEstateAccessIssue
+};
 
 export const realEstatePlugin: FrontendPluginManifest = {
   id: "real-estate",
@@ -50,40 +59,53 @@ export const realEstatePlugin: FrontendPluginManifest = {
       path: "/real-estate-unavailable",
       title: "访问校验",
       layout: "console",
-      component: RealEstateAccessIssue
+      component: FullRealEstateAccessIssue
     },
     {
       path: "/real-estate-screen",
       title: "房产集团经营战情大屏",
       layout: "blank",
-      component: RealEstateDataScreenView
+      component: FullRealEstateDataScreen
     },
     {
       path: "/share/:token",
       title: "家庭专属选房方案",
       layout: "blank",
       public: true,
-      component: PublicShareView
+      component: FullPublicShareView
     },
     {
-      path: "/floor-plan/:token",
+      path: "/public/re-share/:token",
+      title: "家庭专属选房方案",
+      layout: "blank",
+      public: true,
+      component: FullPublicShareView
+    },
+    {
+      path: "/floor-plan/:floorPlanId",
       title: "主力户型鉴赏",
       layout: "blank",
       public: true,
-      component: PublicFloorPlanView
+      component: FullPublicFloorPlanView
     },
     {
-      path: "/public/re-floor-plan/:token",
+      path: "/public/re-floor-plan/:floorPlanId",
       title: "客户户型品鉴",
       layout: "blank",
       public: true,
-      component: PublicFloorPlanView
+      component: FullPublicFloorPlanView
     },
     {
       path: "/wecom-sidebar",
       title: "企微侧边栏",
       layout: "blank",
-      component: ReWecomSidebarView
+      component: FullReWecomSidebarView
+    },
+    {
+      path: "/re/wecom-sidebar",
+      title: "企微侧边栏",
+      layout: "blank",
+      component: FullReWecomSidebarView
     }
   ],
   slots: [
@@ -102,7 +124,8 @@ export const realEstatePlugin: FrontendPluginManifest = {
   ],
   viewResolvers: {
     "@/views/real_estate/RealEstateView": async () => ({ default: RealEstateView }),
-    "@/views/real_estate/RealEstateDataScreenView": async () => ({ default: RealEstateDataScreenView }),
-    "@/views/real_estate/RealEstateAccessIssue": async () => ({ default: RealEstateAccessIssue })
+    "@/views/real_estate/RealEstateDataScreenView": async () => ({ default: FullRealEstateDataScreen }),
+    "@/views/real_estate/RealEstateAccessIssue": async () => ({ default: FullRealEstateAccessIssue }),
+    "@/views/real_estate/ReWecomSidebarView": async () => ({ default: FullReWecomSidebarView })
   }
 };

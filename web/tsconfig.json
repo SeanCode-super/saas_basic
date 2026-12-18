@@ -5,7 +5,9 @@
     "jsx": "react-jsx",
     "types": ["vite/client"],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "leaflet": ["../packages/plugin-real-estate/node_modules/@types/leaflet"],
+      "geojson": ["../packages/plugin-real-estate/node_modules/@types/geojson"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"]

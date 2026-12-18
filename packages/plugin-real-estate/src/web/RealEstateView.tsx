@@ -1,168 +1,479 @@
-import { useEffect, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { Monitor, Sparkles } from "lucide-react";
-import { Button, ControlSurface, Select, StatusBadge, cn } from "@saas-basics/ui";
-import { estateDomains, estateLegacyTargets, getEstateDomain, getEstatePage } from "../navigation";
-import { useEstateJobStore } from "../stores/estateJob";
-import { ReAdvisorAiToolkitDrawer } from "./ReAdvisorAiToolkitDrawer";
-import { ReWorkbenchSection } from "./sections/ReWorkbenchSection";
-import { ReCustomersSection } from "./sections/ReCustomersSection";
-import { ReProjectsSection } from "./sections/ReProjectsSection";
-import { ReTradeFinanceSection } from "./sections/ReTradeFinanceSection";
-import { ReTeamAnalyticsSection } from "./sections/ReTeamAnalyticsSection";
+import { useCallback, useEffect, useMemo } from "react";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { X } from "lucide-react";
+import { Button } from "@saas-basics/ui";
+import { EstateJobContext } from "./EstateJobContext";
+import {
+  ReBusinessQueue,
+  WorkbenchSection,
+  useWorkbenchDataStore
+} from "./workbench";
+import {
+  LeadDispatchCenter,
+  OpportunitiesSection,
+  ProjectFilingCenter,
+  WorkphoneAndEcCenter
+} from "./customers";
+import { ProjectsSection } from "./projects";
+import { useProjectsWorkspaceStore } from "./projects/_projectsHelpers";
+import {
+  AfterSalesSection,
+  FinanceSection,
+  GroupSection,
+  MatchSection,
+  OpeningSection,
+  ReConversionReview,
+  RePolicyRules,
+  SalesLeaderboardView,
+  TeamCommandCenter,
+  TradeSection,
+  useCurrentAuth,
+  useReWorkPage,
+  useTradeGovernanceStore,
+  type RePendingIntent
+} from "./trade-governance";
+import "./RealEstateView.css";
 
-export function RealEstateView() {
+export type ReSection =
+  | "workbench"
+  | "opportunities"
+  | "projects"
+  | "match"
+  | "trade"
+  | "opening"
+  | "finance"
+  | "after_sales"
+  | "group";
+
+const SECTION_KEYS: ReSection[] = [
+  "workbench",
+  "opportunities",
+  "projects",
+  "match",
+  "trade",
+  "opening",
+  "finance",
+  "after_sales",
+  "group"
+];
+
+const QUEUE_HANDLES = new Set([
+  "customers/assignments",
+  "visits/invitations",
+  "visits/records",
+  "funds/accounts",
+  "funds/invoices",
+  "funds/partners",
+  "commissions/contributions",
+  "commissions/payments",
+  "team/roster",
+  "team/pipeline",
+  "team/coaching",
+  "team/transfers",
+  "oa/notices",
+  "oa/training",
+  "analytics/inventory",
+  "analytics/conversion",
+  "analytics/targets",
+  "analytics/revenue",
+  "settings/access",
+  "settings/privacy",
+  "settings/offline"
+]);
+
+const DOMAIN_SECTIONS: Record<string, ReSection> = {
+  work: "workbench",
+  customers: "opportunities",
+  visits: "opportunities",
+  projects: "projects",
+  matching: "match",
+  onsite: "trade",
+  contracts: "trade",
+  funds: "finance",
+  commissions: "finance",
+  aftersales: "after_sales",
+  team: "group",
+  oa: "group",
+  analytics: "group",
+  settings: "group"
+};
+
+const SPECIALIZED_SECTIONS: Record<string, ReSection> = {
+  "onsite/registrations": "opening",
+  "onsite/opening": "opening",
+  "contracts/claims": "opening",
+  "visits/schedule": "workbench",
+  "oa/leave": "workbench",
+  "funds/reconciliation": "group"
+};
+
+const LEGACY_DESTINATIONS: Record<ReSection, string> = {
+  workbench: "work/today",
+  opportunities: "customers/opportunities",
+  projects: "projects/list",
+  match: "matching/recommendations",
+  trade: "contracts/orders",
+  opening: "onsite/filings",
+  finance: "funds/receipts",
+  after_sales: "aftersales/tickets",
+  group: "team/cooperation"
+};
+
+const STANDALONE_HANDLES = new Set([
+  "analytics/rankings",
+  "team/roster",
+  "analytics/targets",
+  "analytics/group",
+  "customers/dispatch",
+  "onsite/filings",
+  "visits/recordings",
+  "settings/integrations",
+  "analytics/conversion",
+  "settings/policies"
+]);
+
+function resolveSectionFromPath(path: string): ReSection | null {
+  const clean = path.split("?")[0].replace(/\/+$/, "");
+  const seg = clean.split("/").pop() as ReSection | undefined;
+  return seg && SECTION_KEYS.includes(seg) ? seg : null;
+}
+
+export interface RealEstateViewProps {
+  initialSection?: ReSection;
+}
+
+export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
   const location = useLocation();
   const navigate = useNavigate();
-  const params = useParams<{ domain?: string; page?: string; section?: string }>();
-  const { roles, selectedId, load, select } = useEstateJobStore();
-  const [aiOpen, setAiOpen] = useState(false);
-  const [aiCtx, setAiCtx] = useState<{ oppId?: number; label?: string }>({});
+  const params = useParams<{ section?: string }>();
+  const [searchParams] = useSearchParams();
+  const { user } = useCurrentAuth();
+  const { handle, domain, recordId } = useReWorkPage();
+
+  // Synchronized context across all sub-domain Zustand stores
+  const tgOpportunities = useTradeGovernanceStore((s) => s.opportunities);
+  const tgSelectedOppId = useTradeGovernanceStore((s) => s.selectedOpportunityId);
+  const tgEnsureOpportunities = useTradeGovernanceStore((s) => s.ensureOpportunities);
+  const tgSetOppId = useTradeGovernanceStore((s) => s.setSelectedOpportunityId);
+  const tgSetProjId = useTradeGovernanceStore((s) => s.setSelectedProjectId);
+  const tgSetOrderId = useTradeGovernanceStore((s) => s.setSelectedOrderId);
+  const tgSetPendingIntent = useTradeGovernanceStore((s) => s.setPendingIntent);
+
+  const wbSetOppId = useWorkbenchDataStore((s) => s.setSelectedOpportunityId);
+  const wbSetProjId = useWorkbenchDataStore((s) => s.setSelectedProjectId);
+  const wbSetPendingIntent = useWorkbenchDataStore((s) => s.setPendingIntent);
+
+  const projSetOppId = useProjectsWorkspaceStore((s) => s.setSelectedOpportunityId);
+  const projSetProjId = useProjectsWorkspaceStore((s) => s.setSelectedProjectId);
+
+  const setSyncedOppId = useCallback(
+    (id?: number) => {
+      tgSetOppId(id);
+      wbSetOppId(id);
+      projSetOppId(id);
+    },
+    [tgSetOppId, wbSetOppId, projSetOppId]
+  );
+
+  const setSyncedProjId = useCallback(
+    (id?: number) => {
+      tgSetProjId(id);
+      wbSetProjId(id);
+      projSetProjId(id);
+    },
+    [tgSetProjId, wbSetProjId, projSetProjId]
+  );
+
+  const setSyncedPendingIntent = useCallback(
+    (intent: RePendingIntent) => {
+      tgSetPendingIntent(intent);
+      wbSetPendingIntent(intent);
+    },
+    [tgSetPendingIntent, wbSetPendingIntent]
+  );
+
+  const cityMapHome =
+    handle === "projects/list" && !recordId && searchParams.get("view") !== "ledger";
+
+  const activeSection: ReSection = useMemo(() => {
+    const legacySection = params.section && SECTION_KEYS.includes(params.section as ReSection)
+      ? (params.section as ReSection)
+      : null;
+    return (
+      SPECIALIZED_SECTIONS[handle] ||
+      DOMAIN_SECTIONS[domain] ||
+      legacySection ||
+      initialSection ||
+      resolveSectionFromPath(location.pathname) ||
+      "opportunities"
+    );
+  }, [handle, domain, params.section, initialSection, location.pathname]);
+
+  const isQueue = QUEUE_HANDLES.has(handle);
+
+  // Sync URL params / route IDs into all stores (1:1 from Vue watch route.fullPath)
+  useEffect(() => {
+    const qOppId = Number(searchParams.get("opportunityId") || 0);
+    const qProjId = Number(searchParams.get("projectId") || 0);
+    const qOrderId = Number(searchParams.get("orderId") || 0);
+
+    const oppHandles = [
+      "visits/followups",
+      "visits/recordings",
+      "matching/needs",
+      "matching/recommendations",
+      "matching/compare",
+      "matching/shares"
+    ];
+    if (
+      ((domain === "customers" && handle !== "customers/assignments") || oppHandles.includes(handle)) &&
+      recordId
+    ) {
+      setSyncedOppId(recordId);
+    }
+    if (domain === "projects" && recordId) {
+      setSyncedProjId(recordId);
+    }
+    if (qOppId > 0) setSyncedOppId(qOppId);
+    if (qProjId > 0) setSyncedProjId(qProjId);
+    if (qOrderId > 0) tgSetOrderId(qOrderId);
+  }, [location.pathname, location.search, domain, handle, recordId, searchParams, setSyncedOppId, setSyncedProjId, tgSetOrderId]);
 
   useEffect(() => {
-    void load("current-user");
-  }, [load]);
+    if (tgSelectedOppId && tgOpportunities.length === 0) {
+      void tgEnsureOpportunities().catch(() => {});
+    }
+  }, [tgSelectedOppId, tgOpportunities.length, tgEnsureOpportunities]);
 
-  // Resolve domain & page from route params first, then pathname fallback
-  // (guarantees exact resolution even when matched via literal DB-menu routes)
-  const pathMatch = /^\/apps\/real_estate\/([^/]+)(?:\/([^/]+))?/.exec(location.pathname);
-  let domain = params.domain || "";
-  let page = params.page || "";
-  let section = params.section || "";
+  const selectedOpportunity = useMemo(
+    () => tgOpportunities.find((o) => o.id === tgSelectedOppId) ?? null,
+    [tgOpportunities, tgSelectedOppId]
+  );
 
-  if (!domain && !section && pathMatch) {
-    const seg1 = pathMatch[1];
-    const seg2 = pathMatch[2];
-    if (seg2) {
-      domain = seg1;
-      page = seg2;
-    } else if (getEstateDomain(seg1)) {
-      domain = seg1;
-    } else {
-      section = seg1;
-    }
-  }
+  const go = useCallback(
+    (destination: string, query: Record<string, string | number | undefined> = {}) => {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(query)) {
+        if (v !== undefined && v !== null && String(v) !== "") {
+          qs.set(k, String(v));
+        }
+      }
+      const search = qs.toString();
+      navigate(`/apps/real_estate/${destination}${search ? `?${search}` : ""}`);
+    },
+    [navigate]
+  );
 
-  if (!domain && section) {
-    const legacy = estateLegacyTargets[section]?.[0];
-    if (legacy) {
-      const [d, p] = legacy.split("/");
-      domain = d;
-      page = p;
-    } else if (getEstateDomain(section)) {
-      domain = section;
-    }
-  }
-  if (!domain) domain = "work";
-  const domainDef = getEstateDomain(domain) ?? estateDomains[0];
-  if (!page) page = domainDef.pages[0]?.key || "today";
-  const pageDef = getEstatePage(domainDef.key, page) ?? domainDef.pages[0];
+  const navigateSection = useCallback(
+    (section: ReSection) => {
+      go(LEGACY_DESTINATIONS[section]);
+    },
+    [go]
+  );
 
-  const openAi = (oppId?: number, label?: string) => {
-    setAiCtx({ oppId, label });
-    setAiOpen(true);
-  };
+  const handleOpenCustomer = useCallback(
+    (oppId: number) => {
+      setSyncedOppId(oppId);
+      go(`customers/opportunities/${oppId}`);
+    },
+    [go, setSyncedOppId]
+  );
 
-  const renderSection = () => {
-    if (domainDef.key === "work") {
-      return <ReWorkbenchSection onOpenAi={openAi} />;
+  const handleGoMatch = useCallback(
+    (oppId?: number) => {
+      if (oppId) setSyncedOppId(oppId);
+      go(`matching/recommendations${oppId ? `/${oppId}` : ""}`);
+    },
+    [go, setSyncedOppId]
+  );
+
+  const handleScheduleVisit = useCallback(
+    (oppId: number, projectCode?: string, unitLabel?: string, shareId?: number) => {
+      setSyncedOppId(oppId);
+      setSyncedPendingIntent({ type: "SCHEDULE_VISIT", opportunityId: oppId, projectCode, unitLabel });
+      go("visits/schedule", { opportunityId: oppId, projectCode, unitLabel, shareId });
+    },
+    [go, setSyncedOppId, setSyncedPendingIntent]
+  );
+
+  const handleGoQuoteTrade = useCallback(
+    (oppId?: number, projectId?: number, unitId?: number) => {
+      if (oppId) {
+        setSyncedOppId(oppId);
+        setSyncedPendingIntent({ type: "CREATE_QUOTE", opportunityId: oppId, projectId, unitId });
+      }
+      if (projectId) setSyncedProjId(projectId);
+      go("contracts/quotes", { opportunityId: oppId, projectId, unitId });
+    },
+    [go, setSyncedOppId, setSyncedProjId, setSyncedPendingIntent]
+  );
+
+  const handleGoFinanceReceipt = useCallback(
+    (orderId: number, projectId?: number) => {
+      tgSetOrderId(orderId);
+      if (projectId) setSyncedProjId(projectId);
+      setSyncedPendingIntent({ type: "RECORD_RECEIPT", orderId, projectId });
+      go("funds/receipts", { orderId, projectId });
+    },
+    [go, tgSetOrderId, setSyncedProjId, setSyncedPendingIntent]
+  );
+
+  const handleGoAfterSales = useCallback(
+    (orderId: number, projectId?: number) => {
+      tgSetOrderId(orderId);
+      if (projectId) setSyncedProjId(projectId);
+      setSyncedPendingIntent({ type: "CREATE_TICKET", orderId, projectId });
+      go("aftersales/tickets", { orderId, projectId });
+    },
+    [go, tgSetOrderId, setSyncedProjId, setSyncedPendingIntent]
+  );
+
+  const handleCreateReferralCustomer = useCallback(
+    (salutation?: string, mobile?: string) => {
+      setSyncedPendingIntent({ type: "CREATE_REFERRAL", salutation, mobile });
+      go("customers/opportunities");
+    },
+    [go, setSyncedPendingIntent]
+  );
+
+  const operatorDisplay = user?.nickname || user?.username || "置业顾问";
+
+  const innerViewKey = useMemo(() => {
+    if (activeSection === "projects" && !isQueue && !STANDALONE_HANDLES.has(handle)) {
+      return "section::projects";
     }
-    if (domainDef.key === "customers" || domainDef.key === "visits") {
-      const initialView =
-        pageDef.key === "pool" ? "pool" : pageDef.key === "recordings" ? "workphone" : "families";
-      return <ReCustomersSection key={initialView} initialView={initialView} onOpenAi={openAi} />;
+    return handle || activeSection;
+  }, [activeSection, isQueue, handle]);
+
+  const renderContent = () => {
+    if (handle === "analytics/rankings") {
+      return <SalesLeaderboardView />;
     }
-    if (domainDef.key === "projects" || domainDef.key === "matching") {
-      const initialSubTab =
-        domainDef.key === "matching"
-          ? "match"
-          : pageDef.key === "inventory" || pageDef.key === "pricing" || pageDef.key === "checks"
-            ? "units"
-            : "floorplans";
-      return <ReProjectsSection key={`${domainDef.key}-${initialSubTab}`} initialSubTab={initialSubTab} />;
+    if (handle === "team/roster" || handle === "analytics/targets" || handle === "analytics/group") {
+      return <TeamCommandCenter />;
     }
-    if (
-      domainDef.key === "onsite" ||
-      domainDef.key === "contracts" ||
-      domainDef.key === "funds" ||
-      domainDef.key === "commissions" ||
-      domainDef.key === "aftersales"
-    ) {
-      const initialView =
-        domainDef.key === "funds"
-          ? "finance"
-          : domainDef.key === "commissions"
-            ? "commissions"
-            : domainDef.key === "aftersales"
-              ? "aftersales"
-              : pageDef.key === "holds"
-                ? "holds"
-                : "orders";
-      return <ReTradeFinanceSection key={initialView} initialView={initialView} />;
+    if (handle === "customers/dispatch") {
+      return <LeadDispatchCenter />;
     }
-    return <ReTeamAnalyticsSection key={`${domainDef.key}-${pageDef.key}`} domain={domainDef.key} page={pageDef.key} />;
+    if (handle === "onsite/filings") {
+      return <ProjectFilingCenter />;
+    }
+    if (handle === "visits/recordings" || handle === "settings/integrations") {
+      return <WorkphoneAndEcCenter />;
+    }
+    if (handle === "analytics/conversion") {
+      return <ReConversionReview />;
+    }
+    if (handle === "settings/policies") {
+      return <RePolicyRules />;
+    }
+    if (isQueue) {
+      return <ReBusinessQueue />;
+    }
+    if (activeSection === "workbench") {
+      return <WorkbenchSection onOpenCustomer={handleOpenCustomer} onGoMatch={handleGoMatch} />;
+    }
+    if (activeSection === "opportunities") {
+      return (
+        <OpportunitiesSection
+          workPageHandle={handle}
+          initialSubView={handle === "customers/pool" ? "pool" : "list"}
+          onGoMatch={handleGoMatch}
+          onScheduleVisit={handleScheduleVisit}
+          onGoTrade={handleGoQuoteTrade}
+          onSelectOpportunity={setSyncedOppId}
+        />
+      );
+    }
+    if (activeSection === "projects") {
+      return (
+        <ProjectsSection
+          onGoMatch={handleGoMatch}
+          onScheduleVisit={handleScheduleVisit}
+          onGoQuote={handleGoQuoteTrade}
+        />
+      );
+    }
+    if (activeSection === "match") {
+      return (
+        <MatchSection
+          onGoQuote={handleGoQuoteTrade}
+          onScheduleVisit={handleScheduleVisit}
+          onOpenCustomer={handleOpenCustomer}
+        />
+      );
+    }
+    if (activeSection === "trade") {
+      return (
+        <TradeSection
+          onGoFinanceReceipt={handleGoFinanceReceipt}
+          onGoAfterSales={handleGoAfterSales}
+          onGoOpening={() => navigateSection("opening")}
+        />
+      );
+    }
+    if (activeSection === "opening") {
+      return (
+        <OpeningSection
+          onGoTrade={() => navigateSection("trade")}
+          onOpenCustomer={handleOpenCustomer}
+        />
+      );
+    }
+    if (activeSection === "finance") {
+      return <FinanceSection />;
+    }
+    if (activeSection === "after_sales") {
+      return <AfterSalesSection onCreateReferral={handleCreateReferralCustomer} />;
+    }
+    return <GroupSection />;
   };
 
   return (
-    <ControlSurface
-      title={`${domainDef.label} · ${pageDef.label}`}
-      badge={<StatusBadge tone="primary">房地产销售云</StatusBadge>}
-      actions={
-        <div className="flex flex-wrap items-center gap-2">
-          {roles.length > 0 && (
-            <Select
-              className="w-44"
-              size="sm"
-              value={String(selectedId)}
-              onValueChange={(v) => select(Number(v))}
-              options={[
-                { value: "0", label: "全部授权岗位视角" },
-                ...roles.map((r) => ({ value: String(r.id), label: r.name }))
-              ]}
-            />
-          )}
-          <Button variant="outline" size="xs" onClick={() => navigate("/real-estate-screen")}>
-            <Monitor className="h-3.5 w-3.5" />
-            战情大屏
-          </Button>
-          <Button variant="primary" size="xs" onClick={() => openAi()}>
-            <Sparkles className="h-3.5 w-3.5" />
-            AI 顾问赋能
-          </Button>
-        </div>
-      }
+    <div
+      className={`re-shell${cityMapHome ? " re-shell--city-map" : ""}`}
+      data-re-watermark={`${operatorDisplay} · 天枢房产工作台`}
     >
-      {/* Domain Sub-Pages Pill Bar */}
-      <div className="mb-4 flex flex-wrap gap-1.5">
-        {domainDef.pages.map((p) => {
-          const active = p.key === pageDef.key;
-          return (
-            <button
-              key={p.key}
-              type="button"
-              onClick={() => navigate(`/apps/real_estate/${domainDef.key}/${p.key}`)}
-              className={cn(
-                "rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-                active
-                  ? "border-brand-border bg-brand-soft text-brand-text"
-                  : "border-line bg-surface text-fg-secondary hover:bg-surface-hover"
+      <EstateJobContext />
+
+      {!isQueue &&
+        (activeSection === "match" || activeSection === "trade" || activeSection === "opening") &&
+        selectedOpportunity && (
+          <div className="re-context-strip">
+            <div className="re-ctx-items">
+              <span className="re-ctx-pill">
+                <span>
+                  服务客户：{selectedOpportunity.title} ({selectedOpportunity.opportunityCode})
+                </span>
+                <button
+                  type="button"
+                  className="re-ctx-pill__close"
+                  aria-label="清除当前服务客户"
+                  onClick={() => setSyncedOppId(undefined)}
+                >
+                  <X size={11} />
+                </button>
+              </span>
+            </div>
+            <div className="re-ctx-actions">
+              {activeSection !== "match" && (
+                <Button size="xs" variant="link" onClick={() => handleGoMatch(selectedOpportunity.id)}>
+                  帮该客户选房
+                </Button>
               )}
-            >
-              {p.label}
-            </button>
-          );
-        })}
+              {activeSection !== "trade" && (
+                <Button size="xs" variant="link" onClick={() => handleGoQuoteTrade(selectedOpportunity.id)}>
+                  查看/发起交易
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+
+      <div key={innerViewKey} className="re-content-body">
+        {renderContent()}
       </div>
-
-      {renderSection()}
-
-      <ReAdvisorAiToolkitDrawer
-        open={aiOpen}
-        onOpenChange={setAiOpen}
-        opportunityId={aiCtx.oppId}
-        customerLabel={aiCtx.label}
-      />
-    </ControlSurface>
+    </div>
   );
 }
 

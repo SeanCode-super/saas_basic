@@ -6,7 +6,11 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "noUnusedLocals": false,
-    "noUnusedParameters": false
+    "noUnusedParameters": false,
+    "paths": {
+      "leaflet": ["./node_modules/@types/leaflet"],
+      "geojson": ["./node_modules/@types/geojson"]
+    }
   },
   "include": ["src"]
 }

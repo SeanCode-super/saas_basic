@@ -144,6 +144,9 @@ importers:
       react:
         specifier: ^19.0.0
         version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
       react-router-dom:
         specifier: ^7.4.1
         version: 7.18.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -154,12 +157,18 @@ importers:
         specifier: ^5.0.3
         version: 5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
     devDependencies:
+      '@types/geojson':
+        specifier: ^7946.0.16
+        version: 7946.0.16
       '@types/leaflet':
         specifier: ^1.9.16
         version: 1.9.23
       '@types/react':
         specifier: ^19.0.12
         version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.0.4
+        version: 19.3.0(@types/react@19.3.4)
       typescript:
         specifier: ^5.7.3
         version: 5.9.3

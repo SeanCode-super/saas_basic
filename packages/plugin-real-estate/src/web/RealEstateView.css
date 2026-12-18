@@ -1,0 +1,127 @@
+.re-shell {
+  padding: 2px 0 28px;
+  min-height: calc(100vh - 96px);
+}
+
+.estate-job-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--fg-secondary, #475569);
+}
+
+.job-ctx-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.estate-job-context b {
+  color: var(--fg, #0f172a);
+  font-weight: 500;
+}
+
+.re-context-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 12px;
+  margin-bottom: 12px;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--line-subtle, #e2e8f0);
+  border-radius: 8px;
+}
+
+.re-ctx-items,
+.re-ctx-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.re-ctx-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+}
+
+.re-ctx-pill__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: #3b82f6;
+  cursor: pointer;
+  padding: 0;
+}
+
+.re-ctx-pill__close:hover {
+  background: rgba(59, 130, 246, 0.14);
+}
+
+.re-content-body {
+  width: 100%;
+}
+
+main:has(.re-shell--city-map) {
+  display: flex;
+  flex-direction: column;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+main:has(.re-shell--city-map) > * {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.re-shell.re-shell--city-map {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+}
+
+.re-shell--city-map .estate-job-context {
+  flex: none;
+  padding: 5px 14px;
+  margin: 0;
+  font-size: 12px;
+  background: var(--surface, #ffffff);
+  border-bottom: 1px solid var(--line-subtle, #e2e8f0);
+}
+
+.re-shell--city-map .re-context-strip {
+  flex: none;
+  margin: 0;
+  border-radius: 0;
+  padding: 3px 14px;
+}
+
+.re-shell--city-map .re-content-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
