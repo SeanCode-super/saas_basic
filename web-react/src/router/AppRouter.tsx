@@ -15,6 +15,10 @@ const DashboardView = lazy(() => import("@/views/dashboard/DashboardView"));
 const ProfileView = lazy(() => import("@/views/profile/ProfileView"));
 const NotFoundView = lazy(() => import("@/views/error/NotFoundView"));
 const KnowledgeBaseView = lazy(() => import("@/views/ai/KnowledgeBaseView"));
+const AiModelConfigView = lazy(() => import("@/views/system/AiModelConfigView"));
+const AgentStudioView = lazy(() => import("@/views/ai/AgentStudioView"));
+const AiDataCopilotView = lazy(() => import("@/views/ai/AiDataCopilotView"));
+const FinetuneStudioView = lazy(() => import("@/views/ai/FinetuneStudioView"));
 const OrganizationView = lazy(() => import("@/views/organization/OrganizationView"));
 const IamView = lazy(() => import("@/views/iam/IamView"));
 const TenantView = lazy(() => import("@/views/tenant/TenantView"));
@@ -131,6 +135,15 @@ export function AppRouter() {
         <Route path="workflow/*" element={<WorkflowView />} />
         <Route path="ai/knowledge" element={<KnowledgeBaseView />} />
         <Route path="knowledge-base" element={<Navigate to="/ai/knowledge" replace />} />
+        <Route path="ai/models" element={<AiModelConfigView />} />
+        <Route path="ai-models" element={<Navigate to="/ai/models" replace />} />
+        <Route path="system/ai-models" element={<AiModelConfigView />} />
+        <Route path="ai/agents" element={<AgentStudioView />} />
+        <Route path="agent-studio" element={<Navigate to="/ai/agents" replace />} />
+        <Route path="ai/data-copilot" element={<AiDataCopilotView />} />
+        <Route path="ai-copilot" element={<Navigate to="/ai/data-copilot" replace />} />
+        <Route path="ai/finetune" element={<FinetuneStudioView />} />
+        <Route path="finetune-studio" element={<Navigate to="/ai/finetune" replace />} />
 
         {/* Dynamic DB-driven menu routes */}
         {dynamicRoutes.map(({ path, Component }) =>

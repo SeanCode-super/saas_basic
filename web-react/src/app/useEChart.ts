@@ -1,31 +1,46 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as echarts from "echarts";
 import type { ECharts, EChartsOption } from "echarts";
 import { useThemeStore } from "@/stores/theme";
 
 export function useEChart(option: EChartsOption | null) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const chartRef = useRef<ECharts | null>(null);
+  const optionRef = useRef<EChartsOption | null>(option);
+  optionRef.current = option;
   const isDark = useThemeStore((s) => s.isDark);
 
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
+  const containerRef = useCallback((el: HTMLDivElement | null) => {
+    setContainer(el);
+  }, []);
 
-    const instance = echarts.init(el, isDark ? "dark" : undefined, { renderer: "canvas" });
+  useEffect(() => {
+    if (!container) return;
+
+    const instance = echarts.init(container, isDark ? "dark" : undefined, { renderer: "canvas" });
     chartRef.current = instance;
+
+    if (optionRef.current) {
+      instance.setOption(
+        {
+          backgroundColor: "transparent",
+          ...optionRef.current
+        },
+        { notMerge: true }
+      );
+    }
 
     const observer = new ResizeObserver(() => {
       instance.resize();
     });
-    observer.observe(el);
+    observer.observe(container);
 
     return () => {
       observer.disconnect();
       instance.dispose();
       chartRef.current = null;
     };
-  }, [isDark]);
+  }, [container, isDark]);
 
   useEffect(() => {
     if (!chartRef.current || !option) return;
@@ -36,7 +51,7 @@ export function useEChart(option: EChartsOption | null) {
       },
       { notMerge: true }
     );
-  }, [option, isDark]);
+  }, [option, isDark, container]);
 
   return containerRef;
 }
