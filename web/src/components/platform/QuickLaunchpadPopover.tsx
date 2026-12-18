@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Bell,
@@ -56,7 +56,8 @@ export function QuickLaunchpadPopover({
   onChangeLayout,
   onOpenPreferences
 }: QuickLaunchpadPopoverProps) {
-  const navigate = useNavigate();
+  const rawNavigate = useNavigate();
+  const navigate = useCallback((to: string) => startTransition(() => rawNavigate(to)), [rawNavigate]);
   const [open, setOpen] = useState(false);
   const [installed, setInstalled] = useState<IndustryEntry[]>([]);
 

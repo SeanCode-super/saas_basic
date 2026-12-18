@@ -388,7 +388,6 @@ export function TenantPackagesSection() {
               <Button
                 variant="outline"
                 size="sm"
-                loading={packagesQuery.isFetching}
                 onClick={() => void packagesQuery.refetch()}
               >
                 <RefreshCw className="h-3.5 w-3.5" />

@@ -31,19 +31,31 @@ function findMenuMatch(
   cleanPath: string,
   actualQuery: Record<string, string>
 ): { app?: RouteNavNode; section?: RouteNavNode } | null {
-  for (const app of navigation) {
-    for (const child of app.children || []) {
-      const childPath = child.path?.replace(/\/+$/, "") || "";
-      if (childPath === cleanPath && queriesMatch(child.query || {}, actualQuery)) {
-        return { app, section: child };
+  const normalizedTarget = cleanPath.replace(/^(\/apps\/[^/]+\/[^/]+\/[^/]+)\/\d+$/, "$1");
+
+  const walk = (
+    nodes: RouteNavNode[],
+    rootApp?: RouteNavNode
+  ): { app?: RouteNavNode; section?: RouteNavNode } | null => {
+    for (const node of nodes) {
+      const topApp = rootApp ?? node;
+      const nodePath = node.path?.replace(/\/+$/, "") || "";
+      if (
+        nodePath &&
+        (nodePath === cleanPath || nodePath === normalizedTarget) &&
+        queriesMatch(node.query || {}, actualQuery)
+      ) {
+        return rootApp ? { app: topApp, section: node } : { app: node };
+      }
+      if (node.children?.length) {
+        const nested = walk(node.children, topApp);
+        if (nested) return nested;
       }
     }
-    const appPath = app.path?.replace(/\/+$/, "") || "";
-    if (appPath === cleanPath && queriesMatch(app.query || {}, actualQuery)) {
-      return { app };
-    }
-  }
-  return null;
+    return null;
+  };
+
+  return walk(navigation);
 }
 
 const APP_PATH_PREFIX_ALIAS: Record<string, string> = {

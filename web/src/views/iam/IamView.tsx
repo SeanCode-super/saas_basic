@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { startTransition, useMemo } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ControlSurface, SegmentedTabs } from "@saas-basics/ui";
 import { IAM_TABS, resolveIamRouteState, type IamTabKey, type SecuritySubTab } from "./iamMeta";
@@ -35,7 +35,7 @@ export default function IamView({ defaultTab, defaultSecuritySubTab }: IamViewPr
   const handleTabChange = (nextTab: IamTabKey) => {
     const meta = IAM_TABS.find((t) => t.key === nextTab);
     if (meta) {
-      navigate(meta.canonicalPath);
+      startTransition(() => navigate(meta.canonicalPath));
     }
   };
 

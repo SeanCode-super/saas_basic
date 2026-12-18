@@ -329,7 +329,7 @@ export function SystemInfraSection() {
                 <Cpu className="h-4 w-4 text-brand" />
                 JVM 内存池与运行态摘要
               </div>
-              <Button variant="outline" size="xs" loading={jvmQuery.isFetching} onClick={() => void jvmQuery.refetch()}>
+              <Button variant="outline" size="xs" onClick={() => void jvmQuery.refetch()}>
                 <RefreshCw className="h-3.5 w-3.5" />
                 刷新采样
               </Button>

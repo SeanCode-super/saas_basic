@@ -77,7 +77,6 @@ export default function TenantView({ section }: TenantViewProps) {
           <Button
             variant="outline"
             size="sm"
-            loading={tenantsQuery.isFetching}
             onClick={handleRefreshAll}
           >
             <RefreshCw className="h-3.5 w-3.5" />

@@ -747,7 +747,6 @@ export function IamMenusSection() {
           <Button
             variant="outline"
             size="sm"
-            loading={menusQuery.isFetching}
             onClick={() => void qc.invalidateQueries({ queryKey: iamQueryKeys.menus() })}
           >
             <RefreshCw className="h-3.5 w-3.5" />

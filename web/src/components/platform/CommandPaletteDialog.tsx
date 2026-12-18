@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, startTransition } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -76,7 +76,8 @@ export interface CommandPaletteDialogProps {
 }
 
 export function CommandPaletteDialog({ open, onOpenChange }: CommandPaletteDialogProps) {
-  const navigate = useNavigate();
+  const rawNavigate = useNavigate();
+  const navigate = useCallback((to: string) => startTransition(() => rawNavigate(to)), [rawNavigate]);
   const location = useLocation();
   const inputRef = useRef<HTMLInputElement | null>(null);
 

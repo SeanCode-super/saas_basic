@@ -9,6 +9,7 @@ import {
   Skeleton,
   StatusBadge,
   WorkspaceDrawer,
+  useManualRefresh,
   cn
 } from "@saas-basics/ui";
 import { formatDateOnly, getTenantStatusMeta, TENANT_QUERY_KEYS } from "../tenantHelpers";
@@ -29,8 +30,13 @@ export function TenantQuotaDrawer({ tenant, onClose, onRequestUpgradePlan }: Ten
   const quotaQuery = useQuery({
     queryKey: TENANT_QUERY_KEYS.quotas(tenant?.id),
     queryFn: () => fetchTenantQuotas(tenant!.id),
-    enabled: Boolean(tenant?.id)
+    enabled: Boolean(tenant?.id),
+    placeholderData: undefined
   });
+
+  const { refreshing: isManualRefreshing, trigger: handleManualRefresh } = useManualRefresh(() =>
+    quotaQuery.refetch()
+  );
 
   const data = quotaQuery.data;
   const statusMeta = getTenantStatusMeta(data?.lifecycleStatus ?? tenant?.status);
@@ -55,8 +61,8 @@ export function TenantQuotaDrawer({ tenant, onClose, onRequestUpgradePlan }: Ten
             <Button
               variant="outline"
               size="sm"
-              loading={quotaQuery.isFetching}
-              onClick={() => void quotaQuery.refetch()}
+              loading={isManualRefreshing}
+              onClick={() => void handleManualRefresh()}
             >
               <RefreshCw className="h-3.5 w-3.5" />
               刷新水位

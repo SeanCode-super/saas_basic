@@ -393,7 +393,6 @@ export function RagEngineObservabilityTab({
           <Button
             variant="outline"
             size="xs"
-            loading={tracesQuery.isFetching}
             onClick={() => void qc.invalidateQueries({ queryKey: queryKeys.ai.ragTraces(kb?.id) })}
           >
             <RefreshCw className="h-3.5 w-3.5" />

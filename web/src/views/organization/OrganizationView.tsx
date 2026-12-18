@@ -14,6 +14,7 @@ import {
   KpiStrip,
   SegmentedTabs,
   StatusBadge,
+  useManualRefresh,
   type KpiItem
 } from "@saas-basics/ui";
 import { useAuthStore } from "@/stores/auth";
@@ -30,7 +31,7 @@ export default function OrganizationView() {
   const currentTenantId = tenantIdFromTenant || tenantIdFromAuth || 1;
 
   const orgTreeController = useOrgTreeController(currentTenantId);
-  const legalController = useLegalEntityController(activeTab === "legal-entities");
+  const legalController = useLegalEntityController(true);
 
   const kpiItems = useMemo<KpiItem[]>(() => {
     const depts = orgTreeController.departments;
@@ -73,16 +74,13 @@ export default function OrganizationView() {
     orgTreeController.positions.length
   ]);
 
-  const isRefreshing =
-    activeTab === "org-tree" ? orgTreeController.isFetching : legalController.isFetching;
-
-  const handleRefresh = () => {
+  const { refreshing: isRefreshing, trigger: handleRefresh } = useManualRefresh(async () => {
     if (activeTab === "org-tree") {
-      void orgTreeController.refreshAll();
+      await orgTreeController.refreshAll();
     } else {
-      void legalController.refreshAll();
+      await legalController.refreshAll();
     }
-  };
+  });
 
   return (
     <ControlSurface

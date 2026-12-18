@@ -413,7 +413,7 @@ export default function KnowledgeBaseView() {
               })}
             </div>
           ))}
-          <Button variant="outline" size="sm" loading={kbsQuery.isFetching} onClick={handleRefreshAll}>
+          <Button variant="outline" size="sm" onClick={handleRefreshAll}>
             <RefreshCw className="h-3.5 w-3.5" />
             刷新
           </Button>

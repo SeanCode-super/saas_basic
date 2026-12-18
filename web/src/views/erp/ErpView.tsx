@@ -78,8 +78,8 @@ export default function ErpView() {
   const productsQ = useQuery({ queryKey: ["erp", "products"], queryFn: fetchErpProducts });
   const poQ = useQuery({ queryKey: ["erp", "purchase-orders"], queryFn: fetchErpPurchaseOrders });
   const recordsQ = useQuery({ queryKey: ["erp", "records"], queryFn: fetchErpInventoryRecords, enabled: tab === "records" });
-  const suppliersQ = useQuery({ queryKey: ["erp", "suppliers"], queryFn: () => fetchErpOptions("suppliers"), enabled: poModal });
-  const warehousesQ = useQuery({ queryKey: ["erp", "warehouses"], queryFn: () => fetchErpOptions("warehouses"), enabled: poModal });
+  const suppliersQ = useQuery({ queryKey: ["erp", "suppliers"], queryFn: () => fetchErpOptions("suppliers") });
+  const warehousesQ = useQuery({ queryKey: ["erp", "warehouses"], queryFn: () => fetchErpOptions("warehouses") });
 
   const invalidateErp = () => void qc.invalidateQueries({ queryKey: ["erp"] });
 

@@ -96,8 +96,8 @@ export function ProDataTable<TData>({
   });
 
   const rows = table.getRowModel().rows;
-  const showEmptySkeleton = useDeferredLoading(loading && rows.length === 0, 260);
-  const showRefreshBar = useDeferredLoading(loading && rows.length > 0, 320);
+  const showEmptySkeleton = useDeferredLoading(loading && rows.length === 0, 320);
+  const showRefreshBar = useDeferredLoading(loading && rows.length > 0, 380);
   const pageCount = isServerPaginated
     ? Math.max(1, Math.ceil((total ?? 0) / pageSize))
     : Math.max(1, table.getPageCount());

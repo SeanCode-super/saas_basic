@@ -85,8 +85,7 @@ export default function CrmView() {
 
   const quickPhrasesQ = useQuery({
     queryKey: ["crm", "quick-phrases"],
-    queryFn: async () => (await getCrmQuickPhrases()).data ?? [],
-    enabled: Boolean(followTarget)
+    queryFn: async () => (await getCrmQuickPhrases()).data ?? []
   });
 
   const savePhrasesMut = useMutation({
@@ -154,7 +153,8 @@ export default function CrmView() {
     queryKey: ["crm", "followups", followTarget?.bizType ?? "", followTarget?.bizId ?? 0],
     queryFn: async () =>
       (await listCrmFollowUpRecords({ bizType: followTarget!.bizType, bizId: followTarget!.bizId })).data ?? [],
-    enabled: Boolean(followTarget)
+    enabled: Boolean(followTarget),
+    placeholderData: undefined
   });
 
   const invalidateCrm = () => {

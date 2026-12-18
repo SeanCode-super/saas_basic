@@ -46,8 +46,7 @@ export function ApiRulePickerDialog({
 
   const catalogQ = useQuery({
     queryKey: ["system", "transport-api-catalog"],
-    queryFn: fetchTransportApiCatalog,
-    enabled: open
+    queryFn: fetchTransportApiCatalog
   });
 
   const snapshot = catalogQ.data;
@@ -176,7 +175,7 @@ export function ApiRulePickerDialog({
                 前缀分组 ({filteredGroups.length})
               </button>
             </div>
-            <Button variant="ghost" size="xs" loading={catalogQ.isFetching} onClick={() => void catalogQ.refetch()}>
+            <Button variant="ghost" size="xs" onClick={() => void catalogQ.refetch()}>
               <RefreshCw className="h-3.5 w-3.5" />
             </Button>
           </div>
