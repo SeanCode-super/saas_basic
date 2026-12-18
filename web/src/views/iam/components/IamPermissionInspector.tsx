@@ -250,23 +250,23 @@ export function IamPermissionInspector() {
                   <table className="w-full border-collapse text-left text-xs">
                     <thead className="sticky top-0 bg-surface-subtle">
                       <tr>
-                        <th className="border-b border-line-subtle px-3 py-2 font-medium text-fg-secondary">菜单名称</th>
-                        <th className="border-b border-line-subtle px-3 py-2 font-medium text-fg-secondary">菜单编码</th>
-                        <th className="border-b border-line-subtle px-3 py-2 font-medium text-fg-secondary">类型</th>
-                        <th className="border-b border-line-subtle px-3 py-2 font-medium text-fg-secondary">路由路径</th>
+                        <th className="min-w-[130px] whitespace-nowrap border-b border-line-subtle px-3 py-2 font-medium text-fg-secondary">菜单名称</th>
+                        <th className="whitespace-nowrap border-b border-line-subtle px-3 py-2 font-medium text-fg-secondary">菜单编码</th>
+                        <th className="whitespace-nowrap border-b border-line-subtle px-3 py-2 font-medium text-fg-secondary">类型</th>
+                        <th className="whitespace-nowrap border-b border-line-subtle px-3 py-2 font-medium text-fg-secondary">路由路径</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line-subtle">
                       {filteredMenus.map((m) => (
                         <tr key={m.id} className="hover:bg-surface-hover/50">
-                          <td className="px-3 py-2 font-medium text-fg">{m.menuName}</td>
-                          <td className="px-3 py-2 font-mono text-fg-secondary">{m.menuCode}</td>
-                          <td className="px-3 py-2">
+                          <td className="whitespace-nowrap px-3 py-2 font-medium text-fg">{m.menuName}</td>
+                          <td className="whitespace-nowrap px-3 py-2 font-mono text-fg-secondary">{m.menuCode}</td>
+                          <td className="whitespace-nowrap px-3 py-2">
                             <StatusBadge tone={m.menuType === "DIRECTORY" ? "neutral" : "primary"}>
                               {m.menuType}
                             </StatusBadge>
                           </td>
-                          <td className="px-3 py-2 font-mono text-fg-muted">{m.path || "-"}</td>
+                          <td className="whitespace-nowrap px-3 py-2 font-mono text-fg-muted">{m.path || "-"}</td>
                         </tr>
                       ))}
                     </tbody>

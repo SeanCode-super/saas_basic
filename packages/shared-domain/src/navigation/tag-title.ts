@@ -70,6 +70,9 @@ export function resolveRouteTagTitle(params: {
   if (cleanPath === "/ai/data-copilot") return "AI 数据副驾驶";
   if (cleanPath === "/ai/models") return "AI 模型网关";
   if (cleanPath === "/ai/finetune") return "模型微调与评测";
+  if (cleanPath === "/codegen/ai-builder") return "AI 应用工坊";
+  if (cleanPath === "/iam" && params.query?.tab === "inspector") return "IAM · 权限诊断";
+  if (cleanPath === "/iam" && params.query?.tab === "matrix") return "IAM · 权限矩阵";
 
   const normalizedQuery = normalizeQuery(params.query);
   const queryTab = normalizedQuery.view || normalizedQuery.tab;
