@@ -1,0 +1,149 @@
+import { lazy, useEffect, useMemo, type ReactNode } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import NProgress from "nprogress";
+import { toast } from "sonner";
+import { pluginRegistry } from "@saas-basics/plugin-sdk";
+import { buildPortalLoginQuery } from "@saas-basics/core-sdk";
+import { Skeleton } from "@saas-basics/ui";
+import { ConsoleLayout } from "@/layouts/ConsoleLayout";
+import { useAuthStore } from "@/stores/auth";
+import { useMenuStore } from "@/stores/menu";
+import { resolveMenuViewComponent } from "./routeResolver";
+
+const LoginView = lazy(() => import("@/views/auth/LoginView"));
+const DashboardView = lazy(() => import("@/views/dashboard/DashboardView"));
+const ProfileView = lazy(() => import("@/views/profile/ProfileView"));
+const NotFoundView = lazy(() => import("@/views/error/NotFoundView"));
+const KnowledgeBaseView = lazy(() => import("@/views/ai/KnowledgeBaseView"));
+
+NProgress.configure({ showSpinner: false });
+
+function AuthShellGate({ children }: { children: ReactNode }) {
+  const location = useLocation();
+  const { token, bootstrapped, bootstrap, isPlatformTenant } = useAuthStore();
+  const { bootstrapped: menusBootstrapped, bootstrap: bootstrapMenus } = useMenuStore();
+
+  useEffect(() => {
+    NProgress.start();
+    const timer = window.setTimeout(() => NProgress.done(), 180);
+    return () => {
+      window.clearTimeout(timer);
+      NProgress.done();
+    };
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    if (!bootstrapped) {
+      void bootstrap();
+    }
+  }, [bootstrapped, bootstrap]);
+
+  useEffect(() => {
+    if (bootstrapped && token && !menusBootstrapped) {
+      void bootstrapMenus();
+    }
+  }, [bootstrapped, token, menusBootstrapped, bootstrapMenus]);
+
+  if (!bootstrapped || (token && !menusBootstrapped)) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-canvas">
+        <div className="flex w-64 flex-col items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand text-sm font-bold text-brand-fg">
+            天
+          </div>
+          <Skeleton className="h-2.5 w-40" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!token) {
+    const query = buildPortalLoginQuery(`${location.pathname}${location.search}`, {});
+    const qs = new URLSearchParams(
+      Object.entries(query).filter(([, v]) => Boolean(v)) as Array<[string, string]>
+    ).toString();
+    return <Navigate to={qs ? `/login?${qs}` : "/login"} replace />;
+  }
+
+  if (!isPlatformTenant() && (location.pathname === "/tenant" || location.pathname.startsWith("/tenant/"))) {
+    toast.warning("当前企业空间无权访问平台运营中心");
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <>{children}</>;
+}
+
+export function AppRouter() {
+  const token = useAuthStore((s) => s.token);
+  const enabledMenus = useMenuStore((s) => s.enabledMenus);
+
+  const dynamicRoutes = useMemo(() => {
+    const seen = new Set<string>(["/dashboard", "/profile", "/ai/knowledge"]);
+    const records: Array<{ path: string; Component: ReturnType<typeof resolveMenuViewComponent> }> = [];
+    for (const m of enabledMenus) {
+      if (!m.routePath || !m.componentPath) continue;
+      const cleanPath = m.routePath.split("?")[0].replace(/\/+$/, "");
+      if (!cleanPath || seen.has(cleanPath)) continue;
+      const Comp = resolveMenuViewComponent(m.componentPath);
+      if (!Comp) continue;
+      seen.add(cleanPath);
+      records.push({ path: cleanPath.replace(/^\/+/, ""), Component: Comp });
+    }
+    return records;
+  }, [enabledMenus]);
+
+  const pluginRoutes = useMemo(() => pluginRegistry.getRoutes(), []);
+
+  return (
+    <Routes>
+      <Route path="/login" element={token ? <Navigate to="/dashboard" replace /> : <LoginView />} />
+
+      {/* Public / Blank-layout plugin routes */}
+      {pluginRoutes
+        .filter((r) => r.layout === "blank")
+        .map((r) => {
+          const Comp = r.component;
+          return <Route key={r.path} path={r.path} element={<Comp />} />;
+        })}
+
+      <Route
+        path="/"
+        element={
+          <AuthShellGate>
+            <ConsoleLayout />
+          </AuthShellGate>
+        }
+      >
+        <Route index element={<Navigate to="/dashboard" replace />} />
+        <Route path="dashboard" element={<DashboardView />} />
+        <Route path="profile" element={<ProfileView />} />
+        <Route path="ai/knowledge" element={<KnowledgeBaseView />} />
+        <Route path="knowledge-base" element={<Navigate to="/ai/knowledge" replace />} />
+
+        {/* Dynamic DB-driven menu routes */}
+        {dynamicRoutes.map(({ path, Component }) =>
+          Component ? (
+            <Route key={path} path={path} element={<Component />} />
+          ) : null
+        )}
+        {dynamicRoutes.map(({ path, Component }) =>
+          Component && !path.includes(":") && !path.includes("*") ? (
+            <Route key={`${path}/*`} path={`${path}/*`} element={<Component />} />
+          ) : null
+        )}
+
+        {/* Console-layout plugin routes */}
+        {pluginRoutes
+          .filter((r) => r.layout !== "blank")
+          .map((r) => {
+            const Comp = r.component;
+            return <Route key={r.path} path={r.path.replace(/^\/+/, "")} element={<Comp />} />;
+          })}
+
+        <Route path="*" element={<NotFoundView />} />
+      </Route>
+
+      <Route path="*" element={<NotFoundView />} />
+    </Routes>
+  );
+}

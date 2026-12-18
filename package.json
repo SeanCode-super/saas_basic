@@ -1,0 +1,13 @@
+{
+  "name": "saas-basics-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.32.0",
+  "scripts": {
+    "dev:web": "pnpm --filter @saas-basics/web-react dev",
+    "build:web": "pnpm --filter @saas-basics/web-react build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test:react": "pnpm -r --if-present test:run",
+    "lint:react": "pnpm -r --if-present lint"
+  }
+}

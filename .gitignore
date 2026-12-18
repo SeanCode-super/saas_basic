@@ -17,15 +17,24 @@
 .mvn/timing.properties
 
 # Node and frontend builds
+node_modules/
+packages/*/node_modules/
+packages/*/dist/
 web/node_modules/
 web/dist/
 web/coverage/
 web/.vite/
 web/playwright-report/
 web/test-results/
+web-react/node_modules/
+web-react/dist/
+web-react/coverage/
+web-react/.vite/
 mobile/node_modules/
 mobile/dist/
 mobile/.vite/
+mobile-react/node_modules/
+mobile-react/dist/
 *.tsbuildinfo
 
 # Local environment and credentials
