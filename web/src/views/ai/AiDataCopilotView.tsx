@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { EChartsOption } from "echarts";
 import { toast } from "sonner";
-import { BarChart3, Code2, Database, Play, ShieldCheck, Sparkles } from "lucide-react";
+import { BarChart3, Code2, Database, Download, Play, ShieldCheck, Sparkles } from "lucide-react";
+import { ExportDialog } from "@/components/platform/ExportDialog";
 import {
   executeNl2SqlQuery,
   fetchAiCommandHistory,
@@ -36,6 +37,7 @@ export default function AiDataCopilotView() {
   const [question, setQuestion] = useState("");
   const [result, setResult] = useState<Nl2SqlQueryResponse | null>(null);
   const [showSql, setShowSql] = useState(true);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const schemasQuery = useQuery({
     queryKey: ["ai", "nl2sql", "schemas"],
@@ -198,10 +200,16 @@ export default function AiDataCopilotView() {
                     </StatusBadge>
                   )}
                 </div>
-                <Button variant="outline" size="xs" onClick={() => setShowSql((v) => !v)}>
-                  <Code2 className="h-3.5 w-3.5" />
-                  {showSql ? "隐藏 SQL" : "查看生成 SQL"}
-                </Button>
+                <div className="flex items-center gap-1.5">
+                  <Button variant="outline" size="xs" onClick={() => setExportOpen(true)}>
+                    <Download className="h-3.5 w-3.5" />
+                    导出 Excel / PDF / 报告
+                  </Button>
+                  <Button variant="outline" size="xs" onClick={() => setShowSql((v) => !v)}>
+                    <Code2 className="h-3.5 w-3.5" />
+                    {showSql ? "隐藏 SQL" : "查看生成 SQL"}
+                  </Button>
+                </div>
               </div>
 
               {showSql && (
@@ -271,6 +279,17 @@ export default function AiDataCopilotView() {
           )}
         </div>
       </div>
+      {result && (
+        <ExportDialog
+          open={exportOpen}
+          onOpenChange={setExportOpen}
+          defaultTitle={result.chartTitle || result.question || "AI数据问答结果"}
+          adHocColumns={result.columns}
+          adHocColumnLabels={result.columnLabels}
+          adHocRows={result.rows}
+          insights={result.insights}
+        />
+      )}
     </ControlSurface>
   );
 }

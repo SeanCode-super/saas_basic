@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Users
 } from "lucide-react";
-import { fetchTenantPage } from "@saas-basics/core-sdk/api/tenant";
+import { fetchTenantBills, fetchTenantMeteringSummary, fetchTenantPage } from "@saas-basics/core-sdk/api/tenant";
 import { fetchIamDepartments, fetchIamUsers } from "@saas-basics/core-sdk/api/iam";
 import { fetchLoginLogs, fetchOperationLogs } from "@saas-basics/core-sdk/api/audit";
 import { fetchWorkflowInstances } from "@saas-basics/core-sdk/api/workflow";
@@ -65,7 +65,7 @@ export default function DashboardView() {
     queryKey: [...queryKeys.dashboard.summary(), currentTenant.code, isPlatformScope],
     enabled: dashboardOverrides.length === 0,
     queryFn: async () => {
-      const [tenants, users, depts, opLogs, loginLogs, workflows, aiModels, aiRuns, jobs, jvm] =
+      const [tenants, users, depts, opLogs, loginLogs, workflows, aiModels, aiRuns, jobs, jvm, metering, bills] =
         await Promise.all([
           isPlatformScope ? fetchTenantPage().catch(() => []) : Promise.resolve([]),
           fetchIamUsers().catch(() => []),
@@ -76,7 +76,9 @@ export default function DashboardView() {
           fetchAiModels().catch(() => []),
           fetchAiRuns().catch(() => []),
           fetchSchedulerJobs().catch(() => []),
-          fetchJvmInfo().catch(() => null)
+          fetchJvmInfo().catch(() => null),
+          fetchTenantMeteringSummary().catch(() => null),
+          fetchTenantBills().catch(() => [])
         ]);
       return {
         tenants: Array.isArray(tenants) ? tenants : [],
@@ -88,7 +90,9 @@ export default function DashboardView() {
         aiModels: Array.isArray(aiModels) ? aiModels : [],
         aiRuns: Array.isArray(aiRuns) ? aiRuns : [],
         jobs: Array.isArray(jobs) ? jobs : [],
-        jvm
+        jvm,
+        metering,
+        bills: Array.isArray(bills) ? bills : []
       };
     }
   });
@@ -310,6 +314,42 @@ export default function DashboardView() {
             </div>
           </SurfaceCard>
         </div>
+        {/* Metering & Billing Governance Strip */}
+        {(data?.metering || (data?.bills?.length ?? 0) > 0) && (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3 text-xs">
+            <SurfaceCard className="flex items-center justify-between">
+              <div>
+                <div className="text-fg-muted">本月 API 计量总调用</div>
+                <div className="mt-1 text-lg font-bold tabular-nums text-fg">
+                  {Number(data?.metering?.totalApiCalls ?? 0).toLocaleString()}
+                </div>
+              </div>
+              <StatusBadge tone="primary">计量引擎在线</StatusBadge>
+            </SurfaceCard>
+            <SurfaceCard className="flex items-center justify-between">
+              <div>
+                <div className="text-fg-muted">活跃账单与计费周期</div>
+                <div className="mt-1 text-lg font-bold tabular-nums text-fg">
+                  {data?.bills?.length ?? 0} 期
+                </div>
+              </div>
+              <Button variant="ghost" size="xs" onClick={() => navigate("/tenant")}>
+                查看租户计费
+              </Button>
+            </SurfaceCard>
+            <SurfaceCard className="flex items-center justify-between">
+              <div>
+                <div className="text-fg-muted">近期认证登录流水</div>
+                <div className="mt-1 text-lg font-bold tabular-nums text-fg">
+                  {data?.loginLogs?.length ?? 0} 条
+                </div>
+              </div>
+              <Button variant="ghost" size="xs" onClick={() => navigate("/audit")}>
+                安全审计中心
+              </Button>
+            </SurfaceCard>
+          </div>
+        )}
       </div>
     </ControlSurface>
   );

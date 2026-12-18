@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { EChartsOption } from "echarts";
 import { toast } from "sonner";
-import { ArrowRightLeft, Check, Lock, MessageSquarePlus, Plus, Trash2, Unlock } from "lucide-react";
+import { ArrowRightLeft, Check, Download, Lock, MessageSquarePlus, Plus, Sparkles, Trash2, Unlock } from "lucide-react";
 import {
   addCrmFollowUpRecord,
   approveCrmContract,
@@ -20,6 +20,7 @@ import {
   deleteCrmContract,
   deleteCrmCustomer,
   deleteCrmReceivable,
+  getCrmQuickPhrases,
   getCrmStatistics,
   listCrmBusinesses,
   listCrmClues,
@@ -30,12 +31,15 @@ import {
   returnCustomerToPool,
   toggleCustomerLock,
   updateCrmBusinessStage,
+  updateCrmQuickPhrases,
   type CrmBusinessRow,
   type CrmClueRow,
   type CrmContractRow,
   type CrmCustomerRow,
   type CrmReceivableRow
 } from "@saas-basics/core-sdk/api/crm";
+import { fetchCrmCopilotSuggestion } from "@saas-basics/core-sdk/api/ai";
+import { ExportDialog } from "@/components/platform/ExportDialog";
 import { extractApiErrorMessage } from "@saas-basics/core-sdk";
 import { formatDateTime } from "@saas-basics/shared-domain";
 import {
@@ -71,6 +75,40 @@ export default function CrmView() {
 
   const [followTarget, setFollowTarget] = useState<{ bizType: string; bizId: number; title: string } | null>(null);
   const [followForm, setFollowForm] = useState({ followType: "CALL", content: "" });
+  const [exportOpen, setExportOpen] = useState(false);
+  const [newPhrase, setNewPhrase] = useState("");
+  const [copilotRes, setCopilotRes] = useState<{
+    riskLevel: string;
+    riskSummary: string;
+    suggestedPitch: string;
+  } | null>(null);
+
+  const quickPhrasesQ = useQuery({
+    queryKey: ["crm", "quick-phrases"],
+    queryFn: async () => (await getCrmQuickPhrases()).data ?? [],
+    enabled: Boolean(followTarget)
+  });
+
+  const savePhrasesMut = useMutation({
+    mutationFn: (phrases: string[]) => updateCrmQuickPhrases(phrases),
+    onSuccess: () => {
+      toast.success("快捷跟进常用语已更新");
+      setNewPhrase("");
+      void qc.invalidateQueries({ queryKey: ["crm", "quick-phrases"] });
+    }
+  });
+
+  const copilotMut = useMutation({
+    mutationFn: () => {
+      if (!followTarget) throw new Error("未选择跟进对象");
+      return fetchCrmCopilotSuggestion(followTarget.bizType, followTarget.bizId);
+    },
+    onSuccess: (res) => {
+      setCopilotRes(res);
+      toast.success("AI 销售话术建议已生成");
+    },
+    onError: (e) => toast.error(extractApiErrorMessage(e, "AI 销售建议生成失败"))
+  });
 
   const [custModal, setCustModal] = useState(false);
   const [custForm, setCustForm] = useState({ name: "", industry: "企业服务", level: "B", source: "官网获客", mobile: "" });
@@ -563,10 +601,16 @@ export default function CrmView() {
                 />
               }
               toolbarRight={
-                <Button variant="primary" size="xs" onClick={() => setCustModal(true)}>
-                  <Plus className="h-3.5 w-3.5" />
-                  新建客户
-                </Button>
+                <>
+                  <Button variant="outline" size="xs" onClick={() => setExportOpen(true)}>
+                    <Download className="h-3.5 w-3.5" />
+                    安全导出
+                  </Button>
+                  <Button variant="primary" size="xs" onClick={() => setCustModal(true)}>
+                    <Plus className="h-3.5 w-3.5" />
+                    新建客户
+                  </Button>
+                </>
               }
             />
           </SurfaceCard>
@@ -652,11 +696,46 @@ export default function CrmView() {
       {/* Follow-up Drawer */}
       <WorkspaceDrawer
         open={Boolean(followTarget)}
-        onOpenChange={(o) => !o && setFollowTarget(null)}
+        onOpenChange={(o) => {
+          if (!o) {
+            setFollowTarget(null);
+            setCopilotRes(null);
+          }
+        }}
         title={`客户跟进时间线 · ${followTarget?.title || ""}`}
-        width="520px"
+        width="560px"
       >
         <div className="flex flex-col gap-3">
+          <div className="rounded-xl border border-brand-border bg-brand-soft/40 p-3 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-brand-text">
+                <Sparkles className="h-3.5 w-3.5" />
+                AI 销售话术副驾驶
+              </span>
+              <Button variant="soft" size="xs" loading={copilotMut.isPending} onClick={() => copilotMut.mutate()}>
+                生成破冰与促单话术
+              </Button>
+            </div>
+            {copilotRes && (
+              <div className="space-y-1.5 rounded-lg bg-surface p-2.5">
+                <div className="flex items-center gap-2">
+                  <StatusBadge tone={copilotRes.riskLevel === "HIGH" ? "danger" : "warning"}>
+                    风险：{copilotRes.riskLevel}
+                  </StatusBadge>
+                  <span className="text-fg-secondary">{copilotRes.riskSummary}</span>
+                </div>
+                <p className="text-fg leading-relaxed">{copilotRes.suggestedPitch}</p>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => setFollowForm((f) => ({ ...f, content: copilotRes.suggestedPitch }))}
+                >
+                  填入跟进记录
+                </Button>
+              </div>
+            )}
+          </div>
+
           <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface-subtle p-3">
             <Select
               value={followForm.followType}
@@ -667,6 +746,29 @@ export default function CrmView() {
                 { value: "VISIT", label: "上门拜访" }
               ]}
             />
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(quickPhrasesQ.data ?? []).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setFollowForm((f) => ({ ...f, content: f.content ? `${f.content} ${p}` : p }))}
+                  className="rounded-full border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-secondary hover:border-brand hover:text-brand-text cursor-pointer"
+                >
+                  {p}
+                </button>
+              ))}
+              <input
+                value={newPhrase}
+                onChange={(e) => setNewPhrase(e.target.value)}
+                placeholder="+ 新增常用语"
+                className="h-6 w-28 rounded-full border border-dashed border-line bg-surface px-2 text-[11px] text-fg focus:border-brand focus:outline-none"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && newPhrase.trim()) {
+                    savePhrasesMut.mutate([...(quickPhrasesQ.data ?? []), newPhrase.trim()]);
+                  }
+                }}
+              />
+            </div>
             <Textarea
               rows={3}
               value={followForm.content}
@@ -737,6 +839,12 @@ export default function CrmView() {
           <Input type="number" value={recvForm.price} onChange={(e) => setRecvForm({ ...recvForm, price: Number(e.target.value) || 0 })} placeholder="回款金额" />
         </div>
       </ModalDialog>
+      <ExportDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        sourceCode="crm_customer"
+        defaultTitle="CRM客户档案安全导出"
+      />
     </ControlSurface>
   );
 }

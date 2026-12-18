@@ -2,8 +2,9 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { PackageCheck, Plus, Trash2 } from "lucide-react";
+import { Download, PackageCheck, Plus, Trash2 } from "lucide-react";
 import {
+  createErpOption,
   createErpPurchaseOrder,
   deleteErpProduct,
   fetchErpInventory,
@@ -18,6 +19,7 @@ import {
   type ErpProductRow,
   type ErpPurchaseOrderRow
 } from "@saas-basics/core-sdk/api/erp";
+import { ExportDialog } from "@/components/platform/ExportDialog";
 import { extractApiErrorMessage } from "@saas-basics/core-sdk";
 import { formatDateTime } from "@saas-basics/shared-domain";
 import {
@@ -54,6 +56,23 @@ export default function ErpView() {
 
   const [poModal, setPoModal] = useState(false);
   const [poForm, setPoForm] = useState({ supplierId: 0, warehouseId: 0, productId: 0, quantity: 10, unitPrice: 1000, remark: "" });
+  const [exportOpen, setExportOpen] = useState(false);
+  const [optionModal, setOptionModal] = useState<"suppliers" | "warehouses" | null>(null);
+  const [optionForm, setOptionForm] = useState({ code: "", name: "" });
+
+  const createOptionMut = useMutation({
+    mutationFn: () => {
+      if (!optionModal) throw new Error("未选择基础档案类型");
+      return createErpOption(optionModal, optionForm.code.trim(), optionForm.name.trim());
+    },
+    onSuccess: () => {
+      toast.success(optionModal === "suppliers" ? "供应商档案已新增" : "仓库档案已新增");
+      setOptionModal(null);
+      setOptionForm({ code: "", name: "" });
+      invalidateErp();
+    },
+    onError: (e) => toast.error(extractApiErrorMessage(e, "新增基础档案失败"))
+  });
 
   const invQ = useQuery({ queryKey: ["erp", "inventory"], queryFn: fetchErpInventory });
   const productsQ = useQuery({ queryKey: ["erp", "products"], queryFn: fetchErpProducts });
@@ -242,7 +261,29 @@ export default function ErpView() {
 
         {tab === "inventory" && (
           <SurfaceCard>
-            <ProDataTable tableId="erp-inventory" data={inv} columns={invCols} loading={invQ.isLoading} searchPlaceholder="搜索商品名称、编码或仓库..." />
+            <ProDataTable
+              tableId="erp-inventory"
+              data={inv}
+              columns={invCols}
+              loading={invQ.isLoading}
+              searchPlaceholder="搜索商品名称、编码或仓库..."
+              toolbarRight={
+                <>
+                  <Button variant="outline" size="xs" onClick={() => setOptionModal("warehouses")}>
+                    <Plus className="h-3.5 w-3.5" />
+                    新增仓库
+                  </Button>
+                  <Button variant="outline" size="xs" onClick={() => setOptionModal("suppliers")}>
+                    <Plus className="h-3.5 w-3.5" />
+                    新增供应商
+                  </Button>
+                  <Button variant="outline" size="xs" onClick={() => setExportOpen(true)}>
+                    <Download className="h-3.5 w-3.5" />
+                    安全导出
+                  </Button>
+                </>
+              }
+            />
           </SurfaceCard>
         )}
 
@@ -311,6 +352,31 @@ export default function ErpView() {
           </div>
         </div>
       </ModalDialog>
+      <ModalDialog
+        open={Boolean(optionModal)}
+        onOpenChange={(o) => !o && setOptionModal(null)}
+        title={optionModal === "suppliers" ? "新增供应商基础档案" : "新增仓库基础档案"}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setOptionModal(null)}>取消</Button>
+            <Button variant="primary" loading={createOptionMut.isPending} onClick={() => createOptionMut.mutate()}>
+              保存档案
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <Input value={optionForm.code} onChange={(e) => setOptionForm({ ...optionForm, code: e.target.value })} placeholder="编码（如 WH-SH / SUP-01）" />
+          <Input value={optionForm.name} onChange={(e) => setOptionForm({ ...optionForm, name: e.target.value })} placeholder="名称（如 上海一号仓）" />
+        </div>
+      </ModalDialog>
+
+      <ExportDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        sourceCode="erp_inventory"
+        defaultTitle="ERP实时库存台账导出"
+      />
     </ControlSurface>
   );
 }

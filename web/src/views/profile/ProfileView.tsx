@@ -1,19 +1,23 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { KeyRound, Laptop, ShieldCheck, User as UserIcon } from "lucide-react";
+import { Camera, KeyRound, Laptop, ShieldCheck, User as UserIcon } from "lucide-react";
 import {
   fetchMyProfileSessions,
   fetchUserProfile,
   revokeMyProfileSession,
   revokeOtherMyProfileSessions,
   updateUserPassword,
-  updateUserProfile
+  updateUserProfile,
+  uploadUserAvatar
 } from "@saas-basics/core-sdk/api/profile";
 import {
+  clearAuthContext,
   disableMfa,
   enableMfa,
+  fetchAssignmentOptions,
   fetchMfaStatus,
+  selectAuthContext,
   setupMfa,
   type MfaSetupResponse
 } from "@saas-basics/core-sdk/api/auth";
@@ -53,6 +57,34 @@ export default function ProfileView() {
     queryKey: ["auth", "mfa-status"],
     queryFn: fetchMfaStatus,
     enabled: tab === "security"
+  });
+
+  const assignmentsQ = useQuery({
+    queryKey: ["auth", "assignment-options"],
+    queryFn: fetchAssignmentOptions,
+    enabled: tab === "org"
+  });
+
+  const avatarMut = useMutation({
+    mutationFn: (file: File) => uploadUserAvatar(file),
+    onSuccess: (res) => {
+      toast.success("个人头像已更新");
+      if (res.data?.avatarUrl) {
+        updateUserSnapshot({ avatarUrl: res.data.avatarUrl });
+      }
+      void qc.invalidateQueries({ queryKey: ["profile", "me"] });
+    },
+    onError: (e) => toast.error(extractApiErrorMessage(e, "上传头像失败"))
+  });
+
+  const switchAssignMut = useMutation({
+    mutationFn: (publicId: string) => (publicId ? selectAuthContext(publicId) : clearAuthContext()),
+    onSuccess: (user) => {
+      updateUserSnapshot(user);
+      toast.success("当前任职上下文已切换，正在刷新工作区...");
+      window.setTimeout(() => window.location.reload(), 400);
+    },
+    onError: (e) => toast.error(extractApiErrorMessage(e, "切换任职上下文失败"))
   });
 
   const profile = profileQuery.data;
@@ -190,9 +222,26 @@ export default function ProfileView() {
         {/* Left Identity Summary */}
         <SurfaceCard className="lg:col-span-4 flex flex-col gap-4 h-fit">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-xl font-bold text-brand-text">
-              {(profile?.nickname || profile?.username || "U").slice(0, 1).toUpperCase()}
-            </div>
+            <label className="group relative flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-2xl bg-brand-soft text-xl font-bold text-brand-text">
+              {profile?.avatarUrl ? (
+                <img src={profile.avatarUrl} alt={profile.nickname || "avatar"} className="h-full w-full object-cover" />
+              ) : (
+                (profile?.nickname || profile?.username || "U").slice(0, 1).toUpperCase()
+              )}
+              <span className="absolute inset-0 flex items-center justify-center bg-slate-950/50 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                <Camera className="h-4 w-4" />
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) avatarMut.mutate(file);
+                  e.target.value = "";
+                }}
+              />
+            </label>
             <div className="min-w-0">
               <div className="truncate text-base font-semibold text-fg">
                 {profile?.nickname || profile?.username || "-"}
@@ -299,6 +348,46 @@ export default function ProfileView() {
                   <div className="mt-1 font-medium text-fg">{profile?.employeeInfo?.positionName || "-"}</div>
                 </div>
               </div>
+              {(assignmentsQ.data ?? []).length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-fg-muted">多组织任职上下文切换</span>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      loading={switchAssignMut.isPending}
+                      onClick={() => switchAssignMut.mutate("")}
+                    >
+                      恢复默认任职
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {(assignmentsQ.data ?? []).map((item) => {
+                      const active = profile?.employeeInfo?.activeAssignmentPublicId === item.publicId;
+                      return (
+                        <button
+                          key={item.publicId}
+                          type="button"
+                          onClick={() => !active && switchAssignMut.mutate(item.publicId)}
+                          className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                            active
+                              ? "border-brand bg-brand-soft text-brand-text"
+                              : "border-line-subtle bg-surface-subtle hover:border-line-strong"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate font-medium">
+                              {[item.organizationName, item.unitName].filter(Boolean).join(" / ") || "组织单元"}
+                            </div>
+                            <div className="truncate text-[11px] text-fg-muted">{item.positionName || "标准岗位"}</div>
+                          </div>
+                          {active && <StatusBadge tone="primary">当前</StatusBadge>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div className="flex flex-col gap-2">
                 <span className="text-xs font-medium text-fg-muted">已授权数据范围</span>
                 {(profile?.dataScopes ?? []).length === 0 ? (
