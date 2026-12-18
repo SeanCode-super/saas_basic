@@ -1,0 +1,35 @@
+{
+  "name": "@saas-basics/plugin-real-estate",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api/index.ts",
+    "./navigation": "./src/navigation.ts",
+    "./stores": "./src/stores/estateJob.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@saas-basics/core-sdk": "workspace:*",
+    "@saas-basics/plugin-sdk": "workspace:*",
+    "@saas-basics/shared-domain": "workspace:*",
+    "@saas-basics/ui": "workspace:*",
+    "@tanstack/react-query": "^5.72.2",
+    "@tanstack/react-table": "^8.21.2",
+    "echarts": "^5.6.0",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^0.487.0",
+    "react": "^19.0.0",
+    "react-router-dom": "^7.4.1",
+    "sonner": "^2.0.3",
+    "zustand": "^5.0.3"
+  },
+  "devDependencies": {
+    "@types/leaflet": "^1.9.16",
+    "@types/react": "^19.0.12",
+    "typescript": "^5.7.3"
+  }
+}

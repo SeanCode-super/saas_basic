@@ -14,6 +14,7 @@
   "dependencies": {
     "@hookform/resolvers": "^5.0.1",
     "@saas-basics/core-sdk": "workspace:*",
+    "@saas-basics/plugin-real-estate": "workspace:*",
     "@saas-basics/plugin-sdk": "workspace:*",
     "@saas-basics/shared-domain": "workspace:*",
     "@saas-basics/ui": "workspace:*",

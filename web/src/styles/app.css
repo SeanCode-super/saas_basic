@@ -3,4 +3,5 @@
 @import "@xyflow/react/dist/style.css";
 
 @source "../../../packages/ui/src/**/*.{ts,tsx}";
+@source "../../../packages/plugin-real-estate/src/**/*.{ts,tsx}";
 @source "../**/*.{ts,tsx}";
