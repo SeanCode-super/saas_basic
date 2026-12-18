@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { KeyRound, RefreshCw, ShieldCheck, Zap } from "lucide-react";
+import { KeyRound, ListFilter, RefreshCw, ShieldCheck, Zap } from "lucide-react";
 import {
   activateTransportSecurityKey,
   fetchTransportSecurityOverview,
@@ -24,11 +24,15 @@ import {
   Switch,
   Textarea
 } from "@saas-basics/ui";
+import { ApiRulePickerDialog, type RuleTargetKind } from "../components/ApiRulePickerDialog";
+import { TransportKeyManagerDialog } from "../components/TransportKeyManagerDialog";
 
 export function SystemSecuritySection() {
   const qc = useQueryClient();
   const [probeText, setProbeText] = useState("SM2+SM4-Enterprise-Transport-Probe");
   const [probeResult, setProbeResult] = useState<TransportRoundtripResult | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<RuleTargetKind | null>(null);
+  const [keyManagerOpen, setKeyManagerOpen] = useState(false);
   const [form, setForm] = useState<{
     mode: TransportCryptoMode;
     scopeMode: TransportScopeMode;
@@ -222,13 +226,54 @@ export function SystemSecuritySection() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-fg-secondary">敏感路径规则（每行一条 Ant Pattern）</label>
-            <Textarea
-              rows={3}
-              value={form.sensitivePathsText}
-              onChange={(e) => setForm({ ...form, sensitivePathsText: e.target.value })}
-            />
+          <div className="space-y-3">
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-medium text-fg-secondary">敏感强加密路径（每行一条 Ant Pattern）</label>
+                <Button variant="ghost" size="xs" onClick={() => setPickerTarget("sensitive")}>
+                  <ListFilter className="h-3 w-3" />
+                  从接口目录勾选
+                </Button>
+              </div>
+              <Textarea
+                rows={3}
+                value={form.sensitivePathsText}
+                onChange={(e) => setForm({ ...form, sensitivePathsText: e.target.value })}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-medium text-fg-secondary">白名单加密路径 (Include)</label>
+                  <Button variant="ghost" size="xs" onClick={() => setPickerTarget("include")}>
+                    <ListFilter className="h-3 w-3" />
+                    勾选
+                  </Button>
+                </div>
+                <Textarea
+                  rows={2}
+                  value={form.includePathsText}
+                  onChange={(e) => setForm({ ...form, includePathsText: e.target.value })}
+                  placeholder="/api/crm/**"
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-medium text-fg-secondary">豁免明文路径 (Exclude)</label>
+                  <Button variant="ghost" size="xs" onClick={() => setPickerTarget("exclude")}>
+                    <ListFilter className="h-3 w-3" />
+                    勾选
+                  </Button>
+                </div>
+                <Textarea
+                  rows={2}
+                  value={form.excludePathsText}
+                  onChange={(e) => setForm({ ...form, excludePathsText: e.target.value })}
+                  placeholder="/api/public/**"
+                />
+              </div>
+            </div>
           </div>
         </SurfaceCard>
 
@@ -239,10 +284,15 @@ export function SystemSecuritySection() {
                 <KeyRound className="h-4 w-4 text-brand" />
                 密钥环与无缝平滑轮换
               </div>
-              <Button variant="soft" size="xs" loading={rotateKeyMut.isPending} onClick={() => rotateKeyMut.mutate()}>
-                <RefreshCw className="h-3.5 w-3.5" />
-                立即轮换密钥
-              </Button>
+              <div className="flex items-center gap-1.5">
+                <Button variant="outline" size="xs" onClick={() => setKeyManagerOpen(true)}>
+                  密钥环托管
+                </Button>
+                <Button variant="soft" size="xs" loading={rotateKeyMut.isPending} onClick={() => rotateKeyMut.mutate()}>
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  立即轮换密钥
+                </Button>
+              </div>
             </div>
             <div className="flex flex-col gap-2">
               {(ov?.keySummary?.retainedKeys ?? []).map((k) => (
@@ -303,6 +353,35 @@ export function SystemSecuritySection() {
           </SurfaceCard>
         </div>
       </div>
+      <ApiRulePickerDialog
+        open={Boolean(pickerTarget)}
+        onOpenChange={(o) => !o && setPickerTarget(null)}
+        targetKind={pickerTarget ?? "sensitive"}
+        existingRules={
+          pickerTarget === "include"
+            ? splitLines(form.includePathsText)
+            : pickerTarget === "exclude"
+              ? splitLines(form.excludePathsText)
+              : splitLines(form.sensitivePathsText)
+        }
+        onConfirm={(patterns) => {
+          const joined = patterns.join("\n");
+          if (pickerTarget === "include") setForm((f) => ({ ...f, includePathsText: joined }));
+          else if (pickerTarget === "exclude") setForm((f) => ({ ...f, excludePathsText: joined }));
+          else setForm((f) => ({ ...f, sensitivePathsText: joined }));
+          toast.success(`已回填 ${patterns.length} 条接口规则，点击「保存并发布策略」生效`);
+        }}
+      />
+
+      <TransportKeyManagerDialog
+        open={keyManagerOpen}
+        onOpenChange={setKeyManagerOpen}
+        overview={ov}
+        rotating={rotateKeyMut.isPending}
+        activating={activateKeyMut.isPending}
+        onRotate={() => rotateKeyMut.mutate()}
+        onActivate={(kid) => activateKeyMut.mutate(kid)}
+      />
     </div>
   );
 }

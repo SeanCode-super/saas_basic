@@ -16,8 +16,9 @@ import { SystemSequenceSection } from "./sections/SystemSequenceSection";
 import { SystemSecuritySection } from "./sections/SystemSecuritySection";
 import { SystemSessionsSection } from "./sections/SystemSessionsSection";
 import { SystemInfraSection } from "./sections/SystemInfraSection";
+import { SystemPortalSection } from "./sections/SystemPortalSection";
 
-export type SystemTabKey = "overview" | "registry" | "locale" | "sequence" | "security" | "sessions" | "infra";
+export type SystemTabKey = "overview" | "registry" | "locale" | "sequence" | "security" | "portal" | "sessions" | "infra";
 
 export function SystemView({ initialTab = "overview" }: { initialTab?: SystemTabKey }) {
   const [tab, setTab] = useState<SystemTabKey>(initialTab);
@@ -43,6 +44,7 @@ export function SystemView({ initialTab = "overview" }: { initialTab?: SystemTab
             { value: "locale", label: "数据字典" },
             { value: "sequence", label: "单号规则" },
             { value: "security", label: "国密传输" },
+            { value: "portal", label: "门户与基线" },
             { value: "sessions", label: "在线会话" },
             { value: "infra", label: "缓存与回收站" }
           ]}
@@ -108,6 +110,7 @@ export function SystemView({ initialTab = "overview" }: { initialTab?: SystemTab
       {tab === "locale" && <SystemLocaleSection />}
       {tab === "sequence" && <SystemSequenceSection />}
       {tab === "security" && <SystemSecuritySection />}
+      {tab === "portal" && <SystemPortalSection />}
       {tab === "sessions" && <SystemSessionsSection />}
       {tab === "infra" && <SystemInfraSection />}
     </ControlSurface>

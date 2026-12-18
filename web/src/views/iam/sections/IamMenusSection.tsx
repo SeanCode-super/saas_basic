@@ -44,6 +44,8 @@ import {
   cn
 } from "@saas-basics/ui";
 import { MenuIcon } from "@/layouts/menuIcons";
+import { IconPicker } from "../components/IconPicker";
+import { IamMenuExceptionPanel } from "../components/IamMenuExceptionPanel";
 import { useAuthStore } from "@/stores/auth";
 import { useMenuStore } from "@/stores/menu";
 import { useTenantStore } from "@/stores/tenant";
@@ -654,6 +656,8 @@ export function IamMenusSection() {
         ]}
       />
 
+      <IamMenuExceptionPanel menus={menus} onEditMenu={(m) => openEditDrawer(m)} />
+
       {/* Unified Menu Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
@@ -1143,14 +1147,12 @@ export function IamMenusSection() {
 
               <div className="flex flex-col gap-2">
                 <label className="text-xs font-medium text-fg-secondary">菜单图标</label>
-                <div className="flex items-center gap-2">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-surface-subtle text-brand">
-                    <MenuIcon name={form.icon} className="h-4 w-4" />
-                  </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <IconPicker value={form.icon} onChange={(icon) => setForm({ ...form, icon })} />
                   <Input
                     value={form.icon}
                     onChange={(e) => setForm({ ...form, icon: e.target.value })}
-                    placeholder="输入图标名，如 Shield、Users、Settings"
+                    placeholder="或手动输入图标名，如 Shield、Users"
                   />
                 </div>
                 <div className="flex flex-wrap gap-1.5">
