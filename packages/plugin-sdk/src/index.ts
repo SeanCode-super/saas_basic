@@ -21,6 +21,9 @@ export interface PluginSlotContext {
   currentTenantCode?: string;
   currentTenantName?: string;
   isPlatformScope?: boolean;
+  isSuperAdmin?: boolean;
+  currentUser?: unknown;
+  onUserUpdated?: (user: unknown) => void;
   enabledAppPaths?: string[];
   hasPermission: (code?: string) => boolean;
   hasFeature: (flag?: string) => boolean;
@@ -28,6 +31,7 @@ export interface PluginSlotContext {
 
 export type PluginSlotName =
   | "shell.header.right"
+  | "shell.notification.replace"
   | "shell.sidebar.header"
   | "ai.knowledge.header-actions"
   | "dashboard.widgets"
@@ -55,7 +59,7 @@ export interface FrontendPluginManifest {
   appCode?: string;
   routes?: PluginRouteRecord[];
   /**
-   * Maps legacy/database menu `componentPath` keys (e.g. `@/views/real_estate/...`)
+   * Maps legacy/database menu `componentPath` keys (e.g. `@/views/plugin_demo/...`)
    * to lazy React page components without modifying core router code.
    */
   viewResolvers?: Record<string, () => Promise<{ default: ComponentType<Record<string, unknown>> }>>;
