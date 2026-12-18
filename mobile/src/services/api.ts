@@ -2,6 +2,7 @@ import { request } from "./request";
 
 export interface MobileUser {
   id: number;
+  userId?: number;
   tenantId: number;
   tenantCode: string;
   tenantName?: string;
@@ -9,19 +10,25 @@ export interface MobileUser {
   nickname: string;
   mobile?: string;
   email?: string;
+  avatarUrl?: string;
   userType?: string;
+  roleIds?: number[];
   roles?: string[];
   permissions?: string[];
+  featureFlags?: string[];
 }
 
 export interface MobileWorkflowTask {
   id: number;
   taskId?: number;
   instanceId?: number;
+  instanceNo?: string;
+  instanceTitle?: string;
   title?: string;
   processTitle?: string;
   nodeName?: string;
   applicantName?: string;
+  initiatorName?: string;
   status?: string;
   createdAt?: string;
 }
@@ -107,8 +114,31 @@ export interface MobileIndustryEntry {
   columns?: Array<{ key: string; label: string }>;
 }
 
+export interface MobilePortalEntry {
+  tenantCode: string;
+  clientId: string;
+  clientName?: string;
+  portalTitle?: string;
+  welcomeTitle?: string;
+  logoUrl?: string;
+}
+
 export const mobileApi = {
-  login: (payload: { tenantCode?: string; username: string; password: string }) =>
+  portalEntry: (params: { tenantCode?: string; terminalCode?: string }) =>
+    request<MobilePortalEntry>({
+      url: "/api/portal/entry",
+      method: "GET",
+      params,
+      silent: true
+    }),
+  login: (payload: {
+    tenantCode?: string;
+    clientId?: string;
+    terminalCode?: string;
+    totpCode?: string;
+    username: string;
+    password: string;
+  }) =>
     request<{ accessToken: string; refreshToken?: string; currentUser?: MobileUser }>({
       url: "/api/auth/login",
       method: "POST",
@@ -142,7 +172,7 @@ export const mobileApi = {
 
   // Notify
   notifications: () => request<MobileNotification[]>({ url: "/api/system/notify/my-messages", silent: true }),
-  unreadCount: () => request<{ count: number }>({ url: "/api/system/notify/unread-count", silent: true }),
+  unreadCount: () => request<{ count?: number; unreadCount?: number }>({ url: "/api/system/notify/unread-count", silent: true }),
   markRead: (id: number) => request<void>({ url: `/api/system/notify/read/${id}`, method: "PUT" }),
   markAllRead: () => request<void>({ url: "/api/system/notify/read-all", method: "PUT" }),
 

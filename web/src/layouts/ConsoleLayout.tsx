@@ -42,6 +42,7 @@ import { useThemeStore, type ThemeMode, type ThemePreset } from "@/stores/theme"
 import { CommandPalette } from "./CommandPalette";
 import { NotificationPopover } from "./NotificationPopover";
 import { MenuIcon } from "./menuIcons";
+import { TianshuLogo } from "@/components/brand/TianshuLogo";
 
 const PRESET_SWATCHES: Array<{ value: ThemePreset; label: string; color: string }> = [
   { value: "standard", label: "商务蓝", color: "#1677ff" },
@@ -75,7 +76,7 @@ export function ConsoleLayout() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const { currentUser, logout, hasPermission, hasFeature } = useAuthStore();
+  const { currentUser, logout, isSuperAdmin, hasPermission, hasFeature } = useAuthStore();
   const { navigation } = useMenuStore();
   const { currentTenant, tenantOptions, switchTenant } = useTenantStore();
   const { tabs, addTab, closeTab, closeOthers } = useTabsStore();
@@ -84,6 +85,7 @@ export function ConsoleLayout() {
     preset,
     density,
     locale,
+    isDark,
     sidebarCollapsed,
     setMode,
     setPreset,
@@ -95,6 +97,29 @@ export function ConsoleLayout() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sidebarSearch, setSidebarSearch] = useState("");
   const [expandedIds, setExpandedIds] = useState<Set<number>>(() => new Set());
+  const [menuBadgeMap, setMenuBadgeMap] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    const onBadges = (ev: Event) => {
+      const detail = (ev as CustomEvent<Record<string, number>>).detail;
+      if (detail && typeof detail === "object") {
+        setMenuBadgeMap(detail);
+      }
+    };
+    window.addEventListener("plugin-badges-updated", onBadges);
+    return () => window.removeEventListener("plugin-badges-updated", onBadges);
+  }, []);
+
+  const nodeBadgeCount = (node: MenuNavItem): number => {
+    let total = node.path ? Number(menuBadgeMap[node.path] || 0) : 0;
+    for (const c of node.children) total += nodeBadgeCount(c);
+    return total;
+  };
+
+  const workspaceScopeLabel = useMemo(() => {
+    if (isSuperAdmin()) return "平台运营总控";
+    return "企业工作空间";
+  }, [isSuperAdmin]);
 
   const t = (key: string) => translate(locale, key);
 
@@ -192,12 +217,20 @@ export function ConsoleLayout() {
                 />
                 {!sidebarCollapsed && <span className="truncate">{node.title}</span>}
               </span>
-              {!sidebarCollapsed &&
-                (expanded ? (
-                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-fg-muted" />
-                ) : (
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-fg-muted" />
-                ))}
+              {!sidebarCollapsed && (
+                <span className="flex items-center gap-1.5 shrink-0">
+                  {nodeBadgeCount(node) > 0 && (
+                    <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1.5 py-0.2 text-[10px] font-bold text-white tabular-nums">
+                      {nodeBadgeCount(node) > 99 ? "99+" : nodeBadgeCount(node)}
+                    </span>
+                  )}
+                  {expanded ? (
+                    <ChevronDown className="h-3.5 w-3.5 text-fg-muted" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5 text-fg-muted" />
+                  )}
+                </span>
+              )}
             </button>
             {!sidebarCollapsed && expanded && (
               <div className="ml-3 flex flex-col gap-0.5 border-l border-line-subtle pl-2">
@@ -226,7 +259,12 @@ export function ConsoleLayout() {
             name={node.icon}
             className={cn("h-4 w-4 shrink-0", active ? "text-brand" : "text-fg-muted")}
           />
-          {!sidebarCollapsed && <span className="truncate">{node.title}</span>}
+          {!sidebarCollapsed && <span className="min-w-0 flex-1 truncate text-left">{node.title}</span>}
+          {!sidebarCollapsed && nodeBadgeCount(node) > 0 && (
+            <span className="inline-flex min-w-[18px] shrink-0 items-center justify-center rounded-full bg-rose-500 px-1.5 py-0.2 text-[10px] font-bold text-white tabular-nums">
+              {nodeBadgeCount(node) > 99 ? "99+" : nodeBadgeCount(node)}
+            </span>
+          )}
         </button>
       );
     });
@@ -245,16 +283,9 @@ export function ConsoleLayout() {
           <button
             type="button"
             onClick={() => navigate("/dashboard")}
-            className="flex min-w-0 items-center gap-2.5 text-left cursor-pointer"
+            className="flex min-w-0 items-center gap-2 text-left cursor-pointer"
           >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand text-xs font-bold text-brand-fg shadow-xs">
-              天
-            </span>
-            {!sidebarCollapsed && (
-              <span className="truncate text-[14px] font-semibold tracking-tight text-fg">
-                {t("shell.brandTitle")}
-              </span>
-            )}
+            <TianshuLogo size={28} showText={!sidebarCollapsed} theme={isDark ? "dark" : "light"} animated />
           </button>
         </div>
 
@@ -294,7 +325,7 @@ export function ConsoleLayout() {
             {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
           </button>
           {!sidebarCollapsed && (
-            <span className="text-[11px] font-medium text-fg-muted">React Enterprise</span>
+            <span className="text-[11px] font-medium text-fg-muted">天枢协同云平台</span>
           )}
         </div>
       </aside>
@@ -322,6 +353,15 @@ export function ConsoleLayout() {
                 <CommandIcon className="h-2.5 w-2.5" />K
               </kbd>
             </button>
+
+            <span className="hidden xl:inline-flex h-7 items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              运行正常
+            </span>
+
+            <span className="hidden xl:inline-flex h-7 items-center rounded-full border border-brand-border bg-brand-soft px-2.5 text-[11px] font-medium text-brand-text">
+              {workspaceScopeLabel}
+            </span>
 
             {/* Quick AI Workbench Entry */}
             <Button variant="soft" size="xs" onClick={() => navigate("/ai/knowledge")}>

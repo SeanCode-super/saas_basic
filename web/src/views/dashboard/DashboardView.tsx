@@ -30,6 +30,8 @@ import {
   SurfaceCard
 } from "@saas-basics/ui";
 import { useEChart } from "@/app/useEChart";
+import { pluginRegistry } from "@saas-basics/plugin-sdk";
+import { useMenuStore } from "@/stores/menu";
 import { useTenantStore } from "@/stores/tenant";
 import { useAuthStore } from "@/stores/auth";
 
@@ -45,15 +47,27 @@ function spanMs(range: WindowRange): number {
 export default function DashboardView() {
   const navigate = useNavigate();
   const currentTenant = useTenantStore((s) => s.currentTenant);
-  const isPlatformTenant = useAuthStore((s) => s.isPlatformTenant)();
+  const { currentUser, hasPermission, hasFeature, isPlatformTenant } = useAuthStore();
+  const enabledMenus = useMenuStore((s) => s.enabledMenus);
+  const isPlatformScope = isPlatformTenant();
   const [range, setRange] = useState<WindowRange>("week");
 
+  const dashboardOverrides = pluginRegistry.getSlots("dashboard.override");
+  const enabledAppPaths = useMemo(
+    () =>
+      enabledMenus
+        .filter((m) => m.visible && m.routePath)
+        .map((m) => m.routePath!),
+    [enabledMenus]
+  );
+
   const summaryQuery = useQuery({
-    queryKey: [...queryKeys.dashboard.summary(), currentTenant.code, isPlatformTenant],
+    queryKey: [...queryKeys.dashboard.summary(), currentTenant.code, isPlatformScope],
+    enabled: dashboardOverrides.length === 0,
     queryFn: async () => {
       const [tenants, users, depts, opLogs, loginLogs, workflows, aiModels, aiRuns, jobs, jvm] =
         await Promise.all([
-          isPlatformTenant ? fetchTenantPage().catch(() => []) : Promise.resolve([]),
+          isPlatformScope ? fetchTenantPage().catch(() => []) : Promise.resolve([]),
           fetchIamUsers().catch(() => []),
           fetchIamDepartments().catch(() => []),
           fetchOperationLogs().catch(() => []),
@@ -145,6 +159,22 @@ export default function DashboardView() {
 
   const chartRef = useEChart(activityOption);
 
+  if (dashboardOverrides.length > 0) {
+    return (
+      <>
+        {dashboardOverrides[0].render({
+          currentTenantId: currentUser?.tenantId ?? 1,
+          currentTenantCode: currentTenant.code,
+          currentTenantName: currentTenant.name,
+          isPlatformScope,
+          enabledAppPaths,
+          hasPermission,
+          hasFeature
+        })}
+      </>
+    );
+  }
+
   const runningWfCount = (data?.workflows ?? []).filter((w) => w.status === "RUNNING").length;
   const enabledModelsCount = (data?.aiModels ?? []).filter((m) => m.status === "ENABLED").length;
   const heapUsedMb = data?.jvm ? Math.round(data.jvm.heapUsedBytes / (1024 * 1024)) : 0;
@@ -184,9 +214,9 @@ export default function DashboardView() {
           columns={4}
           items={[
             {
-              label: isPlatformTenant ? "已入驻企业租户" : "组织架构节点",
-              value: isPlatformTenant ? data?.tenants.length ?? 0 : data?.depts.length ?? 0,
-              hint: isPlatformTenant ? `当前活跃部门 ${data?.depts.length ?? 0} 个` : "树形多级组织单元",
+              label: isPlatformScope ? "已入驻企业租户" : "组织架构节点",
+              value: isPlatformScope ? data?.tenants.length ?? 0 : data?.depts.length ?? 0,
+              hint: isPlatformScope ? `当前活跃部门 ${data?.depts.length ?? 0} 个` : "树形多级组织单元",
               tone: "brand"
             },
             {

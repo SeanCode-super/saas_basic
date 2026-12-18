@@ -1,0 +1,351 @@
+.smart-shield {
+  position: relative;
+  width: 100%;
+}
+
+.smart-shield .shield-bar {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(203, 213, 225, 0.85);
+  background: rgba(248, 250, 252, 0.92);
+  color: #334155;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
+}
+
+.smart-shield .shield-bar:hover {
+  border-color: var(--portal-glow, #4f46e5);
+  background: #ffffff;
+}
+
+.smart-shield .shield-bar.state--verified {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(236, 253, 245, 0.92);
+  color: #065f46;
+}
+
+.smart-shield .shield-bar.state--verified .shield-indicator {
+  background: #10b981;
+  border-color: #10b981;
+  color: #ffffff;
+}
+
+.smart-shield .shield-bar.state--slider_ready {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(255, 251, 235, 0.92);
+  color: #b45309;
+}
+
+.smart-shield .shield-bar.state--slider_ready .shield-indicator {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #d97706;
+}
+
+.smart-shield .shield-bar.state--error {
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #b91c1c;
+}
+
+.smart-shield.is-dark .shield-bar {
+  border-color: rgba(148, 163, 184, 0.28);
+  background: rgba(17, 25, 48, 0.84);
+  color: #e2e8f0;
+}
+
+.smart-shield.is-dark .shield-bar:hover {
+  border-color: var(--portal-glow, #6366f1);
+  background: rgba(22, 33, 62, 0.94);
+}
+
+.smart-shield.is-dark .shield-bar.state--verified {
+  border-color: rgba(16, 185, 129, 0.52);
+  background: rgba(6, 78, 59, 0.36);
+  color: #a7f3d0;
+}
+
+.smart-shield.is-dark .shield-bar.state--slider_ready {
+  border-color: rgba(245, 158, 11, 0.48);
+  background: rgba(120, 53, 15, 0.28);
+  color: #fde68a;
+}
+
+.smart-shield.is-dark .shield-bar.state--slider_ready .shield-indicator {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(245, 158, 11, 0.48);
+  color: #fbbf24;
+}
+
+.smart-shield .shield-indicator {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.36);
+  background: rgba(var(--portal-glow-rgb, 99, 102, 241), 0.12);
+  color: var(--portal-glow, #4f46e5);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 180ms ease, color 180ms ease;
+}
+
+.smart-shield .shield-indicator svg {
+  width: 15px;
+  height: 15px;
+}
+
+.smart-shield .shield-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(var(--portal-glow-rgb, 99, 102, 241), 0.24);
+  border-top-color: var(--portal-glow, #4f46e5);
+  animation: shieldSpin 0.7s linear infinite;
+}
+
+.smart-shield .shield-label {
+  flex: 1;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.smart-shield .shield-brand {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.smart-shield.is-dark .shield-brand {
+  color: #94a3b8;
+}
+
+.smart-shield .slider-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.smart-shield .slider-card {
+  width: 344px;
+  max-width: 100%;
+  padding: 16px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.35);
+  color: #0f172a;
+  user-select: none;
+}
+
+.smart-shield .slider-card.is-shaking {
+  animation: sliderShake 0.36s ease;
+}
+
+.smart-shield.is-dark .slider-card {
+  background: rgba(13, 21, 42, 0.95);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #f8fafc;
+  box-shadow: 0 28px 68px -12px rgba(0, 0, 0, 0.72);
+}
+
+.smart-shield .slider-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.smart-shield .slider-title {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.smart-shield .slider-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.smart-shield .slider-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.smart-shield .slider-icon-btn:hover {
+  border-color: var(--portal-glow, #4f46e5);
+  color: var(--portal-glow, #4f46e5);
+}
+
+.smart-shield .puzzle-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 312 / 156;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #091128;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+}
+
+.smart-shield .puzzle-bg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.smart-shield .puzzle-piece {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: 19.2307%;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
+}
+
+.smart-shield .puzzle-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  color: #cbd5e1;
+}
+
+.smart-shield .puzzle-pass-banner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 28px;
+  background: rgba(16, 185, 129, 0.88);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.smart-shield .slider-track {
+  position: relative;
+  margin-top: 12px;
+  height: 42px;
+  border-radius: 9999px;
+  border: 1px solid rgba(203, 213, 225, 0.85);
+  background: #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.smart-shield .slider-track.is-passed {
+  border-color: #10b981;
+}
+
+.smart-shield.is-dark .slider-track {
+  border-color: rgba(148, 163, 184, 0.26);
+  background: rgba(15, 23, 42, 0.88);
+}
+
+.smart-shield .slider-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(var(--portal-glow-rgb, 99, 102, 241), 0.20);
+  pointer-events: none;
+}
+
+.smart-shield .slider-track.is-passed .slider-fill {
+  background: rgba(16, 185, 129, 0.26);
+}
+
+.smart-shield .track-hint {
+  font-size: 12px;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.smart-shield.is-dark .track-hint {
+  color: #94a3b8;
+}
+
+.smart-shield .slider-thumb {
+  position: absolute;
+  top: 2px;
+  width: 44px;
+  height: 36px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: linear-gradient(110deg, var(--portal-glow, #6366f1), var(--portal-secondary, #38bdf8));
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+  box-shadow: 0 4px 12px rgba(var(--portal-glow-rgb, 99, 102, 241), 0.42);
+}
+
+.smart-shield .slider-thumb svg {
+  width: 17px;
+  height: 17px;
+}
+
+.smart-shield .slider-thumb.is-dragging {
+  cursor: grabbing;
+}
+
+.smart-shield .slider-thumb.is-passed {
+  background: #10b981;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.45);
+}
+
+@keyframes shieldSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sliderShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  25% {
+    transform: translateX(-6px);
+  }
+
+  75% {
+    transform: translateX(6px);
+  }
+}

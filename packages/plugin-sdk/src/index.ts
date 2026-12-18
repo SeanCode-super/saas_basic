@@ -17,6 +17,11 @@ export interface PluginSlotContext {
   activeKbCode?: string;
   activeKbCategory?: string;
   onKnowledgeSynced?: (kbId?: number) => void;
+  currentTenantId?: number;
+  currentTenantCode?: string;
+  currentTenantName?: string;
+  isPlatformScope?: boolean;
+  enabledAppPaths?: string[];
   hasPermission: (code?: string) => boolean;
   hasFeature: (flag?: string) => boolean;
 }
@@ -25,7 +30,8 @@ export type PluginSlotName =
   | "shell.header.right"
   | "shell.sidebar.header"
   | "ai.knowledge.header-actions"
-  | "dashboard.widgets";
+  | "dashboard.widgets"
+  | "dashboard.override";
 
 export interface PluginSlotContribution {
   id: string;

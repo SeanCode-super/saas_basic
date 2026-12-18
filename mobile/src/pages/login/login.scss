@@ -1,0 +1,368 @@
+.mobile-login-shell {
+  position: relative;
+  --orbit-size: min(84vw, 320px, max(64px, calc(100vh - 322px)));
+  min-height: 100vh;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 20px calc(20px + env(safe-area-inset-bottom, 0px));
+  background-color: #f8fafc;
+  background: radial-gradient(circle at 50% 25%, #dbeafe 0%, #eef2ff 50%, #f8fafc 100%);
+  overflow-x: hidden;
+}
+
+.mobile-login-shell .universe-aurora {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.mobile-login-shell .aurora-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+}
+
+.mobile-login-shell .orb-primary {
+  top: -80px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 380px;
+  height: 380px;
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.22) 0%, transparent 70%);
+}
+
+.mobile-login-shell .orb-secondary {
+  right: -80px;
+  bottom: 120px;
+  width: 340px;
+  height: 340px;
+  background: radial-gradient(circle, rgba(14, 165, 233, 0.20) 0%, transparent 70%);
+}
+
+.mobile-login-shell .orb-core {
+  top: 30%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 300px;
+  height: 300px;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.16) 0%, transparent 72%);
+}
+
+.mobile-login-shell .orb-bottom {
+  bottom: -40px;
+  left: 10%;
+  width: 360px;
+  height: 280px;
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.15) 0%, transparent 70%);
+}
+
+.mobile-login-shell .universe-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(79, 70, 229, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(79, 70, 229, 0.055) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 90% 80% at 50% 40%, #000 30%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 40%, #000 30%, transparent 100%);
+}
+
+.mobile-login-shell .universe-stars {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(1.5px 1.5px at 15% 14%, rgba(79, 70, 229, 0.40), transparent),
+    radial-gradient(1.5px 1.5px at 82% 18%, rgba(2, 132, 199, 0.42), transparent),
+    radial-gradient(1.2px 1.2px at 28% 42%, rgba(99, 102, 241, 0.35), transparent),
+    radial-gradient(1.5px 1.5px at 76% 78%, rgba(2, 132, 199, 0.32), transparent),
+    radial-gradient(1.2px 1.2px at 18% 86%, rgba(79, 70, 229, 0.35), transparent);
+}
+
+.mobile-login-shell .cosmic-astrolabe-zone {
+  position: absolute;
+  top: calc(24px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: var(--orbit-size);
+  height: var(--orbit-size);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+  opacity: 0.90;
+}
+
+.mobile-login-shell .grand-astrolabe {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.mobile-login-shell .astro-ring-outer {
+  transform-origin: 320px 320px;
+  animation: mAstroRotate 70s linear infinite;
+}
+
+.mobile-login-shell .astro-ring-middle {
+  transform-origin: 320px 320px;
+  animation: mAstroRotateReverse 48s linear infinite;
+}
+
+.mobile-login-shell .astro-radar-sweep {
+  transform-origin: 320px 320px;
+  animation: mAstroRotate 12s linear infinite;
+}
+
+.mobile-login-shell .astro-pulse-track {
+  animation: mAstroTrackFlow 4.8s linear infinite;
+}
+
+.mobile-login-shell .astro-pulse-track-rev {
+  animation: mAstroTrackFlowRev 5.6s linear infinite;
+}
+
+.mobile-login-shell .astro-core-star {
+  transform-origin: 320px 320px;
+  animation: mAstroStarFloat 4s ease-in-out infinite;
+}
+
+.mobile-login-shell .astro-resonance-ring {
+  transform-origin: 320px 320px;
+  animation: mAstroResonance 3.2s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
+}
+
+.mobile-login-shell .weapp-orbit-fallback {
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  border: 1px dashed rgba(79, 70, 229, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.18), rgba(99, 102, 241, 0.08) 55%, transparent 72%);
+}
+
+@keyframes mAstroRotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes mAstroRotateReverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes mAstroTrackFlow {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -508; }
+}
+
+@keyframes mAstroTrackFlowRev {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: 476; }
+}
+
+@keyframes mAstroStarFloat {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+@keyframes mAstroResonance {
+  0% { opacity: 0.55; transform: scale(0.92); }
+  100% { opacity: 0; transform: scale(1.65); }
+}
+
+.mobile-login-shell .login-card {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 380px;
+  margin-top: calc(var(--orbit-size) * 0.95 + env(safe-area-inset-top, 0px) + 24px);
+  margin-bottom: auto;
+  padding: 26px 20px 12px;
+  box-sizing: border-box;
+}
+
+.mobile-login-shell .login-card::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -16px -10px;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 46%, rgba(241, 246, 255, 0.80), rgba(241, 246, 255, 0.46) 52%, transparent 76%);
+}
+
+.mobile-login-shell .brand-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.mobile-login-shell .logo-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mobile-login-shell .brand-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: #172440;
+  overflow-wrap: anywhere;
+}
+
+.mobile-login-shell .platform-switch-pill {
+  padding: 4px 9px;
+  border-radius: 9999px;
+  background: rgba(241, 245, 249, 0.85);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+  flex-shrink: 0;
+}
+
+.mobile-login-shell .platform-switch-text {
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.mobile-login-shell .form-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.mobile-login-shell .input-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-bottom: 1px solid rgba(70, 96, 143, 0.34);
+  transition: border-color 0.16s ease;
+}
+
+.mobile-login-shell .input-cell.is-focused {
+  border-color: #4857a8;
+  box-shadow: 0 1px #4857a8;
+}
+
+.mobile-login-shell .cell-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #64748b;
+  font-size: 15px;
+}
+
+.mobile-login-shell .cell-input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  font-size: 16px;
+  color: #0f172a;
+  font-weight: 500;
+  background: transparent;
+}
+
+.mobile-login-shell .eye-toggle-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  margin-right: -8px;
+  color: #52647e;
+  font-size: 13px;
+}
+
+.mobile-login-shell .sub-actions-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 4px 0 10px;
+}
+
+.mobile-login-shell .company-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  color: #263853;
+  margin-bottom: 8px;
+}
+
+.mobile-login-shell .company-picker-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid #8795aa;
+}
+
+.mobile-login-shell .company-picker-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+  color: #0f172a;
+}
+
+.mobile-login-shell .company-error {
+  color: #973830;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+
+.mobile-login-shell .forgot-btn {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  font-size: 13px;
+  color: #475877;
+}
+
+.mobile-login-shell .login-submit-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  box-sizing: border-box;
+  border: 1px solid rgba(114, 138, 186, 0.38);
+  border-radius: 12px;
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.80), rgba(224, 235, 253, 0.78));
+  color: #182842;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.75), 0 3px 9px rgba(67, 90, 138, 0.07);
+}
+
+.mobile-login-shell .login-submit-btn.is-disabled {
+  opacity: 0.65;
+}
+
+.mobile-login-shell .submit-text {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: 0.05em;
+}
+
+.mobile-login-shell .submit-arrow {
+  font-size: 15px;
+  font-weight: 700;
+  color: #334155;
+}

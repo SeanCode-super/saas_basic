@@ -1,18 +1,308 @@
+/* =============================================================================
+   iOS 27 Liquid Glass 全局跨端移动设计系统 (H5 + WeChat Mini Program)
+   ============================================================================= */
+
+:root,
+page {
+  --ios-glass-bg: rgba(255, 255, 255, 0.88);
+  --ios-glass-bg-subtle: rgba(255, 255, 255, 0.72);
+  --ios-glass-bg-elevated: rgba(255, 255, 255, 0.98);
+  --ios-glass-border: rgba(255, 255, 255, 0.95);
+  --ios-glass-border-subtle: rgba(226, 232, 240, 0.8);
+  --ios-glass-shadow:
+    inset 0 1px 1px 0 rgba(255, 255, 255, 0.98),
+    0 8px 24px -4px rgba(12, 34, 56, 0.04),
+    0 2px 6px -1px rgba(12, 34, 56, 0.02);
+  --ios-glass-shadow-sm:
+    inset 0 1px 1px 0 rgba(255, 255, 255, 0.95),
+    0 4px 12px rgba(12, 34, 56, 0.03);
+  --ios-text-primary: #0f172a;
+  --ios-text-secondary: #475569;
+  --ios-text-tertiary: #94a3b8;
+  --ios-primary: #2563eb;
+  --ios-primary-dark: #1d4ed8;
+  --ios-radius-lg: 18px;
+  --ios-radius-md: 14px;
+  --ios-radius-sm: 10px;
+  --ios-radius-full: 9999px;
+}
+
 page,
 body,
 #app {
-  background-color: #f8fafc;
-  color: #0f172a;
-  font-family: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Helvetica Neue", sans-serif;
+  min-height: 100vh;
+  background-color: #f1f5f9;
+  background-image:
+    radial-gradient(circle at 14% 10%, rgba(99, 102, 241, 0.12) 0%, transparent 48%),
+    radial-gradient(circle at 86% 14%, rgba(14, 165, 233, 0.1) 0%, transparent 46%),
+    radial-gradient(circle at 50% 88%, rgba(168, 85, 247, 0.07) 0%, transparent 52%),
+    linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  background-size: 100% 100%;
+  background-position: center top;
+  background-repeat: no-repeat;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "PingFang SC", "Segoe UI",
+    Roboto, sans-serif;
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color: #0f172a;
+  box-sizing: border-box;
 }
+
+view,
+text,
+button,
+input,
+textarea,
+scroll-view,
+picker,
+image,
+label {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button::after {
+  border: none !important;
+  display: none !important;
+}
+
+button,
+.btn,
+.ios-nav-back-pill,
+.ios27-chip,
+.kpi-card,
+.task-card,
+.grid-item,
+.mode-pill,
+.seg-item,
+.tab-btn {
+  touch-action: manipulation;
+  transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.14s ease, box-shadow 0.14s ease;
+}
+
+button:active,
+.btn:active,
+.ios-nav-back-pill:active,
+.ios27-chip:active,
+.kpi-card:active,
+.task-card:active,
+.grid-item:active,
+.mode-pill:active,
+.seg-item:active,
+.tab-btn:active {
+  transform: scale(0.965);
+  opacity: 0.9;
+}
+
+/* =============================================================================
+   iOS 27 沉浸式二级页面顶栏导航规范
+   ============================================================================= */
+
+.ios-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  margin-bottom: 12px;
+  box-sizing: border-box;
+}
+
+.ios-nav-back-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 12px 0 8px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(20px) saturate(190%);
+  -webkit-backdrop-filter: blur(20px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.95), 0 2px 6px rgba(15, 23, 42, 0.04);
+  color: #0f172a;
+}
+
+.ios-nav-back-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  letter-spacing: -0.01em;
+}
+
+.ios-nav-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.2px;
+}
+
+.ios-nav-placeholder {
+  width: 58px;
+}
+
+/* =============================================================================
+   iOS 27 悬浮晶透底部 TabBar (Taro H5)
+   ============================================================================= */
+
+taro-tabbar.taro-tabbar__tabbar:not(.taro-tabbar__tabbar-hide) {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  height: 0 !important;
+  z-index: 999 !important;
+  background: transparent !important;
+  pointer-events: none !important;
+}
+
+taro-tabbar.taro-tabbar__tabbar:not(.taro-tabbar__tabbar-hide) .weui-tabbar {
+  position: fixed !important;
+  left: 14px !important;
+  right: 14px !important;
+  bottom: calc(14px + env(safe-area-inset-bottom)) !important;
+  width: auto !important;
+  max-width: 420px !important;
+  margin: 0 auto !important;
+  height: 62px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-around !important;
+  padding: 0 6px !important;
+  box-sizing: border-box !important;
+  border-radius: 9999px !important;
+  background: rgba(255, 255, 255, 0.82) !important;
+  backdrop-filter: blur(36px) saturate(220%) contrast(102%) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(220%) contrast(102%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.98) !important;
+  box-shadow:
+    0 18px 40px -8px rgba(15, 23, 42, 0.18),
+    0 6px 16px rgba(15, 23, 42, 0.06),
+    inset 0 1.5px 2px 0 rgba(255, 255, 255, 1) !important;
+  pointer-events: auto !important;
+  overflow: hidden !important;
+}
+
+taro-tabbar .weui-tabbar::before {
+  display: none !important;
+}
+
+taro-tabbar .weui-tabbar__item {
+  flex: 1 !important;
+  height: 50px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 2px !important;
+  border-radius: 9999px !important;
+  padding: 0 !important;
+  margin: 0 2px !important;
+  text-decoration: none !important;
+}
+
+taro-tabbar .weui-tabbar__item.weui-bar__item_on {
+  background: rgba(37, 99, 235, 0.09) !important;
+  box-shadow: inset 0 1px 1.5px rgba(37, 99, 235, 0.15) !important;
+}
+
+taro-tabbar .weui-tabbar__icon {
+  width: 22px !important;
+  height: 22px !important;
+  object-fit: contain !important;
+}
+
+taro-tabbar .weui-tabbar__label {
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  line-height: 1.15 !important;
+  margin: 0 !important;
+}
+
+/* =============================================================================
+   iOS 27 晶透标签横向胶囊栏规范
+   ============================================================================= */
+
+.ios27-chip-scroll {
+  width: 100%;
+  white-space: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 6px 14px 10px;
+  box-sizing: border-box;
+}
+
+.ios27-chip-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ios27-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 33px;
+  padding: 0 15px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  color: #334155;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.95),
+    0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.ios27-chip.is-active {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+  font-weight: 650;
+}
+
+.ios27-chip.is-active-blue {
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  border-color: #1d4ed8;
+  color: #ffffff;
+  font-weight: 650;
+}
+
+.ios27-chip-badge {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  background: rgba(148, 163, 184, 0.2);
+  color: inherit;
+  font-weight: 600;
+}
+
+.glass-surface {
+  background: var(--ios-glass-bg);
+  backdrop-filter: blur(28px) saturate(200%);
+  -webkit-backdrop-filter: blur(28px) saturate(200%);
+  border: 1px solid var(--ios-glass-border);
+  box-shadow: var(--ios-glass-shadow);
+  border-radius: var(--ios-radius-lg);
+}
+
+/* =============================================================================
+   保留通用移动页面基础样式（工作流/CRM/通讯录/我的/ERP/AI/通知等模块）
+   ============================================================================= */
 
 .m-page {
   min-height: 100vh;
-  background-color: #f8fafc;
-  padding-bottom: 88px;
+  background-color: transparent;
+  padding-bottom: 96px;
   box-sizing: border-box;
 }
 
@@ -20,8 +310,10 @@ body,
   position: sticky;
   top: 0;
   z-index: 30;
-  background-color: rgba(255, 255, 255, 0.94);
-  border-bottom: 1px solid #e2e8f0;
+  background-color: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.78);
   padding: 12px 16px;
   display: flex;
   align-items: center;
@@ -38,17 +330,17 @@ body,
 
 .m-back-btn {
   padding: 4px 10px;
-  border-radius: 8px;
-  border: 1px solid #e2e8f0;
-  background-color: #f8fafc;
+  border-radius: 9999px;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  background-color: rgba(255, 255, 255, 0.85);
   color: #334155;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .m-title {
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
   color: #0f172a;
 }
 
@@ -65,11 +357,14 @@ body,
 }
 
 .m-card {
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  background: var(--ios-glass-bg);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--ios-glass-border);
+  border-radius: var(--ios-radius-lg);
   padding: 14px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  box-shadow: var(--ios-glass-shadow);
+  box-sizing: border-box;
 }
 
 .m-kpi-grid {
@@ -80,10 +375,11 @@ body,
 
 .m-kpi-item {
   flex: 1 1 44%;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
+  background: var(--ios-glass-bg);
+  border: 1px solid var(--ios-glass-border);
+  border-radius: var(--ios-radius-md);
   padding: 12px;
+  box-shadow: var(--ios-glass-shadow-sm);
   box-sizing: border-box;
 }
 

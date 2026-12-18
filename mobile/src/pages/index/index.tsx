@@ -1,147 +1,516 @@
-import { useCallback, useEffect, useState } from "react";
-import { Text, View } from "@tarojs/components";
-import { useDidShow } from "@tarojs/taro";
-import { MobileHeader } from "@/components/MobileHeader";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Taro, { useDidShow, usePullDownRefresh } from "@tarojs/taro";
+import { Button, ScrollView, Text, Textarea, View } from "@tarojs/components";
+import AppIcon from "@/components/AppIcon";
+import AppModal from "@/components/AppModal";
+import AppSkeleton from "@/components/AppSkeleton";
 import { mobileApi, type MobileIndustryEntry, type MobileWorkflowTask } from "@/services/api";
+import { getMobileToken, getMobileUserRaw, request, setMobileUserRaw } from "@/services/request";
 import { useAuthStore } from "@/stores/auth";
-import { nav } from "@/platform/bridge";
+import { formatUserDisplayName } from "@/utils/dict";
+import { getCachedData, sessionGeneration, setCachedData } from "@/utils/warm-cache";
+import "./index.scss";
+
+interface AppMenu {
+  menuName: string;
+  routePath?: string;
+  visible: boolean;
+  status: string;
+}
+
+const APP_CATEGORIES = [
+  { key: "all", label: "全部中心" },
+  { key: "ai", label: "AI与导出" },
+  { key: "flow", label: "流程审批" },
+  { key: "crm", label: "客户外勤" },
+  { key: "erp", label: "智能仓储" },
+  { key: "team", label: "组织协同" }
+];
+
+const ALL_HUB_APPS = [
+  { id: "ai-copilot", category: "ai", label: "AI查数助手", icon: "flash", iconColor: "#2563eb", iconClass: "icon-blue", url: "/pages/ai/index" },
+  { id: "export-center", category: "ai", label: "下载中心", icon: "shield", iconColor: "#059669", iconClass: "icon-emerald", url: "/pages/ai/index?tab=exports" },
+  { id: "flow", category: "flow", label: "待办审批", icon: "workflow", iconColor: "#0284c7", iconClass: "icon-blue", url: "/pages/workflow/list" },
+  { id: "crm-pool", category: "crm", label: "客户公海", icon: "building", iconColor: "#d97706", iconClass: "icon-amber", url: "/pages/crm/customers" },
+  { id: "crm-visit", category: "crm", label: "外勤拜访", icon: "edit", iconColor: "#7c3aed", iconClass: "icon-purple", url: "/pages/crm/follow-up" },
+  { id: "erp-stock", category: "erp", label: "智能仓储", icon: "box", iconColor: "#059669", iconClass: "icon-emerald", url: "/pages/erp/inventory" },
+  { id: "erp-scan", category: "erp", label: "扫码盘点", icon: "shield", iconColor: "#0891b2", iconClass: "icon-cyan", isScan: true },
+  { id: "team-users", category: "team", label: "组织通讯", icon: "users", iconColor: "#e11d48", iconClass: "icon-rose", url: "/pages/contact/index" },
+  { id: "team-notify", category: "team", label: "消息公告", icon: "bell", iconColor: "#4f46e5", iconClass: "icon-indigo", url: "/pages/notify/index" },
+  { id: "team-tenant", category: "team", label: "企业空间", icon: "settings", iconColor: "#475569", iconClass: "icon-slate", url: "/pages/profile/profile" }
+];
+
+const TAB_BAR_PAGES = [
+  "/pages/index/index",
+  "/pages/workflow/list",
+  "/pages/crm/customers",
+  "/pages/contact/index",
+  "/pages/profile/profile"
+];
 
 export default function WorkbenchPage() {
-  const { token, user, bootstrapped } = useAuthStore();
-  const [pendingCount, setPendingCount] = useState(0);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [customerCount, setCustomerCount] = useState(0);
-  const [lowStockCount, setLowStockCount] = useState(0);
-  const [pendingList, setPendingList] = useState<MobileWorkflowTask[]>([]);
-  const [industryApps, setIndustryApps] = useState<MobileIndustryEntry[]>([]);
+  const { token, bootstrapped } = useAuthStore();
+  const initialKpi = useMemo(
+    () =>
+      getCachedData("INDEX_KPIS", {
+        pendingCount: 0,
+        poolCustomerCount: 0,
+        lowStockCount: 0,
+        memberCount: 0,
+        unreadCount: 0
+      }),
+    []
+  );
 
-  const loadDashboard = useCallback(async () => {
-    if (!useAuthStore.getState().token) return;
-    const [tasks, unread, crmStats, inv, apps] = await Promise.all([
-      mobileApi.pendingTasks().catch(() => []),
-      mobileApi.unreadCount().catch(() => ({ count: 0 })),
-      mobileApi.crmStats().catch(() => ({ totalCustomerCount: 0 })),
-      mobileApi.inventory().catch(() => []),
-      mobileApi.industryEntries().catch(() => [])
-    ]);
-    setPendingList((tasks || []).slice(0, 4));
-    setPendingCount((tasks || []).length);
-    setUnreadCount(Number(unread?.count ?? 0));
-    setCustomerCount(Number(crmStats?.totalCustomerCount ?? 0));
-    setLowStockCount((inv || []).filter((i) => i.isLowStock).length);
-    setIndustryApps(apps || []);
+  const [currentTenantName, setCurrentTenantName] = useState("");
+  const [currentTenantCode, setCurrentTenantCode] = useState("");
+  const [userName, setUserName] = useState("");
+  const [enabledFeatures, setEnabledFeatures] = useState<string[] | undefined>(undefined);
+  const [loading, setLoading] = useState(false);
+
+  const [pendingCount, setPendingCount] = useState(initialKpi.pendingCount);
+  const [poolCustomerCount, setPoolCustomerCount] = useState(initialKpi.poolCustomerCount);
+  const [lowStockCount, setLowStockCount] = useState(initialKpi.lowStockCount);
+  const [memberCount, setMemberCount] = useState(initialKpi.memberCount);
+  const [unreadCount, setUnreadCount] = useState(initialKpi.unreadCount);
+  const [tasks, setTasks] = useState<MobileWorkflowTask[]>(() => getCachedData("INDEX_TASKS", []));
+
+  const [activeAppCategory, setActiveAppCategory] = useState("all");
+  const [installed, setInstalled] = useState<MobileIndustryEntry[]>([]);
+  const [modelMenus, setModelMenus] = useState<AppMenu[]>([]);
+  const [directoryError, setDirectoryError] = useState("");
+
+  const [quickModalVisible, setQuickModalVisible] = useState(false);
+  const [quickSubmitting, setQuickSubmitting] = useState(false);
+  const [selectedTask, setSelectedTask] = useState<MobileWorkflowTask | null>(null);
+  const [quickComment, setQuickComment] = useState("情况属实，同意办理");
+
+  const directorySessionRef = useRef(-1);
+  const directoryRequestRef = useRef(0);
+  const enabledFeaturesRef = useRef<string[] | undefined>(enabledFeatures);
+  enabledFeaturesRef.current = enabledFeatures;
+
+  const greetingPrefix = useMemo(() => {
+    const h = new Date().getHours();
+    if (h < 6) return "夜深了";
+    if (h < 9) return "早上好";
+    if (h < 12) return "上午好";
+    if (h < 14) return "中午好";
+    if (h < 18) return "下午好";
+    return "晚上好";
   }, []);
+
+  const currentDateStr = useMemo(() => {
+    const d = new Date();
+    const weeks = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    return `${d.getMonth() + 1}月${d.getDate()}日 ${weeks[d.getDay()]}`;
+  }, []);
+
+  const hasFeature = useCallback((feature: string, list?: string[]) => {
+    const flags = list ?? enabledFeaturesRef.current;
+    return Boolean(
+      flags?.some(
+        (flag) =>
+          flag === "*" || flag === feature || flag === "saas." + feature || flag.startsWith("saas." + feature + ".")
+      )
+    );
+  }, []);
+
+  const syncUserProfile = useCallback(() => {
+    const u = getMobileUserRaw<Record<string, any>>();
+    if (u) {
+      const nextFlags = Number(u.tenantId) === 1 ? ["*"] : (u.featureFlags as string[] | undefined);
+      enabledFeaturesRef.current = nextFlags;
+      setEnabledFeatures(nextFlags);
+      setUserName(u.nickname || u.username || "用户");
+      if (u.tenantCode) {
+        setCurrentTenantCode(u.tenantCode);
+        if (u.tenantCode === "platform") setCurrentTenantName("平台管理中心");
+        else setCurrentTenantName(u.tenantName || `${String(u.tenantCode).toUpperCase()} 企业空间`);
+      }
+      return nextFlags;
+    }
+    return enabledFeaturesRef.current;
+  }, []);
+
+  const loadData = useCallback(
+    async (isRefresh = false) => {
+      if (!getMobileToken()) {
+        Taro.stopPullDownRefresh();
+        return;
+      }
+      if (!isRefresh && tasks.length === 0) setLoading(true);
+      const flags = syncUserProfile();
+      try {
+        const generation = sessionGeneration();
+        const [taskList, customers, invList, members, unread] = await Promise.all(
+          [
+            hasFeature("workflow", flags) ? mobileApi.pendingTasks() : Promise.resolve(null),
+            hasFeature("crm", flags) ? mobileApi.customers(1) : Promise.resolve(null),
+            hasFeature("erp", flags) ? mobileApi.inventory() : Promise.resolve(null),
+            mobileApi.contacts(),
+            mobileApi.unreadCount()
+          ].map((p) => p.catch(() => null))
+        );
+        if (generation !== sessionGeneration()) return;
+
+        let nextPending = pendingCount;
+        let nextPool = poolCustomerCount;
+        let nextLow = lowStockCount;
+        let nextMember = memberCount;
+        let nextUnread = unreadCount;
+
+        if (Array.isArray(taskList)) {
+          const formatted = taskList.map((t: any) => ({
+            ...t,
+            initiatorName: formatUserDisplayName(t.initiatorName || t.applicantName, "平台管理员")
+          }));
+          setTasks(formatted);
+          nextPending = formatted.length;
+          setPendingCount(nextPending);
+          setCachedData("INDEX_TASKS", formatted);
+        }
+        if (Array.isArray(customers)) {
+          nextPool = customers.filter((c: any) => c.inPool || c.isPool === 1).length;
+          setPoolCustomerCount(nextPool);
+        }
+        if (Array.isArray(invList)) {
+          nextLow = invList.filter((i: any) => i.isLowStock || i.stockQuantity <= (i.minStock || 5)).length;
+          setLowStockCount(nextLow);
+        }
+        if (Array.isArray(members)) {
+          nextMember = members.length;
+          setMemberCount(nextMember);
+        }
+        if (unread) {
+          nextUnread = Number((unread as any)?.unreadCount ?? (unread as any)?.count ?? 0);
+          setUnreadCount(nextUnread);
+        }
+        setCachedData("INDEX_KPIS", {
+          pendingCount: nextPending,
+          poolCustomerCount: nextPool,
+          lowStockCount: nextLow,
+          memberCount: nextMember,
+          unreadCount: nextUnread
+        });
+      } finally {
+        setLoading(false);
+        Taro.stopPullDownRefresh();
+      }
+    },
+    [hasFeature, lowStockCount, memberCount, pendingCount, poolCustomerCount, syncUserProfile, tasks.length, unreadCount]
+  );
+
+  const refreshDirectory = useCallback(async () => {
+    const session = sessionGeneration();
+    const current = ++directoryRequestRef.current;
+    if (directorySessionRef.current !== session || !getMobileToken()) {
+      setInstalled([]);
+      setModelMenus([]);
+      setDirectoryError("");
+      directorySessionRef.current = session;
+    }
+    if (!getMobileToken()) return;
+    const isCurrent = () => session === sessionGeneration() && current === directoryRequestRef.current;
+    const changes = await Promise.allSettled([
+      mobileApi.industryEntries().then((entries) => {
+        if (isCurrent()) setInstalled(entries || []);
+      }),
+      request<AppMenu[]>({ url: "/api/iam/menus/current", silent: true }).then((menus) => {
+        if (isCurrent()) {
+          setModelMenus(
+            (menus || []).filter(
+              (menu) => menu.visible && menu.status === "ENABLED" && /^\/dynamic\/[a-z0-9_]+$/.test(menu.routePath || "")
+            )
+          );
+        }
+      }),
+      mobileApi.me().then((user) => {
+        if (!isCurrent()) return;
+        setMobileUserRaw(user);
+        syncUserProfile();
+      })
+    ]);
+    if (isCurrent()) {
+      setDirectoryError(changes.some((c) => c.status === "rejected") ? "应用目录未完全更新，点此重试" : "");
+    }
+  }, [syncUserProfile]);
 
   useEffect(() => {
     if (bootstrapped && !token) {
-      nav.reLaunch("/pages/login/login");
+      void Taro.reLaunch({ url: "/pages/login/login" });
       return;
     }
-    if (token) void loadDashboard();
-  }, [bootstrapped, token, loadDashboard]);
+    if (token) {
+      void refreshDirectory();
+      void loadData();
+    }
+  }, [bootstrapped, token, loadData, refreshDirectory]);
 
   useDidShow(() => {
-    if (useAuthStore.getState().token) void loadDashboard();
+    if (getMobileToken()) {
+      void refreshDirectory();
+      void loadData(true);
+    }
   });
 
-  const shortcuts = [
-    { badge: "AI", label: "AI 助手", action: () => nav.to("/pages/ai/index") },
-    { badge: "批", label: "发起审批", action: () => nav.to("/pages/workflow/apply") },
-    { badge: "库", label: "ERP 库存", action: () => nav.to("/pages/erp/inventory") },
-    { badge: "讯", label: "消息通知", action: () => nav.to("/pages/notify/index") }
-  ];
+  usePullDownRefresh(() => {
+    void refreshDirectory();
+    void loadData(true);
+  });
+
+  const filteredHubApps = useMemo(() => {
+    const moduleFor: Record<string, string> = {
+      "ai-copilot": "integration",
+      "export-center": "file",
+      flow: "workflow",
+      "crm-pool": "crm",
+      "crm-visit": "crm",
+      "erp-stock": "erp",
+      "erp-scan": "erp",
+      "team-users": "iam",
+      "team-notify": "system"
+    };
+    const apps: Array<Record<string, any>> = [
+      ...ALL_HUB_APPS.filter((app) => !moduleFor[app.id] || hasFeature(moduleFor[app.id])),
+      ...installed.map((app) => ({
+        id: "industry-" + app.code,
+        category: "industry",
+        label: app.name,
+        icon: "box",
+        iconColor: "#2563eb",
+        iconClass: "icon-blue",
+        url: "/pages/industry/app?code=" + encodeURIComponent(app.code)
+      })),
+      ...modelMenus.map((menu) => ({
+        id: menu.routePath,
+        category: "industry",
+        label: menu.menuName,
+        icon: "box",
+        iconColor: "#2563eb",
+        iconClass: "icon-blue",
+        url: "/pages/dynamic/records?code=" + encodeURIComponent(menu.routePath!.slice(9))
+      }))
+    ];
+    if (activeAppCategory === "all") return apps;
+    return apps.filter((app) => app.category === activeAppCategory);
+  }, [activeAppCategory, hasFeature, installed, modelMenus]);
+
+  const categories = useMemo(
+    () =>
+      installed.length || modelMenus.length || directoryError
+        ? [...APP_CATEGORIES, { key: "industry", label: "行业应用" }]
+        : APP_CATEGORIES,
+    [directoryError, installed.length, modelMenus.length]
+  );
+
+  const navTo = (url: string) => {
+    const isTabBar = TAB_BAR_PAGES.some((tab) => url.startsWith(tab));
+    if (isTabBar) void Taro.switchTab({ url });
+    else void Taro.navigateTo({ url });
+  };
+
+  const handleScanCode = () => {
+    Taro.scanCode({
+      success: (res) => {
+        void Taro.showModal({
+          title: "扫码核验成功",
+          content: `条码内容: ${res.result}\n编码类型: ${res.scanType}`,
+          showCancel: false
+        });
+      },
+      fail: () => {
+        void Taro.showToast({ title: "未能读取条码", icon: "none" });
+      }
+    });
+  };
+
+  const handleAppItemClick = (app: Record<string, any>) => {
+    if (app.isScan) handleScanCode();
+    else if (app.url) navTo(app.url);
+  };
+
+  const openWorkbenchAgreeModal = (t: MobileWorkflowTask) => {
+    setSelectedTask(t);
+    setQuickComment("情况属实，同意办理");
+    setQuickModalVisible(true);
+  };
+
+  const submitQuickAgree = async () => {
+    if (!selectedTask) return;
+    setQuickSubmitting(true);
+    try {
+      await mobileApi.handleTask(selectedTask.id, "AGREE", quickComment.trim() || "移动工作台一键同意");
+      void Taro.showToast({ title: "已审批核准通过", icon: "success" });
+      setQuickModalVisible(false);
+      await loadData(true);
+    } catch (err: any) {
+      void Taro.showToast({ title: err?.message || "审批失败", icon: "none" });
+    } finally {
+      setQuickSubmitting(false);
+    }
+  };
 
   return (
-    <View className="m-page">
-      <MobileHeader
-        title={`你好，${user?.nickname || user?.username || "工作台"}`}
-        subtitle={`${user?.tenantName || user?.tenantCode || "平台空间"}`}
-        right={
-          <View className="m-btn m-btn-soft" onClick={() => nav.to("/pages/notify/index")}>
-            <Text>消息 {unreadCount > 0 ? `(${unreadCount})` : ""}</Text>
+    <View className="mobile-workbench">
+      <View className="workbench-header">
+        <View className="header-left">
+          <View className="tenant-pill" onClick={() => navTo("/pages/profile/profile")}>
+            <Text className="tenant-dot" />
+            <Text className="tenant-name">{currentTenantName || "企业空间"}</Text>
+            {currentTenantCode ? <Text className="tenant-code-badge">#{currentTenantCode}</Text> : null}
           </View>
-        }
-      />
-
-      <View className="m-container">
-        <View className="m-kpi-grid">
-          <View className="m-kpi-item" onClick={() => nav.switchTab("/pages/workflow/list")}>
-            <Text className="m-kpi-label">待我审批</Text>
-            <View className="m-kpi-val m-kpi-val-brand"><Text>{pendingCount}</Text></View>
-          </View>
-          <View className="m-kpi-item" onClick={() => nav.switchTab("/pages/crm/customers")}>
-            <Text className="m-kpi-label">CRM 客户总数</Text>
-            <View className="m-kpi-val m-kpi-val-success"><Text>{customerCount}</Text></View>
-          </View>
-          <View className="m-kpi-item" onClick={() => nav.to("/pages/erp/inventory")}>
-            <Text className="m-kpi-label">低库存预警</Text>
-            <View className="m-kpi-val m-kpi-val-warn"><Text>{lowStockCount}</Text></View>
-          </View>
-          <View className="m-kpi-item" onClick={() => nav.to("/pages/notify/index")}>
-            <Text className="m-kpi-label">未读站内信</Text>
-            <View className="m-kpi-val"><Text>{unreadCount}</Text></View>
+          <Text className="greeting-text">
+            {greetingPrefix}，{userName || "工作台"}
+          </Text>
+          <Text className="greeting-sub">{currentDateStr}</Text>
+        </View>
+        <View className="header-right" onClick={() => navTo("/pages/notify/index")}>
+          <View className="bell-btn">
+            <AppIcon name="bell" size={18} color="#38bdf8" />
+            {unreadCount > 0 && <Text className="bell-badge">{unreadCount}</Text>}
           </View>
         </View>
+      </View>
 
-        <View className="m-card m-col" style={{ gap: "10px" }}>
-          <Text style={{ fontWeight: 600, fontSize: "14px" }}>常用功能快捷入口</Text>
-          <View className="m-grid-4">
-            {shortcuts.map((s) => (
-              <View key={s.label} className="m-action-tile" onClick={s.action}>
-                <View className="m-action-badge"><Text>{s.badge}</Text></View>
-                <Text className="m-action-label">{s.label}</Text>
+      <View className="notice-bar" onClick={() => navTo("/pages/notify/index")}>
+        <Text className="notice-tag">公告</Text>
+        <Text className="notice-text">各业务模块平稳运行，待办审批请及时查阅办理</Text>
+        <AppIcon name="chevron-right" size={14} color="#64748b" />
+      </View>
+
+      {loading ? (
+        <View className="kpi-grid">
+          <AppSkeleton type="stats" />
+        </View>
+      ) : (
+        <View className="kpi-grid">
+          <View className="kpi-card bg-blue" onClick={() => navTo("/pages/workflow/list")}>
+            <Text className="kpi-num">{pendingCount}</Text>
+            <Text className="kpi-label">待我审批</Text>
+            <Text className="kpi-badge">待办</Text>
+          </View>
+          <View className="kpi-card bg-indigo" onClick={() => navTo("/pages/crm/customers")}>
+            <Text className="kpi-num">{poolCustomerCount}</Text>
+            <Text className="kpi-label">客户公海</Text>
+            <Text className="kpi-badge">商机</Text>
+          </View>
+          <View className="kpi-card bg-amber" onClick={() => navTo("/pages/erp/inventory")}>
+            <Text className="kpi-num">{lowStockCount}</Text>
+            <Text className="kpi-label">库存预警</Text>
+            <Text className="kpi-badge">物资</Text>
+          </View>
+          <View className="kpi-card bg-emerald" onClick={() => navTo("/pages/contact/index")}>
+            <Text className="kpi-num">{memberCount}</Text>
+            <Text className="kpi-label">在册员工</Text>
+            <Text className="kpi-badge">通讯录</Text>
+          </View>
+        </View>
+      )}
+
+      <View className="app-hub-section">
+        <View className="section-title-row">
+          <Text className="section-title">企业移动应用中心</Text>
+          <Text className="section-sub">全栈协同与移动办公</Text>
+        </View>
+
+        <ScrollView scrollX className="ios27-chip-scroll" showScrollbar={false}>
+          <View className="ios27-chip-group">
+            {categories.map((cat) => (
+              <View
+                key={cat.key}
+                className={`ios27-chip ${activeAppCategory === cat.key ? "is-active" : ""}`}
+                onClick={() => setActiveAppCategory(cat.key)}
+              >
+                <Text>{cat.label}</Text>
               </View>
             ))}
           </View>
+        </ScrollView>
+
+        {directoryError ? <Button onClick={() => void refreshDirectory()}>{directoryError}</Button> : null}
+
+        <View className="grid-box">
+          {filteredHubApps.map((app) => (
+            <View key={app.id} className="grid-item" onClick={() => handleAppItemClick(app)}>
+              <View className={`icon-circle ${app.iconClass}`}>
+                <AppIcon name={app.icon} size={22} color={app.iconColor} />
+              </View>
+              <Text className="grid-label">{app.label}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      <View className="recent-tasks-section">
+        <View className="section-title-row">
+          <Text className="section-title">待处理审批任务</Text>
+          <Text className="more-link" onClick={() => navTo("/pages/workflow/list")}>
+            查看全部 &gt;
+          </Text>
         </View>
 
-        {industryApps.length > 0 && (
-          <View className="m-card m-col" style={{ gap: "10px" }}>
-            <Text style={{ fontWeight: 600, fontSize: "14px" }}>已装配行业应用</Text>
-            {industryApps.map((app) => (
-              <View
-                key={app.code}
-                className="m-row"
-                style={{ padding: "8px 0", borderBottom: "1px solid #f1f5f9" }}
-                onClick={() => nav.to(`/pages/industry/app?code=${encodeURIComponent(app.code)}&name=${encodeURIComponent(app.name)}`)}
-              >
-                <View className="m-col" style={{ gap: "2px" }}>
-                  <Text style={{ fontWeight: 600 }}>{app.name}</Text>
-                  <Text className="m-subtitle">{app.code} · {app.kind}</Text>
+        {loading ? (
+          <AppSkeleton type="list" count={2} />
+        ) : tasks.length === 0 ? (
+          <View className="empty-box">
+            <AppIcon name="workflow" size={32} color="#64748b" />
+            <Text className="empty-text">当前暂无积压待办事项</Text>
+          </View>
+        ) : (
+          <View className="task-list">
+            {tasks.slice(0, 3).map((t) => (
+              <View key={t.id} className="task-item" onClick={() => navTo("/pages/workflow/list")}>
+                <View className="task-top">
+                  <Text className="task-no">{t.instanceNo || `#${t.id}`}</Text>
+                  <Text className="task-node">{t.nodeName || "审批节点"}</Text>
                 </View>
-                <Text className="m-tag m-tag-brand">进入</Text>
+                <Text className="task-title">{t.instanceTitle || t.title || t.processTitle}</Text>
+                <View className="task-foot">
+                  <Text className="task-initiator">发起人：{t.initiatorName || t.applicantName || "平台管理员"}</Text>
+                  <View className="task-inline-btns">
+                    <Button
+                      className="inline-btn is-agree"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openWorkbenchAgreeModal(t);
+                      }}
+                    >
+                      快速审批
+                    </Button>
+                  </View>
+                </View>
               </View>
             ))}
           </View>
         )}
-
-        <View className="m-card m-col" style={{ gap: "10px" }}>
-          <View className="m-row">
-            <Text style={{ fontWeight: 600, fontSize: "14px" }}>最新待办审批</Text>
-            <Text style={{ fontSize: "12px", color: "#1677ff" }} onClick={() => nav.switchTab("/pages/workflow/list")}>
-              查看全部
-            </Text>
-          </View>
-          {pendingList.length === 0 ? (
-            <View className="m-empty"><Text>当前暂无待处理的审批事项</Text></View>
-          ) : (
-            pendingList.map((item) => (
-              <View
-                key={item.id}
-                className="m-row"
-                style={{ padding: "8px 0", borderBottom: "1px solid #f1f5f9" }}
-                onClick={() => nav.switchTab("/pages/workflow/list")}
-              >
-                <View className="m-col" style={{ gap: "2px" }}>
-                  <Text style={{ fontWeight: 600 }}>{item.title || item.processTitle || `审批单 #${item.id}`}</Text>
-                  <Text className="m-subtitle">{item.nodeName || "审批节点"} · {item.applicantName || "申请人"}</Text>
-                </View>
-                <Text className="m-tag m-tag-warn">待审批</Text>
-              </View>
-            ))
-          )}
-        </View>
       </View>
+
+      <AppModal
+        visible={quickModalVisible}
+        title="工作台快捷审批"
+        confirmText="确认同意"
+        confirmType="success"
+        loading={quickSubmitting}
+        onClose={() => setQuickModalVisible(false)}
+        onCancel={() => setQuickModalVisible(false)}
+        onConfirm={() => void submitQuickAgree()}
+      >
+        {selectedTask && (
+          <View className="quick-modal-body">
+            <Text className="quick-hint">
+              正在核准单据：<Text className="text-bold">{selectedTask.instanceNo || `#${selectedTask.id}`}</Text>
+            </Text>
+            <Text className="quick-title">{selectedTask.instanceTitle || selectedTask.title}</Text>
+            <Textarea
+              value={quickComment}
+              className="quick-textarea"
+              placeholder="请输入审批同意意见批注 (如: 情况属实，同意办理)..."
+              onInput={(e) => setQuickComment(e.detail.value)}
+            />
+          </View>
+        )}
+      </AppModal>
     </View>
   );
 }
