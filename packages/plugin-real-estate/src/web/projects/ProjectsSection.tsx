@@ -1618,7 +1618,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
               }
             />
           ) : !projectListReady ? (
-            <p role="status" className="text-xs text-fg-muted">
+            <p role="status" className="sb-delayed-loading text-xs text-fg-muted">
               正在读取项目…
             </p>
           ) : (
@@ -1720,8 +1720,8 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
               {/* 项目总览列表 */}
               {projectViewMode === "LIST" || !selectedProject ? (
                 <>
-                  {loadingProjects ? (
-                    <div className="py-10 text-center text-xs text-fg-muted">正在加载项目列表…</div>
+                  {loadingProjects && filteredProjects.length === 0 ? (
+                    <div className="sb-delayed-loading py-10 text-center text-xs text-fg-muted">正在加载项目列表…</div>
                   ) : filteredProjects.length === 0 ? (
                     <EmptyState
                       title={searchKeyword || saleModeFilter ? "没有符合当前筛选条件的项目" : "项目台账暂无楼盘"}
@@ -2039,7 +2039,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
                           }
                         />
                       ) : loadingUnits ? (
-                        <div className="py-10 text-center text-xs text-fg-muted">正在读取房源销控…</div>
+                        <div className="sb-delayed-loading py-10 text-center text-xs text-fg-muted">正在读取房源销控…</div>
                       ) : !filteredUnits.length ? (
                         <EmptyState
                           title={
@@ -3372,7 +3372,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
                       ))}
                     </div>
                   ) : (
-                    <p className="my-1.5 text-fg-muted">正在读取交付资料…</p>
+                    <p className="sb-delayed-loading my-1.5 text-fg-muted">正在读取交付资料…</p>
                   )}
                 </div>
               )}

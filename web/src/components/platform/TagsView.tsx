@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeftToLine,
@@ -26,6 +26,12 @@ export interface TagsViewProps {
 export function TagsView({ onRefreshActiveView }: TagsViewProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  const smoothNavigate = useCallback(
+    (to: string) => {
+      startTransition(() => navigate(to));
+    },
+    [navigate]
+  );
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const { tabs, closeTab, closeOthers, closeLeft, closeRight, closeAll } = useTabsStore();
@@ -64,7 +70,7 @@ export function TagsView({ onRefreshActiveView }: TagsViewProps) {
         if (active && !active.affix) {
           e.preventDefault();
           const fallback = closeTab(active.path);
-          if (fallback) navigate(fallback.fullPath);
+          if (fallback) smoothNavigate(fallback.fullPath);
         }
       }
       if (e.key === "Escape") {
@@ -73,7 +79,7 @@ export function TagsView({ onRefreshActiveView }: TagsViewProps) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [closeTab, getActiveTab, navigate]);
+  }, [closeTab, getActiveTab, smoothNavigate]);
 
   // Dismiss context menu on outside click/scroll/resize
   useEffect(() => {
@@ -96,10 +102,10 @@ export function TagsView({ onRefreshActiveView }: TagsViewProps) {
       const wasActive = isActive(tab);
       const fallback = closeTab(tab.path);
       if (wasActive && fallback) {
-        navigate(fallback.fullPath);
+        smoothNavigate(fallback.fullPath);
       }
     },
-    [closeTab, isActive, navigate]
+    [closeTab, isActive, smoothNavigate]
   );
 
   const handleRefresh = useCallback(
@@ -108,12 +114,12 @@ export function TagsView({ onRefreshActiveView }: TagsViewProps) {
       setCtxMenu((prev) => ({ ...prev, open: false }));
       if (!tag) return;
       if (!isActive(tag)) {
-        navigate(tag.fullPath);
+        smoothNavigate(tag.fullPath);
       }
       onRefreshActiveView?.();
       window.dispatchEvent(new CustomEvent("sb-refresh-active-view"));
     },
-    [getActiveTab, isActive, navigate, onRefreshActiveView]
+    [getActiveTab, isActive, smoothNavigate, onRefreshActiveView]
   );
 
   const handleCloseOthers = useCallback(
@@ -122,9 +128,9 @@ export function TagsView({ onRefreshActiveView }: TagsViewProps) {
       setCtxMenu((prev) => ({ ...prev, open: false }));
       if (!tag) return;
       closeOthers(tag.path);
-      if (!isActive(tag)) navigate(tag.fullPath);
+      if (!isActive(tag)) smoothNavigate(tag.fullPath);
     },
-    [closeOthers, getActiveTab, isActive, navigate]
+    [closeOthers, getActiveTab, isActive, smoothNavigate]
   );
 
   const handleCloseLeft = useCallback(
@@ -133,9 +139,9 @@ export function TagsView({ onRefreshActiveView }: TagsViewProps) {
       setCtxMenu((prev) => ({ ...prev, open: false }));
       if (!tag) return;
       closeLeft(tag.path);
-      if (!isActive(tag)) navigate(tag.fullPath);
+      if (!isActive(tag)) smoothNavigate(tag.fullPath);
     },
-    [closeLeft, getActiveTab, isActive, navigate]
+    [closeLeft, getActiveTab, isActive, smoothNavigate]
   );
 
   const handleCloseRight = useCallback(
@@ -144,16 +150,16 @@ export function TagsView({ onRefreshActiveView }: TagsViewProps) {
       setCtxMenu((prev) => ({ ...prev, open: false }));
       if (!tag) return;
       closeRight(tag.path);
-      if (!isActive(tag)) navigate(tag.fullPath);
+      if (!isActive(tag)) smoothNavigate(tag.fullPath);
     },
-    [closeRight, getActiveTab, isActive, navigate]
+    [closeRight, getActiveTab, isActive, smoothNavigate]
   );
 
   const handleCloseAll = useCallback(() => {
     setCtxMenu((prev) => ({ ...prev, open: false }));
     closeAll();
-    navigate("/dashboard");
-  }, [closeAll, navigate]);
+    smoothNavigate("/dashboard");
+  }, [closeAll, smoothNavigate]);
 
   const openContextMenu = (tag: VisitedTab, e: React.MouseEvent) => {
     e.preventDefault();
@@ -187,7 +193,7 @@ export function TagsView({ onRefreshActiveView }: TagsViewProps) {
               data-active-tab={active ? "true" : "false"}
               title={`${tab.title}（右键更多操作 / 中键关闭 / Alt+W 关闭当前）`}
               onClick={() => {
-                if (!active) navigate(tab.fullPath);
+                if (!active) smoothNavigate(tab.fullPath);
               }}
               onAuxClick={(e) => {
                 if (e.button === 1 && !tab.affix) {

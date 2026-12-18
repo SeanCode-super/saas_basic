@@ -98,7 +98,7 @@ export function ReTradeQuotePicker({
     >
       <div className="flex flex-col gap-3 text-xs">
         {busy && !rows.length && (
-          <p role="status" className="text-fg-secondary">
+          <p role="status" className="sb-delayed-loading text-fg-secondary">
             正在读取可认购报价…
           </p>
         )}

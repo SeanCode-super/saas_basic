@@ -90,7 +90,7 @@ export function ReFollowUpHistory({ opportunityId, revision }: ReFollowUpHistory
           </span>
         )}
         {state.loading ? (
-          <span>正在读取跟进记录…</span>
+          <span className="sb-delayed-loading">正在读取跟进记录…</span>
         ) : state.error ? (
           <span role="alert" className="text-danger">
             {state.error}

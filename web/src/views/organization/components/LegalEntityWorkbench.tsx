@@ -1137,7 +1137,7 @@ export function LegalEntityWorkbench({ controller }: LegalEntityWorkbenchProps) 
           </div>
 
           <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-[340px]">
-            {isLoading ? (
+            {isLoading && filteredOrganizations.length === 0 ? (
               <div className="space-y-2.5">
                 {Array.from({ length: 4 }).map((_, idx) => (
                   <Skeleton key={idx} className="h-24 w-full rounded-xl" />
@@ -1405,7 +1405,7 @@ export function LegalEntityWorkbench({ controller }: LegalEntityWorkbenchProps) 
                       </Button>
                     </div>
 
-                    {isLoading ? (
+                    {isLoading && flatUnitRows.length === 0 ? (
                       <div className="space-y-2">
                         {Array.from({ length: 4 }).map((_, idx) => (
                           <Skeleton key={idx} className="h-10 w-full" />

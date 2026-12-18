@@ -815,7 +815,7 @@ export const ProjectCityOverview = forwardRef<ProjectCityOverviewHandle, Project
 
             <div className="finder-status">
               {busy ? (
-                <span role="status">正在读取楼盘…</span>
+                <span className="sb-delayed-loading" role="status">正在读取楼盘…</span>
               ) : ready && shown.length > 0 ? (
                 <button type="button" aria-expanded={listOpen} onClick={() => setListOpen((v) => !v)}>
                   <span>

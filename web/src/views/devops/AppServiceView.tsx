@@ -369,7 +369,7 @@ export default function AppServiceView() {
                   {selectedBuildId === b.id && (
                     <pre className="max-h-60 overflow-auto rounded-lg bg-slate-950 p-2.5 font-mono text-[11px] text-slate-200">
                       {buildLogsQ.isLoading
-                        ? "加载构建日志中..."
+                        ? ""
                         : (buildLogsQ.data ?? []).join("\n") || "暂无构建日志输出"}
                     </pre>
                   )}

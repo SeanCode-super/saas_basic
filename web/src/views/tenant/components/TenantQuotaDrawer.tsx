@@ -76,7 +76,7 @@ export function TenantQuotaDrawer({ tenant, onClose, onRequestUpgradePlan }: Ten
         ) : undefined
       }
     >
-      {quotaQuery.isLoading ? (
+      {quotaQuery.isLoading && !data ? (
         <div className="flex flex-col gap-3">
           <Skeleton className="h-20 w-full rounded-xl" />
           <Skeleton className="h-24 w-full rounded-xl" />

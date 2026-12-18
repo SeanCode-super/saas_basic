@@ -428,7 +428,11 @@ export function ReFeedAiHubPanel() {
                   {!roi?.channels?.length && (
                     <tr>
                       <td colSpan={isCompanyAdmin ? 7 : 6} className="py-8 text-center text-fg-muted">
-                        {loading ? "正在加载信息流 ROI 归因数据…" : "暂无在投计划数据"}
+                        {loading ? (
+                          <span className="sb-delayed-loading">正在加载信息流 ROI 归因数据…</span>
+                        ) : (
+                          "暂无在投计划数据"
+                        )}
                       </td>
                     </tr>
                   )}

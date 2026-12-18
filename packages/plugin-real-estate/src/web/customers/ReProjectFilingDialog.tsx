@@ -187,7 +187,7 @@ export function ReProjectFilingDialog({
     >
       <div className="flex flex-col gap-4 text-xs">
         {loading && filings.length === 0 && projects.length === 0 && (
-          <div className="py-6 text-center text-fg-muted">正在加载报备数据…</div>
+          <div className="sb-delayed-loading py-6 text-center text-fg-muted">正在加载报备数据…</div>
         )}
 
         {filings.length > 0 && (

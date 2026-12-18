@@ -121,7 +121,7 @@ export function ReExternalChannelsPanel() {
   return (
     <div className="flex flex-col gap-3">
       {loading && channels.length === 0 && (
-        <div className="py-8 text-center text-xs text-fg-muted">正在读取外部线索与企微推送配置…</div>
+        <div className="sb-delayed-loading py-8 text-center text-xs text-fg-muted">正在读取外部线索与企微推送配置…</div>
       )}
 
       {/* 1. 外部线索 Webhook 自动入公海 */}

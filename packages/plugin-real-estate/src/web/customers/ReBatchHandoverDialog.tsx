@@ -138,7 +138,7 @@ export function ReBatchHandoverDialog({ open, onOpenChange, teamUsers, onDone }:
           <div className="mt-1 border-t border-line pt-3">
             <h4 className="mb-2 text-[13.5px] font-semibold text-fg">历史交接审计台账</h4>
             {loadingLogs ? (
-              <div className="py-6 text-center text-fg-muted">正在读取历史交接台账…</div>
+              <div className="sb-delayed-loading py-6 text-center text-fg-muted">正在读取历史交接台账…</div>
             ) : (
               <div className="max-h-[220px] overflow-auto rounded-lg border border-line">
                 <table className="w-full border-collapse text-left text-xs">

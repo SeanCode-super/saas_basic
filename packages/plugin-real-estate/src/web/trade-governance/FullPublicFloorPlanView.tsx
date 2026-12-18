@@ -103,7 +103,7 @@ export function FullPublicFloorPlanView() {
     <main className="pfp-shell">
       <div className="pfp-container">
         {loading && (
-          <div className="pfp-card text-center text-sm text-slate-500">正在加载臻选户型信息...</div>
+          <div className="sb-delayed-loading pfp-card text-center text-sm text-slate-500">正在加载臻选户型信息...</div>
         )}
 
         {!loading && errorMsg && <InlineAlert tone="danger" title={errorMsg} />}

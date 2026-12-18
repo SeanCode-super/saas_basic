@@ -1948,7 +1948,7 @@ export function FinanceSection({ initialTab, initialMode }: FinanceSectionProps 
       >
         <div className="flex flex-col gap-3 text-xs">
           {readingDisputeSource ? (
-            <p role="status" className="text-fg-muted">
+            <p role="status" className="sb-delayed-loading text-fg-muted">
               正在读取原佣金明细…
             </p>
           ) : disputeSourceIssue ? (

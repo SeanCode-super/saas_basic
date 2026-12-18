@@ -433,7 +433,7 @@ export const CityProjectNearby = forwardRef<CityProjectNearbyHandle, CityProject
             </button>
           </div>
         ) : loading ? (
-          <div className="my-2 text-xs text-fg-muted" role="status">
+          <div className="sb-delayed-loading my-2 text-xs text-fg-muted" role="status">
             正在读取周边地点…
           </div>
         ) : !rows.length ? (

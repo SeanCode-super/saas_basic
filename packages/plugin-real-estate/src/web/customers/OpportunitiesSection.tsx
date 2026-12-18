@@ -1528,7 +1528,7 @@ export function OpportunitiesSection({
               <tbody>
                 {loading && rows.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-fg-muted">
+                    <td colSpan={6} className="sb-delayed-loading py-10 text-center text-fg-muted">
                       正在加载我的客户列表…
                     </td>
                   </tr>
@@ -1833,7 +1833,7 @@ export function OpportunitiesSection({
         title={`客户档案工作台 · ${detail?.title || ""}`}
       >
         {!detail ? (
-          <div className="py-12 text-center text-xs text-fg-muted">正在加载客户档案详情…</div>
+          <div className="sb-delayed-loading py-12 text-center text-xs text-fg-muted">正在加载客户档案详情…</div>
         ) : (
           <div className="flex flex-col gap-3">
             {detail.summaryRestricted && (

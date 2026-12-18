@@ -276,3 +276,48 @@ html.dark[data-preset="navy"] {
   background: var(--brand) !important;
   height: 2px !important;
 }
+
+/* Threshold-delayed loading reveal: invisible for fast loads (<260ms), fades in smoothly only when slow */
+@keyframes sb-delayed-reveal {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes sb-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes sb-progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.sb-delayed-loading {
+  opacity: 0;
+  animation: sb-delayed-reveal 180ms ease-out 260ms forwards;
+}
+
+.sb-skeleton {
+  opacity: 0;
+  animation:
+    sb-delayed-reveal 180ms ease-out 260ms forwards,
+    sb-skeleton-pulse 1.8s cubic-bezier(0.4, 0, 0.6, 1) 440ms infinite;
+}
+
+.sb-table-progress-bar {
+  animation: sb-progress-slide 1.15s ease-in-out infinite;
+}

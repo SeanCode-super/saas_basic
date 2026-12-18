@@ -428,7 +428,7 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
             )}
           </div>
         ) : (
-          <div className="py-8 text-center text-xs text-fg-muted">正在加载字段变更快照...</div>
+          <div className="sb-delayed-loading py-8 text-center text-xs text-fg-muted">正在加载字段变更快照...</div>
         )}
       </WorkspaceDrawer>
 

@@ -479,7 +479,7 @@ export const CityProjectDetails = forwardRef<CityProjectDetailsHandle, CityProje
           )}
 
           {tab !== "inventory" && tab !== "floorplans" && loading && (
-            <div className="py-3 text-xs text-fg-muted" role="status">
+            <div className="sb-delayed-loading py-3 text-xs text-fg-muted" role="status">
               正在读取楼盘资料…
             </div>
           )}

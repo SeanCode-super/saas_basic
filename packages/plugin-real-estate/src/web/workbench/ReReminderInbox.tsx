@@ -512,7 +512,7 @@ export function ReReminderInbox({
             {/* 消息提醒列表 */}
             {entries.length === 0 && filteredBizItems.length === 0 ? (
               <div className="re-inbox-empty" role="status">
-                <span>
+                <span className={busy ? "sb-delayed-loading" : undefined}>
                   {busy
                     ? "正在读取提醒…"
                     : recordId

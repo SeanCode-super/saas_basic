@@ -14,7 +14,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { cn } from "../utils/cn";
 import { Button } from "./Button";
 import { Input } from "./Input";
-import { EmptyState, Skeleton } from "./Feedback";
+import { EmptyState, Skeleton, useDeferredLoading } from "./Feedback";
 
 export interface ProDataTableProps<TData> {
   tableId?: string;
@@ -96,6 +96,8 @@ export function ProDataTable<TData>({
   });
 
   const rows = table.getRowModel().rows;
+  const showEmptySkeleton = useDeferredLoading(loading && rows.length === 0, 260);
+  const showRefreshBar = useDeferredLoading(loading && rows.length > 0, 320);
   const pageCount = isServerPaginated
     ? Math.max(1, Math.ceil((total ?? 0) / pageSize))
     : Math.max(1, table.getPageCount());
@@ -168,7 +170,12 @@ export function ProDataTable<TData>({
         </div>
       )}
 
-      <div className="w-full overflow-x-auto rounded-xl border border-line bg-surface">
+      <div className="relative w-full overflow-x-auto rounded-xl border border-line bg-surface">
+        {showRefreshBar && (
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] overflow-hidden bg-brand/10">
+            <div className="sb-table-progress-bar h-full w-1/3 rounded-full bg-brand/70" />
+          </div>
+        )}
         <table className="w-full border-collapse text-left text-[13px]">
           <thead>
             {table.getHeaderGroups().map((headerGroup) => (
@@ -220,16 +227,22 @@ export function ProDataTable<TData>({
             ))}
           </thead>
           <tbody className="divide-y divide-line-subtle">
-            {loading ? (
-              Array.from({ length: 5 }).map((_, idx) => (
-                <tr key={idx}>
-                  {table.getVisibleLeafColumns().map((col) => (
-                    <td key={col.id} className="px-3.5 py-3">
-                      <Skeleton className="h-4 w-full max-w-[160px]" />
-                    </td>
-                  ))}
+            {rows.length === 0 && loading ? (
+              showEmptySkeleton ? (
+                Array.from({ length: 5 }).map((_, idx) => (
+                  <tr key={idx}>
+                    {table.getVisibleLeafColumns().map((col) => (
+                      <td key={col.id} className="px-3.5 py-3">
+                        <Skeleton className="h-4 w-full max-w-[160px]" />
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              ) : (
+                <tr aria-busy="true">
+                  <td colSpan={table.getVisibleLeafColumns().length} className="h-40" />
                 </tr>
-              ))
+              )
             ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={table.getVisibleLeafColumns().length} className="p-0">

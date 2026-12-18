@@ -386,8 +386,8 @@ export function ReProjectFloorPlans({
         </div>
       </div>
 
-      {loading ? (
-        <div className="py-10 text-center text-xs text-fg-muted">正在加载户型图库…</div>
+      {loading && filteredItems.length === 0 ? (
+        <div className="sb-delayed-loading py-10 text-center text-xs text-fg-muted">正在加载户型图库…</div>
       ) : filteredItems.length === 0 ? (
         <EmptyState
           title="该项目暂未录入户型图"

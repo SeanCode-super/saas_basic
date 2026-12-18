@@ -724,7 +724,7 @@ export function MatchSection({
                 {!candPager.pagedRows.length ? (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-xs text-fg-muted">
-                      {loading ? "正在匹配实时在售房源..." : "暂无符合条件的候选房源"}
+                      {loading ? <span className="sb-delayed-loading">正在匹配实时在售房源...</span> : "暂无符合条件的候选房源"}
                     </td>
                   </tr>
                 ) : (

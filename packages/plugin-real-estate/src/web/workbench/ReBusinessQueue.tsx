@@ -466,7 +466,6 @@ export const ReBusinessQueue = forwardRef<ReBusinessQueueRef, ReBusinessQueuePro
         const request = ++revisionRef.current;
         setLoading(true);
         setError("");
-        setRows([]);
         try {
           const detailId = !embedded || handle === key ? recordId : undefined;
           const data = await workPageRows(key, {
@@ -500,7 +499,12 @@ export const ReBusinessQueue = forwardRef<ReBusinessQueueRef, ReBusinessQueuePro
 
     useImperativeHandle(ref, () => ({ reload: () => load() }), [load]);
 
+    const lastKeyRef = useRef(key);
     useEffect(() => {
+      if (lastKeyRef.current !== key) {
+        lastKeyRef.current = key;
+        setRows([]);
+      }
       setPageNo(1);
       setSortState(null);
       void load(1, pageSize);
@@ -1076,9 +1080,9 @@ export const ReBusinessQueue = forwardRef<ReBusinessQueueRef, ReBusinessQueuePro
                   </tr>
                 </thead>
                 <tbody>
-                  {loading ? (
+                  {loading && sortedRows.length === 0 ? (
                     <tr>
-                      <td colSpan={columns.length + (ACTION_PAGES.has(key) ? 1 : 0)} className="py-10 text-center text-fg-muted">
+                      <td colSpan={columns.length + (ACTION_PAGES.has(key) ? 1 : 0)} className="sb-delayed-loading py-10 text-center text-fg-muted">
                         正在读取台账…
                       </td>
                     </tr>

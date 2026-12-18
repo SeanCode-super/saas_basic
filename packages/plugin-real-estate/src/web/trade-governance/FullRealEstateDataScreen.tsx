@@ -836,7 +836,7 @@ export function FullRealEstateDataScreen() {
         <div className="re-screen-body">
           {loading && (
             <div
-              className="re-screen-loading-mask"
+              className="sb-delayed-loading re-screen-loading-mask"
               style={{ background: darkMode ? "rgba(6, 11, 22, 0.72)" : "rgba(244, 247, 251, 0.72)" }}
             >
               正在加载大屏实时数据...

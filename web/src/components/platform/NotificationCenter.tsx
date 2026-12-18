@@ -176,8 +176,8 @@ export function NotificationCenter() {
 
         {/* List */}
         <div className="max-h-[360px] divide-y divide-line-subtle overflow-y-auto">
-          {listQuery.isLoading ? (
-            <div className="py-10 text-center text-xs text-fg-muted">加载消息中...</div>
+          {listQuery.isLoading && filteredItems.length === 0 ? (
+            <div className="sb-delayed-loading py-10 text-center text-xs text-fg-muted">加载消息中...</div>
           ) : filteredItems.length === 0 ? (
             <div className="flex flex-col items-center gap-1.5 py-10 text-center text-xs text-fg-muted">
               <CircleCheck className="h-6 w-6 text-emerald-500/80" />

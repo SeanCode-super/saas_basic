@@ -228,7 +228,7 @@ export function ProjectFilingCenter() {
           <tbody>
             {loading && rows.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-10 text-center text-fg-muted">
+                <td colSpan={6} className="sb-delayed-loading py-10 text-center text-fg-muted">
                   正在加载报备台账…
                 </td>
               </tr>

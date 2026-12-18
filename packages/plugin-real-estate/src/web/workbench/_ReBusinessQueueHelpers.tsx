@@ -366,7 +366,7 @@ export function ReGovernanceSettings({ section }: { section: string }) {
   };
 
   if (loading) {
-    return <div className="mb-4 text-xs text-fg-muted">正在读取租户配置…</div>;
+    return <div className="sb-delayed-loading mb-4 text-xs text-fg-muted">正在读取租户配置…</div>;
   }
 
   if (error) {

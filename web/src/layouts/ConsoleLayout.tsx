@@ -1,4 +1,4 @@
-import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -308,7 +308,8 @@ export function ConsoleLayout() {
       const target =
         item.path && item.menuType !== "DIR" && item.menuType !== "DIRECTORY" ? item : firstMenuPage(item);
       if (target?.path) {
-        navigate(buildNavLink(target));
+        const nextUrl = buildNavLink(target);
+        startTransition(() => navigate(nextUrl));
       }
     },
     [navigate]
@@ -772,7 +773,7 @@ export function ConsoleLayout() {
           <div className="console-rail__border-b flex h-13 shrink-0 items-center justify-between gap-2 border-b border-line-subtle px-3">
             <button
               type="button"
-              onClick={() => (sidebarCollapsed ? toggleSidebar() : navigate("/dashboard"))}
+              onClick={() => (sidebarCollapsed ? toggleSidebar() : startTransition(() => navigate("/dashboard")))}
               title={sidebarCollapsed ? "点击展开左侧主导航" : "返回控制台首页"}
               className="flex min-w-0 items-center gap-2 text-left cursor-pointer"
             >
@@ -850,8 +851,13 @@ export function ConsoleLayout() {
               displayedGroups.map((group) => renderSideCluster(group))
             )}
 
-            {(menusLoading || menusError) && (
-              <div className="mt-2 flex items-center justify-between rounded-lg bg-surface-subtle px-2.5 py-1.5 text-[11px] text-fg-muted">
+            {((menusLoading && navigation.length === 0) || menusError) && (
+              <div
+                className={cn(
+                  "mt-2 flex items-center justify-between rounded-lg bg-surface-subtle px-2.5 py-1.5 text-[11px] text-fg-muted",
+                  menusLoading && !menusError && "sb-delayed-loading"
+                )}
+              >
                 <span>{menusLoading ? "导航加载中..." : "导航加载失败"}</span>
                 <button
                   type="button"
@@ -937,7 +943,7 @@ export function ConsoleLayout() {
             ) : (
               <button
                 type="button"
-                onClick={() => navigate("/dashboard")}
+                onClick={() => startTransition(() => navigate("/dashboard"))}
                 className="flex shrink-0 items-center gap-2 cursor-pointer"
               >
                 <TianshuLogo size={24} showText theme={isDark ? "dark" : "light"} />
@@ -1192,7 +1198,7 @@ export function ConsoleLayout() {
                 <DropdownMenuLabel>
                   {currentUser?.nickname || currentUser?.username} ({currentUser?.tenantCode || "platform"})
                 </DropdownMenuLabel>
-                <DropdownMenuItem onClick={() => navigate("/profile")}>
+                <DropdownMenuItem onClick={() => startTransition(() => navigate("/profile"))}>
                   <UserIcon className="h-3.5 w-3.5" />
                   个人设置与安全中心
                 </DropdownMenuItem>
@@ -1217,7 +1223,7 @@ export function ConsoleLayout() {
 
         {/* Main Workspace Canvas */}
         <main className="flex-1 overflow-y-auto px-5 py-4">
-          <ErrorBoundary key={`${location.pathname}:${viewRefreshKey}`}>
+          <ErrorBoundary resetKey={`${location.pathname}:${viewRefreshKey}`}>
             <Suspense
               fallback={
                 <div className="mx-auto max-w-[1680px] flex flex-col gap-4">

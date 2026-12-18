@@ -148,7 +148,7 @@ export function ReVoucherSources({ batch }: ReVoucherSourcesProps) {
               {!rows.length ? (
                 <tr>
                   <td colSpan={4} className="py-8 text-center text-xs text-fg-muted">
-                    {loading ? "正在读取来源单据..." : failed ? "来源单据暂未显示" : "该批次没有来源单据"}
+                    {loading ? <span className="sb-delayed-loading">正在读取来源单据...</span> : failed ? "来源单据暂未显示" : "该批次没有来源单据"}
                   </td>
                 </tr>
               ) : (

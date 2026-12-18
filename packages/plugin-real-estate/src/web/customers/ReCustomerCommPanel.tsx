@@ -299,7 +299,7 @@ export function ReCustomerCommPanel({ opportunityId, customerName, onSynced }: R
       </div>
 
       {loading && !timeline && (
-        <div className="py-10 text-center text-xs text-fg-muted">正在加载客户通话与微信留痕…</div>
+        <div className="sb-delayed-loading py-10 text-center text-xs text-fg-muted">正在加载客户通话与微信留痕…</div>
       )}
 
       {/* 视图 0：多阶段录音综合研判 */}

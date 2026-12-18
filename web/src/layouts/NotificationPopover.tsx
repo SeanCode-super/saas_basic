@@ -95,8 +95,8 @@ export function NotificationPopover() {
           </div>
 
           <div className="max-h-[360px] divide-y divide-line-subtle overflow-y-auto">
-            {listQuery.isLoading ? (
-              <div className="py-10 text-center text-xs text-fg-muted">加载消息中...</div>
+            {listQuery.isLoading && items.length === 0 ? (
+              <div className="sb-delayed-loading py-10 text-center text-xs text-fg-muted">加载消息中...</div>
             ) : items.length === 0 ? (
               <div className="py-10 text-center text-xs text-fg-muted">暂无消息通知</div>
             ) : (

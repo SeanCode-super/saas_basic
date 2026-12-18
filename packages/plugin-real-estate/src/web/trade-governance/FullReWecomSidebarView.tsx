@@ -277,7 +277,7 @@ export function FullReWecomSidebarView() {
                 />
               </div>
               {fpLoading ? (
-                <div className="sb-empty">正在加载户型...</div>
+                <div className="sb-delayed-loading sb-empty">正在加载户型...</div>
               ) : floorPlans.length === 0 ? (
                 <div className="sb-empty">该项目暂无维护户型图</div>
               ) : (

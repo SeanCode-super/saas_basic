@@ -15,9 +15,11 @@ export function EstateHomeTasks({ enabledPaths }: EstateHomeTasksProps) {
   const pathSet = useMemo(() => new Set(enabledPaths ?? []), [enabledPaths]);
 
   const load = useCallback(async () => {
-    setRows([]);
     setIssue("");
-    if (enabledPaths && pathSet.size === 0) return;
+    if (enabledPaths && pathSet.size === 0) {
+      setRows([]);
+      return;
+    }
     try {
       const { data } = await http.get<{ data: HomeTask[] }>("/real-estate/home/tasks");
       const raw = Array.isArray(data?.data) ? data.data : [];

@@ -196,7 +196,7 @@ export function TenantAppAuthDrawer({ tenant, onClose }: TenantAppAuthDrawerProp
             />
           </div>
 
-          {catalogQuery.isLoading ? (
+          {catalogQuery.isLoading && filteredItems.length === 0 ? (
             <div className="flex flex-col gap-2.5">
               <Skeleton className="h-20 w-full rounded-xl" />
               <Skeleton className="h-20 w-full rounded-xl" />

@@ -4,7 +4,26 @@ import { cn } from "../utils/cn";
 import { Button } from "./Button";
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-md bg-line-subtle", className)} />;
+  return <div className={cn("sb-skeleton rounded-md bg-line-subtle", className)} />;
+}
+
+/**
+ * Delays showing a loading indicator by `delayMs` so fast fetches (<260ms)
+ * render cleanly with zero skeleton/spinner flash.
+ */
+export function useDeferredLoading(loading: boolean, delayMs = 260): boolean {
+  const [visible, setVisible] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!loading) {
+      setVisible(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setVisible(true), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [loading, delayMs]);
+
+  return loading && visible;
 }
 
 export interface EmptyStateProps {
@@ -37,6 +56,8 @@ export function EmptyState({
 interface ErrorBoundaryProps {
   children: React.ReactNode;
   fallbackTitle?: string;
+  /** When this key changes, any captured error is cleared without unmounting children. */
+  resetKey?: string | number;
 }
 
 interface ErrorBoundaryState {
@@ -52,6 +73,12 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return { hasError: true, message: error?.message || "页面渲染异常" };
+  }
+
+  componentDidUpdate(prevProps: ErrorBoundaryProps) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false, message: "" });
+    }
   }
 
   render() {

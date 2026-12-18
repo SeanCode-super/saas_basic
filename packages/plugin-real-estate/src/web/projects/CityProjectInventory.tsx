@@ -391,7 +391,7 @@ export const CityProjectInventory = forwardRef<CityProjectInventoryHandle, CityP
             )}
           </p>
         ) : !roomsReady ? (
-          <p role="status" className="my-2 text-xs text-fg-muted">
+          <p role="status" className="sb-delayed-loading my-2 text-xs text-fg-muted">
             正在读取房源…
           </p>
         ) : page ? (

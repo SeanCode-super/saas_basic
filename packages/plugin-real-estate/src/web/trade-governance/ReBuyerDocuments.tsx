@@ -503,7 +503,7 @@ export function ReBuyerDocuments({ orderId }: ReBuyerDocumentsProps) {
               {panel.canManage ? "请先在成交单登记买受人。" : "没有授权给你的买受人材料。"}
             </p>
           ) : busy ? (
-            <p className="text-fg-muted">正在读取材料…</p>
+            <p className="sb-delayed-loading text-fg-muted">正在读取材料…</p>
           ) : null}
         </div>
       </ModalDialog>

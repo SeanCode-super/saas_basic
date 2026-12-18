@@ -387,7 +387,7 @@ export function LeadDispatchCenter() {
             <tbody>
               {loading && pagedDispatchItems.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-fg-muted">
+                  <td colSpan={6} className="sb-delayed-loading py-10 text-center text-fg-muted">
                     正在加载客资下发台账…
                   </td>
                 </tr>
@@ -749,8 +749,8 @@ export function LeadDispatchCenter() {
 
             <div>
               <h4 className="mb-2.5 text-sm font-semibold text-fg">下发与改派流转记录</h4>
-              {historyLoading ? (
-                <div className="py-6 text-center text-xs text-fg-muted">正在加载流转记录…</div>
+              {historyLoading && !historyList.length ? (
+                <div className="sb-delayed-loading py-6 text-center text-xs text-fg-muted">正在加载流转记录…</div>
               ) : !historyList.length ? (
                 <EmptyState title="暂无流转流水记录" className="py-6" />
               ) : (
