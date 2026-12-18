@@ -14,6 +14,8 @@ export type IamTabKey =
   | "menus"
   | "permissions"
   | "data-scope"
+  | "matrix"
+  | "inspector"
   | "security";
 
 export type SecuritySubTab = "baseline" | "login" | "password";
@@ -61,6 +63,20 @@ export const IAM_TABS: IamTabMeta[] = [
     description: "配置行级数据访问边界规则、标准模板与 AST SQL 改写预览",
     canonicalPath: "/iam/data-scope",
     permission: "iam:data-scope:query"
+  },
+  {
+    key: "matrix",
+    label: "权限矩阵",
+    description: "角色 × 功能域全景交叉授权视图与数据范围总览",
+    canonicalPath: "/iam?tab=matrix",
+    permission: "iam:role:query"
+  },
+  {
+    key: "inspector",
+    label: "权限诊断",
+    description: "账号有效权限透视仪与 RBAC + 数据权限 SQL 仿真器",
+    canonicalPath: "/iam?tab=inspector",
+    permission: "iam:user:query"
   },
   {
     key: "security",
@@ -111,6 +127,8 @@ const TAB_ALIAS_MAP: Record<string, { tab: IamTabKey; securitySubTab?: SecurityS
   "data-scope": { tab: "data-scope" },
   "data-scopes": { tab: "data-scope" },
   datascopes: { tab: "data-scope" },
+  matrix: { tab: "matrix" },
+  inspector: { tab: "inspector" },
   security: { tab: "security", securitySubTab: "baseline" },
   "login-policy": { tab: "security", securitySubTab: "login" },
   loginpolicies: { tab: "security", securitySubTab: "login" },

@@ -8,6 +8,8 @@ import { IamMenusSection } from "./sections/IamMenusSection";
 import { IamPermissionsSection } from "./sections/IamPermissionsSection";
 import { IamDataScopeSection } from "./sections/IamDataScopeSection";
 import { IamSecuritySection } from "./sections/IamSecuritySection";
+import { IamPermissionInspector } from "./components/IamPermissionInspector";
+import { IamPermissionMatrix } from "./components/IamPermissionMatrix";
 
 export interface IamViewProps {
   defaultTab?: IamTabKey;
@@ -53,6 +55,8 @@ export default function IamView({ defaultTab, defaultSecuritySubTab }: IamViewPr
       {resolved.tab === "menus" && <IamMenusSection />}
       {resolved.tab === "permissions" && <IamPermissionsSection />}
       {resolved.tab === "data-scope" && <IamDataScopeSection />}
+      {resolved.tab === "matrix" && <IamPermissionMatrix onSelectRole={() => navigate("/iam/role")} />}
+      {resolved.tab === "inspector" && <IamPermissionInspector />}
       {resolved.tab === "security" && <IamSecuritySection defaultSubTab={resolved.securitySubTab} />}
     </ControlSurface>
   );
