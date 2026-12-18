@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
@@ -41,6 +41,9 @@ export function SchedulerView({ initialTab = "overview" }: { initialTab?: Schedu
   const qc = useQueryClient();
   const tenantId = useAuthStore((s) => s.currentUser?.tenantId ?? 1);
   const [tab, setTab] = useState<SchedulerTabKey>(initialTab);
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
   const [jobModalOpen, setJobModalOpen] = useState(false);
   const [editingJob, setEditingJob] = useState<SchedulerJobRow | null>(null);

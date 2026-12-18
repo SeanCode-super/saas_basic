@@ -70,6 +70,19 @@ function AuthShellGate({ children }: { children: ReactNode }) {
     }
   }, [bootstrapped, token, menusBootstrapped, bootstrapMenus]);
 
+  const isTenantRouteBlocked =
+    bootstrapped &&
+    Boolean(token) &&
+    menusBootstrapped &&
+    !isPlatformTenant() &&
+    (location.pathname === "/tenant" || location.pathname.startsWith("/tenant/"));
+
+  useEffect(() => {
+    if (isTenantRouteBlocked) {
+      toast.warning("当前企业空间无权访问平台运营中心");
+    }
+  }, [isTenantRouteBlocked]);
+
   if (!bootstrapped || (token && !menusBootstrapped)) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-canvas">
@@ -91,8 +104,7 @@ function AuthShellGate({ children }: { children: ReactNode }) {
     return <Navigate to={qs ? `/login?${qs}` : "/login"} replace />;
   }
 
-  if (!isPlatformTenant() && (location.pathname === "/tenant" || location.pathname.startsWith("/tenant/"))) {
-    toast.warning("当前企业空间无权访问平台运营中心");
+  if (isTenantRouteBlocked) {
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -198,6 +210,14 @@ export function AppRouter() {
         <Route path="industry/register" element={<RegisterIndustry />} />
         <Route path="industry/:appCode" element={<IndustryApplication />} />
 
+        {/* Console-layout plugin routes (matched before DB dynamic fallbacks) */}
+        {pluginRoutes
+          .filter((r) => r.layout !== "blank")
+          .map((r) => {
+            const Comp = r.component;
+            return <Route key={r.path} path={r.path.replace(/^\/+/, "")} element={<Comp />} />;
+          })}
+
         {/* Dynamic DB-driven menu routes */}
         {dynamicRoutes.map(({ path, Component }) =>
           Component ? (
@@ -209,14 +229,6 @@ export function AppRouter() {
             <Route key={`${path}/*`} path={`${path}/*`} element={<Component />} />
           ) : null
         )}
-
-        {/* Console-layout plugin routes */}
-        {pluginRoutes
-          .filter((r) => r.layout !== "blank")
-          .map((r) => {
-            const Comp = r.component;
-            return <Route key={r.path} path={r.path.replace(/^\/+/, "")} element={<Comp />} />;
-          })}
 
         <Route path="*" element={<NotFoundView />} />
       </Route>

@@ -63,6 +63,7 @@ import {
   WorkspaceDrawer,
   cn
 } from "@saas-basics/ui";
+import { useThemeStore } from "@/stores/theme";
 import {
   autoLayoutGraph,
   buildStyledEdge,
@@ -149,7 +150,7 @@ const ApproverFlowNode = memo(function ApproverFlowNode({ data, selected }: Node
           <UserCheck className="h-3.5 w-3.5" />
           审批节点
         </span>
-        <span className="rounded-full border border-brand-border bg-surface px-2 py-0.2 text-[10.5px] font-medium text-brand-text">
+        <span className="rounded-full border border-brand-border bg-surface px-2 py-0.5 text-[10.5px] font-medium text-brand-text">
           {modeLabel}
         </span>
       </div>
@@ -324,6 +325,7 @@ function FlowCanvasPane({
   onAutoLayout
 }: FlowCanvasPaneProps) {
   const { fitView } = useReactFlow();
+  const isDark = useThemeStore((s) => s.isDark);
 
   const handleFitView = useCallback(() => {
     window.requestAnimationFrame(() => {
@@ -341,6 +343,7 @@ function FlowCanvasPane({
   return (
     <div className="relative h-full w-full min-h-[520px] flex-1 bg-canvas">
       <ReactFlow<WorkflowFlowNode, WorkflowFlowEdge>
+        colorMode={isDark ? "dark" : "light"}
         nodes={nodes}
         edges={edges}
         nodeTypes={NODE_TYPES}
@@ -468,6 +471,7 @@ export function WorkflowDesignerDrawer({
 
   const [formFields, setFormFields] = useState<FormFieldConfig[]>([]);
   const [selectedFieldIdx, setSelectedFieldIdx] = useState<number>(0);
+  const [optionsDraft, setOptionsDraft] = useState<string>("");
 
   // Load IAM Roles & Users for assignee dropdowns via TanStack Query
   const rolesQuery = useQuery({
@@ -522,6 +526,7 @@ export function WorkflowDesignerDrawer({
       const defaultFields = createDefaultFormFields();
       setFormFields(defaultFields);
       setSelectedFieldIdx(0);
+      setOptionsDraft((defaultFields[0]?.options ?? []).join("\n"));
       const graph = flowTreeToGraph(createDefaultFlowTree());
       setNodes(graph.nodes);
       setEdges(graph.edges);
@@ -542,6 +547,7 @@ export function WorkflowDesignerDrawer({
     const parsedFields = parseFormSchema(definition.formSchemaJson);
     setFormFields(parsedFields);
     setSelectedFieldIdx(parsedFields.length > 0 ? 0 : -1);
+    setOptionsDraft((parsedFields[0]?.options ?? []).join("\n"));
 
     const parsedTree = parseFlowNodes(definition.flowNodesJson);
     const graph = flowTreeToGraph(parsedTree);
@@ -861,6 +867,16 @@ export function WorkflowDesignerDrawer({
   // ----------------------------------------------------------------------------
 
   const selectedField = selectedFieldIdx >= 0 ? formFields[selectedFieldIdx] ?? null : null;
+  const selectedFieldKey = selectedField
+    ? `${selectedFieldIdx}:${selectedField.fieldCode}:${selectedField.fieldType}:${formFields.length}`
+    : "";
+
+  useEffect(() => {
+    if (!open) return;
+    setOptionsDraft((selectedField?.options ?? []).join("\n"));
+    // Sync raw draft only when switching fields or field structure, never on every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, definition, selectedFieldKey]);
 
   const addFormField = () => {
     const idx = formFields.length + 1;
@@ -1701,13 +1717,31 @@ export function WorkflowDesignerDrawer({
                       </label>
                       <Textarea
                         rows={3}
-                        value={(selectedField.options ?? []).join("\n")}
+                        value={optionsDraft}
                         onChange={(e) => {
-                          const opts = e.target.value
-                            .split(/[\n,]+/)
-                            .map((s) => s.trim())
-                            .filter(Boolean);
+                          const raw = e.target.value;
+                          setOptionsDraft(raw);
+                          const opts = Array.from(
+                            new Set(
+                              raw
+                                .split(/[\n,]+/)
+                                .map((s) => s.trim())
+                                .filter(Boolean)
+                            )
+                          );
                           updateFormField(selectedFieldIdx, { options: opts });
+                        }}
+                        onBlur={() => {
+                          const opts = Array.from(
+                            new Set(
+                              optionsDraft
+                                .split(/[\n,]+/)
+                                .map((s) => s.trim())
+                                .filter(Boolean)
+                            )
+                          );
+                          updateFormField(selectedFieldIdx, { options: opts });
+                          setOptionsDraft(opts.join("\n"));
                         }}
                         placeholder={"年假\n事假\n病假\n调休"}
                       />
@@ -1757,15 +1791,22 @@ export function WorkflowDesignerDrawer({
                             placeholder={field.placeholder || `请填写${field.fieldName}`}
                           />
                         ) : field.fieldType === "SELECT" ? (
-                          <Select
-                            disabled
-                            options={
-                              (field.options ?? []).length > 0
-                                ? (field.options ?? []).map((opt) => ({ value: opt, label: opt }))
-                                : [{ value: "__placeholder", label: "请在左侧配置下拉选项" }]
-                            }
-                            placeholder={field.placeholder || `请选择${field.fieldName}`}
-                          />
+                          (() => {
+                            const dedupedOptions = Array.from(
+                              new Set((field.options ?? []).map((opt) => opt.trim()).filter(Boolean))
+                            );
+                            return (
+                              <Select
+                                disabled
+                                options={
+                                  dedupedOptions.length > 0
+                                    ? dedupedOptions.map((opt) => ({ value: opt, label: opt }))
+                                    : [{ value: "__placeholder", label: "请在左侧配置下拉选项" }]
+                                }
+                                placeholder={field.placeholder || `请选择${field.fieldName}`}
+                              />
+                            );
+                          })()
                         ) : field.fieldType === "DATE" ? (
                           <Input type="date" disabled />
                         ) : field.fieldType === "NUMBER" ? (

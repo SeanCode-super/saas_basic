@@ -113,7 +113,7 @@ export function NavigationAtlasDialog({
                         key={item.id}
                         className={cn(
                           "rounded-xl border border-line bg-surface p-3 transition-colors",
-                          active && "border-brand-border shadow-[inset_3px_0_0_var(--color-brand,#1677ff)]"
+                          active && "border-brand-border shadow-[inset_3px_0_0_var(--brand,#1677ff)]"
                         )}
                       >
                         <button

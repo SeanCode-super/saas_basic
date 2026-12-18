@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   fetchJvmInfo,
@@ -22,6 +22,9 @@ export type SystemTabKey = "overview" | "registry" | "locale" | "sequence" | "se
 
 export function SystemView({ initialTab = "overview" }: { initialTab?: SystemTabKey }) {
   const [tab, setTab] = useState<SystemTabKey>(initialTab);
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
   const configsQ = useQuery({ queryKey: ["system", "configs"], queryFn: fetchSystemConfigs, enabled: tab === "overview" });
   const dictsQ = useQuery({ queryKey: ["system", "dict-types"], queryFn: fetchSystemDictTypes, enabled: tab === "overview" });

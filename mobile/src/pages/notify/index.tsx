@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { Text, View } from "@tarojs/components";
-import { useDidShow } from "@tarojs/taro";
+import Taro, { useDidShow } from "@tarojs/taro";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi, type MobileNotification } from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
@@ -10,10 +10,20 @@ type CatKey = "ALL" | "WORKFLOW" | "AUDIT" | "SYSTEM";
 export default function NotifyPage() {
   const [list, setList] = useState<MobileNotification[]>([]);
   const [category, setCategory] = useState<CatKey>("ALL");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadList = useCallback(async () => {
-    const data = await mobileApi.notifications().catch(() => []);
-    setList(data || []);
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const data = await mobileApi.notifications();
+      setList(data || []);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "加载通知消息失败，请稍后重试");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useDidShow(() => {
@@ -31,9 +41,33 @@ export default function NotifyPage() {
   );
 
   const handleMarkAll = async () => {
-    await mobileApi.markAllRead();
-    ui.toast("已全部标记为已读", "success");
-    void loadList();
+    try {
+      await mobileApi.markAllRead();
+      ui.toast("已全部标记为已读", "success");
+      void loadList();
+    } catch (err) {
+      void Taro.showToast({
+        title: err instanceof Error ? err.message : "全部已读操作失败",
+        icon: "none"
+      });
+    }
+  };
+
+  const handleItemClick = async (n: MobileNotification, read: boolean) => {
+    if (!read) {
+      try {
+        await mobileApi.markRead(n.id);
+        void loadList();
+      } catch (err) {
+        void Taro.showToast({
+          title: err instanceof Error ? err.message : "标记已读失败",
+          icon: "none"
+        });
+      }
+    }
+    if ((n.category || "").toUpperCase() === "WORKFLOW") {
+      nav.switchTab("/pages/workflow/list");
+    }
   };
 
   return (
@@ -68,39 +102,56 @@ export default function NotifyPage() {
           ))}
         </View>
 
-        {filtered.length === 0 ? (
+        {loading && list.length === 0 ? (
           <View className="m-card m-empty">
-            <Text>当前分类暂无通知消息</Text>
+            <Text>正在加载通知消息...</Text>
+          </View>
+        ) : loadError && list.length === 0 ? (
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+            <Text>{loadError}</Text>
+            <View className="m-btn m-btn-soft" onClick={() => void loadList()}>
+              <Text>重新加载</Text>
+            </View>
           </View>
         ) : (
-          filtered.map((n) => {
-            const read = Boolean(n.isRead ?? n.read);
-            return (
-              <View
-                key={n.id}
-                className="m-card m-col"
-                style={{ gap: "6px" }}
-                onClick={async () => {
-                  if (!read) {
-                    await mobileApi.markRead(n.id);
-                    void loadList();
-                  }
-                  if ((n.category || "").toUpperCase() === "WORKFLOW") {
-                    nav.to("/pages/workflow/list");
-                  }
-                }}
-              >
-                <View className="m-row">
-                  <Text style={{ fontWeight: 600 }}>{n.title}</Text>
-                  <Text className={`m-tag ${read ? "m-tag-neutral" : "m-tag-brand"}`}>
-                    {read ? "已读" : "未读"}
-                  </Text>
+          <>
+            {loadError && (
+              <View className="m-card m-row">
+                <Text className="m-subtitle" style={{ color: "#dc2626" }}>
+                  {loadError}
+                </Text>
+                <View className="m-btn m-btn-soft" onClick={() => void loadList()}>
+                  <Text>重试</Text>
                 </View>
-                {n.content && <Text className="m-subtitle">{n.content}</Text>}
-                <Text className="m-subtitle">{(n.createdAt || "").slice(0, 16)}</Text>
               </View>
-            );
-          })
+            )}
+            {filtered.length === 0 ? (
+              <View className="m-card m-empty">
+                <Text>当前分类暂无通知消息</Text>
+              </View>
+            ) : (
+              filtered.map((n) => {
+                const read = Boolean(n.isRead ?? n.read);
+                return (
+                  <View
+                    key={n.id}
+                    className="m-card m-col"
+                    style={{ gap: "6px" }}
+                    onClick={() => void handleItemClick(n, read)}
+                  >
+                    <View className="m-row">
+                      <Text style={{ fontWeight: 600 }}>{n.title}</Text>
+                      <Text className={`m-tag ${read ? "m-tag-neutral" : "m-tag-brand"}`}>
+                        {read ? "已读" : "未读"}
+                      </Text>
+                    </View>
+                    {n.content && <Text className="m-subtitle">{n.content}</Text>}
+                    <Text className="m-subtitle">{(n.createdAt || "").slice(0, 16)}</Text>
+                  </View>
+                );
+              })
+            )}
+          </>
         )}
       </View>
     </View>

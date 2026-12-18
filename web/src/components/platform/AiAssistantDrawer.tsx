@@ -397,7 +397,7 @@ export function AiAssistantDrawer({ open, onOpenChange }: AiAssistantDrawerProps
                 className={cn(
                   "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold",
                   msg.role === "user"
-                    ? "bg-brand text-white"
+                    ? "bg-brand text-brand-fg"
                     : "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300"
                 )}
               >
@@ -429,7 +429,7 @@ export function AiAssistantDrawer({ open, onOpenChange }: AiAssistantDrawerProps
                   className={cn(
                     "rounded-xl px-3.5 py-2.5 text-[13px] leading-relaxed",
                     msg.role === "user"
-                      ? "bg-brand text-white"
+                      ? "bg-brand text-brand-fg"
                       : "border border-line-subtle bg-surface-subtle text-fg prose prose-sm max-w-none dark:prose-invert"
                   )}
                   dangerouslySetInnerHTML={{

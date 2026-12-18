@@ -78,14 +78,14 @@ export async function streamSsePost(options: StreamSseOptions): Promise<void> {
     const { done, value } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
-    let sepIdx = buffer.indexOf("\n\n");
-    while (sepIdx >= 0) {
-      const block = buffer.slice(0, sepIdx);
-      buffer = buffer.slice(sepIdx + 2);
+    let match = /\r?\n\r?\n/.exec(buffer);
+    while (match) {
+      const block = buffer.slice(0, match.index);
+      buffer = buffer.slice(match.index + match[0].length);
       if (block.trim()) {
         emitChunk(block);
       }
-      sepIdx = buffer.indexOf("\n\n");
+      match = /\r?\n\r?\n/.exec(buffer);
     }
   }
 

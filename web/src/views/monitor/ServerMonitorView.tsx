@@ -45,6 +45,18 @@ function fmtGb(bytes?: number | null): string {
   return `${(Number(bytes ?? 0) / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
+const createDefaultRuleForm = () => ({
+  ruleCode: "",
+  ruleName: "",
+  metricType: "CPU_USAGE",
+  comparisonOp: "GTE",
+  thresholdValue: 85,
+  severity: "HIGH",
+  cooldownSeconds: 300,
+  notifyChannels: "INBOX",
+  enabled: true
+});
+
 export default function ServerMonitorView() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<MonitorTab>("infra");
@@ -52,17 +64,7 @@ export default function ServerMonitorView() {
 
   const [ruleModalOpen, setRuleModalOpen] = useState(false);
   const [editingRuleId, setEditingRuleId] = useState<number | null>(null);
-  const [ruleForm, setRuleForm] = useState({
-    ruleCode: "",
-    ruleName: "",
-    metricType: "CPU_USAGE",
-    comparisonOp: "GTE",
-    thresholdValue: 85,
-    severity: "HIGH",
-    cooldownSeconds: 300,
-    notifyChannels: "INBOX",
-    enabled: true
-  });
+  const [ruleForm, setRuleForm] = useState(createDefaultRuleForm);
 
   const monitorQ = useQuery({
     queryKey: ["monitor", "server"],
@@ -107,6 +109,7 @@ export default function ServerMonitorView() {
       toast.success(editingRuleId ? "监控告警规则已更新" : "监控告警规则已创建");
       setRuleModalOpen(false);
       setEditingRuleId(null);
+      setRuleForm(createDefaultRuleForm());
       void qc.invalidateQueries({ queryKey: ["monitor", "alert-rules"] });
     },
     onError: (e) => toast.error(extractApiErrorMessage(e, "保存规则失败"))
@@ -414,6 +417,7 @@ export default function ServerMonitorView() {
                       size="xs"
                       onClick={() => {
                         setEditingRuleId(null);
+                        setRuleForm(createDefaultRuleForm());
                         setRuleModalOpen(true);
                       }}
                     >
@@ -436,7 +440,10 @@ export default function ServerMonitorView() {
         open={ruleModalOpen}
         onOpenChange={(o) => {
           setRuleModalOpen(o);
-          if (!o) setEditingRuleId(null);
+          if (!o) {
+            setEditingRuleId(null);
+            setRuleForm(createDefaultRuleForm());
+          }
         }}
         title={editingRuleId ? "编辑系统监控告警规则" : "新建系统监控告警规则"}
         footer={

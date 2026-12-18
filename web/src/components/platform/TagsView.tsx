@@ -110,17 +110,17 @@ export function TagsView({ onRefreshActiveView }: TagsViewProps) {
   );
 
   const handleRefresh = useCallback(
-    (target?: VisitedTab | null) => {
+    async (target?: VisitedTab | null) => {
       const tag = target ?? getActiveTab();
       setCtxMenu((prev) => ({ ...prev, open: false }));
       if (!tag) return;
       if (!isActive(tag)) {
-        smoothNavigate(tag.fullPath);
+        await navigateSmooth(navigate, tag.fullPath, { maxGateMs: 120 });
       }
       onRefreshActiveView?.();
       window.dispatchEvent(new CustomEvent("sb-refresh-active-view"));
     },
-    [getActiveTab, isActive, smoothNavigate, onRefreshActiveView]
+    [getActiveTab, isActive, navigate, onRefreshActiveView]
   );
 
   const handleCloseOthers = useCallback(
@@ -223,7 +223,7 @@ export function TagsView({ onRefreshActiveView }: TagsViewProps) {
                   type="button"
                   aria-label={`关闭 ${tab.title}`}
                   onClick={(e) => handleClose(tab, e)}
-                  className="rounded p-0.5 text-fg-muted opacity-65 transition-opacity hover:bg-black/5 hover:text-fg group-hover:opacity-100 cursor-pointer"
+                  className="rounded p-0.5 text-fg-muted opacity-65 transition-opacity hover:bg-fg/10 hover:text-fg group-hover:opacity-100 cursor-pointer"
                 >
                   <X className="h-3 w-3" />
                 </button>

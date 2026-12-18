@@ -12,6 +12,22 @@ const DEFAULT_PHRASES = [
   "已完成现场演示，准备进入商务签约阶段"
 ];
 
+const FOLLOW_TYPE_LABELS: Record<string, string> = {
+  CALL: "电话沟通",
+  PHONE: "电话沟通",
+  WECHAT: "微信跟进",
+  VISIT: "上门拜访",
+  EMAIL: "邮件联系",
+  MEETING: "会议面谈",
+  SMS: "短信跟进",
+  OTHER: "其他跟进"
+};
+
+function localizeFollowType(followType?: string): string {
+  const key = (followType || "").toUpperCase();
+  return FOLLOW_TYPE_LABELS[key] || followType || "跟进记录";
+}
+
 export default function CrmFollowUpPage() {
   const router = useRouter();
   const customerId = Number(router.params.id || 0);
@@ -20,16 +36,29 @@ export default function CrmFollowUpPage() {
   const [content, setContent] = useState("");
   const [records, setRecords] = useState<MobileFollowUp[]>([]);
   const [phrases, setPhrases] = useState<string[]>(DEFAULT_PHRASES);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const loadRecords = useCallback(async () => {
-    if (!customerId) return;
-    const [rows, quick] = await Promise.all([
-      mobileApi.followUps(customerId).catch(() => []),
-      mobileApi.crmQuickPhrases().catch(() => [])
-    ]);
-    setRecords(rows || []);
-    if (Array.isArray(quick) && quick.length > 0) setPhrases(quick);
+    if (!customerId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [rows, quick] = await Promise.all([
+        mobileApi.followUps(customerId),
+        mobileApi.crmQuickPhrases().catch(() => [])
+      ]);
+      setRecords(rows || []);
+      if (Array.isArray(quick) && quick.length > 0) setPhrases(quick);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "加载跟进记录失败，请稍后重试");
+    } finally {
+      setLoading(false);
+    }
   }, [customerId]);
 
   useEffect(() => {
@@ -102,22 +131,47 @@ export default function CrmFollowUpPage() {
         </View>
 
         <View className="m-col" style={{ gap: "10px" }}>
-          {records.length === 0 ? (
+          {loading && records.length === 0 ? (
             <View className="m-card m-empty">
-              <Text>暂无历史跟进记录</Text>
+              <Text>正在加载跟进记录...</Text>
+            </View>
+          ) : loadError && records.length === 0 ? (
+            <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+              <Text>{loadError}</Text>
+              <View className="m-btn m-btn-soft" onClick={() => void loadRecords()}>
+                <Text>重新加载</Text>
+              </View>
             </View>
           ) : (
-            records.map((r) => (
-              <View key={r.id} className="m-card m-col" style={{ gap: "6px" }}>
-                <View className="m-row">
-                  <Text className="m-tag m-tag-brand">{r.followType}</Text>
-                  <Text className="m-subtitle">
-                    {r.contactUserName || "-"} · {(r.createdAt || "").slice(0, 16)}
+            <>
+              {loadError && (
+                <View className="m-card m-row">
+                  <Text className="m-subtitle" style={{ color: "#dc2626" }}>
+                    {loadError}
                   </Text>
+                  <View className="m-btn m-btn-soft" onClick={() => void loadRecords()}>
+                    <Text>重试</Text>
+                  </View>
                 </View>
-                <Text>{r.content}</Text>
-              </View>
-            ))
+              )}
+              {records.length === 0 ? (
+                <View className="m-card m-empty">
+                  <Text>暂无历史跟进记录</Text>
+                </View>
+              ) : (
+                records.map((r) => (
+                  <View key={r.id} className="m-card m-col" style={{ gap: "6px" }}>
+                    <View className="m-row">
+                      <Text className="m-tag m-tag-brand">{localizeFollowType(r.followType)}</Text>
+                      <Text className="m-subtitle">
+                        {r.contactUserName || "-"} · {(r.createdAt || "").slice(0, 16)}
+                      </Text>
+                    </View>
+                    <Text>{r.content}</Text>
+                  </View>
+                ))
+              )}
+            </>
           )}
         </View>
       </View>

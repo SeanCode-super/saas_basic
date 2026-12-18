@@ -17,7 +17,7 @@ export const Switch = React.forwardRef<React.ElementRef<typeof SwitchPrimitive.R
         )}
         {...props}
       >
-        <SwitchPrimitive.Thumb className="pointer-events-none block h-4 w-4 rounded-full bg-white shadow-xs transition-transform data-[state=checked]:translate-x-4 data-[state=unchecked]:translate-x-0" />
+        <SwitchPrimitive.Thumb className="pointer-events-none block h-4 w-4 rounded-full bg-surface shadow-xs transition-transform data-[state=checked]:translate-x-4 data-[state=checked]:bg-brand-fg data-[state=unchecked]:translate-x-0" />
       </SwitchPrimitive.Root>
     );
 

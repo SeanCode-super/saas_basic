@@ -318,17 +318,24 @@ export function WorkflowApplyModal({
                         className={cn(errorText && "border-danger focus:border-danger")}
                       />
                     ) : field.fieldType === "SELECT" ? (
-                      <Select
-                        value={value || undefined}
-                        onValueChange={handleChange}
-                        placeholder={field.placeholder || `请选择${field.fieldName}`}
-                        options={
-                          (field.options ?? []).length > 0
-                            ? (field.options ?? []).map((opt) => ({ value: opt, label: opt }))
-                            : [{ value: "默认选项", label: "默认选项" }]
-                        }
-                        className={cn(errorText && "border-danger")}
-                      />
+                      (() => {
+                        const selectOptions = Array.from(
+                          new Set((field.options ?? []).map((opt) => opt.trim()).filter(Boolean))
+                        );
+                        return (
+                          <Select
+                            value={value || undefined}
+                            onValueChange={handleChange}
+                            placeholder={field.placeholder || `请选择${field.fieldName}`}
+                            options={
+                              selectOptions.length > 0
+                                ? selectOptions.map((opt) => ({ value: opt, label: opt }))
+                                : [{ value: "默认选项", label: "默认选项" }]
+                            }
+                            className={cn(errorText && "border-danger")}
+                          />
+                        );
+                      })()
                     ) : (
                       <Input
                         value={value}

@@ -65,6 +65,7 @@ import {
   WorkspaceDrawer,
   cn
 } from "@saas-basics/ui";
+import { useThemeStore } from "@/stores/theme";
 
 interface DagNodeData extends Record<string, unknown> {
   label: string;
@@ -166,6 +167,7 @@ function defaultStarterGraph(): { nodes: Node<DagNodeData>[]; edges: Edge[] } {
 
 export function AgentDagDesigner() {
   const qc = useQueryClient();
+  const isDark = useThemeStore((s) => s.isDark);
   const [selectedWfId, setSelectedWfId] = useState<number | undefined>();
   const [wfName, setWfName] = useState("企业多步 RAG 编排流");
   const [nodes, setNodes] = useState<Node<DagNodeData>[]>(() => defaultStarterGraph().nodes);
@@ -426,6 +428,7 @@ export function AgentDagDesigner() {
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_270px]">
           <div className="h-[520px] w-full overflow-hidden rounded-xl border border-line bg-surface">
             <ReactFlow
+              colorMode={isDark ? "dark" : "light"}
               nodes={nodes}
               edges={edges}
               nodeTypes={nodeTypes}

@@ -4,6 +4,24 @@ import { MobileHeader } from "@/components/MobileHeader";
 import { useAuthStore } from "@/stores/auth";
 import { nav, ui } from "@/platform/bridge";
 
+const USER_TYPE_LABELS: Record<string, string> = {
+  SUPER_ADMIN: "超级管理员",
+  SYSTEM: "系统管理",
+  PLATFORM: "平台账号",
+  TENANT_ADMIN: "租户管理员",
+  TENANT: "租户账号",
+  TENANT_USER: "企业成员",
+  EMPLOYEE: "员工账号",
+  EXTERNAL: "外部账号",
+  NORMAL: "业务用户",
+  MEMBER: "企业成员"
+};
+
+function localizeUserType(userType?: string): string {
+  const key = (userType || "").toUpperCase();
+  return USER_TYPE_LABELS[key] || userType || "企业成员";
+}
+
 export default function ProfilePage() {
   const { user, logout, refreshUser } = useAuthStore();
 
@@ -38,7 +56,7 @@ export default function ProfilePage() {
               账号：{user?.username || "-"} · 空间：{user?.tenantName || user?.tenantCode || "platform"}
             </Text>
           </View>
-          <Text className="m-tag m-tag-brand">{user?.userType || "MEMBER"}</Text>
+          <Text className="m-tag m-tag-brand">{localizeUserType(user?.userType)}</Text>
         </View>
 
         <View className="m-card m-col" style={{ gap: "0px", padding: "4px 14px" }}>

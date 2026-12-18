@@ -1,4 +1,4 @@
-import { Fragment, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useOutlet } from "react-router-dom";
 import { ErrorBoundary, Skeleton } from "@saas-basics/ui";
 import { normalizeTabKey, useTabsStore } from "@/stores/tabs";
@@ -134,11 +134,25 @@ export function KeepAliveOutlet({ userScope, refreshCounter }: KeepAliveOutletPr
     });
   }, [tabs, activeKey, userScope]);
 
-  const hasActivePane = panes.some((p) => p.key === activeKey);
+  // Include active pane synchronously under its final stable key so first-visit routes
+  // NEVER mount as a temporary branch and unmount/remount after useEffect commits.
+  const renderPanes = useMemo<CachedPane[]>(() => {
+    if (!outlet) return panes;
+    const idx = panes.findIndex((p) => p.key === activeKey);
+    if (idx >= 0) {
+      // Keep the active pane's rendered node synced with the current outlet synchronously
+      const current = panes[idx];
+      if (current.node === outlet) return panes;
+      const next = [...panes];
+      next[idx] = { ...current, node: outlet };
+      return next;
+    }
+    return [...panes, { key: activeKey, node: outlet, version: 0, lastUsed: 0 }];
+  }, [panes, activeKey, outlet]);
 
   return (
     <>
-      {panes.map((pane) => {
+      {renderPanes.map((pane) => {
         const isActive = pane.key === activeKey;
         return (
           <div
@@ -152,13 +166,6 @@ export function KeepAliveOutlet({ userScope, refreshCounter }: KeepAliveOutletPr
           </div>
         );
       })}
-      {!hasActivePane && outlet && (
-        <Fragment key={`${activeKey}::live`}>
-          <ErrorBoundary resetKey={activeKey}>
-            <Suspense fallback={suspenseFallback}>{outlet}</Suspense>
-          </ErrorBoundary>
-        </Fragment>
-      )}
     </>
   );
 }

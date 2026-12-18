@@ -50,6 +50,9 @@ export function CodegenView({ initialTab = "overview" }: { initialTab?: CodegenT
   const qc = useQueryClient();
   const tenantId = useAuthStore((s) => s.currentUser?.tenantId ?? 1);
   const [tab, setTab] = useState<CodegenTabKey>(initialTab);
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
   const [selectedTable, setSelectedTable] = useState<string>("");
   const [tableSearch, setTableSearch] = useState("");
   const [templateType, setTemplateType] = useState<"SINGLE" | "MASTER_SLAVE" | "TREE" | "EXTENSION">("SINGLE");

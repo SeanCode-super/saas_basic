@@ -79,7 +79,8 @@ export function bumpMobileLoginEpoch(): string {
 
 export function getMobileApiOrigin(): string {
   if (process.env.TARO_ENV === "h5") return "";
-  return "http://127.0.0.1:18082";
+  const configured = (process.env.TARO_APP_API_ORIGIN || "").trim().replace(/\/+$/, "");
+  return configured || "http://127.0.0.1:18082";
 }
 
 function buildUrl(url: string, params?: Record<string, unknown>): string {

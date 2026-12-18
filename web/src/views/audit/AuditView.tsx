@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { EChartsOption } from "echarts";
@@ -49,6 +49,9 @@ export type AuditTabKey = "overview" | "trail" | "blacklist" | "risk" | "catalog
 export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKey }) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<AuditTabKey>(initialTab);
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
   const [trailSubTab, setTrailSubTab] = useState<"operation" | "login">("operation");
   const [diffLogId, setDiffLogId] = useState<number | string | null>(null);
 

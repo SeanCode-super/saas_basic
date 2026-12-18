@@ -354,6 +354,7 @@ export function SystemSecuritySection() {
         </div>
       </div>
       <ApiRulePickerDialog
+        key={pickerTarget ?? "closed"}
         open={Boolean(pickerTarget)}
         onOpenChange={(o) => !o && setPickerTarget(null)}
         targetKind={pickerTarget ?? "sensitive"}

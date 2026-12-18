@@ -39,6 +39,8 @@ export function StatusBadge({ className, tone, dot = false, children, ...props }
             tone === "warning" && "bg-warning",
             tone === "danger" && "bg-danger",
             tone === "primary" && "bg-brand",
+            tone === "solidPrimary" && "bg-brand-fg",
+            tone === "solidDanger" && "bg-white",
             (!tone || tone === "neutral") && "bg-fg-muted"
           )}
         />
