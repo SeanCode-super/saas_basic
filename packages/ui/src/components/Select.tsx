@@ -32,7 +32,7 @@ export function Select({
     <SelectPrimitive.Root value={value ?? ""} onValueChange={onValueChange} disabled={disabled}>
       <SelectPrimitive.Trigger
         className={cn(
-          "inline-flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 text-[13px] text-fg transition-colors hover:border-line-strong focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:opacity-55 cursor-pointer",
+          "inline-flex w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 text-[13px] text-fg transition-colors hover:border-line-strong focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:opacity-55 cursor-pointer [&>span]:min-w-0 [&>span]:truncate [&>span]:text-left",
           size === "sm" ? "h-8 text-xs px-2.5" : "h-9",
           className
         )}

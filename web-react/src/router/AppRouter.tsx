@@ -23,6 +23,23 @@ const OrganizationView = lazy(() => import("@/views/organization/OrganizationVie
 const IamView = lazy(() => import("@/views/iam/IamView"));
 const TenantView = lazy(() => import("@/views/tenant/TenantView"));
 const WorkflowView = lazy(() => import("@/views/workflow/WorkflowView"));
+const SystemView = lazy(() => import("@/views/system/SystemView"));
+const FileCenterView = lazy(() => import("@/views/file/FileCenterView"));
+const DownloadCenterView = lazy(() => import("@/views/export/DownloadCenterView"));
+const AuditView = lazy(() => import("@/views/audit/AuditView"));
+const ServerMonitorView = lazy(() => import("@/views/monitor/ServerMonitorView"));
+const SchedulerView = lazy(() => import("@/views/scheduler/SchedulerView"));
+const IntegrationView = lazy(() => import("@/views/integration/IntegrationView"));
+const CodegenView = lazy(() => import("@/views/codegen/CodegenView"));
+const AppServiceView = lazy(() => import("@/views/devops/AppServiceView"));
+const CrmView = lazy(() => import("@/views/crm/CrmView"));
+const ErpView = lazy(() => import("@/views/erp/ErpView"));
+const DynamicDataView = lazy(() => import("@/views/dynamic/DynamicDataView"));
+const PrintCenterView = lazy(() => import("@/views/report/PrintCenterView"));
+const IndustryDirectory = lazy(() => import("@/views/industry/IndustryDirectory"));
+const IndustryApplication = lazy(() => import("@/views/industry/IndustryApplication"));
+const RegisterIndustry = lazy(() => import("@/views/industry/RegisterIndustry"));
+const DataScreenView = lazy(() => import("@/views/screen/DataScreenView"));
 
 NProgress.configure({ showSpinner: false });
 
@@ -105,6 +122,14 @@ export function AppRouter() {
   return (
     <Routes>
       <Route path="/login" element={token ? <Navigate to="/dashboard" replace /> : <LoginView />} />
+      <Route
+        path="/screen"
+        element={
+          <AuthShellGate>
+            <DataScreenView />
+          </AuthShellGate>
+        }
+      />
 
       {/* Public / Blank-layout plugin routes */}
       {pluginRoutes
@@ -144,6 +169,27 @@ export function AppRouter() {
         <Route path="ai-copilot" element={<Navigate to="/ai/data-copilot" replace />} />
         <Route path="ai/finetune" element={<FinetuneStudioView />} />
         <Route path="finetune-studio" element={<Navigate to="/ai/finetune" replace />} />
+        <Route path="system" element={<SystemView />} />
+        <Route path="file" element={<FileCenterView />} />
+        <Route path="file/download-center" element={<DownloadCenterView />} />
+        <Route path="export" element={<DownloadCenterView />} />
+        <Route path="audit" element={<AuditView />} />
+        <Route path="monitor" element={<ServerMonitorView />} />
+        <Route path="server-monitor" element={<ServerMonitorView />} />
+        <Route path="scheduler" element={<SchedulerView />} />
+        <Route path="integration" element={<IntegrationView />} />
+        <Route path="codegen" element={<CodegenView />} />
+        <Route path="devops" element={<AppServiceView />} />
+        <Route path="crm" element={<CrmView />} />
+        <Route path="crm/*" element={<CrmView />} />
+        <Route path="erp" element={<ErpView />} />
+        <Route path="erp/*" element={<ErpView />} />
+        <Route path="dynamic/:modelCode" element={<DynamicDataView />} />
+        <Route path="report/print" element={<PrintCenterView />} />
+        <Route path="print-center" element={<PrintCenterView />} />
+        <Route path="industry" element={<IndustryDirectory />} />
+        <Route path="industry/register" element={<RegisterIndustry />} />
+        <Route path="industry/:appCode" element={<IndustryApplication />} />
 
         {/* Dynamic DB-driven menu routes */}
         {dynamicRoutes.map(({ path, Component }) =>

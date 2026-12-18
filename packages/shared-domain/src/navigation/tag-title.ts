@@ -113,5 +113,26 @@ export function resolveRouteTagTitle(params: {
     }
   }
 
-  return params.routeTitle || "新标签";
+  const CANONICAL_FALLBACKS: Record<string, string> = {
+    "/system": "系统治理中心",
+    "/file": "文件与对象存储",
+    "/file/download-center": "导出与下载中心",
+    "/export": "导出与下载中心",
+    "/audit": "安全审计与风控",
+    "/monitor": "服务器监控与 APM",
+    "/server-monitor": "服务器监控与 APM",
+    "/scheduler": "分布式任务调度",
+    "/integration": "支付与消息集成",
+    "/codegen": "低代码生成引擎",
+    "/devops": "应用发布与 DevOps",
+    "/crm": "客户关系管理 (CRM)",
+    "/erp": "进销存与供应链 (ERP)",
+    "/report/print": "单据打印与报表",
+    "/print-center": "单据打印与报表",
+    "/industry": "行业应用目录",
+    "/industry/register": "行业插件登记",
+    "/screen": "全域数字驾驶舱"
+  };
+
+  return CANONICAL_FALLBACKS[cleanPath] || params.routeTitle || "新标签";
 }
