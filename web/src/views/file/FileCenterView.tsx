@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
@@ -75,6 +75,9 @@ export function FileCenterView({ initialTab = "overview" }: { initialTab?: FileT
   const tenantId = useAuthStore((s) => s.currentUser?.tenantId ?? 1);
   const accessToken = useAuthStore((s) => s.token);
   const [tab, setTab] = useState<FileTabKey>(initialTab);
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
   const [bizType, setBizType] = useState("COMMON");
   const [storageModalOpen, setStorageModalOpen] = useState(false);

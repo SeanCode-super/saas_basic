@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Taro from "@tarojs/taro";
 import { Button, Input, Text, Textarea, View } from "@tarojs/components";
 import { reGet, rePost, reUploadFile } from "@/utils/re-queues";
+import { resolveMobileFileUrl } from "../../services/request";
 import { ReMobileCallDeepModal } from "./ReMobileCallDeepModal";
 import { ReMobileCustomerAudioHub } from "./ReMobileCustomerAudioHub";
 import "./mobile-extra-c.scss";
@@ -40,14 +41,6 @@ function fmtDuration(sec: number): string {
 function fmtTime(val?: string): string {
   if (!val) return "-";
   return String(val).replace("T", " ").slice(0, 19);
-}
-
-function resolveAudioUrl(url?: string): string {
-  if (!url) return "";
-  if (/^https?:\/\//i.test(url)) return url;
-  if (process.env.TARO_ENV === "h5") return url;
-  const origin = String(process.env.TARO_APP_API_ORIGIN || "http://127.0.0.1:18082").replace(/\/+$/, "");
-  return `${origin}${url.startsWith("/") ? "" : "/"}${url}`;
 }
 
 export function ReMobileCustomerCommPanel({
@@ -126,7 +119,7 @@ export function ReMobileCustomerCommPanel({
       return;
     }
     stopAudio();
-    const src = resolveAudioUrl(call.recordingUrl);
+    const src = resolveMobileFileUrl(call.recordingUrl);
     if (!src) return;
     const ctx = Taro.createInnerAudioContext();
     ctx.src = src;

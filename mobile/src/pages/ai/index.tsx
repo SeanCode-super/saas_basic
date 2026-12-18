@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Input, Text, View } from "@tarojs/components";
+import { useRouter } from "@tarojs/taro";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi } from "@/services/api";
 import { ui } from "@/platform/bridge";
@@ -19,18 +20,58 @@ interface ExportTaskSummary {
   createdAt?: string;
 }
 
+const EXPORT_STATUS_LABELS: Record<string, string> = {
+  PENDING: "排队中",
+  PENDING_APPROVAL: "待审批",
+  RUNNING: "生成中",
+  PROCESSING: "生成中",
+  SUCCESS: "已完成",
+  COMPLETED: "已完成",
+  FAILED: "已失败",
+  REJECTED: "已驳回",
+  CANCELLED: "已取消",
+  EXPIRED: "已过期"
+};
+
+function localizeExportStatus(status?: string): string {
+  const key = (status || "").toUpperCase();
+  return EXPORT_STATUS_LABELS[key] || status || "处理中";
+}
+
+function exportStatusTagClass(status?: string): string {
+  const key = (status || "").toUpperCase();
+  if (key === "SUCCESS" || key === "COMPLETED") return "m-tag-success";
+  if (key === "FAILED" || key === "REJECTED" || key === "EXPIRED") return "m-tag-danger";
+  if (key === "PENDING" || key === "PENDING_APPROVAL") return "m-tag-warn";
+  if (key === "CANCELLED") return "m-tag-neutral";
+  return "m-tag-brand";
+}
+
 export default function AiAssistantPage() {
+  const router = useRouter();
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState(false);
-  const [subTab, setSubTab] = useState<"chat" | "exports">("chat");
+  const [subTab, setSubTab] = useState<"chat" | "exports">(
+    router.params?.tab === "exports" ? "exports" : "chat"
+  );
   const [exportTasks, setExportTasks] = useState<ExportTaskSummary[]>([]);
+  const [loadingExports, setLoadingExports] = useState(true);
+  const [exportsError, setExportsError] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatTurn[]>([
     { role: "assistant", content: "您好，我是企业 RAG 智能助手，可直接询问规章制度、项目知识或流程规范。" }
   ]);
 
   const loadExports = useCallback(async () => {
-    const list = await mobileApi.exportTasks().catch(() => []);
-    setExportTasks(Array.isArray(list) ? list : []);
+    setLoadingExports(true);
+    setExportsError(null);
+    try {
+      const list = await mobileApi.exportTasks();
+      setExportTasks(Array.isArray(list) ? list : []);
+    } catch (err) {
+      setExportsError(err instanceof Error ? err.message : "加载导出任务失败，请稍后重试");
+    } finally {
+      setLoadingExports(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -156,24 +197,49 @@ export default function AiAssistantPage() {
               </View>
             </View>
           </>
-        ) : exportTasks.length === 0 ? (
+        ) : loadingExports && exportTasks.length === 0 ? (
           <View className="m-card m-empty">
-            <Text>暂无异步导出任务</Text>
+            <Text>正在加载导出任务...</Text>
+          </View>
+        ) : exportsError && exportTasks.length === 0 ? (
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+            <Text>{exportsError}</Text>
+            <View className="m-btn m-btn-soft" onClick={() => void loadExports()}>
+              <Text>重新加载</Text>
+            </View>
           </View>
         ) : (
-          exportTasks.slice(0, 20).map((t) => (
-            <View key={t.id} className="m-card m-col" style={{ gap: "4px" }}>
-              <View className="m-row">
-                <Text style={{ fontWeight: 600 }}>{t.taskName}</Text>
-                <Text className={`m-tag ${t.status === "SUCCESS" ? "m-tag-success" : "m-tag-brand"}`}>
-                  {t.status}
+          <>
+            {exportsError && (
+              <View className="m-card m-row">
+                <Text className="m-subtitle" style={{ color: "#dc2626" }}>
+                  {exportsError}
                 </Text>
+                <View className="m-btn m-btn-soft" onClick={() => void loadExports()}>
+                  <Text>重试</Text>
+                </View>
               </View>
-              <Text className="m-subtitle">
-                {t.exportFormat} · {t.traceCode || "-"} · {(t.createdAt || "").slice(0, 16)}
-              </Text>
-            </View>
-          ))
+            )}
+            {exportTasks.length === 0 ? (
+              <View className="m-card m-empty">
+                <Text>暂无异步导出任务</Text>
+              </View>
+            ) : (
+              exportTasks.slice(0, 20).map((t) => (
+                <View key={t.id} className="m-card m-col" style={{ gap: "4px" }}>
+                  <View className="m-row">
+                    <Text style={{ fontWeight: 600 }}>{t.taskName}</Text>
+                    <Text className={`m-tag ${exportStatusTagClass(t.status)}`}>
+                      {localizeExportStatus(t.status)}
+                    </Text>
+                  </View>
+                  <Text className="m-subtitle">
+                    {t.exportFormat} · {t.traceCode || "-"} · {(t.createdAt || "").slice(0, 16)}
+                  </Text>
+                </View>
+              ))
+            )}
+          </>
         )}
       </View>
     </View>

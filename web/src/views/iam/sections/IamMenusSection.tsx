@@ -859,7 +859,7 @@ export function IamMenusSection() {
                                 {node.menuName}
                               </span>
                               {hasChildren && (
-                                <span className="rounded-full bg-surface-subtle px-1.5 py-0.2 text-[10.5px] text-fg-muted tabular-nums">
+                                <span className="rounded-full bg-surface-subtle px-1.5 py-0.5 text-[10.5px] text-fg-muted tabular-nums">
                                   {node.children.length}
                                 </span>
                               )}

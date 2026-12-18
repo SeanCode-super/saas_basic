@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { extractApiErrorMessage } from "@saas-basics/core-sdk";
 import { Button, InlineAlert, ModalDialog, Textarea } from "@saas-basics/ui";
@@ -32,6 +32,15 @@ export function ReCustomerImportDialog({ open, onOpenChange, onImported }: ReCus
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState<OpportunityBatchImportResponse | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setRawText("");
+      setSkipDuplicate(true);
+      setDefaultToPool(false);
+      setResult(null);
+    }
+  }, [open]);
 
   const parsedRows = useMemo<OpportunityBatchImportRow[]>(() => {
     const lines = rawText

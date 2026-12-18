@@ -43,7 +43,7 @@
   letter-spacing: 0.02em;
   line-height: 1;
   white-space: nowrap;
-  color: var(--sb-text-primary, #0f172a);
+  color: var(--text-primary, #0f172a);
 }
 
 .tianshu-brand-emblem.theme--dark .brand-name-zh {

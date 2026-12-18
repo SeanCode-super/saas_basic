@@ -9,6 +9,7 @@ import {
   type FormEvent
 } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ChevronDown, Upload } from "lucide-react";
 import {
@@ -62,6 +63,7 @@ import {
   type UnitEffectiveInfo
 } from "../../../../../shared/real-estate/project";
 import { DEFAULT_PROJECT_CITY } from "../../../../../shared/real-estate/map-location";
+import { RE_QUERY_KEYS, invalidateReDomain } from "../reQueryCache";
 import { RePriceReviews } from "../trade-governance/RePriceReviews";
 import { ReRoomFields } from "../trade-governance/ReRoomFields";
 import { ReQuoteSheetDialog } from "../trade-governance/ReQuoteSheetDialog";
@@ -195,6 +197,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
   const location = useLocation();
   const navigate = useNavigate();
   const params = useParams<{ domain?: string; page?: string; recordId?: string }>();
+  const qc = useQueryClient();
   const { hasPermission } = useProjectsAuth();
 
   const {
@@ -245,15 +248,16 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
   );
   const includeInternalContacts = true;
 
+  const cachedProjects = qc.getQueryData<ReProjectRow[]>(RE_QUERY_KEYS.projectsList());
   const [loadingProjects, setLoadingProjects] = useState(false);
   const [hasMoreProjects, setHasMoreProjects] = useState(false);
   const [listCursor, setListCursor] = useState<number | undefined>(undefined);
   const [projectLoadIssue, setProjectLoadIssue] = useState("");
-  const [projectListReady, setProjectListReady] = useState(false);
+  const [projectListReady, setProjectListReady] = useState(() => Boolean(cachedProjects?.length));
   const [mapLoadIssue, setMapLoadIssue] = useState("");
   const [loadingUnits, setLoadingUnits] = useState(false);
   const [unitLoadIssue, setUnitLoadIssue] = useState("");
-  const [projects, setProjects] = useState<ReProjectRow[]>([]);
+  const [projects, setProjects] = useState<ReProjectRow[]>(() => cachedProjects ?? []);
   const [mapConfig, setMapConfig] = useState<ReTenantMapConfig>({ mapProvider: "TIANDITU", mapApiKey: "" });
   const [units, setUnits] = useState<ReUnitRow[]>([]);
   const [buildingFilter, setBuildingFilter] = useState("");
@@ -599,6 +603,9 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
         if (fetched) projList.push(fetched);
       }
       if (sequence !== projectsRequestRef.current) return;
+      if (!searchKeywordRef.current.trim()) {
+        qc.setQueryData(RE_QUERY_KEYS.projectsList(), projList);
+      }
       setProjects(projList);
       setProjectListReady(true);
       setStoreProjects(projList);
@@ -1112,6 +1119,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
         receivingLegalEntity: projectForm.receivingLegalEntity || undefined
       });
       persisted = true;
+      void invalidateReDomain(qc, ["projects"]);
       toast.success(
         isCityHome && saved.saleStatus !== "ON_SALE" ? "项目资料已保存，可在项目台账查看" : "项目资料已保存"
       );
@@ -1167,6 +1175,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
     }
     if (res.sandtable) setModel(res.sandtable);
     if (res.appliedToProject) {
+      void invalidateReDomain(qc, ["projects"]);
       await loadProjects();
       if (selectedProject) await loadSelectedProjectDetails();
     }
@@ -1236,6 +1245,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
       });
       toast.success(`房源 ${editUnitTarget.unitLabel} 已更新`);
       setEditUnitVisible(false);
+      void invalidateReDomain(qc, ["projects"]);
       await loadSelectedProjectDetails();
     } catch (err) {
       toast.error(extractErrorMessage(err, "保存房源修改失败"));
@@ -1279,6 +1289,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
       if (actionMode === "HOLD") {
         await requestReUnitHold({ unitId: actionTargetUnit.id, opportunityId: actionOppId });
         toast.success(`已为 ${actionTargetUnit.unitLabel} 提交锁房申请`);
+        void invalidateReDomain(qc, ["projects"]);
         await loadSelectedProjectDetails();
       } else {
         const candidateTime =
@@ -1347,6 +1358,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
         toast.warning("已标记销控冲突并推送复核提醒");
       }
       setPromptState(null);
+      void invalidateReDomain(qc, ["projects"]);
       await loadSelectedProjectDetails();
     } catch (e) {
       toast.error(extractErrorMessage(e, "操作失败"));
@@ -1372,6 +1384,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
       await verifyReUnit(verificationUnit, verificationStatus, verificationEvidence.trim());
       setVerificationOpen(false);
       toast.success("房态已核验");
+      void invalidateReDomain(qc, ["projects"]);
       await loadSelectedProjectDetails();
     } catch (error) {
       toast.error(extractErrorMessage(error, "提交失败，请刷新房态核对"));
@@ -1471,6 +1484,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
       });
       toast.success(`已处理 ${parsedImportRows.length} 套房源，已有房号的新价格可在价格维护中复核`);
       setImportDrawerVisible(false);
+      void invalidateReDomain(qc, ["projects"]);
       await loadProjects();
       await loadSelectedProjectDetails();
     } catch (e) {
@@ -1532,6 +1546,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
     try {
       await saveReModelBinding(selectedProject.id, { ...bindingForm });
       toast.success("3D 沙盘节点绑定已保存");
+      void invalidateReDomain(qc, ["projects"]);
       await loadProjects();
     } catch (e) {
       toast.error(extractErrorMessage(e, "保存节点绑定失败"));
@@ -1551,12 +1566,14 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
 
   // --- Inventory entry callbacks ---
   const buildingSaved = (project: ReProjectRow) => {
+    void invalidateReDomain(qc, ["projects"]);
     setProjects((prev) =>
       prev.map((item) => (item.id === project.id ? { ...item, dossier: project.dossier, version: project.version } : item))
     );
   };
 
   const roomSaved = async (room: ReUnitRow) => {
+    void invalidateReDomain(qc, ["projects"]);
     if (isCityHome) {
       try {
         await cityOverviewRef.current?.refreshInventory(room.projectId);
@@ -3016,7 +3033,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
                       <td className="px-2 py-1.5">{row.layoutText || "-"}</td>
                       <td className="px-2 py-1.5">{row.areaSqm ?? "-"}</td>
                       <td className="px-2 py-1.5 tabular-nums">{formatExactMoney(row.totalPrice)}</td>
-                      <td className="px-2 py-1.5">{row.unitStatus || "-"}</td>
+                      <td className="px-2 py-1.5">{row.unitStatus ? unitStatusText(row.unitStatus) : "-"}</td>
                     </tr>
                   ))}
                 </tbody>

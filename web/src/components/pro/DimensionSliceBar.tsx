@@ -216,7 +216,7 @@ export function DimensionSliceBar({
               className={cn(
                 "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] transition-colors cursor-pointer",
                 !value[facet.key]
-                  ? "bg-brand text-white font-medium"
+                  ? "bg-brand text-brand-fg font-medium"
                   : "bg-surface text-fg-secondary hover:bg-surface-hover"
               )}
             >
@@ -234,7 +234,7 @@ export function DimensionSliceBar({
                   className={cn(
                     "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] transition-colors cursor-pointer",
                     active
-                      ? "bg-brand text-white font-medium"
+                      ? "bg-brand text-brand-fg font-medium"
                       : empty
                         ? "bg-surface/60 text-fg-muted/60 hover:bg-surface-hover"
                         : "bg-surface text-fg-secondary hover:bg-surface-hover"

@@ -27,6 +27,7 @@ import {
 } from "@saas-basics/ui";
 import {
   RE_QUERY_KEYS,
+  invalidateReDomain,
   prefetchOpportunityDetail,
   type ReOpportunitiesPagedCache
 } from "../reQueryCache";
@@ -884,6 +885,7 @@ export function OpportunitiesSection({
 
       const created = await createReOpportunity(payload, nextEntryKeyRef.current(payload));
       nextEntryKeyRef.current = entrySubmissionKey();
+      void invalidateReDomain(qc, ["opportunities", { opportunityDetail: created.id }]);
       toast.success("客户建档成功");
       setCreateVisible(false);
       setCreateForm({
@@ -957,8 +959,10 @@ export function OpportunitiesSection({
       });
       if (generation !== detailSequenceRef.current) return;
       setDetail(updated);
+      qc.setQueryData(RE_QUERY_KEYS.opportunityDetail(detail.id), updated);
       syncEditForm(updated);
       toast.success("客户需求与档案已更新保存");
+      void invalidateReDomain(qc, ["opportunities", { opportunityDetail: detail.id }]);
       await loadOpportunities();
     } catch (err) {
       toast.error(extractApiErrorMessage(err, "保存失败"));
@@ -974,7 +978,9 @@ export function OpportunitiesSection({
       const updated = await updateReVisibility(detail.id, nextScope, detail.version);
       if (generation !== detailSequenceRef.current) return;
       setDetail(updated);
+      qc.setQueryData(RE_QUERY_KEYS.opportunityDetail(detail.id), updated);
       toast.success(`已切换为${nextScope === "SUMMARY_ONLY" ? "仅摘要可见" : "公开详情"}`);
+      void invalidateReDomain(qc, ["opportunities", { opportunityDetail: detail.id }]);
       await loadOpportunities();
     } catch (e) {
       toast.error(extractApiErrorMessage(e, "切换可见性失败"));
@@ -1016,6 +1022,8 @@ export function OpportunitiesSection({
       });
       if (generation !== detailSequenceRef.current) return;
       setDetail(updated);
+      qc.setQueryData(RE_QUERY_KEYS.opportunityDetail(detail.id), updated);
+      void invalidateReDomain(qc, [{ opportunityDetail: detail.id }]);
       setNewMemberForm({
         salutation: "",
         mobile: "",
@@ -1048,6 +1056,8 @@ export function OpportunitiesSection({
       });
       if (generation !== detailSequenceRef.current) return;
       setDetail(updated);
+      qc.setQueryData(RE_QUERY_KEYS.opportunityDetail(detail.id), updated);
+      void invalidateReDomain(qc, [{ opportunityDetail: detail.id }]);
       setNewPrefForm((prev) => ({ ...prev, content: "" }));
       toast.success("购房诉求已登记");
     } catch (e) {
@@ -1168,6 +1178,7 @@ export function OpportunitiesSection({
       if (generation !== detailSequenceRef.current) return;
       toast.success("跟进记录已保存");
       setFollowUpDialogVisible(false);
+      void invalidateReDomain(qc, ["opportunities", { opportunityDetail: opportunityId }]);
       await openDetail(opportunityId, "followups");
       await loadOpportunities();
     } catch (e) {
@@ -1216,6 +1227,7 @@ export function OpportunitiesSection({
       if (generation !== detailSequenceRef.current) return;
       toast.success("AI 摘要已核对并入档为跟进记录");
       setAiDraft(null);
+      void invalidateReDomain(qc, ["opportunities", { opportunityDetail: detail.id }]);
       await openDetail(detail.id, "followups");
     } catch (e) {
       toast.error(extractApiErrorMessage(e, "确认入档失败"));
@@ -1265,6 +1277,7 @@ export function OpportunitiesSection({
     setDropTargetOpp(null);
     setDetailVisible(false);
     window.dispatchEvent(new CustomEvent("re-refresh-reminders"));
+    void invalidateReDomain(qc, ["opportunities", { opportunityDetail: targetId }]);
     await loadOpportunities();
   };
 
@@ -1277,6 +1290,7 @@ export function OpportunitiesSection({
       toast.success("抢入成功！客户已划入您的「我的客户」");
       window.dispatchEvent(new CustomEvent("re-refresh-reminders"));
       setSubView("list");
+      void invalidateReDomain(qc, ["opportunities", { opportunityDetail: oppId }]);
       await loadOpportunities();
       await openDetail(oppId, "profile");
     } catch (e) {
@@ -1296,6 +1310,7 @@ export function OpportunitiesSection({
         await rejectReAssignment(id, "档期已满");
         toast.info("已退回派单");
       }
+      void invalidateReDomain(qc, ["opportunities", "dispatch", { queue: "customers/assignments" }]);
       await loadOpportunities();
     } catch (e) {
       toast.error(extractApiErrorMessage(e, "处理派单失败"));
@@ -1327,6 +1342,7 @@ export function OpportunitiesSection({
       });
       toast.success("分派/交接请求已发出");
       setAssignDialogVisible(false);
+      void invalidateReDomain(qc, ["opportunities", "dispatch", { opportunityDetail: detail.id }, { queue: "customers/assignments" }]);
       await loadOpportunities();
     } catch (e) {
       toast.error(extractApiErrorMessage(e, "分派失败"));
@@ -1362,7 +1378,10 @@ export function OpportunitiesSection({
     try {
       await unmergeReHistory(mergeId, "核查系独立购房需求，予以拆档");
       toast.success("已安全拆回独立档案");
-      if (detail) await openDetail(detail.id, "dedup");
+      if (detail) {
+        void invalidateReDomain(qc, ["opportunities", { opportunityDetail: detail.id }]);
+        await openDetail(detail.id, "dedup");
+      }
     } catch (e) {
       toast.error(extractApiErrorMessage(e, "拆档失败"));
     }
@@ -1901,7 +1920,7 @@ export function OpportunitiesSection({
                           ? "bg-emerald-600 text-white"
                           : current
                             ? "bg-blue-600 text-white"
-                            : "bg-slate-200 text-fg-muted"
+                            : "bg-surface-hover text-fg-muted"
                       )}
                     >
                       {done ? "✓" : idx + 1}
@@ -2246,7 +2265,7 @@ export function OpportunitiesSection({
                       <div key={ev.eventId} className="relative">
                         <span
                           className={cn(
-                            "absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white",
+                            "absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-surface",
                             ev.status === "NO_SHOW" || ev.badgeType === "danger"
                               ? "bg-red-500"
                               : ev.badgeType === "success"
@@ -2443,7 +2462,7 @@ export function OpportunitiesSection({
                       {(detail.preferences || []).map((row) => (
                         <tr key={row.id} className="border-b border-line-subtle last:border-b-0">
                           <td className="px-2.5 py-2">{row.proposerLabel || "-"}</td>
-                          <td className="px-2.5 py-2 text-fg-muted">{row.category}</td>
+                          <td className="px-2.5 py-2 text-fg-muted">{formatEnumLabel(row.category)}</td>
                           <td className="px-2.5 py-2">{requirementLevelLabel(row.requirementLevel)}</td>
                           <td className="px-2.5 py-2 text-fg">{row.content}</td>
                         </tr>
@@ -2702,8 +2721,8 @@ export function OpportunitiesSection({
                         mergeHistories.map((row) => (
                           <tr key={row.id} className="border-b border-line-subtle last:border-b-0">
                             <td className="px-2.5 py-2 tabular-nums">{row.id}</td>
-                            <td className="px-2.5 py-2">{row.relationChoice}</td>
-                            <td className="px-2.5 py-2">{row.status}</td>
+                            <td className="px-2.5 py-2">{formatEnumLabel(row.relationChoice)}</td>
+                            <td className="px-2.5 py-2">{formatEnumLabel(row.status)}</td>
                             <td className="px-2.5 py-2 text-fg-secondary">{row.reason}</td>
                             <td className="px-2.5 py-2">
                               {row.status === "MERGED" && (
@@ -2962,7 +2981,7 @@ export function OpportunitiesSection({
                             "cursor-pointer rounded border px-2 py-0.5 text-[11px]",
                             picked
                               ? "border-brand bg-brand-soft text-brand-text"
-                              : "border-line bg-white text-fg-secondary"
+                              : "border-line bg-surface text-fg-secondary"
                           )}
                         >
                           {p.projectName} · {p.projectCode}
@@ -3391,6 +3410,7 @@ export function OpportunitiesSection({
             });
             toast.success("合并完成");
             setMergePrompt(null);
+            void invalidateReDomain(qc, ["opportunities", { opportunityDetail: detail.id }]);
             await openDetail(detail.id, "dedup");
           } catch (e) {
             toast.error(extractApiErrorMessage(e, "合并客户档案失败"));

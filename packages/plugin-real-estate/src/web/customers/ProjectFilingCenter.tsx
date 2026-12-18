@@ -23,7 +23,7 @@ import {
   type ReProjectRow
 } from "../../api";
 import { copyTextWithToast, formatLocalDateTime, maskPhone, ReTablePager } from "./_shared";
-import { RE_QUERY_KEYS, type ReFilingsPagedCache } from "../reQueryCache";
+import { invalidateReDomain, RE_QUERY_KEYS, type ReFilingsPagedCache } from "../reQueryCache";
 
 type FilingStatusFilter = "ALL" | "ACTIVE" | "EXPIRING_SOON" | "EXPIRED" | "VISITED";
 
@@ -50,7 +50,7 @@ export function ProjectFilingCenter() {
   const [size, setSize] = useState(20);
   const [total, setTotal] = useState(() => cachedFilings?.total ?? 0);
   const [kpiTotals, setKpiTotals] = useState(() => ({
-    total: cachedFilings?.allCount ?? cachedFilings?.total ?? 0,
+    total: cachedFilings?.totalAll ?? cachedFilings?.total ?? 0,
     active: cachedFilings?.activeCount ?? 0,
     expiring: cachedFilings?.expiringCount ?? 0,
     expired: cachedFilings?.expiredCount ?? 0,
@@ -154,6 +154,7 @@ export function ProjectFilingCenter() {
       });
       setCreateVisible(false);
       setForm((prev) => ({ ...prev, remark: "" }));
+      void invalidateReDomain(qc, ["filings", { opportunityDetail: form.opportunityId }]);
       await loadData();
       await copyTextWithToast(created.filingText, "报备成功，微信文案已自动复制");
     } catch (e) {
@@ -166,6 +167,7 @@ export function ProjectFilingCenter() {
   const handleRenew = async (row: ReProjectFilingRecord) => {
     try {
       const updated = await renewReFiling(row.id, row.protectionDays || 15);
+      void invalidateReDomain(qc, row.opportunityId ? ["filings", { opportunityDetail: row.opportunityId }] : ["filings"]);
       await loadData();
       await copyTextWithToast(updated.filingText, `已续报备 ${updated.protectionDays} 天并复制文案`);
     } catch (e) {
@@ -176,6 +178,7 @@ export function ProjectFilingCenter() {
   const handleVisited = async (row: ReProjectFilingRecord) => {
     try {
       await markReFilingVisited(row.id);
+      void invalidateReDomain(qc, row.opportunityId ? ["filings", { opportunityDetail: row.opportunityId }] : ["filings"]);
       await loadData();
       toast.success("已标记到访确客");
     } catch (e) {

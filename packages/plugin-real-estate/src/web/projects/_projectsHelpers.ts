@@ -1,7 +1,9 @@
 import { useCallback, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
+import { queryKeys } from "@saas-basics/core-sdk";
 import { fetchCurrentUser, type AuthCurrentUser } from "@saas-basics/core-sdk/api/auth";
+import { isSuperAdminSubject } from "@saas-basics/shared-domain";
 import { listReOpportunities, type ReOpportunitySummary, type ReProjectRow } from "../../api/real-estate";
 import type { UnitMeasurements } from "../../../../../shared/real-estate/project";
 
@@ -19,7 +21,7 @@ export function extractErrorMessage(err: unknown, fallback: string): string {
 
 export function useProjectsAuth() {
   const userQ = useQuery<AuthCurrentUser | null>({
-    queryKey: ["auth", "me"],
+    queryKey: queryKeys.auth.currentUser(),
     queryFn: async () => {
       try {
         return await fetchCurrentUser();
@@ -40,15 +42,13 @@ export function useProjectsAuth() {
 
   const hasPermission = useCallback(
     (code: string): boolean => {
-      if (!currentUser) return true;
+      if (!currentUser) return false;
       const perms = currentUser.permissions || [];
       const buttons = currentUser.buttonPermissions || [];
       if (
-        perms.includes("*") ||
+        isSuperAdminSubject(currentUser) ||
         perms.includes("ROLE_ADMIN") ||
-        perms.includes("*:*:*") ||
-        currentUser.userType === "SUPER_ADMIN" ||
-        currentUser.username === "admin"
+        currentUser.userType === "SUPER_ADMIN"
       ) {
         return true;
       }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { extractApiErrorMessage } from "@saas-basics/core-sdk";
 import { Button, Input, ModalDialog, SegmentedTabs, Select, StatusBadge } from "@saas-basics/ui";
@@ -12,6 +13,7 @@ import {
   type ReProjectRow
 } from "../../api";
 import { copyTextWithToast } from "./_shared";
+import { invalidateReDomain } from "../reQueryCache";
 
 export interface ReProjectFilingDialogProps {
   open: boolean;
@@ -55,6 +57,7 @@ export function ReProjectFilingDialog({
   advisorName,
   onUpdated
 }: ReProjectFilingDialogProps) {
+  const qc = useQueryClient();
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [filings, setFilings] = useState<ReProjectFilingRecord[]>([]);
@@ -136,6 +139,7 @@ export function ReProjectFilingDialog({
         remark: remark.trim() || undefined
       });
       setRemark("");
+      void invalidateReDomain(qc, ["filings", { opportunityDetail: opportunityId }]);
       await loadAll();
       onUpdated?.();
       await copyTextWithToast(created.filingText || previewText, "报备成功，文案已复制到剪贴板");
@@ -149,6 +153,7 @@ export function ReProjectFilingDialog({
   const handleRenew = async (row: ReProjectFilingRecord) => {
     try {
       const updated = await renewReFiling(row.id, row.protectionDays || 15);
+      void invalidateReDomain(qc, opportunityId ? ["filings", { opportunityDetail: opportunityId }] : ["filings"]);
       await loadAll();
       onUpdated?.();
       await copyTextWithToast(updated.filingText, `已续报备 ${updated.protectionDays} 天并复制文案`);
@@ -160,6 +165,7 @@ export function ReProjectFilingDialog({
   const handleVisited = async (row: ReProjectFilingRecord) => {
     try {
       await markReFilingVisited(row.id);
+      void invalidateReDomain(qc, opportunityId ? ["filings", { opportunityDetail: opportunityId }] : ["filings"]);
       await loadAll();
       onUpdated?.();
       toast.success("已标记到访确客");

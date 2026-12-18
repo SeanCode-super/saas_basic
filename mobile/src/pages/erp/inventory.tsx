@@ -19,14 +19,24 @@ export default function ErpInventoryPage() {
   const [movements, setMovements] = useState<StockMovementRow[]>([]);
   const [tab, setTab] = useState<"all" | "low" | "movements">("all");
   const [kw, setKw] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
-    const [inv, recs] = await Promise.all([
-      mobileApi.inventory().catch(() => []),
-      mobileApi.inventoryRecords().catch(() => [])
-    ]);
-    setRows(inv || []);
-    setMovements(recs || []);
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [inv, recs] = await Promise.all([
+        mobileApi.inventory(),
+        mobileApi.inventoryRecords()
+      ]);
+      setRows(inv || []);
+      setMovements(recs || []);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "加载库存数据失败，请稍后重试");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useDidShow(() => {
@@ -46,6 +56,8 @@ export default function ErpInventoryPage() {
     });
   }, [rows, tab, kw]);
 
+  const hasData = rows.length > 0 || movements.length > 0;
+
   return (
     <View className="m-page">
       <MobileHeader title="ERP 实时库存" subtitle={`共 ${rows.length} 项库存 · ${movements.length} 条流水`} showBack />
@@ -62,58 +74,83 @@ export default function ErpInventoryPage() {
           </View>
         </View>
 
-        {tab !== "movements" ? (
+        {loading && !hasData ? (
+          <View className="m-card m-empty">
+            <Text>正在加载实时库存...</Text>
+          </View>
+        ) : loadError && !hasData ? (
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+            <Text>{loadError}</Text>
+            <View className="m-btn m-btn-soft" onClick={() => void loadData()}>
+              <Text>重新加载</Text>
+            </View>
+          </View>
+        ) : (
           <>
-            <Input
-              className="m-input"
-              value={kw}
-              onInput={(e) => setKw(e.detail.value)}
-              placeholder="搜索商品名称、SKU 或仓库..."
-            />
-            {filtered.length === 0 ? (
+            {loadError && (
+              <View className="m-card m-row">
+                <Text className="m-subtitle" style={{ color: "#dc2626" }}>
+                  {loadError}
+                </Text>
+                <View className="m-btn m-btn-soft" onClick={() => void loadData()}>
+                  <Text>重试</Text>
+                </View>
+              </View>
+            )}
+            {tab !== "movements" ? (
+              <>
+                <Input
+                  className="m-input"
+                  value={kw}
+                  onInput={(e) => setKw(e.detail.value)}
+                  placeholder="搜索商品名称、SKU 或仓库..."
+                />
+                {filtered.length === 0 ? (
+                  <View className="m-card m-empty">
+                    <Text>暂无符合条件的库存记录</Text>
+                  </View>
+                ) : (
+                  filtered.map((item) => (
+                    <View key={item.id} className="m-card m-col" style={{ gap: "6px" }}>
+                      <View className="m-row">
+                        <Text style={{ fontWeight: 600 }}>{item.productName}</Text>
+                        <Text className={`m-tag ${item.isLowStock ? "m-tag-danger" : "m-tag-success"}`}>
+                          {item.isLowStock ? "低库存预警" : "库存充足"}
+                        </Text>
+                      </View>
+                      <View className="m-row">
+                        <Text className="m-subtitle">
+                          {item.warehouseName || "默认仓"} · {item.productCode || "-"}
+                        </Text>
+                        <Text style={{ fontWeight: 700, color: "#1677ff" }}>
+                          可用 {item.availableQuantity} / {item.stockQuantity} {item.unit || ""}
+                        </Text>
+                      </View>
+                    </View>
+                  ))
+                )}
+              </>
+            ) : movements.length === 0 ? (
               <View className="m-card m-empty">
-                <Text>暂无符合条件的库存记录</Text>
+                <Text>暂无库存变动流水</Text>
               </View>
             ) : (
-              filtered.map((item) => (
-                <View key={item.id} className="m-card m-col" style={{ gap: "6px" }}>
+              movements.slice(0, 40).map((m) => (
+                <View key={m.id} className="m-card m-col" style={{ gap: "4px" }}>
                   <View className="m-row">
-                    <Text style={{ fontWeight: 600 }}>{item.productName}</Text>
-                    <Text className={`m-tag ${item.isLowStock ? "m-tag-danger" : "m-tag-success"}`}>
-                      {item.isLowStock ? "低库存预警" : "库存充足"}
+                    <Text style={{ fontWeight: 600 }}>{m.productName || "库存调整"}</Text>
+                    <Text className={`m-tag ${m.recordType === "IN" ? "m-tag-success" : "m-tag-brand"}`}>
+                      {m.recordType === "IN" ? "入库" : "出库"} {m.quantity ?? 0}
                     </Text>
                   </View>
-                  <View className="m-row">
-                    <Text className="m-subtitle">
-                      {item.warehouseName || "默认仓"} · {item.productCode || "-"}
-                    </Text>
-                    <Text style={{ fontWeight: 700, color: "#1677ff" }}>
-                      可用 {item.availableQuantity} / {item.stockQuantity} {item.unit || ""}
-                    </Text>
-                  </View>
+                  <Text className="m-subtitle">
+                    {m.warehouseName || "默认仓"} · {m.remark || "-"}
+                  </Text>
+                  <Text className="m-subtitle">{(m.createdAt || "").slice(0, 16)}</Text>
                 </View>
               ))
             )}
           </>
-        ) : movements.length === 0 ? (
-          <View className="m-card m-empty">
-            <Text>暂无库存变动流水</Text>
-          </View>
-        ) : (
-          movements.slice(0, 40).map((m) => (
-            <View key={m.id} className="m-card m-col" style={{ gap: "4px" }}>
-              <View className="m-row">
-                <Text style={{ fontWeight: 600 }}>{m.productName || "库存调整"}</Text>
-                <Text className={`m-tag ${m.recordType === "IN" ? "m-tag-success" : "m-tag-brand"}`}>
-                  {m.recordType === "IN" ? "入库" : "出库"} {m.quantity ?? 0}
-                </Text>
-              </View>
-              <Text className="m-subtitle">
-                {m.warehouseName || "默认仓"} · {m.remark || "-"}
-              </Text>
-              <Text className="m-subtitle">{(m.createdAt || "").slice(0, 16)}</Text>
-            </View>
-          ))
         )}
       </View>
     </View>

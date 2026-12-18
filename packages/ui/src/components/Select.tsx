@@ -28,6 +28,17 @@ export function Select({
   className,
   size = "md"
 }: SelectProps) {
+  const safeOptions = React.useMemo(() => {
+    const seen = new Set<string>();
+    const out: SelectOption[] = [];
+    for (const opt of options) {
+      if (!opt || opt.value === "" || seen.has(opt.value)) continue;
+      seen.add(opt.value);
+      out.push(opt);
+    }
+    return out;
+  }, [options]);
+
   return (
     <SelectPrimitive.Root value={value ?? ""} onValueChange={onValueChange} disabled={disabled}>
       <SelectPrimitive.Trigger
@@ -49,7 +60,7 @@ export function Select({
           className="sb-popover-enter z-[60] max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-lg border border-line bg-surface-elevated p-1 text-fg shadow-lg"
         >
           <SelectPrimitive.Viewport>
-            {options.map((opt) => (
+            {safeOptions.map((opt) => (
               <SelectPrimitive.Item
                 key={opt.value}
                 value={opt.value}

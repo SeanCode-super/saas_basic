@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { extractApiErrorMessage } from "@saas-basics/core-sdk";
 import { Button, ModalDialog, StatusBadge, Textarea } from "@saas-basics/ui";
@@ -26,6 +26,13 @@ export function ReAiLeadExtractDialog({ open, onOpenChange, onApply }: ReAiLeadE
   const [rawText, setRawText] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ReAiLeadExtractResult | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setRawText("");
+      setResult(null);
+    }
+  }, [open]);
 
   const runExtract = async (overrideText?: string) => {
     const text = (overrideText ?? rawText).trim();

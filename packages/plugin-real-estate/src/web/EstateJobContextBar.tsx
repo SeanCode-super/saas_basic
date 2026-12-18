@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Building2, Briefcase } from "lucide-react";
 import {
@@ -37,6 +38,7 @@ export function EstateJobContextBar({
 }: EstateJobContextBarProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const qc = useQueryClient();
   const { roles, selectedId, error, load, select } = useEstateJobStore();
   const [assignments, setAssignments] = useState<AssignmentChoice[]>([]);
   const [changing, setChanging] = useState(false);
@@ -83,6 +85,7 @@ export function EstateJobContextBar({
 
   const handleSelectRole = (id: number) => {
     select(id);
+    void qc.invalidateQueries({ queryKey: ["re"] });
     const chosen = roles.find((r) => r.id === id);
     if (chosen && Array.isArray(chosen.menus) && chosen.menus.length > 0 && location.pathname.startsWith("/apps/real_estate/")) {
       navigate("/apps/real_estate/work/today", { replace: true });

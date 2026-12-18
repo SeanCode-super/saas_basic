@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Input, Text, View } from "@tarojs/components";
+import Taro from "@tarojs/taro";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi } from "@/services/api";
 import { useAuthStore } from "@/stores/auth";
@@ -17,7 +18,12 @@ export default function ProfileEditPage() {
       setNickname(p.nickname || "");
       setMobile(p.mobile || "");
       setEmail(p.email || "");
-    }).catch(() => {});
+    }).catch((err) => {
+      void Taro.showToast({
+        title: err instanceof Error ? err.message : "加载个人资料失败",
+        icon: "none"
+      });
+    });
   }, []);
 
   const handleSave = async () => {

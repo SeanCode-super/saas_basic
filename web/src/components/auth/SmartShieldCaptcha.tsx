@@ -77,6 +77,7 @@ export const SmartShieldCaptcha = forwardRef<SmartShieldCaptchaHandle, SmartShie
     const currentSlideXRef = useRef(0);
     const pendingResolveRef = useRef<((ticket: CaptchaTicket | null) => void) | null>(null);
     const refreshTimerRef = useRef<number | null>(null);
+    const sliderTimerRef = useRef<number | null>(null);
     const inFlightAutoRef = useRef<Promise<CaptchaTicket | null> | null>(null);
 
     const onVerifiedRef = useRef(onVerified);
@@ -345,7 +346,9 @@ export const SmartShieldCaptcha = forwardRef<SmartShieldCaptchaHandle, SmartShie
         onVerifiedRef.current?.(ticket);
         scheduleAutoRefreshRef.current();
 
-        window.setTimeout(() => {
+        if (sliderTimerRef.current !== null) window.clearTimeout(sliderTimerRef.current);
+        sliderTimerRef.current = window.setTimeout(() => {
+          sliderTimerRef.current = null;
           setSliderOpen(false);
           resolvePending(ticket);
         }, 240);
@@ -353,7 +356,9 @@ export const SmartShieldCaptcha = forwardRef<SmartShieldCaptchaHandle, SmartShie
         setVerifying(false);
         setShaking(true);
         setHint("拼图未对齐，已刷新图案");
-        window.setTimeout(() => {
+        if (sliderTimerRef.current !== null) window.clearTimeout(sliderTimerRef.current);
+        sliderTimerRef.current = window.setTimeout(() => {
+          sliderTimerRef.current = null;
           setShaking(false);
           void loadSliderChallenge();
         }, 460);
@@ -447,6 +452,10 @@ export const SmartShieldCaptcha = forwardRef<SmartShieldCaptchaHandle, SmartShie
       }
       return () => {
         clearRefreshTimer();
+        if (sliderTimerRef.current !== null) {
+          window.clearTimeout(sliderTimerRef.current);
+          sliderTimerRef.current = null;
+        }
         window.removeEventListener("pointermove", handleSliderPointerMove);
         window.removeEventListener("pointerup", handleSliderPointerUp);
         window.removeEventListener("pointercancel", handleSliderPointerUp);

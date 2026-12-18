@@ -84,7 +84,7 @@ function formatBudget(min?: number, max?: number): string {
   return "预算待确认";
 }
 
-import { RE_QUERY_KEYS } from "../reQueryCache";
+import { invalidateReDomain, RE_QUERY_KEYS } from "../reQueryCache";
 
 const EMPTY_LEDGER: ReLeadDispatchLedgerResponse = {
   totalDispatched: 0,
@@ -246,6 +246,12 @@ export function LeadDispatchCenter() {
       });
       toast.success(receipt.message || "下发成功");
       setDispatchVisible(false);
+      void invalidateReDomain(
+        qc,
+        receipt.opportunityId
+          ? ["dispatch", "opportunities", { opportunityDetail: receipt.opportunityId }]
+          : ["dispatch", "opportunities"]
+      );
       await loadAll();
     } catch (e) {
       toast.error(extractApiErrorMessage(e, "下发失败，请稍后重试"));
@@ -273,6 +279,11 @@ export function LeadDispatchCenter() {
       });
       toast.success(receipt.message || "改派成功");
       setReassignVisible(false);
+      void invalidateReDomain(qc, [
+        "dispatch",
+        "opportunities",
+        { opportunityDetail: reassignRow.opportunityId }
+      ]);
       await loadAll();
     } catch (e) {
       toast.error(extractApiErrorMessage(e, "改派失败"));
@@ -767,7 +778,7 @@ export function LeadDispatchCenter() {
                     <div key={h.id} className="relative text-xs">
                       <span
                         className={cn(
-                          "absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full border-2 border-white",
+                          "absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full border-2 border-surface",
                           h.dispatchType === "REASSIGN" ? "bg-amber-500" : "bg-blue-600"
                         )}
                       />

@@ -362,6 +362,7 @@ export const ProjectCityOverview = forwardRef<ProjectCityOverviewHandle, Project
       try {
         const result = await listReProjectCities(current.signal);
         if (!activeRef.current || current.signal.aborted) return;
+        qc.setQueryData(RE_QUERY_KEYS.projectCities(), result);
         setCities(result);
         setCitiesReady(true);
         const curParams = new URLSearchParams(stateRef.current.search);

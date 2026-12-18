@@ -827,7 +827,7 @@ export function ConsoleLayout() {
               </div>
 
               {sidebarSearch.trim() && (
-                <div className="absolute left-2.5 right-2.5 top-[44px] z-40 max-h-72 overflow-y-auto rounded-xl border border-line bg-surface-elevated p-1.5 shadow-xl">
+                <div className="absolute left-2.5 right-2.5 top-full mt-0.5 z-40 max-h-72 overflow-y-auto rounded-xl border border-line bg-surface-elevated p-1.5 shadow-xl">
                   {quickFoundMenus.length === 0 ? (
                     <div className="px-2.5 py-4 text-center text-xs text-fg-muted">
                       未找到匹配功能，可尝试输入“客户 / 审批 / 员工 / AI”
@@ -1099,7 +1099,7 @@ export function ConsoleLayout() {
                 <Search className="h-3.5 w-3.5" />
                 搜索功能...
               </span>
-              <kbd className="inline-flex items-center gap-0.5 rounded border border-line bg-surface px-1 py-0.2 text-[10px] font-medium">
+              <kbd className="inline-flex items-center gap-0.5 rounded border border-line bg-surface px-1 py-0.5 text-[10px] leading-none font-medium">
                 <CommandIcon className="h-2.5 w-2.5" />K
               </kbd>
             </button>
@@ -1180,7 +1180,7 @@ export function ConsoleLayout() {
                   className="hidden md:flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface-subtle px-2.5 text-xs font-medium text-fg transition-colors hover:border-line-strong cursor-pointer"
                 >
                   <Building2 className="h-3.5 w-3.5 text-brand" />
-                  <span className="max-w-[110px] truncate">{currentTenant.name}</span>
+                  <span className="max-w-[128px] truncate">{currentTenant.name}</span>
                   {tenantOptions.length > 1 && <ChevronDown className="h-3 w-3 text-fg-muted" />}
                 </button>
               </DropdownMenuTrigger>
@@ -1212,10 +1212,10 @@ export function ConsoleLayout() {
                     {(currentUser?.nickname || currentUser?.username || "U").slice(0, 1).toUpperCase()}
                   </span>
                   <span className="hidden lg:flex flex-col leading-tight">
-                    <span className="text-xs font-medium text-fg max-w-[104px] truncate">
+                    <span className="text-xs font-medium text-fg max-w-[128px] truncate">
                       {currentUser?.nickname || currentUser?.username || "管理员"}
                     </span>
-                    <span className="text-[10px] text-fg-muted max-w-[104px] truncate">
+                    <span className="text-[10px] text-fg-muted max-w-[128px] truncate">
                       {isSuperAdmin() ? "超级管理员" : currentUser?.tenantName || "企业成员"}
                     </span>
                   </span>

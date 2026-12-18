@@ -96,7 +96,7 @@ export function ConsolePreferencesDrawer({
                   )}
                 >
                   {active && (
-                    <span className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-brand text-white">
+                    <span className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-brand text-brand-fg">
                       <Check className="h-2.5 w-2.5" />
                     </span>
                   )}

@@ -332,9 +332,13 @@ export default function DashboardView() {
                   {data?.bills?.length ?? 0} 期
                 </div>
               </div>
-              <Button variant="ghost" size="xs" onClick={() => navigate("/tenant")}>
-                查看租户计费
-              </Button>
+              {isPlatformScope ? (
+                <Button variant="ghost" size="xs" onClick={() => navigate("/tenant")}>
+                  查看租户计费
+                </Button>
+              ) : (
+                <StatusBadge tone="neutral">租户计费</StatusBadge>
+              )}
             </SurfaceCard>
             <SurfaceCard className="flex items-center justify-between">
               <div>

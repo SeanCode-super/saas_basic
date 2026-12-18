@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Input, Text, View } from "@tarojs/components";
 import { useDidShow } from "@tarojs/taro";
 import { MobileHeader } from "@/components/MobileHeader";
@@ -8,9 +8,24 @@ import { ui } from "@/platform/bridge";
 export default function ContactPage() {
   const [users, setUsers] = useState<MobileContactUser[]>([]);
   const [keyword, setKeyword] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const loadContacts = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const list = await mobileApi.contacts();
+      setUsers(list || []);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "加载企业通讯录失败，请稍后重试");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useDidShow(() => {
-    void mobileApi.contacts().then((list) => setUsers(list || [])).catch(() => setUsers([]));
+    void loadContacts();
   });
 
   const filtered = useMemo(() => {
@@ -35,28 +50,53 @@ export default function ContactPage() {
           onInput={(e) => setKeyword(e.detail.value)}
           placeholder="搜索姓名、部门或手机号..."
         />
-        {filtered.length === 0 ? (
-          <View className="m-card m-empty"><Text>未找到匹配的组织成员</Text></View>
+        {loading && users.length === 0 ? (
+          <View className="m-card m-empty">
+            <Text>正在加载通讯录...</Text>
+          </View>
+        ) : loadError && users.length === 0 ? (
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+            <Text>{loadError}</Text>
+            <View className="m-btn m-btn-soft" onClick={() => void loadContacts()}>
+              <Text>重新加载</Text>
+            </View>
+          </View>
         ) : (
-          filtered.map((u) => {
-            const phone = u.mobile || u.phone || "";
-            return (
-              <View key={u.id} className="m-card m-row">
-                <View className="m-col" style={{ gap: "2px" }}>
-                  <Text style={{ fontWeight: 600, fontSize: "15px" }}>{u.nickname || u.username}</Text>
-                  <Text className="m-subtitle">
-                    {u.deptName || "企业成员"} {u.positionName ? `· ${u.positionName}` : ""}
-                  </Text>
-                  {phone && <Text className="m-subtitle">{phone}</Text>}
+          <>
+            {loadError && (
+              <View className="m-card m-row">
+                <Text className="m-subtitle" style={{ color: "#dc2626" }}>
+                  {loadError}
+                </Text>
+                <View className="m-btn m-btn-soft" onClick={() => void loadContacts()}>
+                  <Text>重试</Text>
                 </View>
-                {phone ? (
-                  <View className="m-btn m-btn-soft" onClick={() => ui.callPhone(phone)}>
-                    <Text>呼叫</Text>
-                  </View>
-                ) : null}
               </View>
-            );
-          })
+            )}
+            {filtered.length === 0 ? (
+              <View className="m-card m-empty"><Text>未找到匹配的组织成员</Text></View>
+            ) : (
+              filtered.map((u) => {
+                const phone = u.mobile || u.phone || "";
+                return (
+                  <View key={u.id} className="m-card m-row">
+                    <View className="m-col" style={{ gap: "2px" }}>
+                      <Text style={{ fontWeight: 600, fontSize: "15px" }}>{u.nickname || u.username}</Text>
+                      <Text className="m-subtitle">
+                        {u.deptName || "企业成员"} {u.positionName ? `· ${u.positionName}` : ""}
+                      </Text>
+                      {phone && <Text className="m-subtitle">{phone}</Text>}
+                    </View>
+                    {phone ? (
+                      <View className="m-btn m-btn-soft" onClick={() => ui.callPhone(phone)}>
+                        <Text>呼叫</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                );
+              })
+            )}
+          </>
         )}
       </View>
     </View>

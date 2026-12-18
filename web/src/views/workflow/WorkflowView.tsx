@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bell,
@@ -105,6 +106,16 @@ export default function WorkflowView() {
   const [applyDef, setApplyDef] = useState<ProcessDefinitionRow | null>(null);
 
   const [detailInstanceId, setDetailInstanceId] = useState<number | null>(null);
+  const [searchParams] = useSearchParams();
+  const instanceIdParam = searchParams.get("instanceId");
+
+  useEffect(() => {
+    if (!instanceIdParam) return;
+    const parsed = Number(instanceIdParam);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      setDetailInstanceId(parsed);
+    }
+  }, [instanceIdParam]);
 
   const [quickTaskDialog, setQuickTaskDialog] = useState<QuickTaskDialogState | null>(null);
   const [quickComment, setQuickComment] = useState("");
@@ -833,7 +844,7 @@ export default function WorkflowView() {
                   <span className="truncate font-medium text-fg" title={def.processName}>
                     {def.processName}
                   </span>
-                  <span className="rounded bg-surface-subtle px-1.5 py-0.2 font-mono text-[10.5px] text-fg-muted">
+                  <span className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[10.5px] text-fg-muted">
                     v{def.version}.0
                   </span>
                 </div>

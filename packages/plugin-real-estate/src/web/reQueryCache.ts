@@ -27,7 +27,7 @@ export interface ReOpportunitiesPagedCache {
 export interface ReFilingsPagedCache {
   items: ReProjectFilingRecord[];
   total: number;
-  allCount?: number;
+  totalAll?: number;
   activeCount?: number;
   expiringCount?: number;
   expiredCount?: number;
@@ -80,6 +80,47 @@ function prefetchOne(qc: QueryClient, key: readonly unknown[], fn: () => Promise
       staleTime: 3 * 60_000
     })
     .catch(() => undefined);
+}
+
+export type ReCacheScope =
+  | "all"
+  | "opportunities"
+  | "projects"
+  | "filings"
+  | "dispatch"
+  | "queues"
+  | { opportunityDetail: number }
+  | { queue: string }
+  | { cityProjects: string };
+
+export function invalidateReDomain(qc: QueryClient, scopes: ReCacheScope[] = ["all"]): Promise<void> {
+  const tasks: Array<Promise<void>> = [];
+  for (const scope of scopes) {
+    if (scope === "all") {
+      tasks.push(qc.invalidateQueries({ queryKey: ["re"] }));
+    } else if (scope === "opportunities") {
+      tasks.push(qc.invalidateQueries({ queryKey: RE_QUERY_KEYS.opportunitiesDefault() }));
+    } else if (scope === "projects") {
+      tasks.push(
+        qc.invalidateQueries({ queryKey: RE_QUERY_KEYS.projectsList() }),
+        qc.invalidateQueries({ queryKey: RE_QUERY_KEYS.projectCities() }),
+        qc.invalidateQueries({ queryKey: ["re", "projects", "city"] })
+      );
+    } else if (scope === "filings") {
+      tasks.push(qc.invalidateQueries({ queryKey: RE_QUERY_KEYS.filingsDefault() }));
+    } else if (scope === "dispatch") {
+      tasks.push(qc.invalidateQueries({ queryKey: RE_QUERY_KEYS.dispatchLedger() }));
+    } else if (scope === "queues") {
+      tasks.push(qc.invalidateQueries({ queryKey: ["re", "queue"] }));
+    } else if ("opportunityDetail" in scope) {
+      tasks.push(qc.invalidateQueries({ queryKey: RE_QUERY_KEYS.opportunityDetail(scope.opportunityDetail) }));
+    } else if ("queue" in scope) {
+      tasks.push(qc.invalidateQueries({ queryKey: RE_QUERY_KEYS.queue(scope.queue) }));
+    } else if ("cityProjects" in scope) {
+      tasks.push(qc.invalidateQueries({ queryKey: RE_QUERY_KEYS.cityProjects(scope.cityProjects) }));
+    }
+  }
+  return Promise.all(tasks).then(() => undefined);
 }
 
 export function prefetchOpportunityDetail(qc: QueryClient, id: number): Promise<void> {

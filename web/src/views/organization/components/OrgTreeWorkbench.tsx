@@ -736,7 +736,7 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         accessorKey: "employeeNo",
         header: "工号",
-        size: 130,
+        size: 190,
         cell: ({ row }) => {
           const code = row.original.employeeNo;
           return (
@@ -744,10 +744,10 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
               type="button"
               title="点击复制工号"
               onClick={() => copyToClipboard(code, "工号")}
-              className="inline-flex items-center gap-1 rounded-md border border-line bg-surface-subtle px-2 py-0.5 font-mono text-xs text-fg-secondary transition-colors hover:border-brand-border hover:text-brand-text cursor-pointer"
+              className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-line bg-surface-subtle px-2 py-0.5 font-mono text-xs text-fg-secondary transition-colors hover:border-brand-border hover:text-brand-text cursor-pointer"
             >
-              <span>{code}</span>
-              <Copy className="h-3 w-3 opacity-60" />
+              <span className="whitespace-nowrap">{code}</span>
+              <Copy className="h-3 w-3 shrink-0 opacity-60" />
             </button>
           );
         }
@@ -909,7 +909,7 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         accessorKey: "positionCode",
         header: "岗位编码",
-        size: 150,
+        size: 170,
         cell: ({ row }) => {
           const code = row.original.positionCode;
           return (
@@ -917,10 +917,10 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
               type="button"
               title="点击复制岗位编码"
               onClick={() => copyToClipboard(code, "岗位编码")}
-              className="inline-flex items-center gap-1 rounded-md border border-line bg-surface-subtle px-2 py-0.5 font-mono text-xs text-fg-secondary hover:border-brand-border hover:text-brand-text cursor-pointer"
+              className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-line bg-surface-subtle px-2 py-0.5 font-mono text-xs text-fg-secondary hover:border-brand-border hover:text-brand-text cursor-pointer"
             >
-              <span>{code}</span>
-              <Copy className="h-3 w-3 opacity-60" />
+              <span className="whitespace-nowrap">{code}</span>
+              <Copy className="h-3 w-3 shrink-0 opacity-60" />
             </button>
           );
         }
@@ -1042,9 +1042,9 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         accessorKey: "deptCode",
         header: "组织编码",
-        size: 140,
+        size: 160,
         cell: ({ row }) => (
-          <span className="font-mono text-xs text-fg-secondary">{row.original.deptCode}</span>
+          <span className="whitespace-nowrap font-mono text-xs text-fg-secondary">{row.original.deptCode}</span>
         )
       },
       {
@@ -1192,10 +1192,10 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
                       type="button"
                       title="点击复制组织编码"
                       onClick={() => copyToClipboard(activeDept.deptCode, "组织编码")}
-                      className="inline-flex items-center gap-1 rounded-md border border-line bg-surface-subtle px-2 py-0.5 font-mono text-xs text-fg-secondary hover:border-brand-border hover:text-brand-text cursor-pointer"
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-line bg-surface-subtle px-2 py-0.5 font-mono text-xs text-fg-secondary hover:border-brand-border hover:text-brand-text cursor-pointer"
                     >
-                      <span>{activeDept.deptCode}</span>
-                      <Copy className="h-3 w-3 opacity-60" />
+                      <span className="whitespace-nowrap">{activeDept.deptCode}</span>
+                      <Copy className="h-3 w-3 shrink-0 opacity-60" />
                     </button>
                     <StatusBadge
                       tone={getEnabledStatusMeta(activeDept.status).tone}

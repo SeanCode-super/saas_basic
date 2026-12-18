@@ -628,7 +628,7 @@ export function ReConversionReview({
           {radar && (
             <>
               <div className="flex flex-col gap-1.5 rounded-xl border border-brand-border bg-brand-soft/60 px-4 py-3.5">
-                <span className="inline-flex self-start rounded-full bg-brand px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                <span className="inline-flex self-start rounded-full bg-brand px-2.5 py-0.5 text-[11px] font-semibold text-brand-fg">
                   AI 渠道转化诊断
                 </span>
                 <strong className="text-sm text-fg">{radar.aiHeadline}</strong>

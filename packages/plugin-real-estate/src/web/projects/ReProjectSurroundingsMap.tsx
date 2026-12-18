@@ -193,7 +193,7 @@ export function ReProjectSurroundingsMap({
             L.circleMarker([pLat, pLng], {
               radius: 6,
               className: "re-map-poi",
-              color: poi.adverseFlag ? "var(--sb-danger-color)" : "var(--sb-primary-color)",
+              color: poi.adverseFlag ? "var(--danger)" : "var(--brand)",
               fillOpacity: 0.85
             })
               .bindTooltip(label)

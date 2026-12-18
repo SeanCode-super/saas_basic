@@ -13,6 +13,15 @@ export interface ReQuoteSheetDialogProps {
   customerName?: string;
 }
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function calcEqualInstallment(principal: number, years: number, annualRatePct: number) {
   if (principal <= 0) return { monthly: 0, totalInterest: 0 };
   const r = annualRatePct / 100 / 12;
@@ -243,11 +252,25 @@ export function ReQuoteSheetDialog({
       toast.warning("请允许浏览器弹出打印窗口");
       return;
     }
+    const safeProjectName = escapeHtml(projectName || "-");
+    const safeUnitLabel = escapeHtml(unitLabel || "-");
+    const safeLayoutText = escapeHtml(layoutText || "-");
+    const safeTitle = escapeHtml(`${projectName} ${unitLabel}`.trim());
+    const safePayModeLabel = escapeHtml(payModeLabel);
+    const safeAreaSqm = escapeHtml(areaSqm);
+    const safeDate = escapeHtml(new Date().toLocaleDateString("zh-CN"));
+    const safeParkingDesc = escapeHtml(
+      parkingMode === "BUY"
+        ? "购买产权车位含契税"
+        : parkingMode === "RENT"
+          ? `租赁车位（月租 ¥${parkingMonthlyRent}）`
+          : "暂未配置车位"
+    );
     const html = `<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
-<title>置业计划书与全成本报价单 - ${projectName} ${unitLabel}</title>
+<title>置业计划书与全成本报价单 - ${safeTitle}</title>
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; color: #0f172a; margin: 28px 36px; line-height: 1.55; }
   h1 { font-size: 20px; margin: 0 0 6px; text-align: center; }
@@ -265,24 +288,24 @@ export function ReQuoteSheetDialog({
 </head>
 <body>
   <h1>天枢置业计划书与全成本报价单</h1>
-  <div class="sub">项目：${projectName || "-"} ｜ 房号：${unitLabel || "-"} ｜ 户型：${layoutText || "-"} ｜ 建面：${areaSqm}㎡ ｜ 生成日期：${new Date().toLocaleDateString("zh-CN")}</div>
+  <div class="sub">项目：${safeProjectName} ｜ 房号：${safeUnitLabel} ｜ 户型：${safeLayoutText} ｜ 建面：${safeAreaSqm}㎡ ｜ 生成日期：${safeDate}</div>
   <div class="kpi">
-    <div><span>折后成交总价</span><strong>${formatExactMoney(dealPrice)}</strong></div>
-    <div><span>拿钥匙前初期总现金准备</span><strong>${formatExactMoney(initialCashRequired)}</strong></div>
-    <div><span>入住后月均总支出（含月供）</span><strong>¥${monthlyHoldingCost}/月</strong></div>
+    <div><span>折后成交总价</span><strong>${escapeHtml(formatExactMoney(dealPrice))}</strong></div>
+    <div><span>拿钥匙前初期总现金准备</span><strong>${escapeHtml(formatExactMoney(initialCashRequired))}</strong></div>
+    <div><span>入住后月均总支出（含月供）</span><strong>¥${escapeHtml(monthlyHoldingCost)}/月</strong></div>
   </div>
   <table>
     <thead><tr><th>类别</th><th>费用项目</th><th>计费说明</th><th class="num">金额</th></tr></thead>
     <tbody>
-      <tr><td>房款</td><td>折后成交总价</td><td>表价 ${formatExactMoney(listPrice)} × ${discountPct}% - 优惠 ¥${extraDeduction}（单价 ¥${unitPricePerSqm}/㎡）</td><td class="num">${formatExactMoney(dealPrice)}</td></tr>
-      <tr><td>付款</td><td>首付款（${payModeLabel}）</td><td>首付比例 ${payMode === "FULL" ? "100%" : downPaymentPct + "%"}</td><td class="num">${formatExactMoney(downPayment)}</td></tr>
-      <tr><td>按揭</td><td>贷款本金与参考月供</td><td>贷款 ${formatExactMoney(totalLoan)} / ${loanYears}年 / 总利息约 ${formatExactMoney(loanSummary.totalInterest)}</td><td class="num">¥${loanSummary.monthly}/月</td></tr>
-      <tr><td>税费</td><td>契税</td><td>按现行140㎡标准（${effectiveDeedTaxPct}%）</td><td class="num">${formatExactMoney(deedTaxAmount)}</td></tr>
-      <tr><td>代收</td><td>住宅专项维修资金</td><td>${areaSqm}㎡ × ¥${maintenanceFeePerSqm}/㎡</td><td class="num">${formatExactMoney(maintenanceFund)}</td></tr>
-      <tr><td>代收</td><td>不动产登记及杂费</td><td>登记费 ¥${registrationFee} + 其他 ¥${agencyMiscFee}</td><td class="num">${formatExactMoney((registrationFee || 0) + (agencyMiscFee || 0))}</td></tr>
-      <tr><td>物业</td><td>交房预缴物业费</td><td>¥${propertyFeePerSqm}/㎡·月 × ${areaSqm}㎡ × ${prepaidPropertyMonths}个月</td><td class="num">${formatExactMoney(prepaidPropertyFee)}</td></tr>
-      <tr><td>车位</td><td>车位购置与契税</td><td>${parkingMode === "BUY" ? "购买产权车位含契税" : parkingMode === "RENT" ? "租赁车位（月租 ¥" + parkingMonthlyRent + "）" : "暂未配置车位"}</td><td class="num">${formatExactMoney(parkingBuyCost + parkingDeedTax)}</td></tr>
-      <tr><td>持有</td><td>月度日常持有费用（不含月供）</td><td>物业 ¥${monthlyPropertyFee} + 车位 ¥${monthlyParkingCost} + 水电燃气杂费 ¥${monthlyUtilities}${annualHeatingFee > 0 ? " + 供暖折月 ¥" + monthlyHeatingAvg : ""}</td><td class="num">¥${monthlyPropertyFee + monthlyParkingCost + monthlyUtilities + monthlyHeatingAvg}/月</td></tr>
+      <tr><td>房款</td><td>折后成交总价</td><td>表价 ${escapeHtml(formatExactMoney(listPrice))} × ${escapeHtml(discountPct)}% - 优惠 ¥${escapeHtml(extraDeduction)}（单价 ¥${escapeHtml(unitPricePerSqm)}/㎡）</td><td class="num">${escapeHtml(formatExactMoney(dealPrice))}</td></tr>
+      <tr><td>付款</td><td>首付款（${safePayModeLabel}）</td><td>首付比例 ${escapeHtml(payMode === "FULL" ? "100%" : `${downPaymentPct}%`)}</td><td class="num">${escapeHtml(formatExactMoney(downPayment))}</td></tr>
+      <tr><td>按揭</td><td>贷款本金与参考月供</td><td>贷款 ${escapeHtml(formatExactMoney(totalLoan))} / ${escapeHtml(loanYears)}年 / 总利息约 ${escapeHtml(formatExactMoney(loanSummary.totalInterest))}</td><td class="num">¥${escapeHtml(loanSummary.monthly)}/月</td></tr>
+      <tr><td>税费</td><td>契税</td><td>按现行140㎡标准（${escapeHtml(effectiveDeedTaxPct)}%）</td><td class="num">${escapeHtml(formatExactMoney(deedTaxAmount))}</td></tr>
+      <tr><td>代收</td><td>住宅专项维修资金</td><td>${safeAreaSqm}㎡ × ¥${escapeHtml(maintenanceFeePerSqm)}/㎡</td><td class="num">${escapeHtml(formatExactMoney(maintenanceFund))}</td></tr>
+      <tr><td>代收</td><td>不动产登记及杂费</td><td>登记费 ¥${escapeHtml(registrationFee)} + 其他 ¥${escapeHtml(agencyMiscFee)}</td><td class="num">${escapeHtml(formatExactMoney((registrationFee || 0) + (agencyMiscFee || 0)))}</td></tr>
+      <tr><td>物业</td><td>交房预缴物业费</td><td>¥${escapeHtml(propertyFeePerSqm)}/㎡·月 × ${safeAreaSqm}㎡ × ${escapeHtml(prepaidPropertyMonths)}个月</td><td class="num">${escapeHtml(formatExactMoney(prepaidPropertyFee))}</td></tr>
+      <tr><td>车位</td><td>车位购置与契税</td><td>${safeParkingDesc}</td><td class="num">${escapeHtml(formatExactMoney(parkingBuyCost + parkingDeedTax))}</td></tr>
+      <tr><td>持有</td><td>月度日常持有费用（不含月供）</td><td>物业 ¥${escapeHtml(monthlyPropertyFee)} + 车位 ¥${escapeHtml(monthlyParkingCost)} + 水电燃气杂费 ¥${escapeHtml(monthlyUtilities)}${annualHeatingFee > 0 ? ` + 供暖折月 ¥${escapeHtml(monthlyHeatingAvg)}` : ""}</td><td class="num">¥${escapeHtml(monthlyPropertyFee + monthlyParkingCost + monthlyUtilities + monthlyHeatingAvg)}/月</td></tr>
     </tbody>
   </table>
   <div class="foot">免责声明：本报价单仅作购房资金规划与成本测算参考，具体成交价格、折扣审批、按揭利率、契税及维修资金标准以网签备案合同、贷款银行审批结果及税务/住建部门最新公示为准。</div>

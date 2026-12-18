@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Text, View } from "@tarojs/components";
 import { useRouter } from "@tarojs/taro";
 import { MobileHeader } from "@/components/MobileHeader";
@@ -9,37 +9,78 @@ export default function IndustryAppPage() {
   const code = router.params.code ? decodeURIComponent(router.params.code) : "";
   const name = router.params.name ? decodeURIComponent(router.params.name) : "行业扩展应用";
   const [records, setRecords] = useState<Array<Record<string, unknown>>>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const loadRecords = useCallback(async () => {
+    if (!code) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await request<{ records?: Array<Record<string, unknown>> }>({
+        url: `/api/apps/${encodeURIComponent(code)}`,
+        params: { pageNo: 1, pageSize: 20 },
+        silent: true
+      });
+      setRecords(res?.records || []);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "加载行业应用数据失败，请稍后重试");
+    } finally {
+      setLoading(false);
+    }
+  }, [code]);
 
   useEffect(() => {
-    if (!code) return;
-    void request<{ records?: Array<Record<string, unknown>> }>({
-      url: `/api/apps/${encodeURIComponent(code)}`,
-      params: { pageNo: 1, pageSize: 20 },
-      silent: true
-    })
-      .then((res) => setRecords(res?.records || []))
-      .catch(() => setRecords([]));
-  }, [code]);
+    void loadRecords();
+  }, [loadRecords]);
 
   return (
     <View className="m-page">
       <MobileHeader title={name} subtitle={code || "行业应用"} showBack />
       <View className="m-container">
-        {records.length === 0 ? (
-          <View className="m-card m-empty"><Text>当前行业应用暂无移动端数据条目</Text></View>
-        ) : (
-          records.map((r, idx) => (
-            <View key={String(r.id ?? idx)} className="m-card m-col" style={{ gap: "4px" }}>
-              {Object.entries(r)
-                .slice(0, 4)
-                .map(([k, v]) => (
-                  <View key={k} className="m-row">
-                    <Text className="m-subtitle">{k}</Text>
-                    <Text>{String(v ?? "-")}</Text>
-                  </View>
-                ))}
+        {loading && records.length === 0 ? (
+          <View className="m-card m-empty">
+            <Text>正在加载应用数据...</Text>
+          </View>
+        ) : loadError && records.length === 0 ? (
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+            <Text>{loadError}</Text>
+            <View className="m-btn m-btn-soft" onClick={() => void loadRecords()}>
+              <Text>重新加载</Text>
             </View>
-          ))
+          </View>
+        ) : (
+          <>
+            {loadError && (
+              <View className="m-card m-row">
+                <Text className="m-subtitle" style={{ color: "#dc2626" }}>
+                  {loadError}
+                </Text>
+                <View className="m-btn m-btn-soft" onClick={() => void loadRecords()}>
+                  <Text>重试</Text>
+                </View>
+              </View>
+            )}
+            {records.length === 0 ? (
+              <View className="m-card m-empty"><Text>当前行业应用暂无移动端数据条目</Text></View>
+            ) : (
+              records.map((r, idx) => (
+                <View key={String(r.id ?? idx)} className="m-card m-col" style={{ gap: "4px" }}>
+                  {Object.entries(r)
+                    .slice(0, 4)
+                    .map(([k, v]) => (
+                      <View key={k} className="m-row">
+                        <Text className="m-subtitle">{k}</Text>
+                        <Text>{String(v ?? "-")}</Text>
+                      </View>
+                    ))}
+                </View>
+              ))
+            )}
+          </>
         )}
       </View>
     </View>

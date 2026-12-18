@@ -19,7 +19,7 @@
   width: 2.5px;
   height: 12px;
   border-radius: 99px;
-  background: var(--sb-primary-color, #1677ff);
+  background: var(--brand, #1677ff);
   animation: reAiWavePulse 0.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 

@@ -15,7 +15,7 @@ import {
   Star,
   UserCheck
 } from "lucide-react";
-import { extractApiErrorMessage, renderSafeMarkdown } from "@saas-basics/core-sdk";
+import { extractApiErrorMessage, queryKeys, renderSafeMarkdown } from "@saas-basics/core-sdk";
 import { fetchCurrentUser, type AuthCurrentUser } from "@saas-basics/core-sdk/api/auth";
 import { isSuperAdminSubject, subjectHasPermission } from "@saas-basics/shared-domain";
 import {
@@ -72,7 +72,7 @@ import {
 
 export function useCustomerAuth() {
   const query = useQuery<AuthCurrentUser>({
-    queryKey: ["auth", "me"],
+    queryKey: queryKeys.auth.currentUser(),
     queryFn: fetchCurrentUser,
     staleTime: 60_000,
     retry: false
@@ -81,7 +81,7 @@ export function useCustomerAuth() {
   const currentUser = query.data ?? null;
   const isSuperAdmin = useMemo(() => {
     if (!currentUser) return false;
-    return isSuperAdminSubject(currentUser) || currentUser.username === "admin";
+    return isSuperAdminSubject(currentUser);
   }, [currentUser]);
 
   const hasPermission = (code?: string): boolean => {
@@ -92,7 +92,7 @@ export function useCustomerAuth() {
   };
 
   const isCompanyAdmin = useMemo(
-    () => hasPermission("biz_real_estate:governance") || currentUser?.username === "admin",
+    () => isSuperAdmin || hasPermission("biz_real_estate:governance"),
     [currentUser, isSuperAdmin]
   );
 
@@ -153,7 +153,29 @@ const COMMON_ENUM_LABELS: Record<string, string> = {
   POOL: "公海认领",
   ASSIGN: "公司派单",
   TRANSFER: "离职/协作交接",
-  UNKNOWN: "来源待确认"
+  UNKNOWN: "来源待确认",
+  LAYOUT: "户型格局",
+  BEDROOMS: "居室需求",
+  PRODUCT_TYPE: "产品业态",
+  AREA_MIN: "最小面积",
+  AREA_MAX: "最大面积",
+  CUSTOM: "自定义诉求",
+  BUDGET: "预算范围",
+  FLOOR: "楼层要求",
+  ORIENTATION: "朝向采光",
+  LOCATION: "区域地段",
+  SCHOOL: "学区教育",
+  TRANSPORT: "轨道交通",
+  ENVIRONMENT: "社区环境",
+  PARKING: "车位配套",
+  DECORATION: "装修标准",
+  DELIVERY: "交房时间",
+  SAME_PERSON: "同一客户",
+  SAME_FAMILY: "同家庭成员",
+  SEPARATE: "独立客户",
+  MERGED: "已合并",
+  UNMERGED: "已拆档",
+  REVERTED: "已拆回"
 };
 
 export function formatEnumLabel(value?: string | null): string {

@@ -698,7 +698,7 @@ export function ReExecutiveDashboard({ ctx }: { ctx: PluginSlotContext }) {
             </div>
           </article>
 
-          <article className="exec-plat-card" onClick={() => navigate("/tenant")}>
+          <article className="exec-plat-card" onClick={() => navigate(isPlatformScope ? "/tenant" : "/iam")}>
             <div className="exec-plat-card__head">
               <span>配额使用与账单健康</span>
               <StatusBadge tone="warning">{tenantBills.length} 期账单</StatusBadge>

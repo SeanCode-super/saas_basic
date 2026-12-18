@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { EChartsOption } from "echarts";
@@ -71,8 +72,31 @@ const STAGE_LABEL: Record<string, string> = {
 
 export default function CrmView() {
   const qc = useQueryClient();
+  const [searchParams] = useSearchParams();
+  const poolParam = searchParams.get("pool");
+  const customerIdParam = searchParams.get("customerId");
+  const handledCustomerParamRef = useRef<string | null>(null);
+
   const [tab, setTab] = useState<CrmTab>("customers");
-  const [poolFilter, setPoolFilter] = useState<number>(0);
+  const [poolFilter, setPoolFilter] = useState<number>(() =>
+    poolParam === "1" || poolParam === "people" || poolParam === "public" || poolParam === "true" ? 1 : 0
+  );
+
+  const targetCustomerId = useMemo(() => {
+    if (!customerIdParam) return null;
+    const parsed = Number(customerIdParam);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  }, [customerIdParam]);
+
+  useEffect(() => {
+    if (!poolParam) return;
+    setTab("customers");
+    if (poolParam === "1" || poolParam === "people" || poolParam === "public" || poolParam === "true") {
+      setPoolFilter(1);
+    } else if (poolParam === "0" || poolParam === "private" || poolParam === "false") {
+      setPoolFilter(0);
+    }
+  }, [poolParam]);
 
   const [followTarget, setFollowTarget] = useState<{ bizType: string; bizId: number; title: string } | null>(null);
   const [followForm, setFollowForm] = useState({ followType: "CALL", content: "" });
@@ -130,6 +154,25 @@ export default function CrmView() {
     queryKey: ["crm", "customers", poolFilter],
     queryFn: async () => (await listCrmCustomers({ isPool: poolFilter })).data ?? []
   });
+
+  useEffect(() => {
+    if (!targetCustomerId) {
+      handledCustomerParamRef.current = null;
+      return;
+    }
+    setTab("customers");
+    if (customersQ.isLoading) return;
+    const key = `${targetCustomerId}:${poolFilter}`;
+    if (handledCustomerParamRef.current === key) return;
+    const matched = (customersQ.data ?? []).find((c) => c.id === targetCustomerId);
+    if (matched) {
+      handledCustomerParamRef.current = key;
+      setFollowTarget({ bizType: "CUSTOMER", bizId: matched.id, title: matched.name });
+    } else if (handledCustomerParamRef.current === null) {
+      handledCustomerParamRef.current = key;
+      setFollowTarget({ bizType: "CUSTOMER", bizId: targetCustomerId, title: `客户 #${targetCustomerId}` });
+    }
+  }, [targetCustomerId, poolFilter, customersQ.isLoading, customersQ.data]);
   const cluesQ = useQuery({
     queryKey: ["crm", "clues"],
     queryFn: async () => (await listCrmClues()).data ?? [],
@@ -279,6 +322,7 @@ export default function CrmView() {
             <div className="font-medium text-fg">{row.original.name}</div>
             <div className="font-mono text-[11px] text-fg-muted">{row.original.customerCode} · {row.original.industry || "-"}</div>
           </div>
+          {targetCustomerId === row.original.id && <StatusBadge tone="primary">当前定位</StatusBadge>}
           {row.original.lockStatus === 1 && <StatusBadge tone="danger">锁定</StatusBadge>}
         </div>
       )

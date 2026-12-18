@@ -381,7 +381,7 @@ export default function AppServiceView() {
             <div className="flex flex-col gap-2.5">
               <div className="flex items-center justify-between rounded-xl border border-dashed border-line bg-surface-subtle/50 px-3 py-2 text-xs">
                 <span className="text-fg-secondary">支持上传本地构建产物（.jar / .zip / .tar.gz）并登记版本</span>
-                <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-brand px-2.5 py-1 text-xs font-medium text-white hover:opacity-90">
+                <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-brand px-2.5 py-1 text-xs font-medium text-brand-fg hover:opacity-90">
                   <Upload className="h-3.5 w-3.5" />
                   {uploadingArtifact ? "上传中..." : "上传制品包"}
                   <input

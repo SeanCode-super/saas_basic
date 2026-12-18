@@ -42,6 +42,20 @@ export function ReAiProjectMaterialDialog({
   }, []);
 
   useEffect(() => {
+    if (open) {
+      setRawText("");
+      setPlanFile(null);
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = "";
+      }
+      setPlanPreviewUrl("");
+      setAutoApply(true);
+      setResult(null);
+    }
+  }, [open, projectId]);
+
+  useEffect(() => {
     return () => {
       if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
     };

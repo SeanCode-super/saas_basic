@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Input, Text, View } from "@tarojs/components";
-import { useRouter } from "@tarojs/taro";
+import Taro, { useRouter } from "@tarojs/taro";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi } from "@/services/api";
 import { ui } from "@/platform/bridge";
@@ -11,18 +11,31 @@ export default function DynamicRecordsPage() {
   const [title, setTitle] = useState("动态业务台账");
   const [fields, setFields] = useState<Array<{ fieldCode: string; fieldName: string }>>([]);
   const [records, setRecords] = useState<Array<Record<string, unknown>>>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
-    if (!modelCode) return;
-    const [meta, page] = await Promise.all([
-      mobileApi.dynamicMeta(modelCode).catch(() => null),
-      mobileApi.dynamicPage(modelCode).catch(() => ({ records: [] }))
-    ]);
-    if (meta?.modelName) setTitle(meta.modelName);
-    if (meta?.fields) setFields(meta.fields.slice(0, 6));
-    setRecords(page?.records || []);
+    if (!modelCode) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [meta, page] = await Promise.all([
+        mobileApi.dynamicMeta(modelCode),
+        mobileApi.dynamicPage(modelCode)
+      ]);
+      if (meta?.modelName) setTitle(meta.modelName);
+      if (meta?.fields) setFields(meta.fields.slice(0, 6));
+      setRecords(page?.records || []);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "加载业务台账失败，请稍后重试");
+    } finally {
+      setLoading(false);
+    }
   }, [modelCode]);
 
   useEffect(() => {
@@ -38,16 +51,26 @@ export default function DynamicRecordsPage() {
       setForm({});
       void refresh();
     } catch (err) {
-      ui.toast(err instanceof Error ? err.message : "保存失败");
+      void Taro.showToast({
+        title: err instanceof Error ? err.message : "保存失败",
+        icon: "none"
+      });
     }
   };
 
   const handleDelete = async (id: number) => {
     const ok = await ui.confirm("删除记录", "确认删除该条业务记录吗？");
     if (!ok) return;
-    await mobileApi.dynamicDelete(modelCode, id);
-    ui.toast("已删除", "success");
-    void refresh();
+    try {
+      await mobileApi.dynamicDelete(modelCode, id);
+      ui.toast("已删除", "success");
+      void refresh();
+    } catch (err) {
+      void Taro.showToast({
+        title: err instanceof Error ? err.message : "删除失败",
+        icon: "none"
+      });
+    }
   };
 
   return (
@@ -84,28 +107,53 @@ export default function DynamicRecordsPage() {
           </View>
         )}
 
-        {records.length === 0 ? (
+        {loading && records.length === 0 ? (
           <View className="m-card m-empty">
-            <Text>暂无业务台账记录</Text>
+            <Text>正在加载业务台账...</Text>
+          </View>
+        ) : loadError && records.length === 0 ? (
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+            <Text>{loadError}</Text>
+            <View className="m-btn m-btn-soft" onClick={() => void refresh()}>
+              <Text>重新加载</Text>
+            </View>
           </View>
         ) : (
-          records.map((rec, idx) => (
-            <View key={String(rec.id ?? idx)} className="m-card m-col" style={{ gap: "4px" }}>
-              {fields.slice(0, 4).map((f) => (
-                <View key={f.fieldCode} className="m-row">
-                  <Text className="m-subtitle">{f.fieldName}</Text>
-                  <Text style={{ fontWeight: 500 }}>{String(rec[f.fieldCode] ?? "-")}</Text>
+          <>
+            {loadError && (
+              <View className="m-card m-row">
+                <Text className="m-subtitle" style={{ color: "#dc2626" }}>
+                  {loadError}
+                </Text>
+                <View className="m-btn m-btn-soft" onClick={() => void refresh()}>
+                  <Text>重试</Text>
                 </View>
-              ))}
-              {rec.id ? (
-                <View className="m-row" style={{ justifyContent: "flex-end", marginTop: "4px" }}>
-                  <View className="m-btn m-btn-danger" onClick={() => void handleDelete(Number(rec.id))}>
-                    <Text>删除</Text>
-                  </View>
+              </View>
+            )}
+            {records.length === 0 ? (
+              <View className="m-card m-empty">
+                <Text>暂无业务台账记录</Text>
+              </View>
+            ) : (
+              records.map((rec, idx) => (
+                <View key={String(rec.id ?? idx)} className="m-card m-col" style={{ gap: "4px" }}>
+                  {fields.slice(0, 4).map((f) => (
+                    <View key={f.fieldCode} className="m-row">
+                      <Text className="m-subtitle">{f.fieldName}</Text>
+                      <Text style={{ fontWeight: 500 }}>{String(rec[f.fieldCode] ?? "-")}</Text>
+                    </View>
+                  ))}
+                  {rec.id ? (
+                    <View className="m-row" style={{ justifyContent: "flex-end", marginTop: "4px" }}>
+                      <View className="m-btn m-btn-danger" onClick={() => void handleDelete(Number(rec.id))}>
+                        <Text>删除</Text>
+                      </View>
+                    </View>
+                  ) : null}
                 </View>
-              ) : null}
-            </View>
-          ))
+              ))
+            )}
+          </>
         )}
       </View>
     </View>

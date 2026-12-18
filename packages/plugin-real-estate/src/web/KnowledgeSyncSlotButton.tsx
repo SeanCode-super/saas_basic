@@ -14,7 +14,7 @@ export function KnowledgeSyncSlotButton() {
         res.message || `已同步 ${res.docCount} 份实时房产楼盘与政策知识文档 (${res.chunkCount} 切片)`
       );
       void qc.invalidateQueries({ queryKey: queryKeys.ai.knowledgeBases() });
-      void qc.invalidateQueries({ queryKey: ["ai", "kb-docs"] });
+      void qc.invalidateQueries({ queryKey: ["ai", "knowledge", "docs"] });
     },
     onError: (e) => toast.error(extractApiErrorMessage(e, "同步实时房产数据失败"))
   });

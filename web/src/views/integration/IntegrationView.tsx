@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
@@ -58,6 +58,9 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
   const qc = useQueryClient();
   const tenantId = useAuthStore((s) => s.currentUser?.tenantId ?? 1);
   const [tab, setTab] = useState<IntegrationTabKey>(initialTab);
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
   const [dsModalOpen, setDsModalOpen] = useState(false);
   const [dsForm, setDsForm] = useState({ code: "", name: "", type: "MYSQL", usageType: "ANALYTICS", host: "127.0.0.1", port: 3306, databaseName: "", username: "" });

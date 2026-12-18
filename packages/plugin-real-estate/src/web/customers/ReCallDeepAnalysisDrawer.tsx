@@ -105,13 +105,13 @@ export function ReCallDeepAnalysisDrawer({ open, onOpenChange, callId }: ReCallD
                 </div>
 
                 <div className="flex gap-3">
-                  <div className="flex flex-col items-center rounded-lg border border-line bg-white px-3.5 py-1.5">
+                  <div className="flex flex-col items-center rounded-lg border border-line bg-surface px-3.5 py-1.5">
                     <span className="text-[11px] text-fg-muted">顾问 SOP 综合得分</span>
                     <strong className={cn("text-xl font-bold tabular-nums", scoreToneClass(data.overallAdvisorScore))}>
                       {data.overallAdvisorScore} 分
                     </strong>
                   </div>
-                  <div className="flex flex-col items-center rounded-lg border border-line bg-white px-3.5 py-1.5">
+                  <div className="flex flex-col items-center rounded-lg border border-line bg-surface px-3.5 py-1.5">
                     <span className="text-[11px] text-fg-muted">客户实时意向分</span>
                     <strong className={cn("text-xl font-bold tabular-nums", scoreToneClass(data.customerIntentScore))}>
                       {data.customerIntentScore} 分
@@ -173,7 +173,7 @@ export function ReCallDeepAnalysisDrawer({ open, onOpenChange, callId }: ReCallD
                 <strong className="mb-2.5 block text-[13.5px] text-fg">原话问题与参考话术对照</strong>
                 <div className="flex flex-col gap-2.5">
                   {data.championRewrites.map((rw, idx) => (
-                    <div key={idx} className="rounded-lg border border-line bg-white p-2.5">
+                    <div key={idx} className="rounded-lg border border-line bg-surface p-2.5">
                       <div className="mb-1.5">
                         <StatusBadge tone="danger">{rw.issueTag}</StatusBadge>
                       </div>

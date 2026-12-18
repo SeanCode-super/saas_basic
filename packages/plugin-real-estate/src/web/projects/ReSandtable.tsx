@@ -167,11 +167,11 @@ export function ReSandtable({ value, editable, buildings, onChange, onBuilding }
       aria-label="项目三维沙盘"
       style={
         {
-          "--estate-model-label-border": "var(--sb-border-strong)",
-          "--estate-model-label-text": "var(--sb-text-primary)",
-          "--estate-model-label-bg": "var(--sb-stage-bg)",
-          "--estate-model-label-active": "var(--sb-primary-color)",
-          "--estate-model-label-on-active": "var(--sb-on-primary)"
+          "--estate-model-label-border": "var(--border-strong)",
+          "--estate-model-label-text": "var(--text-primary)",
+          "--estate-model-label-bg": "var(--surface)",
+          "--estate-model-label-active": "var(--brand)",
+          "--estate-model-label-on-active": "var(--brand-fg)"
         } as React.CSSProperties
       }
     >

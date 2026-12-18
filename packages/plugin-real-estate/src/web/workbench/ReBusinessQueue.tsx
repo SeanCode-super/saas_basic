@@ -21,7 +21,7 @@ import {
   WorkspaceDrawer
 } from "@saas-basics/ui";
 import { getEstatePage } from "../../navigation";
-import { RE_QUERY_KEYS, type ReQueuePageCache } from "../reQueryCache";
+import { RE_QUERY_KEYS, invalidateReDomain, type ReQueuePageCache } from "../reQueryCache";
 import {
   acceptReAssignment,
   estateTeamMembers,
@@ -510,7 +510,9 @@ export const ReBusinessQueue = forwardRef<ReBusinessQueueRef, ReBusinessQueuePro
     useEffect(() => {
       if (lastKeyRef.current !== key) {
         lastKeyRef.current = key;
-        setRows([]);
+        const cached = key ? qc.getQueryData<ReQueuePageCache>(RE_QUERY_KEYS.queue(key)) : undefined;
+        setRows(cached?.rows ?? []);
+        setTotalCount(cached?.total ?? cached?.rows?.length ?? 0);
       }
       setPageNo(1);
       setSortState(null);
@@ -820,6 +822,7 @@ export const ReBusinessQueue = forwardRef<ReBusinessQueueRef, ReBusinessQueuePro
         }
         setModal("");
         toast.success("已保存");
+        if (key) void invalidateReDomain(qc, [{ queue: key }]);
         await load();
         void dispatchReBadgesUpdate();
       } catch (e: unknown) {
@@ -855,6 +858,7 @@ export const ReBusinessQueue = forwardRef<ReBusinessQueueRef, ReBusinessQueuePro
         );
         setOpenInvitation(null);
         toast.success(declined ? "已记录婉拒" : "已加入带看日程");
+        if (key) void invalidateReDomain(qc, [{ queue: key }]);
         await load();
         void dispatchReBadgesUpdate();
       } catch (e: unknown) {
@@ -913,6 +917,15 @@ export const ReBusinessQueue = forwardRef<ReBusinessQueueRef, ReBusinessQueuePro
         if (action === "ack") await recordOperation("staff-notices/" + row.id + "/acknowledge");
         if (action === "accept") await acceptReAssignment(row.id);
         toast.success("操作成功");
+        if (action === "accept") {
+          void invalidateReDomain(qc, [
+            ...(key ? ([{ queue: key }] as const) : []),
+            "opportunities",
+            "dispatch"
+          ]);
+        } else if (key) {
+          void invalidateReDomain(qc, [{ queue: key }]);
+        }
         await load();
         void dispatchReBadgesUpdate();
       } catch (e: unknown) {
@@ -946,6 +959,15 @@ export const ReBusinessQueue = forwardRef<ReBusinessQueueRef, ReBusinessQueuePro
         }
         setPromptState(null);
         toast.success("操作已完成");
+        if (action === "decline") {
+          void invalidateReDomain(qc, [
+            ...(key ? ([{ queue: key }] as const) : []),
+            "opportunities",
+            "dispatch"
+          ]);
+        } else if (key) {
+          void invalidateReDomain(qc, [{ queue: key }]);
+        }
         await load();
         void dispatchReBadgesUpdate();
       } catch (e: unknown) {

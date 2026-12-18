@@ -96,8 +96,28 @@ export function ReProjectFloorPlans({
   const [aiParsing, setAiParsing] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [pendingPreviewUrl, setPendingPreviewUrl] = useState("");
+  const pendingBlobUrlRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState({ ...DEFAULT_FORM });
+
+  const revokePendingBlobUrl = useCallback(() => {
+    if (pendingBlobUrlRef.current) {
+      URL.revokeObjectURL(pendingBlobUrlRef.current);
+      pendingBlobUrlRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      revokePendingBlobUrl();
+    };
+  }, [revokePendingBlobUrl]);
+
+  useEffect(() => {
+    if (!editorVisible) {
+      revokePendingBlobUrl();
+    }
+  }, [editorVisible, revokePendingBlobUrl]);
 
   // Delete confirm state
   const [deletingPlan, setDeletingPlan] = useState<ProjectFloorPlanItem | null>(null);
@@ -198,6 +218,7 @@ export function ReProjectFloorPlans({
   };
 
   const openCreateEditor = () => {
+    revokePendingBlobUrl();
     setEditingId(null);
     setPendingFile(null);
     setPendingPreviewUrl("");
@@ -210,6 +231,7 @@ export function ReProjectFloorPlans({
   };
 
   const openEditEditor = (plan: ProjectFloorPlanItem) => {
+    revokePendingBlobUrl();
     setEditingId(plan.id);
     setPendingFile(null);
     setPendingPreviewUrl(plan.imageUrl || "");
@@ -236,8 +258,11 @@ export function ReProjectFloorPlans({
   const onFileChange = (evt: ChangeEvent<HTMLInputElement>) => {
     const file = evt.target.files?.[0];
     if (!file) return;
+    revokePendingBlobUrl();
+    const blobUrl = URL.createObjectURL(file);
+    pendingBlobUrlRef.current = blobUrl;
     setPendingFile(file);
-    setPendingPreviewUrl(URL.createObjectURL(file));
+    setPendingPreviewUrl(blobUrl);
   };
 
   const runAiParse = async () => {

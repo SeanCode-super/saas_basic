@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { isPlatformTenantSubject } from "@saas-basics/shared-domain";
 import { Button, Input } from "@saas-basics/ui";
 import {
   estateAccessMessages,
@@ -27,7 +28,7 @@ export function FullRealEstateAccessIssue() {
   }, [searchParams]);
 
   const text = estateAccessMessages[issue];
-  const canManage = user?.tenantCode === "platform" && hasPermission("tenant:write");
+  const canManage = isPlatformTenantSubject(user) && hasPermission("tenant:write");
   const returnTo = String(searchParams.get("returnTo") || "");
 
   const preview = useMemo(() => {
@@ -71,7 +72,7 @@ export function FullRealEstateAccessIssue() {
         {preview && (
           <a
             href={preview}
-            className="inline-flex h-8 items-center rounded-lg bg-brand px-3.5 text-xs font-medium text-white no-underline hover:opacity-90"
+            className="inline-flex h-8 items-center rounded-lg bg-brand px-3.5 text-xs font-medium text-brand-fg no-underline hover:opacity-90"
           >
             打开本机新版
           </a>

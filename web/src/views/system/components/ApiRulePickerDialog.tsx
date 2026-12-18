@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CheckSquare, RefreshCw, Search, Shield } from "lucide-react";
 import {
@@ -43,6 +43,15 @@ export function ApiRulePickerDialog({
   const [selectedModule, setSelectedModule] = useState("ALL");
   const [viewMode, setViewMode] = useState<"endpoints" | "groups">("endpoints");
   const [selectedPatterns, setSelectedPatterns] = useState<string[]>(() => [...existingRules]);
+  const existingRulesKey = existingRules.join("\n");
+
+  useEffect(() => {
+    if (!open) return;
+    setSelectedPatterns(existingRulesKey ? existingRulesKey.split("\n") : []);
+    setKeyword("");
+    setSelectedModule("ALL");
+    setViewMode("endpoints");
+  }, [open, targetKind, existingRulesKey]);
 
   const catalogQ = useQuery({
     queryKey: ["system", "transport-api-catalog"],

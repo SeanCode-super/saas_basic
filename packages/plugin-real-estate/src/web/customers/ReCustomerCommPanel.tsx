@@ -307,7 +307,7 @@ export function ReCustomerCommPanel({ opportunityId, customerName, onSynced }: R
 
       {/* 视图 A：仿真微信聊天气泡窗口 */}
       {activeSubTab === "wechat" && (
-        <div className="max-h-[460px] overflow-y-auto rounded-xl border border-line bg-slate-100 p-3.5">
+        <div className="max-h-[460px] overflow-y-auto rounded-xl border border-line bg-surface-subtle p-3.5">
           {!timeline?.wechatMessages?.length ? (
             <EmptyState title="暂无该客户的微信存档消息" description="定制机或EC产生聊天后将自动同步至此" />
           ) : (
@@ -340,7 +340,7 @@ export function ReCustomerCommPanel({ opportunityId, customerName, onSynced }: R
                           ? "border-red-300 bg-red-50 text-fg"
                           : isAdvisor
                             ? "border-emerald-200 bg-emerald-100 text-fg"
-                            : "border-line bg-white text-fg"
+                            : "border-line bg-surface text-fg"
                       )}
                     >
                       <div className={cn(msg.recalled && "line-through opacity-85")}>{msg.contentText}</div>

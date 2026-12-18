@@ -53,7 +53,7 @@ export function SegmentedTabs<T extends string = string>({
             {opt.badge !== undefined && (
               <span
                 className={cn(
-                  "rounded-full px-1.5 py-0.2 text-[11px] tabular-nums",
+                  "rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums",
                   active ? "bg-brand-soft text-brand-text" : "bg-line-subtle text-fg-muted"
                 )}
               >

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
 import * as echarts from "echarts";
 import type { ECharts, EChartsOption } from "echarts";
-import { extractApiErrorMessage } from "@saas-basics/core-sdk";
+import { extractApiErrorMessage, queryKeys } from "@saas-basics/core-sdk";
 import { fetchCurrentUser, type AuthCurrentUser } from "@saas-basics/core-sdk/api/auth";
 import { fetchCurrentIamMenus, type IamMenuRow } from "@saas-basics/core-sdk/api/iam";
 import {
@@ -122,7 +122,7 @@ export function errMsg(err: unknown, fallback: string): string {
 
 export function useCurrentAuth() {
   const userQ = useQuery<AuthCurrentUser | null>({
-    queryKey: ["auth", "me"],
+    queryKey: queryKeys.auth.currentUser(),
     queryFn: async () => {
       try {
         return await fetchCurrentUser();
@@ -135,7 +135,7 @@ export function useCurrentAuth() {
   });
 
   const menusQ = useQuery<IamMenuRow[]>({
-    queryKey: ["iam", "menus", "current"],
+    queryKey: queryKeys.menus.current(),
     queryFn: async () => {
       try {
         return await fetchCurrentIamMenus();
@@ -152,7 +152,7 @@ export function useCurrentAuth() {
 
   const hasPermission = useCallback(
     (code: string): boolean => {
-      if (!user) return true;
+      if (!user) return false;
       const perms = user.permissions || [];
       const buttons = user.buttonPermissions || [];
       if (perms.includes("*") || perms.includes("ROLE_ADMIN") || perms.includes("*:*:*")) return true;

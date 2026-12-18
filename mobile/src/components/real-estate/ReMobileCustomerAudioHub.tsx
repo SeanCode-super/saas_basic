@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Taro from "@tarojs/taro";
 import { Button, Text, View } from "@tarojs/components";
 import { reGet } from "@/utils/re-queues";
+import { resolveMobileFileUrl } from "../../services/request";
 import { ReMobileCallDeepModal } from "./ReMobileCallDeepModal";
 import { ReMobileAdvisorAiModal, type MobileAdvisorAiTab } from "./ReMobileAdvisorAiModal";
 import "./mobile-extra-b.scss";
@@ -16,14 +17,6 @@ function fmtDuration(sec: number): string {
   const m = Math.floor(n / 60);
   const s = n % 60;
   return m > 0 ? `${m}分${s}秒` : `${s}秒`;
-}
-
-function resolveAudioUrl(url?: string): string {
-  if (!url) return "";
-  if (/^https?:\/\//i.test(url)) return url;
-  if (process.env.TARO_ENV === "h5") return url;
-  const origin = String(process.env.TARO_APP_API_ORIGIN || "http://127.0.0.1:18082").replace(/\/+$/, "");
-  return `${origin}${url.startsWith("/") ? "" : "/"}${url}`;
 }
 
 export function ReMobileCustomerAudioHub({ opportunityId }: ReMobileCustomerAudioHubProps) {
@@ -93,7 +86,7 @@ export function ReMobileCustomerAudioHub({ opportunityId }: ReMobileCustomerAudi
       return;
     }
     stopAudio();
-    const src = resolveAudioUrl(item.recordingUrl);
+    const src = resolveMobileFileUrl(item.recordingUrl);
     if (!src) return;
     const ctx = Taro.createInnerAudioContext();
     ctx.src = src;

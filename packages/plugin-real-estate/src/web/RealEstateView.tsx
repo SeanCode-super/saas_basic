@@ -66,15 +66,12 @@ const QUEUE_HANDLES = new Set([
   "funds/partners",
   "commissions/contributions",
   "commissions/payments",
-  "team/roster",
   "team/pipeline",
   "team/coaching",
   "team/transfers",
   "oa/notices",
   "oa/training",
   "analytics/inventory",
-  "analytics/conversion",
-  "analytics/targets",
   "analytics/revenue",
   "settings/access",
   "settings/privacy",
@@ -463,7 +460,13 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [innerViewKey, handle, activeSection, location.search]);
 
-  const hasActiveSection = sectionCache.some((item) => item.key === innerViewKey);
+  const renderedSections = useMemo(() => {
+    const idx = sectionCache.findIndex((item) => item.key === innerViewKey);
+    if (idx >= 0) {
+      return sectionCache.map((item, i) => (i === idx ? { ...item, node: currentSectionNode } : item));
+    }
+    return [...sectionCache, { key: innerViewKey, node: currentSectionNode, lastUsed: Date.now() }];
+  }, [sectionCache, innerViewKey, currentSectionNode]);
 
   return (
     <div
@@ -506,7 +509,7 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
           </div>
         )}
 
-      {sectionCache.map((item) => {
+      {renderedSections.map((item) => {
         const isActive = item.key === innerViewKey;
         return (
           <div
@@ -519,11 +522,6 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
           </div>
         );
       })}
-      {!hasActiveSection && (
-        <div key={`${innerViewKey}::live`} className="re-content-body">
-          {currentSectionNode}
-        </div>
-      )}
     </div>
   );
 }

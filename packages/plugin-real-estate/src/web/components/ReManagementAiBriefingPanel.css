@@ -4,7 +4,7 @@
   background:
     radial-gradient(640px 200px at 96% -20%, rgba(22, 119, 255, 0.085), transparent 68%),
     radial-gradient(420px 160px at 4% -10%, rgba(99, 102, 241, 0.06), transparent 65%),
-    var(--color-surface, #ffffff);
+    var(--surface);
   border: 1px solid rgba(22, 119, 255, 0.16);
   border-radius: 16px;
   padding: 18px 20px;
@@ -58,7 +58,7 @@
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.015em;
-  color: var(--color-fg, #0f172a);
+  color: var(--text-primary);
   flex-wrap: wrap;
 }
 
@@ -107,7 +107,7 @@
 
 .mgmt-ai-panel .ma-muted {
   font-size: 12px;
-  color: var(--color-fg-muted, #64748b);
+  color: var(--text-muted);
 }
 
 .mgmt-ai-panel .ma-stage-bar {
@@ -115,16 +115,16 @@
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-border);
   border-radius: 8px;
   font-size: 12.5px;
-  color: #1d4ed8;
+  color: var(--brand-text);
 }
 
 .mgmt-ai-panel .ma-briefing-box {
-  background: var(--color-surface-subtle, #f8fafc);
-  border: 1px solid var(--color-line, #e2e8f0);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 14px 16px;
 }
@@ -136,14 +136,14 @@
   gap: 8px;
   padding-bottom: 8px;
   margin-bottom: 10px;
-  border-bottom: 1px solid var(--color-line, #e2e8f0);
+  border-bottom: 1px solid var(--border);
   font-size: 14px;
 }
 
 .mgmt-ai-panel .ma-briefing-md {
   font-size: 13px;
   line-height: 1.72;
-  color: var(--color-fg-secondary, #1e293b);
+  color: var(--text-secondary);
 }
 
 .mgmt-ai-panel .ma-briefing-md h1,
@@ -153,7 +153,7 @@
   margin: 12px 0 6px;
   font-size: 13.5px;
   font-weight: 700;
-  color: var(--color-fg, #0f172a);
+  color: var(--text-primary);
 }
 
 .mgmt-ai-panel .ma-briefing-md h1:first-child,
@@ -166,7 +166,7 @@
 .mgmt-ai-panel .ma-briefing-md ul,
 .mgmt-ai-panel .ma-briefing-md ol { margin: 4px 0 8px; padding-left: 18px; }
 .mgmt-ai-panel .ma-briefing-md li { margin: 2px 0; }
-.mgmt-ai-panel .ma-briefing-md strong { color: var(--color-fg, #0f172a); font-weight: 650; }
+.mgmt-ai-panel .ma-briefing-md strong { color: var(--text-primary); font-weight: 650; }
 
 .mgmt-ai-panel .ma-stream-tail {
   display: inline-block;
@@ -178,11 +178,11 @@
 
 .mgmt-ai-panel .ma-empty-hint {
   padding: 16px;
-  background: var(--color-surface-subtle, #f8fafc);
-  border: 1px dashed #cbd5e1;
+  background: var(--surface-subtle);
+  border: 1px dashed var(--border-strong);
   border-radius: 10px;
   font-size: 13px;
-  color: #475569;
+  color: var(--text-secondary);
   line-height: 1.6;
 }
 
@@ -208,9 +208,9 @@
 }
 
 .mgmt-ai-panel .ma-cite-tag {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #bfdbfe;
+  background: var(--brand-soft);
+  color: var(--brand-text);
+  border: 1px solid var(--brand-border);
   padding: 2px 8px;
   border-radius: 99px;
 }
@@ -218,7 +218,7 @@
 .mgmt-ai-panel .ma-section-lbl {
   font-size: 13px;
   font-weight: 600;
-  color: var(--color-fg-secondary, #334155);
+  color: var(--text-secondary);
   margin-bottom: 6px;
 }
 
@@ -229,8 +229,8 @@
 }
 
 .mgmt-ai-panel .ma-kpi {
-  background: var(--color-surface-subtle, #f8fafc);
-  border: 1px solid var(--color-line, #e2e8f0);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 10px 12px;
   display: flex;
@@ -238,8 +238,8 @@
   gap: 4px;
 }
 
-.mgmt-ai-panel .ma-kpi span { font-size: 12px; color: var(--color-fg-muted, #64748b); }
-.mgmt-ai-panel .ma-kpi strong { font-size: 18px; color: var(--color-fg, #0f172a); font-variant-numeric: tabular-nums; }
+.mgmt-ai-panel .ma-kpi span { font-size: 12px; color: var(--text-muted); }
+.mgmt-ai-panel .ma-kpi strong { font-size: 18px; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .mgmt-ai-panel .ma-kpi strong.is-warn { color: #d97706; }
 .mgmt-ai-panel .ma-kpi strong.is-bad, .mgmt-ai-panel .is-bad { color: #dc2626; }
 
@@ -250,11 +250,11 @@
   padding: 11px 14px;
 }
 
-.mgmt-ai-panel .ma-diag-txt { margin: 0; font-size: 13px; line-height: 1.65; color: var(--color-fg-secondary, #1e293b); }
+.mgmt-ai-panel .ma-diag-txt { margin: 0; font-size: 13px; line-height: 1.65; color: var(--text-secondary); }
 .mgmt-ai-panel .ma-driver-list { display: flex; flex-direction: column; gap: 10px; }
 
 .mgmt-ai-panel .ma-driver-card {
-  border: 1px solid var(--color-line, #e2e8f0);
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 12px 14px;
   display: flex;
@@ -275,35 +275,35 @@
   display: inline-block;
   padding: 1px 6px;
   border-radius: 4px;
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: var(--brand-soft);
+  color: var(--brand-text);
   font-size: 11px;
   font-weight: 700;
   margin-right: 6px;
 }
 
-.mgmt-ai-panel .ma-driver-nums { display: flex; gap: 12px; font-size: 12.5px; color: var(--color-fg-secondary, #334155); }
-.mgmt-ai-panel .ma-driver-meta { font-size: 12.5px; color: var(--color-fg-secondary, #334155); line-height: 1.55; }
-.mgmt-ai-panel .ma-samples { font-size: 11.5px; color: var(--color-fg-muted, #64748b); }
+.mgmt-ai-panel .ma-driver-nums { display: flex; gap: 12px; font-size: 12.5px; color: var(--text-secondary); }
+.mgmt-ai-panel .ma-driver-meta { font-size: 12.5px; color: var(--text-secondary); line-height: 1.55; }
+.mgmt-ai-panel .ma-samples { font-size: 11.5px; color: var(--text-muted); }
 
 .mgmt-ai-panel .ma-actions-box {
-  background: var(--color-surface-subtle, #f8fafc);
-  border: 1px solid var(--color-line, #e2e8f0);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 10px 14px;
 }
 
-.mgmt-ai-panel .ma-actions-box ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; color: var(--color-fg-secondary, #1e293b); }
+.mgmt-ai-panel .ma-actions-box ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
 .mgmt-ai-panel .ma-risk-list { display: flex; flex-direction: column; gap: 10px; }
 
 .mgmt-ai-panel .ma-risk-card {
-  border: 1px solid var(--color-line, #e2e8f0);
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 11px 14px;
   display: flex;
   flex-direction: column;
   gap: 5px;
-  background: var(--color-surface, #ffffff);
+  background: var(--surface);
 }
 
 .mgmt-ai-panel .ma-risk-card.high { border-color: rgba(220, 38, 38, 0.24); background: rgba(254, 242, 242, 0.45); }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { isSuperAdminSubject } from "@saas-basics/shared-domain";
 import {
   Button,
   Input,
@@ -29,7 +30,7 @@ const MODEL_OPTIONS = [
 
 export function ReAiStandardsConfigPanel() {
   const { user, hasPermission } = useCurrentAuth();
-  const isCompanyAdmin = hasPermission("biz_real_estate:governance") || user?.username === "admin";
+  const isCompanyAdmin = isSuperAdminSubject(user) || hasPermission("biz_real_estate:governance");
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);

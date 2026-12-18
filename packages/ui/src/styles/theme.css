@@ -7,10 +7,10 @@
    ============================================================================ */
 
 :root {
-  --font-sans:
+  --sb-font-sans:
     -apple-system, "BlinkMacSystemFont", "Inter", "Segoe UI", "PingFang SC", "Hiragino Sans GB",
     "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, monospace;
+  --sb-font-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, monospace;
 
   /* Default: Classic Business Blue (standard · light) */
   --canvas: #f6f8fb;
@@ -106,6 +106,10 @@ html.dark[data-preset="graphite"] {
   --canvas: #0b0d10;
   --surface: #13161c;
   --surface-subtle: #181c23;
+  --surface-hover: #1f242d;
+  --surface-elevated: #1a1e26;
+  --border: #262c36;
+  --border-subtle: #1e232c;
   --brand: #e5e7eb;
   --brand-hover: #ffffff;
   --brand-fg: #090b10;
@@ -129,6 +133,10 @@ html.dark[data-preset="sage"] {
   --canvas: #071110;
   --surface: #0d1917;
   --surface-subtle: #12211e;
+  --surface-hover: #172b27;
+  --surface-elevated: #122320;
+  --border: #1e3530;
+  --border-subtle: #152824;
   --brand: #2dd4bf;
   --brand-hover: #5eead4;
   --brand-fg: #042f2e;
@@ -158,6 +166,8 @@ html.dark[data-preset="warm"] {
   --canvas: #14110f;
   --surface: #1c1815;
   --surface-subtle: #231e1a;
+  --surface-hover: #2c2520;
+  --surface-elevated: #241f1b;
   --border: #322b25;
   --border-subtle: #27211c;
   --text-primary: #f5f2eb;
@@ -186,6 +196,8 @@ html.dark[data-preset="navy"] {
   --canvas: #060b18;
   --surface: #0d1529;
   --surface-subtle: #121c35;
+  --surface-hover: #192644;
+  --surface-elevated: #131f3b;
   --border: #1e2c4a;
   --border-subtle: #16223b;
   --brand: #60a5fa;
@@ -194,6 +206,19 @@ html.dark[data-preset="navy"] {
   --brand-soft: rgba(96, 165, 250, 0.16);
   --brand-border: rgba(96, 165, 250, 0.34);
   --brand-text: #bfdbfe;
+}
+
+/* Surface Material: Translucent Glass Mode */
+html:not(.dark)[data-surface="glass"] {
+  --canvas: #eef3fb;
+  --surface: rgba(255, 255, 255, 0.84);
+  --surface-subtle: rgba(248, 250, 252, 0.78);
+  --surface-elevated: rgba(255, 255, 255, 0.94);
+}
+html.dark[data-surface="glass"] {
+  --surface: rgba(17, 20, 27, 0.82);
+  --surface-subtle: rgba(22, 26, 35, 0.76);
+  --surface-elevated: rgba(25, 29, 39, 0.92);
 }
 
 @theme inline {
@@ -231,8 +256,8 @@ html.dark[data-preset="navy"] {
   --color-danger-soft: var(--danger-soft);
   --color-danger-border: var(--danger-border);
 
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-mono);
+  --font-sans: var(--sb-font-sans);
+  --font-mono: var(--sb-font-mono);
 }
 
 @layer base {
@@ -243,11 +268,14 @@ html.dark[data-preset="navy"] {
     margin: 0;
     background-color: var(--canvas);
     color: var(--text-primary);
-    font-family: var(--font-sans);
-    font-size: 14px;
+    font-family: var(--sb-font-sans);
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    font-size: 14px;
   }
 
   * {

@@ -79,7 +79,7 @@ export function bumpMobileLoginEpoch(): string {
 
 export function getMobileApiOrigin(): string {
   if (process.env.TARO_ENV === "h5") return "";
-  return "http://127.0.0.1:18082";
+  return String(process.env.TARO_APP_API_ORIGIN || "http://127.0.0.1:18082").replace(/\/+$/, "");
 }
 
 export function normalizeFloorPlanUrl(url?: string | null): string {
@@ -95,7 +95,7 @@ export function normalizeFloorPlanUrl(url?: string | null): string {
 export function resolveMobileFileUrl(url?: string | null): string {
   if (!url) return "";
   const base = getMobileApiOrigin();
-  const full = url.startsWith("http") ? url : `${base}${url}`;
+  const full = /^https?:\/\//i.test(url) ? url : `${base}${url.startsWith("/") ? "" : "/"}${url}`;
   if (!full.includes("/api/file/raw-download/") || full.includes("token=")) {
     return full;
   }

@@ -422,7 +422,7 @@ export function ReSubtreeManageDrawer({
       grid: { left: 48, right: 44, top: 24, bottom: 36 },
       xAxis: { type: "category", data: labels, axisLabel: { color: "#64748b", fontSize: 11 } },
       yAxis: [
-        { type: "value", name: "万元", axisLabel: { color: "#64748b" }, splitLine: { lineStyle: { color: "#f1f5f9" } } },
+        { type: "value", name: "万元", axisLabel: { color: "#64748b" }, splitLine: { lineStyle: { color: "rgba(148,163,184,0.18)" } } },
         { type: "value", name: "次数", axisLabel: { color: "#64748b" }, splitLine: { show: false } }
       ],
       series: [

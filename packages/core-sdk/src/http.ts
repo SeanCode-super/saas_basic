@@ -325,12 +325,23 @@ http.interceptors.response.use(
         return Promise.reject(error);
       }
 
+      const prepareRetryRequest = (newToken: string) => {
+        originalRequest._retry = true;
+        originalRequest._cryptoSession = undefined;
+        if (originalRequest._plainUrl !== undefined) {
+          originalRequest.url = originalRequest._plainUrl;
+          originalRequest.params = originalRequest._plainParams;
+          originalRequest.data = originalRequest._plainData;
+        }
+        if (!originalRequest.headers) originalRequest.headers = {};
+        (originalRequest.headers as Record<string, string>).Authorization = `Bearer ${newToken}`;
+      };
+
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           retryQueue.push({
             resolve: (newToken: string) => {
-              if (!originalRequest.headers) originalRequest.headers = {};
-              (originalRequest.headers as Record<string, string>).Authorization = `Bearer ${newToken}`;
+              prepareRetryRequest(newToken);
               resolve(http(originalRequest));
             },
             reject
@@ -351,8 +362,7 @@ http.interceptors.response.use(
         if (newAccessToken) {
           authBridge.setAccessToken(newAccessToken);
           flushRefreshQueue(null, newAccessToken);
-          if (!originalRequest.headers) originalRequest.headers = {};
-          (originalRequest.headers as Record<string, string>).Authorization = `Bearer ${newAccessToken}`;
+          prepareRetryRequest(newAccessToken);
           return http(originalRequest);
         }
         const failErr = new Error("刷新令牌未返回有效访问凭据");

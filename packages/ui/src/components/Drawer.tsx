@@ -30,6 +30,7 @@ export function WorkspaceDrawer({
         <DialogPrimitive.Overlay className="sb-overlay-enter fixed inset-0 z-50 bg-slate-950/35 backdrop-blur-[1.5px]" />
         <DialogPrimitive.Content
           style={{ maxWidth: width }}
+          aria-describedby={subtitle ? undefined : undefined}
           className={cn(
             "sb-drawer-enter fixed right-0 top-0 bottom-0 z-50 flex w-full flex-col border-l border-line bg-surface-elevated shadow-2xl focus:outline-none",
             className

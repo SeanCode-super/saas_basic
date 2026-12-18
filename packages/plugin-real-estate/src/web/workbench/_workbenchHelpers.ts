@@ -73,9 +73,8 @@ export function useWorkbenchAuth() {
   const isCompanyAdmin = useMemo(
     () =>
       isSuperAdmin ||
-      hasPermission("biz_real_estate:governance") ||
-      currentUser?.username === "admin",
-    [currentUser?.username, hasPermission, isSuperAdmin]
+      hasPermission("biz_real_estate:governance"),
+    [hasPermission, isSuperAdmin]
   );
 
   const isTeamManager = useMemo(

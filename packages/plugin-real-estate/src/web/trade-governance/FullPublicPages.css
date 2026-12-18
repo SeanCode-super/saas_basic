@@ -643,13 +643,13 @@
   margin: 0 0 12px;
   font-size: 24px;
   font-weight: 700;
-  color: var(--fg, #0f172a);
+  color: var(--text-primary);
 }
 
 .estate-access-message p {
   margin: 0 0 22px;
   line-height: 1.7;
-  color: var(--fg-secondary, #475569);
+  color: var(--text-secondary);
 }
 
 .estate-access-actions {
