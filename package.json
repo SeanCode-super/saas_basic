@@ -1,0 +1,16 @@
+{
+  "name": "saas-basics-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.32.0",
+  "scripts": {
+    "dev:web": "pnpm --filter @saas-basics/web dev",
+    "build:web": "pnpm --filter @saas-basics/web build",
+    "dev:mobile:h5": "pnpm --filter @saas-basics/mobile dev:h5",
+    "build:mobile:h5": "pnpm --filter @saas-basics/mobile build:h5",
+    "build:mobile:weapp": "pnpm --filter @saas-basics/mobile build:weapp",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test:run",
+    "lint": "pnpm -r --if-present lint"
+  }
+}
