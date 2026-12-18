@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Monitor, Sparkles } from "lucide-react";
 import { Button, ControlSurface, Select, StatusBadge, cn } from "@saas-basics/ui";
 import { estateDomains, estateLegacyTargets, getEstateDomain, getEstatePage } from "../navigation";
@@ -12,6 +12,7 @@ import { ReTradeFinanceSection } from "./sections/ReTradeFinanceSection";
 import { ReTeamAnalyticsSection } from "./sections/ReTeamAnalyticsSection";
 
 export function RealEstateView() {
+  const location = useLocation();
   const navigate = useNavigate();
   const params = useParams<{ domain?: string; page?: string; section?: string }>();
   const { roles, selectedId, load, select } = useEstateJobStore();
@@ -22,17 +23,34 @@ export function RealEstateView() {
     void load("current-user");
   }, [load]);
 
-  // Resolve domain & page cleanly even for legacy section routes
+  // Resolve domain & page from route params first, then pathname fallback
+  // (guarantees exact resolution even when matched via literal DB-menu routes)
+  const pathMatch = /^\/apps\/real_estate\/([^/]+)(?:\/([^/]+))?/.exec(location.pathname);
   let domain = params.domain || "";
   let page = params.page || "";
-  if (!domain && params.section) {
-    const legacy = estateLegacyTargets[params.section]?.[0];
+  let section = params.section || "";
+
+  if (!domain && !section && pathMatch) {
+    const seg1 = pathMatch[1];
+    const seg2 = pathMatch[2];
+    if (seg2) {
+      domain = seg1;
+      page = seg2;
+    } else if (getEstateDomain(seg1)) {
+      domain = seg1;
+    } else {
+      section = seg1;
+    }
+  }
+
+  if (!domain && section) {
+    const legacy = estateLegacyTargets[section]?.[0];
     if (legacy) {
       const [d, p] = legacy.split("/");
       domain = d;
       page = p;
-    } else if (getEstateDomain(params.section)) {
-      domain = params.section;
+    } else if (getEstateDomain(section)) {
+      domain = section;
     }
   }
   if (!domain) domain = "work";

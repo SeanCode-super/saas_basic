@@ -17,31 +17,121 @@ export function RealEstateDataScreenView() {
   const projQ = useQuery({ queryKey: ["re", "screen-proj"], queryFn: () => listReProjects(false), refetchInterval: 60000 });
   const alertsQ = useQuery({ queryKey: ["re", "screen-alerts"], queryFn: listReAlerts, refetchInterval: 30000 });
 
-  const option = useMemo<EChartsOption | null>(() => {
+  const { chartTitle, option } = useMemo<{ chartTitle: string; option: EChartsOption }>(() => {
     const stores = grpQ.data?.storeBreakdown ?? [];
-    if (stores.length === 0) return null;
-    return {
-      tooltip: { trigger: "axis" },
-      grid: { top: 24, left: 60, right: 24, bottom: 28 },
-      xAxis: { type: "category", data: stores.map((s) => `门店 #${s.deptId}`), axisLabel: { color: "#94a3b8" } },
-      yAxis: { type: "value", axisLabel: { color: "#94a3b8" }, splitLine: { lineStyle: { color: "rgba(148,163,184,0.12)" } } },
-      series: [
-        {
-          name: "门店分配 GMV",
-          type: "bar",
-          barMaxWidth: 34,
-          itemStyle: { color: "#38bdf8", borderRadius: [4, 4, 0, 0] },
-          data: stores.map((s) => Number(s.allocatedGmv ?? 0))
+    if (stores.length > 0) {
+      return {
+        chartTitle: "各门店分摊签约业绩分布 (GMV)",
+        option: {
+          tooltip: { trigger: "axis" },
+          grid: { top: 24, left: 60, right: 24, bottom: 28 },
+          xAxis: { type: "category", data: stores.map((s) => `门店 #${s.deptId}`), axisLabel: { color: "#94a3b8" } },
+          yAxis: {
+            type: "value",
+            axisLabel: { color: "#94a3b8" },
+            splitLine: { lineStyle: { color: "rgba(148,163,184,0.12)" } }
+          },
+          series: [
+            {
+              name: "门店分配 GMV",
+              type: "bar",
+              barMaxWidth: 34,
+              itemStyle: { color: "#38bdf8", borderRadius: [4, 4, 0, 0] },
+              data: stores.map((s) => Number(s.allocatedGmv ?? 0))
+            }
+          ]
         }
-      ]
+      };
+    }
+
+    const projects = projQ.data ?? [];
+    if (projects.length > 0) {
+      const cityCount = new Map<string, number>();
+      for (const p of projects) {
+        const key = (p.city || p.district || "其他区域").trim();
+        cityCount.set(key, (cityCount.get(key) ?? 0) + 1);
+      }
+      // If all projects are in a single city, break down by district
+      let entries = Array.from(cityCount.entries());
+      let title = "在售楼盘城市分布 (个)";
+      if (entries.length <= 1) {
+        const districtCount = new Map<string, number>();
+        for (const p of projects) {
+          const key = (p.district || p.city || p.projectName).trim();
+          districtCount.set(key, (districtCount.get(key) ?? 0) + 1);
+        }
+        entries = Array.from(districtCount.entries());
+        title = "在售楼盘片区分布 (个)";
+      }
+      entries.sort((a, b) => b[1] - a[1]);
+      return {
+        chartTitle: title,
+        option: {
+          tooltip: { trigger: "axis" },
+          grid: { top: 24, left: 48, right: 24, bottom: 32 },
+          xAxis: {
+            type: "category",
+            data: entries.map(([k]) => k),
+            axisLabel: { color: "#94a3b8" }
+          },
+          yAxis: {
+            type: "value",
+            minInterval: 1,
+            axisLabel: { color: "#94a3b8" },
+            splitLine: { lineStyle: { color: "rgba(148,163,184,0.12)" } }
+          },
+          series: [
+            {
+              name: "在售楼盘数",
+              type: "bar",
+              barMaxWidth: 36,
+              itemStyle: { color: "#38bdf8", borderRadius: [6, 6, 0, 0] },
+              data: entries.map(([, v]) => v)
+            }
+          ]
+        }
+      };
+    }
+
+    const fin = finQ.data;
+    return {
+      chartTitle: "案场资金与签约核心指标 (万元)",
+      option: {
+        tooltip: { trigger: "axis" },
+        grid: { top: 24, left: 60, right: 24, bottom: 28 },
+        xAxis: {
+          type: "category",
+          data: ["认购 GMV", "签约 GMV", "实收回款", "应计佣金"],
+          axisLabel: { color: "#94a3b8" }
+        },
+        yAxis: {
+          type: "value",
+          axisLabel: { color: "#94a3b8" },
+          splitLine: { lineStyle: { color: "rgba(148,163,184,0.12)" } }
+        },
+        series: [
+          {
+            name: "金额 (万元)",
+            type: "bar",
+            barMaxWidth: 36,
+            itemStyle: { color: "#38bdf8", borderRadius: [6, 6, 0, 0] },
+            data: [
+              Number(((fin?.subscribedGmv ?? 0) / 10000).toFixed(2)),
+              Number(((fin?.signedGmv ?? 0) / 10000).toFixed(2)),
+              Number(((fin?.companyHousingCashReceived ?? 0) / 10000).toFixed(2)),
+              Number(((fin?.accruedCommission ?? 0) / 10000).toFixed(2))
+            ]
+          }
+        ]
+      }
     };
-  }, [grpQ.data]);
+  }, [grpQ.data, projQ.data, finQ.data]);
 
   useEffect(() => {
     if (!el) return;
     const inst = echarts.init(el);
     chartRef.current = inst;
-    if (option) inst.setOption(option);
+    inst.setOption(option);
     const ro = new ResizeObserver(() => inst.resize());
     ro.observe(el);
     return () => {
@@ -73,6 +163,7 @@ export function RealEstateDataScreenView() {
           onClick={() => {
             void finQ.refetch();
             void grpQ.refetch();
+            void projQ.refetch();
           }}
           className="rounded-lg border border-slate-700 bg-slate-800/60 p-1.5 text-slate-300 hover:text-white cursor-pointer"
         >
@@ -98,7 +189,7 @@ export function RealEstateDataScreenView() {
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_380px]">
           <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-            <div className="mb-2 text-sm font-semibold text-white">各门店分摊签约业绩分布 (GMV)</div>
+            <div className="mb-2 text-sm font-semibold text-white">{chartTitle}</div>
             <div ref={setRef} className="h-[320px] w-full" />
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 flex flex-col gap-2.5">

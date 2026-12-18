@@ -35,7 +35,12 @@ export default function ReProjectsPage() {
   }, [activeId]);
 
   const fallbackImg = (fp: ReMobileFloorPlan) => {
-    if (fp.imageUrl) return fp.imageUrl;
+    if (fp.imageUrl) {
+      if (fp.imageUrl.startsWith("/floor-plans/")) {
+        return `/static${fp.imageUrl}`;
+      }
+      return fp.imageUrl;
+    }
     if ((fp.bedrooms ?? 3) >= 5) return "/static/floor-plans/layout-5r2h4b.svg";
     if (fp.bedrooms === 4) return "/static/floor-plans/layout-4r2h2b.svg";
     if (fp.bedrooms === 2) return "/static/floor-plans/layout-2r2h1b.svg";

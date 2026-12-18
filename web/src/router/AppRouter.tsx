@@ -102,6 +102,8 @@ export function AppRouter() {
   const token = useAuthStore((s) => s.token);
   const enabledMenus = useMenuStore((s) => s.enabledMenus);
 
+  const pluginRoutes = useMemo(() => pluginRegistry.getRoutes(), []);
+
   const dynamicRoutes = useMemo(() => {
     const seen = new Set<string>(["/dashboard", "/profile", "/ai/knowledge"]);
     const records: Array<{ path: string; Component: ReturnType<typeof resolveMenuViewComponent> }> = [];
@@ -109,6 +111,8 @@ export function AppRouter() {
       if (!m.routePath || !m.componentPath) continue;
       const cleanPath = m.routePath.split("?")[0].replace(/\/+$/, "");
       if (!cleanPath || seen.has(cleanPath)) continue;
+      // Plugin-owned namespaces use parameterized plugin routes (e.g. /apps/real_estate/:domain/:page)
+      if (cleanPath === "/apps/real_estate" || cleanPath.startsWith("/apps/real_estate/")) continue;
       const Comp = resolveMenuViewComponent(m.componentPath);
       if (!Comp) continue;
       seen.add(cleanPath);
@@ -116,8 +120,6 @@ export function AppRouter() {
     }
     return records;
   }, [enabledMenus]);
-
-  const pluginRoutes = useMemo(() => pluginRegistry.getRoutes(), []);
 
   return (
     <Routes>
@@ -191,6 +193,14 @@ export function AppRouter() {
         <Route path="industry/register" element={<RegisterIndustry />} />
         <Route path="industry/:appCode" element={<IndustryApplication />} />
 
+        {/* Console-layout plugin routes (matched before DB dynamic fallbacks) */}
+        {pluginRoutes
+          .filter((r) => r.layout !== "blank")
+          .map((r) => {
+            const Comp = r.component;
+            return <Route key={r.path} path={r.path.replace(/^\/+/, "")} element={<Comp />} />;
+          })}
+
         {/* Dynamic DB-driven menu routes */}
         {dynamicRoutes.map(({ path, Component }) =>
           Component ? (
@@ -202,14 +212,6 @@ export function AppRouter() {
             <Route key={`${path}/*`} path={`${path}/*`} element={<Component />} />
           ) : null
         )}
-
-        {/* Console-layout plugin routes */}
-        {pluginRoutes
-          .filter((r) => r.layout !== "blank")
-          .map((r) => {
-            const Comp = r.component;
-            return <Route key={r.path} path={r.path.replace(/^\/+/, "")} element={<Comp />} />;
-          })}
 
         <Route path="*" element={<NotFoundView />} />
       </Route>
