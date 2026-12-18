@@ -3,6 +3,7 @@ import type { FrontendPluginManifest } from "@saas-basics/plugin-sdk";
 import { KnowledgeSyncSlotButton } from "./web/KnowledgeSyncSlotButton";
 import { RealEstateView } from "./web/RealEstateView";
 import { RealEstateDataScreenView } from "./web/RealEstateDataScreenView";
+import { ReExecutiveDashboard } from "./web/ReExecutiveDashboard";
 import {
   PublicFloorPlanView,
   PublicShareView,
@@ -13,7 +14,7 @@ import {
 export * from "./api";
 export * from "./navigation";
 export * from "./stores/estateJob";
-export { KnowledgeSyncSlotButton, RealEstateView, RealEstateDataScreenView };
+export { KnowledgeSyncSlotButton, RealEstateView, RealEstateDataScreenView, ReExecutiveDashboard };
 
 export const realEstatePlugin: FrontendPluginManifest = {
   id: "real-estate",
@@ -72,6 +73,13 @@ export const realEstatePlugin: FrontendPluginManifest = {
       component: PublicFloorPlanView
     },
     {
+      path: "/public/re-floor-plan/:token",
+      title: "客户户型品鉴",
+      layout: "blank",
+      public: true,
+      component: PublicFloorPlanView
+    },
+    {
       path: "/wecom-sidebar",
       title: "企微侧边栏",
       layout: "blank",
@@ -84,6 +92,12 @@ export const realEstatePlugin: FrontendPluginManifest = {
       slot: "ai.knowledge.header-actions",
       order: 10,
       render: () => createElement(KnowledgeSyncSlotButton)
+    },
+    {
+      id: "re-executive-dashboard",
+      slot: "dashboard.override",
+      order: 10,
+      render: (ctx) => createElement(ReExecutiveDashboard, { ctx })
     }
   ],
   viewResolvers: {

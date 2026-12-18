@@ -1,0 +1,93 @@
+.re-sparkline {
+  position: relative;
+  width: 100%;
+  user-select: none;
+}
+
+.re-sparkline__svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  cursor: crosshair;
+}
+
+.re-sparkline__line {
+  stroke-dasharray: 260;
+  stroke-dashoffset: 0;
+  animation: spDraw 820ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.re-sparkline__area {
+  animation: spFade 700ms ease both;
+}
+
+.re-sparkline__pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spBeacon 2.2s ease-in-out infinite;
+}
+
+.re-sparkline__tip {
+  position: absolute;
+  top: -20px;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: rgba(15, 23, 42, 0.86);
+  color: #f8fafc;
+  font-size: 10.5px;
+  line-height: 1.25;
+  pointer-events: none;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.18);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.re-sparkline__tip span {
+  opacity: 0.72;
+}
+
+@keyframes spDraw {
+  from {
+    stroke-dashoffset: 260;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes spFade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes spBeacon {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+
+  50% {
+    opacity: 0.9;
+    transform: scale(1.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .re-sparkline__line,
+  .re-sparkline__area,
+  .re-sparkline__pulse {
+    animation: none !important;
+  }
+}
