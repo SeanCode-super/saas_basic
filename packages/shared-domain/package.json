@@ -1,0 +1,21 @@
+{
+  "name": "@saas-basics/shared-domain",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./locales": "./src/locales/messages.ts",
+    "./taxonomy": "./src/config/app-taxonomy.ts",
+    "./rbac": "./src/permissions/rbac.ts",
+    "./format": "./src/format/display.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:run": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.9"
+  }
+}
