@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, startTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -36,6 +36,7 @@ import { useAuthStore } from "../../stores/auth";
 import { useMenuStore } from "../../stores/menu";
 import { useTenantStore } from "../../stores/tenant";
 import { buildNavLink, menuPages } from "../../utils/menuNavigation";
+import { navigateSmooth } from "../../router/prefetch";
 
 interface CommandItem {
   appCode?: string;
@@ -77,7 +78,7 @@ export interface CommandPaletteDialogProps {
 
 export function CommandPaletteDialog({ open, onOpenChange }: CommandPaletteDialogProps) {
   const rawNavigate = useNavigate();
-  const navigate = useCallback((to: string) => startTransition(() => rawNavigate(to)), [rawNavigate]);
+  const navigate = useCallback((to: string) => void navigateSmooth(rawNavigate, to, { maxGateMs: 140 }), [rawNavigate]);
   const location = useLocation();
   const inputRef = useRef<HTMLInputElement | null>(null);
 

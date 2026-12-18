@@ -2,6 +2,56 @@ import { create } from "zustand";
 import { fetchCurrentIamMenus, type IamMenuRow } from "@saas-basics/core-sdk/api/iam";
 import { useAuthStore } from "./auth";
 
+const MENU_CACHE_PREFIX = "sb-menus-v1::";
+
+function currentMenuCacheKey(): string {
+  const user = useAuthStore.getState().currentUser;
+  if (!user?.userId) return "";
+  const tenant = (user.tenantCode || "platform").trim().toLowerCase();
+  return `${MENU_CACHE_PREFIX}${tenant}:${user.userId}`;
+}
+
+function readCachedMenus(): IamMenuRow[] | null {
+  if (typeof localStorage === "undefined") return null;
+  const key = currentMenuCacheKey();
+  if (!key) return null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { savedAt?: number; menus?: IamMenuRow[] };
+    if (!Array.isArray(parsed.menus) || parsed.menus.length === 0) return null;
+    if (parsed.savedAt && Date.now() - parsed.savedAt > 12 * 60 * 60 * 1000) return null;
+    return parsed.menus;
+  } catch {
+    return null;
+  }
+}
+
+function persistCachedMenus(menus: IamMenuRow[]): void {
+  if (typeof localStorage === "undefined") return;
+  const key = currentMenuCacheKey();
+  if (!key || menus.length === 0) return;
+  try {
+    localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), menus }));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearCachedMenus(): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(MENU_CACHE_PREFIX)) {
+        localStorage.removeItem(k);
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export type NavPosition = "AUTO" | "TOP" | "SIDE" | "BOTH";
 
 export interface MenuNavItem {
@@ -145,6 +195,7 @@ interface MenuState {
   loading: boolean;
   error: string;
   bootstrap: (force?: boolean) => Promise<void>;
+  hydrateFromCache: () => boolean;
   setAppMenuFilter: (appCode: string, allowedMenuCodes: string[] | null) => void;
   clear: () => void;
 }
@@ -161,31 +212,57 @@ export const useMenuStore = create<MenuState>((set, get) => ({
   loading: false,
   error: "",
 
+  hydrateFromCache() {
+    if (get().rawMenus.length > 0 && get().bootstrapped) return true;
+    const cached = readCachedMenus();
+    if (!cached) return false;
+    const computed = recomputeMenus(cached, get().appAllowedMenus);
+    set({
+      rawMenus: cached,
+      ...computed,
+      bootstrapped: true,
+      loading: false,
+      error: ""
+    });
+    return true;
+  },
+
   async bootstrap(force = false) {
     if (inflightMenus && !force) return inflightMenus;
     if (get().bootstrapped && !force) return;
 
+    // Instant SWR hydration before background network revalidation
+    const hadCache = !force && get().hydrateFromCache();
+
     inflightMenus = (async () => {
-      set({ loading: true, error: "" });
+      if (!hadCache && get().rawMenus.length === 0) {
+        set({ loading: true, error: "" });
+      }
       try {
         const menus = await fetchCurrentIamMenus({ timeout: 5000 });
+        persistCachedMenus(menus);
         const computed = recomputeMenus(menus, get().appAllowedMenus);
         set({
           rawMenus: menus,
           ...computed,
           bootstrapped: true,
-          loading: false
+          loading: false,
+          error: ""
         });
       } catch (err) {
-        set({
-          rawMenus: [],
-          enabledMenus: [],
-          navigation: [],
-          firstEntry: null,
-          bootstrapped: true,
-          loading: false,
-          error: err instanceof Error ? err.message : "菜单加载失败"
-        });
+        if (get().rawMenus.length > 0) {
+          set({ bootstrapped: true, loading: false });
+        } else {
+          set({
+            rawMenus: [],
+            enabledMenus: [],
+            navigation: [],
+            firstEntry: null,
+            bootstrapped: true,
+            loading: false,
+            error: err instanceof Error ? err.message : "菜单加载失败"
+          });
+        }
       } finally {
         inflightMenus = null;
       }

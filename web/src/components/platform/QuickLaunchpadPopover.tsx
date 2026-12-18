@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Bell,
@@ -25,6 +25,7 @@ import {
   type ThemeMode,
   type ThemePreset
 } from "../../stores/theme";
+import { navigateSmooth } from "../../router/prefetch";
 
 export type LayoutMode = "side" | "mix" | "top";
 
@@ -57,7 +58,7 @@ export function QuickLaunchpadPopover({
   onOpenPreferences
 }: QuickLaunchpadPopoverProps) {
   const rawNavigate = useNavigate();
-  const navigate = useCallback((to: string) => startTransition(() => rawNavigate(to)), [rawNavigate]);
+  const navigate = useCallback((to: string) => void navigateSmooth(rawNavigate, to, { maxGateMs: 140 }), [rawNavigate]);
   const [open, setOpen] = useState(false);
   const [installed, setInstalled] = useState<IndustryEntry[]>([]);
 

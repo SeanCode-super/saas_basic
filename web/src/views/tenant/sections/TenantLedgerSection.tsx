@@ -44,7 +44,8 @@ import {
   StatusBadge,
   SurfaceCard,
   Switch,
-  Textarea
+  Textarea,
+  gateOpen
 } from "@saas-basics/ui";
 import { TenantCredentialsModal } from "../components/TenantCredentialsModal";
 import { TenantQuotaDrawer } from "../components/TenantQuotaDrawer";
@@ -427,7 +428,25 @@ export function TenantLedgerSection({
                     queryFn: () => fetchTenantQuotas(id)
                   });
                 }}
-                onClick={() => setQuotaTenant(row.original)}
+                onPointerDown={() => {
+                  const id = row.original.id;
+                  void qc.prefetchQuery({
+                    queryKey: TENANT_QUERY_KEYS.quotas(id),
+                    queryFn: () => fetchTenantQuotas(id)
+                  });
+                }}
+                onClick={() => {
+                  const id = row.original.id;
+                  void gateOpen(
+                    () =>
+                      qc.prefetchQuery({
+                        queryKey: TENANT_QUERY_KEYS.quotas(id),
+                        queryFn: () => fetchTenantQuotas(id)
+                      }),
+                    () => setQuotaTenant(row.original),
+                    150
+                  );
+                }}
               >
                 <Gauge className="h-3.5 w-3.5" />
                 配额
@@ -442,7 +461,25 @@ export function TenantLedgerSection({
                     queryFn: () => fetchTenantAppCatalog(id)
                   });
                 }}
-                onClick={() => setAppAuthTenant(row.original)}
+                onPointerDown={() => {
+                  const id = row.original.id;
+                  void qc.prefetchQuery({
+                    queryKey: queryKeys.tenants.extensions(id),
+                    queryFn: () => fetchTenantAppCatalog(id)
+                  });
+                }}
+                onClick={() => {
+                  const id = row.original.id;
+                  void gateOpen(
+                    () =>
+                      qc.prefetchQuery({
+                        queryKey: queryKeys.tenants.extensions(id),
+                        queryFn: () => fetchTenantAppCatalog(id)
+                      }),
+                    () => setAppAuthTenant(row.original),
+                    150
+                  );
+                }}
               >
                 <Blocks className="h-3.5 w-3.5" />
                 应用

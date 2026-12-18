@@ -47,6 +47,30 @@ export function useManualRefresh(action: () => unknown | Promise<unknown>) {
   return { refreshing, trigger } as const;
 }
 
+/**
+ * Atomic drawer/modal opener: triggers data prefetch and waits up to `maxWaitMs`
+ * (default 150ms) before opening so the panel appears 100% populated on frame 1
+ * without showing an empty/loading body, while never feeling sluggish on slow APIs.
+ */
+export async function gateOpen(
+  prefetch: () => Promise<unknown> | void,
+  open: () => void,
+  maxWaitMs = 150
+): Promise<void> {
+  try {
+    const pending = prefetch();
+    if (pending && typeof (pending as Promise<unknown>).then === "function") {
+      await Promise.race([
+        (pending as Promise<unknown>).catch(() => undefined),
+        new Promise<void>((resolve) => globalThis.setTimeout(resolve, maxWaitMs))
+      ]);
+    }
+  } catch {
+    // ignore prefetch failures; still open panel cleanly
+  }
+  open();
+}
+
 export interface EmptyStateProps {
   title?: string;
   description?: string;

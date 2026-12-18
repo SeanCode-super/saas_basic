@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeftToLine,
@@ -18,6 +18,7 @@ import {
   cn
 } from "@saas-basics/ui";
 import { normalizeTabKey, useTabsStore, type VisitedTab } from "../../stores/tabs";
+import { navigateSmooth, prefetchRoute } from "../../router/prefetch";
 
 export interface TagsViewProps {
   onRefreshActiveView?: () => void;
@@ -28,7 +29,7 @@ export function TagsView({ onRefreshActiveView }: TagsViewProps) {
   const navigate = useNavigate();
   const smoothNavigate = useCallback(
     (to: string) => {
-      startTransition(() => navigate(to));
+      void navigateSmooth(navigate, to, { maxGateMs: 120 });
     },
     [navigate]
   );
@@ -192,6 +193,12 @@ export function TagsView({ onRefreshActiveView }: TagsViewProps) {
               key={tab.path}
               data-active-tab={active ? "true" : "false"}
               title={`${tab.title}（右键更多操作 / 中键关闭 / Alt+W 关闭当前）`}
+              onMouseEnter={() => {
+                if (!active) void prefetchRoute(tab.fullPath);
+              }}
+              onPointerDown={() => {
+                if (!active) void prefetchRoute(tab.fullPath);
+              }}
               onClick={() => {
                 if (!active) smoothNavigate(tab.fullPath);
               }}
