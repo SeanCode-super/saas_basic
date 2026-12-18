@@ -1,0 +1,50 @@
+{
+  "name": "@saas-basics/core-sdk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./http": "./src/http.ts",
+    "./sse": "./src/sse.ts",
+    "./query-keys": "./src/query-keys.ts",
+    "./types": "./src/types/index.ts",
+    "./utils": "./src/utils/index.ts",
+    "./api/ai": "./src/api/modules/ai/index.ts",
+    "./api/audit": "./src/api/modules/audit/index.ts",
+    "./api/auth": "./src/api/modules/auth/index.ts",
+    "./api/codegen": "./src/api/modules/codegen/index.ts",
+    "./api/crm": "./src/api/modules/crm.ts",
+    "./api/devops": "./src/api/modules/devops.ts",
+    "./api/erp": "./src/api/modules/erp.ts",
+    "./api/export": "./src/api/modules/export/index.ts",
+    "./api/file": "./src/api/modules/file/index.ts",
+    "./api/iam": "./src/api/modules/iam/index.ts",
+    "./api/industry": "./src/api/modules/industry.ts",
+    "./api/integration": "./src/api/modules/integration/index.ts",
+    "./api/notify": "./src/api/modules/notify/index.ts",
+    "./api/organization": "./src/api/modules/organization/index.ts",
+    "./api/portal": "./src/api/modules/portal/index.ts",
+    "./api/profile": "./src/api/modules/profile.ts",
+    "./api/scheduler": "./src/api/modules/scheduler/index.ts",
+    "./api/server-monitor": "./src/api/modules/server-monitor.ts",
+    "./api/system": "./src/api/modules/system/index.ts",
+    "./api/tenant": "./src/api/modules/tenant/index.ts",
+    "./api/trash": "./src/api/modules/trash.ts",
+    "./api/workflow": "./src/api/modules/workflow.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:run": "vitest run"
+  },
+  "dependencies": {
+    "@noble/ciphers": "^2.4.0",
+    "@noble/curves": "^2.4.0",
+    "@noble/hashes": "^2.4.0",
+    "axios": "^1.8.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.9"
+  }
+}
