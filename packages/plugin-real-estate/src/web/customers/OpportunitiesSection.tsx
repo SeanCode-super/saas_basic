@@ -75,6 +75,7 @@ import {
   type ReTeamUser
 } from "../../api";
 import { getEstatePage } from "../../navigation";
+import { isOpportunityNotFoundError, useRePaneRoute } from "../RePaneRouteContext";
 import { demandHandover, type PoolChoice } from "../../../../../shared/real-estate/crm";
 import {
   entrySubmissionKey,
@@ -274,27 +275,45 @@ export function OpportunitiesSection({
   onGoTrade,
   onSelectOpportunity
 }: OpportunitiesSectionProps) {
-  const location = useLocation();
+  const paneRoute = useRePaneRoute();
+  const rawLocation = useLocation();
+  const location = useMemo(
+    () =>
+      paneRoute
+        ? { ...rawLocation, pathname: paneRoute.pathname, search: paneRoute.search }
+        : rawLocation,
+    [paneRoute, rawLocation]
+  );
   const navigate = useNavigate();
   const params = useParams<{ domain?: string; page?: string; recordId?: string }>();
   const auth = useCustomerAuth();
 
-  // 解析工作页路由句柄（兼容直接路由与内嵌 props）
+  // 解析工作页路由句柄（隔离 KeepAlive 隐藏页签，只接受属于客户机会域的 recordId，绝不误读项目/合同等其他页面 ID）
   const { domain, page, handle, recordId, pageLabel } = useMemo(() => {
-    const match = /^\/apps\/real_estate\/([^/]+)\/([^/]+)(?:\/(\d+))?/.exec(location.pathname);
-    let d = params.domain || match?.[1] || "";
-    let p = params.page || match?.[2] || "";
+    const pathname = paneRoute ? paneRoute.pathname : rawLocation.pathname;
+    const match = /^\/apps\/real_estate\/([^/]+)\/([^/]+)(?:\/(\d+))?/.exec(pathname);
+    const urlDomain = match?.[1] || (paneRoute ? paneRoute.domain : params.domain) || "";
+    const urlPage = match?.[2] || (paneRoute ? paneRoute.page : params.page) || "";
+    let d = urlDomain;
+    let p = urlPage;
     if (workPageHandle) {
       const [wd, wp] = workPageHandle.split("/");
       d = wd || d;
       p = wp || p;
     }
     const h = d && p ? `${d}/${p}` : "";
-    const rawRec = Number(params.recordId || match?.[3]);
+    const urlHandle = urlDomain && urlPage ? `${urlDomain}/${urlPage}` : "";
+    const isOppRecordRoute =
+      (!workPageHandle || urlHandle === workPageHandle) &&
+      (urlDomain === "customers" || urlHandle === "visits/followups") &&
+      !["customers/assignments", "customers/dispatch", "customers/pool"].includes(urlHandle);
+    const rawRec = isOppRecordRoute
+      ? Number(paneRoute ? paneRoute.recordId : params.recordId || match?.[3])
+      : 0;
     const rec = Number.isSafeInteger(rawRec) && rawRec > 0 ? rawRec : undefined;
     const lbl = d && p ? getEstatePage(d, p)?.label || "" : "";
     return { domain: d, page: p, handle: h, recordId: rec, pageLabel: lbl };
-  }, [location.pathname, params.domain, params.page, params.recordId, workPageHandle]);
+  }, [paneRoute, rawLocation.pathname, params.domain, params.page, params.recordId, workPageHandle]);
 
   const detailDefault: DetailTab = useMemo(() => {
     if (page === "families") return "members";
@@ -652,11 +671,8 @@ export function OpportunitiesSection({
       setDetailVisible(true);
       setDetailTab(defaultTab);
       setTimelineFilter("ALL");
-      setSelectedOpportunityId(id);
-      onSelectOpportunity?.(id);
       setRevealedPhones({});
       setLatestRecommendation(undefined);
-      void loadTimeline(id);
 
       try {
         const [d, contrib, merges] = await Promise.all([
@@ -668,6 +684,9 @@ export function OpportunitiesSection({
           void ensureTeamChoices();
         }
         if (sequence !== detailSequenceRef.current) return;
+        setSelectedOpportunityId(id);
+        onSelectOpportunity?.(id);
+        void loadTimeline(id);
         qc.setQueryData(RE_QUERY_KEYS.opportunityDetail(id), d);
         setDetail(d);
         syncEditForm(d);
@@ -681,6 +700,9 @@ export function OpportunitiesSection({
         }
       } catch (err) {
         if (sequence === detailSequenceRef.current) {
+          if (isOpportunityNotFoundError(err)) {
+            setDetailVisible(false);
+          }
           toast.error(extractApiErrorMessage(err, "读取客户详情失败"));
         }
       }

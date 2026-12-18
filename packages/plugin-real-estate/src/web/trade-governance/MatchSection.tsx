@@ -35,6 +35,7 @@ import {
   summarizeShareReactions
 } from "../../../../../shared/real-estate/share-feedback";
 import { ReMoneyInput } from "./ReMoneyInput";
+import { isOpportunityNotFoundError } from "../RePaneRouteContext";
 import { MatchNeedsPane } from "./MatchNeedsPane";
 import { MatchComparePane } from "./MatchComparePane";
 import { MatchWaitlistPane } from "./MatchWaitlistPane";
@@ -86,7 +87,7 @@ export function MatchSection({
 }: MatchSectionProps = {}) {
   const navigate = useNavigate();
   const { hasPermission, menus } = useCurrentAuth();
-  const { page, handle, pageLabel, searchParams } = useReWorkPage();
+  const { page, handle, pageLabel, searchParams, isActive } = useReWorkPage();
 
   const opportunities = useTradeGovernanceStore((s) => s.opportunities);
   const projects = useTradeGovernanceStore((s) => s.projects);
@@ -219,15 +220,23 @@ export function MatchSection({
         const validIds = new Set(result.candidates.map((c) => c.unit.id));
         setSelectedUnitIds((prev) => prev.filter((id) => validIds.has(id)));
       } catch (err) {
-        if (sequence === loadSeqRef.current) toast.error(errMsg(err, "加载智能选房单失败"));
+        if (sequence === loadSeqRef.current) {
+          if (isOpportunityNotFoundError(err)) {
+            setSelectedOpportunityId(undefined);
+            setMatchResult(null);
+            return;
+          }
+          toast.error(errMsg(err, "加载智能选房单失败"));
+        }
       } finally {
         if (sequence === loadSeqRef.current) setLoading(false);
       }
     },
-    [selectedOpportunityId, projectId, maxBudget, productType, layoutKeyword, minArea, maxArea, orientation, floorBand]
+    [selectedOpportunityId, setSelectedOpportunityId, projectId, maxBudget, productType, layoutKeyword, minArea, maxArea, orientation, floorBand]
   );
 
   useEffect(() => {
+    if (!isActive) return;
     void (async () => {
       const [opps] = await Promise.all([ensureOpportunities(), ensureProjects()]);
       const qOpp = Number(searchParams.get("opportunityId"));
@@ -235,19 +244,30 @@ export function MatchSection({
         setSelectedOpportunityId(qOpp);
       }
     })();
-  }, [ensureOpportunities, ensureProjects, searchParams, setSelectedOpportunityId]);
+  }, [isActive, ensureOpportunities, ensureProjects, searchParams, setSelectedOpportunityId]);
 
+  const lastLoadedOppIdRef = useRef<number | undefined>(undefined);
   useEffect(() => {
+    if (!isActive) return;
+    if (!selectedOpportunityId) {
+      lastLoadedOppIdRef.current = undefined;
+      setMatchResult(null);
+      setSituation(null);
+      setAutoRecommendations([]);
+      setShareGrants([]);
+      setRejections([]);
+      return;
+    }
+    if (lastLoadedOppIdRef.current === selectedOpportunityId) return;
+    lastLoadedOppIdRef.current = selectedOpportunityId;
     setRecipientPhoneLast4("");
     setLastCreatedShareUrl("");
     setSelectedUnitIds([]);
     const budget = selectedOpportunity?.budgetMax;
     setMaxBudget(budget);
-    if (selectedOpportunityId) {
-      void loadCustomerMatchWorkspace(selectedOpportunityId, budget);
-    }
+    void loadCustomerMatchWorkspace(selectedOpportunityId, budget);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedOpportunityId]);
+  }, [isActive, selectedOpportunityId]);
 
   const handleAutoRecommend = async () => {
     if (!selectedOpportunityId) return;

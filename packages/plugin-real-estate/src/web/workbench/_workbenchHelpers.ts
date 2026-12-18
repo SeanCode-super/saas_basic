@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import type { AuthCurrentUser } from "@saas-basics/core-sdk/api/auth";
 import { isSuperAdminSubject, subjectHasPermission } from "@saas-basics/shared-domain";
 import { estateDomains, getEstatePage } from "../../navigation";
+import { useRePaneRoute } from "../RePaneRouteContext";
 import {
   getReMenuBadges,
   listReOpportunities,
@@ -109,12 +110,28 @@ export function useWorkbenchAuth() {
 }
 
 export function useReWorkPage() {
+  const paneRoute = useRePaneRoute();
   const params = useParams<{ domain?: string; page?: string; recordId?: string }>();
   const location = useLocation();
-  const [searchParams] = useSearchParams();
+  const [liveSearchParams] = useSearchParams();
   const { hasPermission } = useWorkbenchAuth();
 
+  const searchParams = useMemo(
+    () => (paneRoute ? new URLSearchParams(paneRoute.search) : liveSearchParams),
+    [paneRoute, liveSearchParams]
+  );
+
   const resolved = useMemo(() => {
+    if (paneRoute) {
+      return {
+        domain: paneRoute.domain,
+        page: paneRoute.page,
+        handle: paneRoute.handle,
+        recordId: paneRoute.recordId,
+        pageLabel: paneRoute.pageLabel,
+        isActive: paneRoute.isActive
+      };
+    }
     const pathMatch = /^\/apps\/real_estate\/([^/]+)\/([^/]+)(?:\/(\d+))?/.exec(location.pathname);
     const domain = String(params.domain || pathMatch?.[1] || "");
     const page = String(params.page || pathMatch?.[2] || "");
@@ -122,8 +139,8 @@ export function useReWorkPage() {
     const recordId = Number.isSafeInteger(rawId) && rawId > 0 ? rawId : undefined;
     const handle = domain && page ? `${domain}/${page}` : "";
     const pageLabel = getEstatePage(domain, page)?.label || "";
-    return { domain, page, handle, recordId, pageLabel };
-  }, [location.pathname, params.domain, params.page, params.recordId]);
+    return { domain, page, handle, recordId, pageLabel, isActive: true };
+  }, [paneRoute, location.pathname, params.domain, params.page, params.recordId]);
 
   const canVisit = useCallback(
     (targetHandle: string) => {
@@ -137,7 +154,9 @@ export function useReWorkPage() {
   return {
     ...resolved,
     searchParams,
-    location,
+    location: paneRoute
+      ? { ...location, pathname: paneRoute.pathname, search: paneRoute.search }
+      : location,
     canVisit
   };
 }

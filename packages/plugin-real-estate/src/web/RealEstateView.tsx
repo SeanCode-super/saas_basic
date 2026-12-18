@@ -1,5 +1,5 @@
-import { startTransition, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { X } from "lucide-react";
 import { Button } from "@saas-basics/ui";
 import { EstateJobContext } from "./EstateJobContext";
@@ -28,10 +28,14 @@ import {
   TeamCommandCenter,
   TradeSection,
   useCurrentAuth,
-  useReWorkPage,
   useTradeGovernanceStore,
   type RePendingIntent
 } from "./trade-governance";
+import {
+  RePaneRouteProvider,
+  parseRealEstateRoute,
+  type RePaneRouteSnapshot
+} from "./RePaneRouteContext";
 import "./RealEstateView.css";
 
 export type ReSection =
@@ -143,9 +147,19 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
   const location = useLocation();
   const navigate = useNavigate();
   const params = useParams<{ section?: string }>();
-  const [searchParams] = useSearchParams();
   const { user } = useCurrentAuth();
-  const { handle, domain, recordId } = useReWorkPage();
+  const isOnRealEstateRoute = location.pathname.startsWith("/apps/real_estate");
+  const lastReRouteRef = useRef<RePaneRouteSnapshot>(
+    parseRealEstateRoute(location.pathname, location.search, isOnRealEstateRoute)
+  );
+  if (isOnRealEstateRoute) {
+    lastReRouteRef.current = parseRealEstateRoute(location.pathname, location.search, true);
+  }
+  const activeRouteSnapshot: RePaneRouteSnapshot = isOnRealEstateRoute
+    ? lastReRouteRef.current
+    : { ...lastReRouteRef.current, isActive: false };
+
+  const { handle, domain, recordId } = activeRouteSnapshot;
 
   // Synchronized context across all sub-domain Zustand stores
   const tgOpportunities = useTradeGovernanceStore((s) => s.opportunities);
@@ -190,7 +204,9 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
   );
 
   const cityMapHome =
-    handle === "projects/list" && !recordId && searchParams.get("view") !== "ledger";
+    handle === "projects/list" &&
+    !recordId &&
+    new URLSearchParams(activeRouteSnapshot.search).get("view") !== "ledger";
 
   const activeSection: ReSection = useMemo(() => {
     const legacySection = params.section && SECTION_KEYS.includes(params.section as ReSection)
@@ -201,31 +217,34 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
       DOMAIN_SECTIONS[domain] ||
       legacySection ||
       initialSection ||
-      resolveSectionFromPath(location.pathname) ||
+      resolveSectionFromPath(activeRouteSnapshot.pathname) ||
       "opportunities"
     );
-  }, [handle, domain, params.section, initialSection, location.pathname]);
+  }, [handle, domain, params.section, initialSection, activeRouteSnapshot.pathname]);
 
   const isQueue = QUEUE_HANDLES.has(handle);
 
-  // Sync URL params / route IDs into all stores (1:1 from Vue watch route.fullPath)
+  // Sync URL params / route IDs into all stores — ONLY while on a real-estate route,
+  // and ONLY for handles whose /:recordId is genuinely an opportunityId (never projects/leads/recordings).
   useEffect(() => {
-    const qOppId = Number(searchParams.get("opportunityId") || 0);
-    const qProjId = Number(searchParams.get("projectId") || 0);
-    const qOrderId = Number(searchParams.get("orderId") || 0);
+    if (!isOnRealEstateRoute) return;
+    const sp = new URLSearchParams(location.search);
+    const qOppId = Number(sp.get("opportunityId") || 0);
+    const qProjId = Number(sp.get("projectId") || 0);
+    const qOrderId = Number(sp.get("orderId") || 0);
 
-    const oppHandles = [
+    const oppRecordHandles = new Set([
+      "customers/opportunities",
+      "customers/families",
+      "customers/dedup",
+      "customers/needs",
       "visits/followups",
-      "visits/recordings",
       "matching/needs",
       "matching/recommendations",
       "matching/compare",
       "matching/shares"
-    ];
-    if (
-      ((domain === "customers" && handle !== "customers/assignments") || oppHandles.includes(handle)) &&
-      recordId
-    ) {
+    ]);
+    if (oppRecordHandles.has(handle) && recordId) {
       setSyncedOppId(recordId);
     }
     if (domain === "projects" && recordId) {
@@ -234,7 +253,7 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
     if (qOppId > 0) setSyncedOppId(qOppId);
     if (qProjId > 0) setSyncedProjId(qProjId);
     if (qOrderId > 0) tgSetOrderId(qOrderId);
-  }, [location.pathname, location.search, domain, handle, recordId, searchParams, setSyncedOppId, setSyncedProjId, tgSetOrderId]);
+  }, [isOnRealEstateRoute, location.pathname, location.search, domain, handle, recordId, setSyncedOppId, setSyncedProjId, tgSetOrderId]);
 
   useEffect(() => {
     if (tgSelectedOppId && tgOpportunities.length === 0) {
@@ -429,21 +448,25 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
 
   const currentSectionNode = renderContent();
 
-  // Keep up to 8 visited real-estate sections mounted so switching sidebar pages is 0ms instant
-  const [sectionCache, setSectionCache] = useState<Array<{ key: string; node: ReactNode; lastUsed: number }>>(() => [
-    { key: innerViewKey, node: currentSectionNode, lastUsed: Date.now() }
+  // Keep up to 8 visited real-estate sections mounted so switching sidebar pages is 0ms instant,
+  // while freezing each inactive pane's route snapshot so hidden sections NEVER react to another page's recordId.
+  const [sectionCache, setSectionCache] = useState<
+    Array<{ key: string; node: ReactNode; route: RePaneRouteSnapshot; lastUsed: number }>
+  >(() => [
+    { key: innerViewKey, node: currentSectionNode, route: activeRouteSnapshot, lastUsed: Date.now() }
   ]);
 
   useEffect(() => {
+    if (!isOnRealEstateRoute) return;
     setSectionCache((prev) => {
       const now = Date.now();
       const idx = prev.findIndex((item) => item.key === innerViewKey);
       if (idx >= 0) {
         const next = [...prev];
-        next[idx] = { key: innerViewKey, node: currentSectionNode, lastUsed: now };
+        next[idx] = { key: innerViewKey, node: currentSectionNode, route: activeRouteSnapshot, lastUsed: now };
         return next;
       }
-      const next = [...prev, { key: innerViewKey, node: currentSectionNode, lastUsed: now }];
+      const next = [...prev, { key: innerViewKey, node: currentSectionNode, route: activeRouteSnapshot, lastUsed: now }];
       if (next.length > 8) {
         let evictIdx = -1;
         let oldest = Infinity;
@@ -458,15 +481,22 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
       return next;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [innerViewKey, handle, activeSection, location.search]);
+  }, [isOnRealEstateRoute, innerViewKey, handle, activeSection, location.pathname, location.search]);
 
   const renderedSections = useMemo(() => {
     const idx = sectionCache.findIndex((item) => item.key === innerViewKey);
     if (idx >= 0) {
-      return sectionCache.map((item, i) => (i === idx ? { ...item, node: currentSectionNode } : item));
+      return sectionCache.map((item, i) =>
+        i === idx
+          ? { ...item, node: currentSectionNode, route: activeRouteSnapshot }
+          : { ...item, route: { ...item.route, isActive: false } }
+      );
     }
-    return [...sectionCache, { key: innerViewKey, node: currentSectionNode, lastUsed: Date.now() }];
-  }, [sectionCache, innerViewKey, currentSectionNode]);
+    return [
+      ...sectionCache.map((item) => ({ ...item, route: { ...item.route, isActive: false } })),
+      { key: innerViewKey, node: currentSectionNode, route: activeRouteSnapshot, lastUsed: Date.now() }
+    ];
+  }, [sectionCache, innerViewKey, currentSectionNode, activeRouteSnapshot]);
 
   return (
     <div
@@ -510,7 +540,7 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
         )}
 
       {renderedSections.map((item) => {
-        const isActive = item.key === innerViewKey;
+        const isActive = item.key === innerViewKey && isOnRealEstateRoute;
         return (
           <div
             key={item.key}
@@ -518,7 +548,9 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
             style={{ display: isActive ? "block" : "none" }}
             aria-hidden={!isActive || undefined}
           >
-            {item.node}
+            <RePaneRouteProvider value={item.route}>
+              {item.node}
+            </RePaneRouteProvider>
           </div>
         );
       })}

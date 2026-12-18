@@ -20,7 +20,8 @@ import {
 } from "../../api";
 import { formatExactMoneyRange } from "../../utils/re-money";
 import { ReMoneyInput } from "./ReMoneyInput";
-import { DataTableShell, SENTINEL_NONE, SectionCardHeader, TD_CLS, TH_CLS, errMsg } from "./_shared";
+import { isOpportunityNotFoundError } from "../RePaneRouteContext";
+import { DataTableShell, SENTINEL_NONE, SectionCardHeader, TD_CLS, TH_CLS, errMsg, useTradeGovernanceStore } from "./_shared";
 
 const CATEGORY_OPTIONS = [
   { label: "户型 / 居室", value: "LAYOUT" },
@@ -46,6 +47,7 @@ export function MatchNeedsPane({
   onGoRecommend,
   onOpenCustomer
 }: MatchNeedsPaneProps) {
+  const setSelectedOpportunityId = useTradeGovernanceStore((s) => s.setSelectedOpportunityId);
   const [loading, setLoading] = useState(false);
   const [savingHard, setSavingHard] = useState(false);
   const [savingPref, setSavingPref] = useState(false);
@@ -74,11 +76,15 @@ export function MatchNeedsPane({
       setStage(res.stage || "NEW");
       setNextAction(res.nextAction || "");
     } catch (e) {
+      if (isOpportunityNotFoundError(e)) {
+        setSelectedOpportunityId(undefined);
+        return;
+      }
       toast.error(errMsg(e, "读取客户购房需求失败"));
     } finally {
       setLoading(false);
     }
-  }, [opportunityId]);
+  }, [opportunityId, setSelectedOpportunityId]);
 
   useEffect(() => {
     void loadDetail();

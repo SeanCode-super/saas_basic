@@ -63,6 +63,7 @@ import {
   type UnitEffectiveInfo
 } from "../../../../../shared/real-estate/project";
 import { DEFAULT_PROJECT_CITY } from "../../../../../shared/real-estate/map-location";
+import { useRePaneRoute } from "../RePaneRouteContext";
 import { RE_QUERY_KEYS, invalidateReDomain } from "../reQueryCache";
 import { RePriceReviews } from "../trade-governance/RePriceReviews";
 import { ReRoomFields } from "../trade-governance/ReRoomFields";
@@ -194,7 +195,15 @@ function unitStatusTone(status: string): "success" | "warning" | "neutral" | "da
 }
 
 export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: ProjectsSectionProps) {
-  const location = useLocation();
+  const paneRoute = useRePaneRoute();
+  const rawLocation = useLocation();
+  const location = useMemo(
+    () =>
+      paneRoute
+        ? { ...rawLocation, pathname: paneRoute.pathname, search: paneRoute.search }
+        : rawLocation,
+    [paneRoute, rawLocation]
+  );
   const navigate = useNavigate();
   const params = useParams<{ domain?: string; page?: string; recordId?: string }>();
   const qc = useQueryClient();
@@ -215,15 +224,24 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
 
   const queryParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
 
-  // Resolve domain / page / recordId from params or pathname
+  // Resolve domain / page / recordId from frozen pane route snapshot (prevents hidden cache reading another page's recordId)
   const routeInfo = useMemo(() => {
-    const m = /^\/apps\/real_estate\/([^/]+)(?:\/([^/]+))?(?:\/(\d+))?/.exec(location.pathname);
+    if (paneRoute) {
+      const d = paneRoute.domain || "projects";
+      const p = paneRoute.page || "list";
+      return {
+        domain: d,
+        page: p,
+        recordId: d === "projects" ? paneRoute.recordId : undefined
+      };
+    }
+    const m = /^\/apps\/real_estate\/([^/]+)(?:\/([^/]+))?(?:\/(\d+))?/.exec(rawLocation.pathname);
     const domain = params.domain || m?.[1] || "projects";
     const page = params.page || m?.[2] || "list";
-    const rawId = params.recordId || m?.[3];
+    const rawId = domain === "projects" ? params.recordId || m?.[3] : undefined;
     const recordId = rawId && Number.isSafeInteger(Number(rawId)) && Number(rawId) > 0 ? Number(rawId) : undefined;
     return { domain, page, recordId };
-  }, [location.pathname, params.domain, params.page, params.recordId]);
+  }, [paneRoute, rawLocation.pathname, params.domain, params.page, params.recordId]);
 
   const { domain, page, recordId } = routeInfo;
   const isCityHome = domain === "projects" && page === "list" && !recordId && queryParams.get("view") !== "ledger";

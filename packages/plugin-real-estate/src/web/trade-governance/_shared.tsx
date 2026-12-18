@@ -24,6 +24,7 @@ import {
   type ReTeamUser
 } from "../../api";
 import { getEstatePage } from "../../navigation";
+import { useRePaneRoute } from "../RePaneRouteContext";
 
 export type RePendingIntent =
   | { type: "SCHEDULE_VISIT"; opportunityId: number; projectCode?: string; unitLabel?: string }
@@ -196,26 +197,46 @@ export function useRePageAccess() {
 }
 
 export function useReWorkPage() {
+  const paneRoute = useRePaneRoute();
   const location = useLocation();
   const params = useParams<{ domain?: string; page?: string; recordId?: string }>();
-  const [searchParams] = useSearchParams();
+  const [liveSearchParams] = useSearchParams();
+
+  const searchParams = useMemo(
+    () => (paneRoute ? new URLSearchParams(paneRoute.search) : liveSearchParams),
+    [paneRoute, liveSearchParams]
+  );
+
+  if (paneRoute) {
+    return {
+      location: { ...location, pathname: paneRoute.pathname, search: paneRoute.search },
+      searchParams,
+      domain: paneRoute.domain,
+      page: paneRoute.page,
+      handle: paneRoute.handle,
+      pageLabel: paneRoute.pageLabel,
+      recordId: paneRoute.recordId,
+      isActive: paneRoute.isActive
+    };
+  }
 
   const pathMatch = /^\/apps\/real_estate\/([^/]+)(?:\/([^/]+))?(?:\/(\d+))?/.exec(location.pathname);
   const domain = params.domain || pathMatch?.[1] || "";
   const page = params.page || pathMatch?.[2] || "";
   const handle = domain && page ? `${domain}/${page}` : "";
-  const rawRecordId = params.recordId || pathMatch?.[3] || searchParams.get("recordId") || "";
+  const rawRecordId = params.recordId || pathMatch?.[3] || liveSearchParams.get("recordId") || "";
   const recordId = tradeId(rawRecordId);
   const pageLabel = getEstatePage(domain, page)?.label || "";
 
   return {
     location,
-    searchParams,
+    searchParams: liveSearchParams,
     domain,
     page,
     handle,
     pageLabel,
-    recordId
+    recordId,
+    isActive: true
   };
 }
 
