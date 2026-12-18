@@ -1244,7 +1244,7 @@ export function ConsoleLayout() {
         <TagsView onRefreshActiveView={() => setViewRefreshKey((k) => k + 1)} />
 
         {/* Main Workspace Canvas (KeepAlive preserves visited tabs at 0ms switch latency) */}
-        <main className="flex-1 overflow-y-auto px-5 py-4">
+        <main className="flex-1 overflow-y-auto [scrollbar-gutter:stable] px-5 py-4">
           <KeepAliveOutlet userScope={userScope} refreshCounter={viewRefreshKey} />
         </main>
       </div>

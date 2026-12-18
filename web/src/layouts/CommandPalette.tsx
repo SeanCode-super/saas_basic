@@ -72,8 +72,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-[2px]" />
-        <DialogPrimitive.Content className="fixed left-1/2 top-[16vh] z-50 w-[min(600px,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-2xl border border-line bg-surface-elevated shadow-2xl focus:outline-none">
+        <DialogPrimitive.Overlay className="sb-overlay-enter fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-[2px]" />
+        <DialogPrimitive.Content className="sb-modal-enter fixed left-1/2 top-[16vh] z-50 w-[min(600px,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-2xl border border-line bg-surface-elevated shadow-2xl focus:outline-none">
           <DialogPrimitive.Title className="sr-only">全局命令搜索面板</DialogPrimitive.Title>
           <Command label="全局命令搜索">
             <div className="flex items-center gap-2.5 border-b border-line-subtle px-4 py-3">
