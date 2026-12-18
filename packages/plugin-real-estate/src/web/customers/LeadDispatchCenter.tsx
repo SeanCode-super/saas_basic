@@ -84,7 +84,7 @@ function formatBudget(min?: number, max?: number): string {
 }
 
 export function LeadDispatchCenter() {
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [ledger, setLedger] = useState<ReLeadDispatchLedgerResponse>({
     totalDispatched: 0,
     todayDispatched: 0,

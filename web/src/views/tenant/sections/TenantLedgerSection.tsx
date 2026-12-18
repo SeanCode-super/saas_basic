@@ -16,8 +16,10 @@ import {
 } from "lucide-react";
 import {
   createTenant,
+  fetchTenantAppCatalog,
   fetchTenantPackages,
   fetchTenantPage,
+  fetchTenantQuotas,
   updateTenant,
   updateTenantPlan,
   updateTenantStatus,
@@ -415,11 +417,33 @@ export function TenantLedgerSection({
           const active = isTenantActive(row.original.status);
           return (
             <div className="inline-flex items-center justify-end gap-1">
-              <Button variant="ghost" size="xs" onClick={() => setQuotaTenant(row.original)}>
+              <Button
+                variant="ghost"
+                size="xs"
+                onMouseEnter={() => {
+                  const id = row.original.id;
+                  void qc.prefetchQuery({
+                    queryKey: TENANT_QUERY_KEYS.quotas(id),
+                    queryFn: () => fetchTenantQuotas(id)
+                  });
+                }}
+                onClick={() => setQuotaTenant(row.original)}
+              >
                 <Gauge className="h-3.5 w-3.5" />
                 配额
               </Button>
-              <Button variant="ghost" size="xs" onClick={() => setAppAuthTenant(row.original)}>
+              <Button
+                variant="ghost"
+                size="xs"
+                onMouseEnter={() => {
+                  const id = row.original.id;
+                  void qc.prefetchQuery({
+                    queryKey: queryKeys.tenants.extensions(id),
+                    queryFn: () => fetchTenantAppCatalog(id)
+                  });
+                }}
+                onClick={() => setAppAuthTenant(row.original)}
+              >
                 <Blocks className="h-3.5 w-3.5" />
                 应用
               </Button>
@@ -467,6 +491,7 @@ export function TenantLedgerSection({
       handleCopySubdomain,
       openEditModal,
       openPlanModal,
+      qc,
       requestStatusToggle,
       toggleStatusMut.isPending,
       toggleStatusMut.variables?.id
@@ -537,7 +562,6 @@ export function TenantLedgerSection({
               <Button
                 variant="outline"
                 size="sm"
-                loading={tenantsQuery.isFetching}
                 onClick={() => void tenantsQuery.refetch()}
               >
                 <RefreshCw className="h-3.5 w-3.5" />

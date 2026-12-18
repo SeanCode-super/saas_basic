@@ -432,7 +432,7 @@ export const ReBusinessQueue = forwardRef<ReBusinessQueueRef, ReBusinessQueuePro
     const [pageSize, setPageSize] = useState(20);
     const [totalCount, setTotalCount] = useState(0);
     const [error, setError] = useState("");
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [sortState, setSortState] = useState<{ col: string; dir: "asc" | "desc" } | null>(null);
 

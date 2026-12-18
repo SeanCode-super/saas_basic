@@ -64,7 +64,8 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
   const diffQ = useQuery({
     queryKey: ["audit", "diff", diffLogId ?? ""],
     queryFn: () => fetchOperationLogDiff(diffLogId!),
-    enabled: Boolean(diffLogId)
+    enabled: Boolean(diffLogId),
+    placeholderData: undefined
   });
   const blackQ = useQuery({ queryKey: ["audit", "blacklist"], queryFn: fetchSecurityBlacklist, enabled: tab === "blacklist" });
   const rulesQ = useQuery({ queryKey: ["audit", "risk-rules"], queryFn: fetchRiskRules, enabled: tab === "risk" });

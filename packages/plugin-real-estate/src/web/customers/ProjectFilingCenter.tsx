@@ -38,7 +38,7 @@ function toApiDateTime(localDt: string): string | undefined {
 }
 
 export function ProjectFilingCenter() {
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<ReProjectFilingRecord[]>([]);
   const [keyword, setKeyword] = useState("");
   const [statusFilter, setStatusFilter] = useState<FilingStatusFilter>("ALL");

@@ -1,5 +1,5 @@
-import { Fragment, Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Fragment, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
   ArrowLeftRight,
@@ -29,11 +29,9 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  ErrorBoundary,
   Popover,
   PopoverContent,
   PopoverTrigger,
-  Skeleton,
   cn
 } from "@saas-basics/ui";
 import { TianshuLogo } from "@/components/brand/TianshuLogo";
@@ -58,6 +56,8 @@ import {
   isMenuSectionActive,
   matchMenuTrail
 } from "@/utils/menuNavigation";
+import { prefetchRoute, warmCoreRouteChunks } from "@/router/prefetch";
+import { KeepAliveOutlet } from "./KeepAliveOutlet";
 import { MenuIcon } from "./menuIcons";
 import { NavigationAtlasDialog } from "./NavigationAtlasDialog";
 import "./ConsoleLayout.css";
@@ -168,6 +168,11 @@ export function ConsoleLayout() {
   const navRef = useRef<HTMLElement | null>(null);
 
   const isPlatformScope = !currentTenant?.code || currentTenant.code.toLowerCase() === "platform";
+  const userScope = `${currentTenant?.id ?? currentUser?.tenantId ?? 0}:${currentUser?.userId ?? 0}:${currentUser?.subjectBindingPublicId ?? ""}`;
+
+  useEffect(() => {
+    warmCoreRouteChunks();
+  }, []);
 
   useEffect(() => {
     const onBadges = (ev: Event) => {
@@ -302,6 +307,15 @@ export function ConsoleLayout() {
     }
     return results.slice(0, 14);
   }, [navigation, sidebarSearch]);
+
+  const prefetchMenuItem = useCallback((item?: MenuNavItem) => {
+    if (!item) return;
+    const target =
+      item.path && item.menuType !== "DIR" && item.menuType !== "DIRECTORY" ? item : firstMenuPage(item);
+    if (target?.path) {
+      prefetchRoute(target.path);
+    }
+  }, []);
 
   const go = useCallback(
     (item: MenuNavItem) => {
@@ -571,6 +585,8 @@ export function ConsoleLayout() {
                     key={page.id}
                     type="button"
                     data-nav-leaf-active={pActive ? "true" : undefined}
+                    onMouseEnter={() => prefetchMenuItem(page)}
+                    onFocus={() => prefetchMenuItem(page)}
                     onClick={() => go(page)}
                     className={cn(
                       "console-rail__item flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer",
@@ -598,6 +614,8 @@ export function ConsoleLayout() {
         key={app.id}
         type="button"
         data-nav-leaf-active={exactActive ? "true" : undefined}
+        onMouseEnter={() => prefetchMenuItem(app)}
+        onFocus={() => prefetchMenuItem(app)}
         onClick={() => go(app)}
         className={cn(
           "console-rail__item flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors cursor-pointer",
@@ -631,6 +649,8 @@ export function ConsoleLayout() {
           type="button"
           data-nav-leaf-active={active ? "true" : undefined}
           title={sidebarCollapsed ? group.label : undefined}
+          onMouseEnter={() => prefetchMenuItem(only)}
+          onFocus={() => prefetchMenuItem(only)}
           onClick={() => go(only)}
           className={cn(
             "console-rail__item flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors cursor-pointer",
@@ -680,6 +700,7 @@ export function ConsoleLayout() {
                     <button
                       key={app.id}
                       type="button"
+                      onMouseEnter={() => prefetchMenuItem(app)}
                       onClick={() => go(app)}
                       className={cn(
                         "flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs cursor-pointer",
@@ -700,6 +721,7 @@ export function ConsoleLayout() {
                         <button
                           key={p.id}
                           type="button"
+                          onMouseEnter={() => prefetchMenuItem(p)}
                           onClick={() => go(p)}
                           className={cn(
                             "flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs cursor-pointer",
@@ -1221,26 +1243,9 @@ export function ConsoleLayout() {
         {/* Visited Tabs Bar */}
         <TagsView onRefreshActiveView={() => setViewRefreshKey((k) => k + 1)} />
 
-        {/* Main Workspace Canvas */}
+        {/* Main Workspace Canvas (KeepAlive preserves visited tabs at 0ms switch latency) */}
         <main className="flex-1 overflow-y-auto px-5 py-4">
-          <ErrorBoundary resetKey={`${location.pathname}:${viewRefreshKey}`}>
-            <Suspense
-              fallback={
-                <div className="mx-auto max-w-[1680px] flex flex-col gap-4">
-                  <Skeleton className="h-8 w-52" />
-                  <div className="grid grid-cols-4 gap-3">
-                    <Skeleton className="h-20" />
-                    <Skeleton className="h-20" />
-                    <Skeleton className="h-20" />
-                    <Skeleton className="h-20" />
-                  </div>
-                  <Skeleton className="h-72" />
-                </div>
-              }
-            >
-              <Outlet key={viewRefreshKey} />
-            </Suspense>
-          </ErrorBoundary>
+          <KeepAliveOutlet userScope={userScope} refreshCounter={viewRefreshKey} />
         </main>
       </div>
 

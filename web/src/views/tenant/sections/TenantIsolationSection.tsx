@@ -301,7 +301,6 @@ export function TenantIsolationSection() {
             <Button
               variant="outline"
               size="sm"
-              loading={tenantsQuery.isFetching}
               onClick={() => void tenantsQuery.refetch()}
             >
               <RefreshCw className="h-3.5 w-3.5" />

@@ -43,6 +43,7 @@ import {
   Switch,
   Textarea,
   WorkspaceDrawer,
+  useManualRefresh,
   cn
 } from "@saas-basics/ui";
 import { useAuthStore } from "@/stores/auth";
@@ -137,8 +138,7 @@ export function IamUsersSection() {
 
   const rolesQuery = useQuery({
     queryKey: iamQueryKeys.roles(),
-    queryFn: fetchIamRoles,
-    enabled: Boolean(assigningUser)
+    queryFn: fetchIamRoles
   });
 
   const assigningUserId = assigningUser?.id ?? 0;
@@ -152,8 +152,13 @@ export function IamUsersSection() {
       }
       return fetchUserRoleAssignment(assigningUserId, assigningUserTenantId);
     },
-    enabled: assigningUserId > 0
+    enabled: assigningUserId > 0,
+    placeholderData: undefined
   });
+
+  const { refreshing: isManualRefreshing, trigger: handleManualRefresh } = useManualRefresh(() =>
+    qc.invalidateQueries({ queryKey: iamQueryKeys.users() })
+  );
 
   const users = useMemo(() => usersQuery.data ?? [], [usersQuery.data]);
   const employees = useMemo(() => employeesQuery.data ?? [], [employeesQuery.data]);
@@ -462,6 +467,13 @@ export function IamUsersSection() {
                   variant="ghost"
                   size="xs"
                   title="分配角色"
+                  onMouseEnter={() => {
+                    const tid = u.tenantId || tenantId;
+                    void qc.prefetchQuery({
+                      queryKey: iamQueryKeys.userRoles(u.id, tid),
+                      queryFn: () => fetchUserRoleAssignment(u.id, tid)
+                    });
+                  }}
                   onClick={() => openAssignRolesDrawer(u)}
                 >
                   <ShieldCheck className="h-3.5 w-3.5 text-brand" />
@@ -500,7 +512,7 @@ export function IamUsersSection() {
         }
       }
     ],
-    [canAssignRole, canWrite, employeeMap, toggleStatusMut]
+    [canAssignRole, canWrite, employeeMap, qc, tenantId, toggleStatusMut]
   );
 
   return (
@@ -560,8 +572,8 @@ export function IamUsersSection() {
             <Button
               variant="outline"
               size="sm"
-              loading={usersQuery.isFetching}
-              onClick={() => void qc.invalidateQueries({ queryKey: iamQueryKeys.users() })}
+              loading={isManualRefreshing}
+              onClick={() => void handleManualRefresh()}
             >
               <RefreshCw className="h-3.5 w-3.5" />
               刷新

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { startTransition, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck, CircleCheck, RefreshCw, Send, ShieldAlert, Workflow } from "lucide-react";
@@ -37,8 +37,7 @@ export function NotificationCenter() {
 
   const listQuery = useQuery({
     queryKey: queryKeys.notify.inbox({ unreadOnly: false }),
-    queryFn: () => fetchMyNotifications({ unreadOnly: false }),
-    enabled: open
+    queryFn: () => fetchMyNotifications({ unreadOnly: false })
   });
 
   const markReadMutation = useMutation({
@@ -106,13 +105,13 @@ export function NotificationCenter() {
     }
     if (item.bizType === "WORKFLOW_TASK") {
       setOpen(false);
-      navigate("/workflow");
+      startTransition(() => navigate("/workflow"));
     } else if (item.bizType === "SECURITY_ALERT") {
       setOpen(false);
-      navigate("/audit");
+      startTransition(() => navigate("/audit"));
     } else if (item.bizType === "EXPORT_TASK") {
       setOpen(false);
-      navigate("/file/download-center");
+      startTransition(() => navigate("/file/download-center"));
     }
   };
 

@@ -21,7 +21,8 @@ import {
   Skeleton,
   StatusBadge,
   Switch,
-  WorkspaceDrawer
+  WorkspaceDrawer,
+  useManualRefresh
 } from "@saas-basics/ui";
 
 export interface TenantAppAuthDrawerProps {
@@ -62,8 +63,13 @@ export function TenantAppAuthDrawer({ tenant, onClose }: TenantAppAuthDrawerProp
   const catalogQuery = useQuery({
     queryKey: queryKeys.tenants.extensions(tenant?.id),
     queryFn: () => fetchTenantAppCatalog(tenant!.id),
-    enabled: Boolean(tenant?.id)
+    enabled: Boolean(tenant?.id),
+    placeholderData: undefined
   });
+
+  const { refreshing: isManualRefreshing, trigger: handleManualRefresh } = useManualRefresh(() =>
+    catalogQuery.refetch()
+  );
 
   const toggleMut = useMutation({
     mutationFn: ({ app, enabled }: { app: TenantAppCatalogItem; enabled: boolean }) =>
@@ -152,8 +158,8 @@ export function TenantAppAuthDrawer({ tenant, onClose }: TenantAppAuthDrawerProp
                 <Button
                   variant="outline"
                   size="sm"
-                  loading={catalogQuery.isFetching}
-                  onClick={() => void catalogQuery.refetch()}
+                  loading={isManualRefreshing}
+                  onClick={() => void handleManualRefresh()}
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   刷新目录

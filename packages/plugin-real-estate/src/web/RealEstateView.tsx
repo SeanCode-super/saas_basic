@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { X } from "lucide-react";
 import { Button } from "@saas-basics/ui";
@@ -259,7 +259,8 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
         }
       }
       const search = qs.toString();
-      navigate(`/apps/real_estate/${destination}${search ? `?${search}` : ""}`);
+      const targetUrl = `/apps/real_estate/${destination}${search ? `?${search}` : ""}`;
+      startTransition(() => navigate(targetUrl));
     },
     [navigate]
   );
@@ -429,6 +430,41 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
     return <GroupSection />;
   };
 
+  const currentSectionNode = renderContent();
+
+  // Keep up to 8 visited real-estate sections mounted so switching sidebar pages is 0ms instant
+  const [sectionCache, setSectionCache] = useState<Array<{ key: string; node: ReactNode; lastUsed: number }>>(() => [
+    { key: innerViewKey, node: currentSectionNode, lastUsed: Date.now() }
+  ]);
+
+  useEffect(() => {
+    setSectionCache((prev) => {
+      const now = Date.now();
+      const idx = prev.findIndex((item) => item.key === innerViewKey);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = { key: innerViewKey, node: currentSectionNode, lastUsed: now };
+        return next;
+      }
+      const next = [...prev, { key: innerViewKey, node: currentSectionNode, lastUsed: now }];
+      if (next.length > 8) {
+        let evictIdx = -1;
+        let oldest = Infinity;
+        for (let i = 0; i < next.length; i++) {
+          if (next[i].key !== innerViewKey && next[i].lastUsed < oldest) {
+            oldest = next[i].lastUsed;
+            evictIdx = i;
+          }
+        }
+        if (evictIdx >= 0) next.splice(evictIdx, 1);
+      }
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [innerViewKey, handle, activeSection, location.search]);
+
+  const hasActiveSection = sectionCache.some((item) => item.key === innerViewKey);
+
   return (
     <div
       className={`re-shell${cityMapHome ? " re-shell--city-map" : ""}`}
@@ -470,9 +506,24 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
           </div>
         )}
 
-      <div key={innerViewKey} className="re-content-body">
-        {renderContent()}
-      </div>
+      {sectionCache.map((item) => {
+        const isActive = item.key === innerViewKey;
+        return (
+          <div
+            key={item.key}
+            className="re-content-body"
+            style={{ display: isActive ? "block" : "none" }}
+            aria-hidden={!isActive || undefined}
+          >
+            {item.node}
+          </div>
+        );
+      })}
+      {!hasActiveSection && (
+        <div key={`${innerViewKey}::live`} className="re-content-body">
+          {currentSectionNode}
+        </div>
+      )}
     </div>
   );
 }

@@ -204,7 +204,6 @@ export default function DashboardView() {
           <Button
             variant="outline"
             size="sm"
-            loading={summaryQuery.isFetching}
             onClick={() => void summaryQuery.refetch()}
           >
             <RefreshCw className="h-3.5 w-3.5" />

@@ -75,7 +75,7 @@ export function ReProjectFloorPlans({
 }: ReProjectFloorPlansProps) {
   const { currentUser } = useProjectsAuth();
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<ProjectFloorPlanItem[]>([]);
   const [activeFilter, setActiveFilter] = useState<string>("ALL");
 

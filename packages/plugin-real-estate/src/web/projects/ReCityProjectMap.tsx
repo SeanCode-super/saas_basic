@@ -484,15 +484,20 @@ export const ReCityProjectMap = forwardRef<ReCityProjectMapHandle, ReCityProject
 
   // Mount Leaflet map once
   useEffect(() => {
+    let cancelled = false;
     aliveRef.current = true;
     let observer: ResizeObserver | undefined;
 
     void (async () => {
       await import("leaflet/dist/leaflet.css");
       const L = await import("leaflet");
-      if (!aliveRef.current || !canvasRef.current || !rootRef.current) return;
+      if (cancelled || !aliveRef.current || mapRef.current || !canvasRef.current || !rootRef.current) return;
+      const container = canvasRef.current as HTMLDivElement & { _leaflet_id?: number };
+      if (container._leaflet_id) {
+        delete container._leaflet_id;
+      }
       leafletRef.current = L;
-      const map = L.map(canvasRef.current, {
+      const map = L.map(container, {
         zoomControl: false,
         attributionControl: true,
         minZoom: 3,
@@ -523,6 +528,7 @@ export const ReCityProjectMap = forwardRef<ReCityProjectMapHandle, ReCityProject
     })();
 
     return () => {
+      cancelled = true;
       aliveRef.current = false;
       if (repaintRef.current) {
         cancelAnimationFrame(repaintRef.current);

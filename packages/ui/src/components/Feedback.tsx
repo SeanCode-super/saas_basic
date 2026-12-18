@@ -8,10 +8,10 @@ export function Skeleton({ className }: { className?: string }) {
 }
 
 /**
- * Delays showing a loading indicator by `delayMs` so fast fetches (<260ms)
+ * Delays showing a loading indicator by `delayMs` so fast fetches (<320ms)
  * render cleanly with zero skeleton/spinner flash.
  */
-export function useDeferredLoading(loading: boolean, delayMs = 260): boolean {
+export function useDeferredLoading(loading: boolean, delayMs = 320): boolean {
   const [visible, setVisible] = React.useState(false);
 
   React.useEffect(() => {
@@ -24,6 +24,27 @@ export function useDeferredLoading(loading: boolean, delayMs = 260): boolean {
   }, [loading, delayMs]);
 
   return loading && visible;
+}
+
+/**
+ * Tracks explicit user-triggered refresh state so Refresh buttons NEVER spin
+ * on initial mount, tab switch, or silent background revalidation.
+ */
+export function useManualRefresh(action: () => unknown | Promise<unknown>) {
+  const [refreshing, setRefreshing] = React.useState(false);
+  const actionRef = React.useRef(action);
+  actionRef.current = action;
+
+  const trigger = React.useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await actionRef.current();
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
+
+  return { refreshing, trigger } as const;
 }
 
 export interface EmptyStateProps {

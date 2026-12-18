@@ -57,7 +57,7 @@ function compareRows<T>(a: T, b: T, prop: string, order: SortOrder): number {
 }
 
 export function SalesLeaderboardView() {
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<TabKey>("personal");
   const [periodType, setPeriodType] = useState<"MONTH" | "QUARTER" | "YEAR">("MONTH");
   const [periodMonth, setPeriodMonth] = useState(() => localMonth());

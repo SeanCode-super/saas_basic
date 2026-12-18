@@ -78,7 +78,7 @@ export function TeamCommandCenter() {
   const canTeam = hasPermission("biz_real_estate:team");
   const canGovernance = hasPermission("biz_real_estate:governance");
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [orgTree, setOrgTree] = useState<ReOrgTreeResponse | null>(null);
   const [selectedDeptId, setSelectedDeptId] = useState<number | undefined>(undefined);
   const [periodMonth, setPeriodMonth] = useState(() => localMonth());

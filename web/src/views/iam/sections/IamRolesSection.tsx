@@ -51,6 +51,7 @@ import {
   Switch,
   Textarea,
   WorkspaceDrawer,
+  useManualRefresh,
   cn
 } from "@saas-basics/ui";
 import { MenuIcon } from "@/layouts/menuIcons";
@@ -186,32 +187,27 @@ export function IamRolesSection() {
 
   const menusQuery = useQuery({
     queryKey: iamQueryKeys.menus(),
-    queryFn: () => fetchIamMenus(),
-    enabled: Boolean(authRole)
+    queryFn: () => fetchIamMenus()
   });
 
   const apiResourcesQuery = useQuery({
     queryKey: iamQueryKeys.apiResources(),
-    queryFn: fetchIamApiResources,
-    enabled: Boolean(authRole)
+    queryFn: fetchIamApiResources
   });
 
   const rulesQuery = useQuery({
     queryKey: iamQueryKeys.dataPermissionRules(),
-    queryFn: fetchIamDataPermissionRules,
-    enabled: Boolean(authRole)
+    queryFn: fetchIamDataPermissionRules
   });
 
   const departmentsQuery = useQuery({
     queryKey: iamQueryKeys.departments(),
-    queryFn: fetchIamDepartments,
-    enabled: Boolean(authRole && drawerTab === "dataScope")
+    queryFn: fetchIamDepartments
   });
 
   const usersQuery = useQuery({
     queryKey: iamQueryKeys.users(),
-    queryFn: fetchIamUsers,
-    enabled: Boolean(authRole && drawerTab === "dataScope")
+    queryFn: fetchIamUsers
   });
 
   const authRoleId = authRole?.id ?? 0;
@@ -220,7 +216,8 @@ export function IamRolesSection() {
   const roleMenuIdsQuery = useQuery({
     queryKey: iamQueryKeys.roleMenuIds(authRoleId),
     queryFn: () => (authRoleId ? fetchRoleMenuIds(authRoleId) : Promise.resolve([])),
-    enabled: authRoleId > 0
+    enabled: authRoleId > 0,
+    placeholderData: undefined
   });
 
   const roleApisQuery = useQuery({
@@ -229,8 +226,13 @@ export function IamRolesSection() {
       authRoleId
         ? fetchRoleApiAssignment(authRoleId, authRoleTenantId)
         : Promise.resolve({ roleId: 0, tenantId: authRoleTenantId, apiResourceIds: [] }),
-    enabled: authRoleId > 0
+    enabled: authRoleId > 0,
+    placeholderData: undefined
   });
+
+  const { refreshing: isManualRefreshing, trigger: handleManualRefresh } = useManualRefresh(() =>
+    qc.invalidateQueries({ queryKey: iamQueryKeys.roles() })
+  );
 
   const roles = useMemo(() => rolesQuery.data ?? [], [rolesQuery.data]);
   const menus = useMemo(() => menusQuery.data ?? [], [menusQuery.data]);
@@ -638,7 +640,22 @@ export function IamRolesSection() {
           const r = row.original;
           return (
             <div className="inline-flex items-center justify-end gap-1">
-              <Button variant="soft" size="xs" onClick={() => openRoleDrawer(r, "menus")}>
+              <Button
+                variant="soft"
+                size="xs"
+                onMouseEnter={() => {
+                  const tid = r.tenantId || tenantId;
+                  void qc.prefetchQuery({
+                    queryKey: iamQueryKeys.roleMenuIds(r.id),
+                    queryFn: () => fetchRoleMenuIds(r.id)
+                  });
+                  void qc.prefetchQuery({
+                    queryKey: iamQueryKeys.roleApis(r.id, tid),
+                    queryFn: () => fetchRoleApiAssignment(r.id, tid)
+                  });
+                }}
+                onClick={() => openRoleDrawer(r, "menus")}
+              >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 授权配置
               </Button>
@@ -665,7 +682,7 @@ export function IamRolesSection() {
         }
       }
     ],
-    [canWriteRole, toggleStatusMut]
+    [canWriteRole, qc, tenantId, toggleStatusMut]
   );
 
   const renderMenuNode = (node: MenuTreeNode, depth: number) => {
@@ -832,8 +849,8 @@ export function IamRolesSection() {
             <Button
               variant="outline"
               size="sm"
-              loading={rolesQuery.isFetching}
-              onClick={() => void qc.invalidateQueries({ queryKey: iamQueryKeys.roles() })}
+              loading={isManualRefreshing}
+              onClick={() => void handleManualRefresh()}
             >
               <RefreshCw className="h-3.5 w-3.5" />
               刷新

@@ -342,7 +342,6 @@ export function TenantOverviewSection({ onNavigateTab }: TenantOverviewSectionPr
             <Button
               variant="outline"
               size="sm"
-              loading={billsQuery.isFetching || meteringQuery.isFetching}
               onClick={() => {
                 void meteringQuery.refetch();
                 void billsQuery.refetch();

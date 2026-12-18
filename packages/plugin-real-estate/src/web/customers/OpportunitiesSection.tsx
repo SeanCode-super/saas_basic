@@ -310,7 +310,7 @@ export function OpportunitiesSection({
   }, [handle, page, initialSubView]);
 
   // 列表与公海状态
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [oppError, setOppError] = useState("");
   const [keyword, setKeyword] = useState("");

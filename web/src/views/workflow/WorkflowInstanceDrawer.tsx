@@ -110,7 +110,8 @@ export function WorkflowInstanceDrawer({
   const detailQuery = useQuery({
     queryKey: ["workflow", "instance-detail", instanceId ?? 0],
     queryFn: () => getWorkflowInstanceDetail(instanceId as number),
-    enabled: open && Boolean(instanceId)
+    enabled: open && Boolean(instanceId),
+    placeholderData: undefined
   });
 
   const traceQuery = useQuery({
@@ -123,6 +124,7 @@ export function WorkflowInstanceDrawer({
       }
     },
     enabled: open && Boolean(instanceId),
+    placeholderData: undefined,
     retry: false
   });
 

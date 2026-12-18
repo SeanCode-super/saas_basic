@@ -291,7 +291,6 @@ export function IamPermissionsSection() {
             <Button
               variant="outline"
               size="sm"
-              loading={apiQuery.isFetching}
               onClick={() => void qc.invalidateQueries({ queryKey: iamQueryKeys.apiResources() })}
             >
               <RefreshCw className="h-3.5 w-3.5" />

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, BookmarkPlus, Download, Lock, Send } from "lucide-react";
@@ -43,9 +44,7 @@ export function ExportDialog({
 }: ExportDialogProps) {
   const navigate = useNavigate();
 
-  const [loadingMeta, setLoadingMeta] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [datasets, setDatasets] = useState<ExportDatasetInfo[]>([]);
   const [templates, setTemplates] = useState<ExportTemplateRow[]>([]);
   const [selectedSourceCode, setSelectedSourceCode] = useState("");
   const [taskName, setTaskName] = useState("");
@@ -61,6 +60,14 @@ export function ExportDialog({
   const [savingTemplate, setSavingTemplate] = useState(false);
 
   const isAdHocMode = useMemo(() => (adHocRows?.length ?? 0) > 0, [adHocRows]);
+
+  const datasetsQuery = useQuery({
+    queryKey: ["export", "datasets"],
+    queryFn: fetchExportDatasets,
+    enabled: !isAdHocMode
+  });
+  const datasets: ExportDatasetInfo[] = useMemo(() => datasetsQuery.data ?? [], [datasetsQuery.data]);
+  const loadingMeta = !isAdHocMode && datasetsQuery.isLoading;
 
   const loadTemplatesForSource = useCallback(async (code: string) => {
     if (!code) {
@@ -89,48 +96,29 @@ export function ExportDialog({
 
   useEffect(() => {
     if (!open) return;
-    let cancelled = false;
-    const bootstrap = async () => {
-      setLoadingMeta(true);
-      try {
-        if (isAdHocMode) {
-          const rows = adHocRows ?? [];
-          const cols = adHocColumns?.length ? adHocColumns : Object.keys(rows[0] || {});
-          const labels = adHocColumnLabels ?? {};
-          setOrderedFields(
-            cols.map((code) => ({
-              fieldCode: code,
-              fieldLabel: labels[code] || code,
-              sensitive: /mobile|phone|email|id_card|bank_card/i.test(code),
-              dataType: "VARCHAR"
-            }))
-          );
-          setCheckedFieldCodes([...cols]);
-          setTaskName(defaultTitle || "AI智能分析数据导出");
-        } else {
-          const list = await fetchExportDatasets();
-          if (cancelled) return;
-          setDatasets(list);
-          const chosen =
-            (sourceCode && list.find((d) => d.sourceCode === sourceCode)) || list[0];
-          if (chosen) {
-            setSelectedSourceCode(chosen.sourceCode);
-            applyDataset(chosen);
-          }
-        }
-      } catch (err) {
-        if (!cancelled) {
-          toast.error(err instanceof Error ? err.message : "加载导出配置失败");
-        }
-      } finally {
-        if (!cancelled) setLoadingMeta(false);
-      }
-    };
-    void bootstrap();
-    return () => {
-      cancelled = true;
-    };
-  }, [adHocColumnLabels, adHocColumns, adHocRows, applyDataset, defaultTitle, isAdHocMode, open, sourceCode]);
+    if (isAdHocMode) {
+      const rows = adHocRows ?? [];
+      const cols = adHocColumns?.length ? adHocColumns : Object.keys(rows[0] || {});
+      const labels = adHocColumnLabels ?? {};
+      setOrderedFields(
+        cols.map((code) => ({
+          fieldCode: code,
+          fieldLabel: labels[code] || code,
+          sensitive: /mobile|phone|email|id_card|bank_card/i.test(code),
+          dataType: "VARCHAR"
+        }))
+      );
+      setCheckedFieldCodes([...cols]);
+      setTaskName(defaultTitle || "AI智能分析数据导出");
+      return;
+    }
+    if (datasets.length === 0) return;
+    const chosen = (sourceCode && datasets.find((d) => d.sourceCode === sourceCode)) || datasets[0];
+    if (chosen) {
+      setSelectedSourceCode(chosen.sourceCode);
+      applyDataset(chosen);
+    }
+  }, [adHocColumnLabels, adHocColumns, adHocRows, applyDataset, datasets, defaultTitle, isAdHocMode, open, sourceCode]);
 
   const applyTemplate = (tplId: number | null) => {
     setActiveTemplateId(tplId);
