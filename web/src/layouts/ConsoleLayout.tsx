@@ -481,13 +481,13 @@ export function ConsoleLayout() {
                   sectionActive ? "console-rail__item--active bg-brand-soft text-brand-text" : "text-fg-secondary hover:bg-surface-hover hover:text-fg"
                 )}
               >
-                <MenuIcon name={app.icon} className="h-4 w-4 shrink-0" />
+                <MenuIcon name={app.icon} code={app.code} title={app.title} className="h-4 w-4 shrink-0" />
                 {badge > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500" />}
               </button>
             </PopoverTrigger>
             <PopoverContent side="right" align="start" sideOffset={10} className="w-52 p-2">
               <div className="mb-1.5 flex items-center gap-2 border-b border-line-subtle px-2 pb-1.5 text-xs font-semibold text-fg">
-                <MenuIcon name={app.icon} className="h-3.5 w-3.5 text-brand" />
+                <MenuIcon name={app.icon} code={app.code} title={app.title} className="h-3.5 w-3.5 text-brand" />
                 <span className="truncate">{app.title}</span>
               </div>
               <div className="flex flex-col gap-0.5">
@@ -525,7 +525,7 @@ export function ConsoleLayout() {
             exactActive ? "console-rail__item--active bg-brand-soft text-brand-text" : "text-fg-secondary hover:bg-surface-hover hover:text-fg"
           )}
         >
-          <MenuIcon name={app.icon} className="h-4 w-4 shrink-0" />
+          <MenuIcon name={app.icon} code={app.code} title={app.title} className="h-4 w-4 shrink-0" />
           {badge > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500" />}
         </button>
       );
@@ -548,7 +548,7 @@ export function ConsoleLayout() {
             )}
           >
             <span className="flex min-w-0 items-center gap-2">
-              <MenuIcon name={app.icon} className={cn("h-3.5 w-3.5 shrink-0", sectionActive ? "text-brand" : "console-rail__muted text-fg-muted")} />
+              <MenuIcon name={app.icon} code={app.code} title={app.title} className={cn("h-3.5 w-3.5 shrink-0", sectionActive ? "text-brand" : "console-rail__muted text-fg-muted")} />
               <span className="truncate">{app.title}</span>
             </span>
             <span className="flex shrink-0 items-center gap-1.5">
@@ -579,7 +579,7 @@ export function ConsoleLayout() {
                     )}
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <MenuIcon name={page.icon} className={cn("h-3.5 w-3.5 shrink-0", pActive ? "text-brand" : "console-rail__muted text-fg-muted")} />
+                      <MenuIcon name={page.icon} code={page.code} title={page.title} className={cn("h-3.5 w-3.5 shrink-0", pActive ? "text-brand" : "console-rail__muted text-fg-muted")} />
                       <span className="truncate">{page.title}</span>
                     </span>
                     {pBadge > 0 && <span className="console-badge-pill">{pBadge > 99 ? "99+" : pBadge}</span>}
@@ -607,7 +607,7 @@ export function ConsoleLayout() {
         )}
       >
         <span className="flex min-w-0 items-center gap-2">
-          <MenuIcon name={app.icon} className={cn("h-4 w-4 shrink-0", exactActive ? "text-brand" : "console-rail__muted text-fg-muted")} />
+          <MenuIcon name={app.icon} code={app.code} title={app.title} className={cn("h-4 w-4 shrink-0", exactActive ? "text-brand" : "console-rail__muted text-fg-muted")} />
           <span className="truncate">{app.title}</span>
         </span>
         {badge > 0 && <span className="console-badge-pill">{badge > 99 ? "99+" : badge}</span>}
@@ -639,7 +639,7 @@ export function ConsoleLayout() {
               : "text-fg-secondary hover:bg-surface-hover hover:text-fg"
           )}
         >
-          <MenuIcon name={only.icon || group.icon} className={cn("h-4 w-4 shrink-0", active ? "text-brand" : "console-rail__muted text-fg-muted")} />
+          <MenuIcon name={only.icon || group.icon} code={only.code} title={only.title} className={cn("h-4 w-4 shrink-0", active ? "text-brand" : "console-rail__muted text-fg-muted")} />
           {!sidebarCollapsed && <span className="min-w-0 flex-1 truncate text-left">{only.title}</span>}
           {!sidebarCollapsed && badge > 0 && <span className="console-badge-pill">{badge > 99 ? "99+" : badge}</span>}
         </button>
@@ -658,14 +658,14 @@ export function ConsoleLayout() {
                 clusterActive ? "console-rail__item--active bg-brand-soft text-brand-text" : "text-fg-secondary hover:bg-surface-hover hover:text-fg"
               )}
             >
-              <MenuIcon name={group.icon} className="h-4 w-4 shrink-0" />
+              <MenuIcon name={group.icon} code={group.key} title={group.label} className="h-4 w-4 shrink-0" />
               {badge > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500" />}
             </button>
           </PopoverTrigger>
           <PopoverContent side="right" align="start" sideOffset={10} className="w-60 max-h-[70vh] overflow-y-auto p-2.5">
             <div className="mb-2 flex items-center justify-between border-b border-line-subtle pb-1.5">
               <span className="flex items-center gap-1.5 text-xs font-semibold text-fg">
-                <MenuIcon name={group.icon} className="h-3.5 w-3.5 text-brand" />
+                <MenuIcon name={group.icon} code={group.key} title={group.label} className="h-3.5 w-3.5 text-brand" />
                 {group.label}
               </span>
               {badge > 0 && <span className="console-badge-pill">{badge > 99 ? "99+" : badge}</span>}
@@ -735,7 +735,7 @@ export function ConsoleLayout() {
           )}
         >
           <span className="flex min-w-0 items-center gap-2.5">
-            <MenuIcon name={group.icon} className={cn("h-4 w-4 shrink-0", clusterActive ? "text-brand" : "console-rail__muted text-fg-muted")} />
+            <MenuIcon name={group.icon} code={group.key} title={group.label} className={cn("h-4 w-4 shrink-0", clusterActive ? "text-brand" : "console-rail__muted text-fg-muted")} />
             <span className="truncate">{group.label}</span>
           </span>
           <span className="flex shrink-0 items-center gap-1.5">
@@ -962,7 +962,7 @@ export function ConsoleLayout() {
                           : "text-fg-secondary hover:bg-surface-hover hover:text-fg"
                       )}
                     >
-                      <MenuIcon name={cluster.icon} className="h-3.5 w-3.5 shrink-0" />
+                      <MenuIcon name={cluster.icon} code={cluster.key} title={cluster.label} className="h-3.5 w-3.5 shrink-0" />
                       <span>{cluster.label}</span>
                       {cBadge > 0 && <span className="console-badge-pill">{cBadge > 99 ? "99+" : cBadge}</span>}
                     </button>
@@ -1015,7 +1015,7 @@ export function ConsoleLayout() {
                           active ? "bg-brand-soft text-brand-text font-semibold" : "text-fg-secondary hover:bg-surface-hover hover:text-fg"
                         )}
                       >
-                        <MenuIcon name={app.icon} className="h-3.5 w-3.5" />
+                        <MenuIcon name={app.icon} code={app.code} title={app.title} className="h-3.5 w-3.5" />
                         <span>{app.title}</span>
                       </button>
                     );
@@ -1030,7 +1030,7 @@ export function ConsoleLayout() {
                             active ? "bg-brand-soft text-brand-text font-semibold" : "text-fg-secondary hover:bg-surface-hover hover:text-fg"
                           )}
                         >
-                          <MenuIcon name={app.icon} className="h-3.5 w-3.5" />
+                          <MenuIcon name={app.icon} code={app.code} title={app.title} className="h-3.5 w-3.5" />
                           <span>{app.title}</span>
                           <ChevronDown className="h-3 w-3 opacity-60" />
                         </button>
@@ -1043,7 +1043,7 @@ export function ConsoleLayout() {
                             onClick={() => go(page)}
                             className={isMenuExactActive(page, location.pathname, location.search) ? "text-brand-text font-medium" : ""}
                           >
-                            <MenuIcon name={page.icon} className="h-3.5 w-3.5" />
+                            <MenuIcon name={page.icon} code={page.code} title={page.title} className="h-3.5 w-3.5" />
                             <span>{page.title}</span>
                           </DropdownMenuItem>
                         ))}

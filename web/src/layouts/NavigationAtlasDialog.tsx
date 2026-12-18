@@ -121,7 +121,7 @@ export function NavigationAtlasDialog({
                           onClick={() => handleSelect(item)}
                           className="flex w-full items-center gap-2 text-left text-[13.5px] font-semibold text-fg hover:text-brand cursor-pointer"
                         >
-                          <MenuIcon name={item.icon} className="h-4 w-4 text-brand" />
+                          <MenuIcon name={item.icon} code={item.code} title={item.title} className="h-4 w-4 text-brand" />
                           <span>{item.title}</span>
                         </button>
                         {pages.length > 0 && (

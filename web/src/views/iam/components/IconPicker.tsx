@@ -5,24 +5,24 @@ import { MenuIcon } from "@/layouts/menuIcons";
 
 const ICON_GROUPS: Array<{ label: string; icons: string[] }> = [
   {
-    label: "总览与报表",
-    icons: ["DataBoard", "DataAnalysis", "DataLine", "TrendCharts", "Odometer", "Monitor", "PieChart"]
+    label: "总览与数据",
+    icons: ["DataBoard", "DataAnalysis", "Histogram", "DataLine", "TrendCharts", "PieChart", "Odometer", "Radar", "Activity", "Monitor", "Tv2", "Trophy", "Target", "Award"]
   },
   {
-    label: "组织与人员",
-    icons: ["OfficeBuilding", "User", "Users", "UserFilled", "Avatar", "Briefcase", "Suitcase"]
+    label: "组织与协作",
+    icons: ["OfficeBuilding", "Home", "Users", "User", "UserCheck", "UserCog", "Contact", "Handshake", "Briefcase", "Boxes", "GraduationCap"]
   },
   {
-    label: "业务与流程",
-    icons: ["Calendar", "Tickets", "Document", "DocumentChecked", "Files", "Folder", "FolderOpened", "Wallet", "Money", "Coin", "ShoppingBag", "CreditCard"]
+    label: "业务、财务与 OA",
+    icons: ["Stamp", "ClipboardList", "ClipboardCheck", "Calendar", "CalendarDays", "CalendarClock", "Receipt", "ReceiptText", "Megaphone", "ShoppingBag", "Wallet", "Banknote", "Coins", "CreditCard", "Tag", "Scale", "FileSignature", "FileCheck2", "FileText", "Tickets", "Package", "Warehouse", "Truck", "Landmark"]
   },
   {
-    label: "智能与研发",
-    icons: ["Cpu", "MagicStick", "Promotion", "Connection", "Operation", "Share", "Grid", "Setting", "Tools", "Timer", "Clock"]
+    label: "沟通、位置与营销",
+    icons: ["Bell", "MessageSquareText", "PhoneCall", "Smartphone", "Mic", "Headphones", "Compass", "MapPin", "MapPinned", "Globe", "Send", "Share2", "Flag"]
   },
   {
-    label: "安全与消息",
-    icons: ["Shield", "Lock", "Key", "Bell", "Message", "ChatDotRound", "Phone", "Search", "Download", "Upload", "Printer"]
+    label: "AI、研发与安全",
+    icons: ["Cpu", "Bot", "Sparkles", "Rocket", "Code2", "Wrench", "Settings", "SlidersHorizontal", "ArrowLeftRight", "Plug", "Database", "GitBranch", "Languages", "PanelLeft", "ShieldCheck", "Lock", "KeyRound", "AlertTriangle", "Ban", "FolderOpen", "FolderInput", "Download", "Upload", "Printer", "BookOpen"]
   }
 ];
 

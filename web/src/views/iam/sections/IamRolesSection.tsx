@@ -709,7 +709,7 @@ export function IamRolesSection() {
               className="h-4 w-4 accent-brand rounded shrink-0 cursor-pointer disabled:cursor-not-allowed"
             />
             {node.menuType !== "BUTTON" && (
-              <MenuIcon name={node.icon} className="h-3.5 w-3.5 shrink-0 text-fg-muted" />
+              <MenuIcon name={node.icon} code={node.menuCode} title={node.menuName} className="h-3.5 w-3.5 shrink-0 text-fg-muted" />
             )}
             <span className="truncate font-medium text-fg">{node.menuName}</span>
             <StatusBadge tone={menuTypeTone(node.menuType)}>

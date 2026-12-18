@@ -529,7 +529,7 @@ export function IamMenusSection() {
           const m = row.original;
           return (
             <div className="flex items-center gap-2 min-w-0 max-w-[230px]">
-              {m.menuType !== "BUTTON" && <MenuIcon name={m.icon} className="h-4 w-4 shrink-0 text-fg-muted" />}
+              {m.menuType !== "BUTTON" && <MenuIcon name={m.icon} code={m.menuCode} title={m.menuName} className="h-4 w-4 shrink-0 text-fg-muted" />}
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium text-fg">{m.menuName}</div>
                 <div className="truncate font-mono text-[11px] text-fg-muted">{m.menuCode}</div>
@@ -847,7 +847,7 @@ export function IamMenusSection() {
                             <span className="h-5 w-5 shrink-0" />
                           )}
                           {node.menuType !== "BUTTON" && (
-                            <MenuIcon name={node.icon} className="h-4 w-4 shrink-0 text-fg-muted" />
+                            <MenuIcon name={node.icon} code={node.menuCode} title={node.menuName} className="h-4 w-4 shrink-0 text-fg-muted" />
                           )}
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 min-w-0">
