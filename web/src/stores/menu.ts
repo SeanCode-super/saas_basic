@@ -12,11 +12,13 @@ export interface MenuNavItem {
   icon?: string;
   path: string;
   query: Record<string, string>;
+  appCode?: string;
   componentPath?: string;
   permissionCode?: string;
   menuType: string;
   sortNo: number;
   visible: boolean;
+  metaJson?: string;
   navPosition: NavPosition;
   children: MenuNavItem[];
 }
@@ -44,10 +46,16 @@ function resolveNavPosition(metaJson?: string | null): NavPosition {
   return "AUTO";
 }
 
-function sortTree(nodes: MenuNavItem[]): MenuNavItem[] {
+function sortTree(nodes: MenuNavItem[], pruneEmptyDirectoryIds: Set<number>): MenuNavItem[] {
   return [...nodes]
     .sort((a, b) => (a.sortNo !== b.sortNo ? a.sortNo - b.sortNo : a.id - b.id))
-    .map((node) => ({ ...node, children: sortTree(node.children) }));
+    .map((node) => ({ ...node, children: sortTree(node.children, pruneEmptyDirectoryIds) }))
+    .filter(
+      (node) =>
+        !pruneEmptyDirectoryIds.has(node.id) ||
+        (node.menuType !== "DIRECTORY" && node.menuType !== "DIR") ||
+        node.children.length > 0
+    );
 }
 
 function buildNavigationTree(menus: IamMenuRow[]): MenuNavItem[] {
@@ -57,9 +65,13 @@ function buildNavigationTree(menus: IamMenuRow[]): MenuNavItem[] {
 
   const map = new Map<number, MenuNavItem>();
   const roots: MenuNavItem[] = [];
+  const pruneIds = new Set<number>();
 
   for (const m of visible) {
     const target = parseMenuTarget(m.routePath);
+    if (m.appCode && m.appCode !== "platform" && m.appCode !== "core") {
+      pruneIds.add(m.id);
+    }
     map.set(m.id, {
       id: m.id,
       code: m.menuCode,
@@ -68,11 +80,13 @@ function buildNavigationTree(menus: IamMenuRow[]): MenuNavItem[] {
       icon: m.icon ?? undefined,
       path: target.path,
       query: target.query,
+      appCode: m.appCode ?? undefined,
       componentPath: m.componentPath ?? undefined,
       permissionCode: m.permissionCode ?? undefined,
       menuType: m.menuType,
       sortNo: m.sortNo,
       visible: m.visible,
+      metaJson: m.metaJson ?? undefined,
       navPosition: resolveNavPosition(m.metaJson),
       children: []
     });
@@ -83,7 +97,7 @@ function buildNavigationTree(menus: IamMenuRow[]): MenuNavItem[] {
     if (parent) parent.children.push(node);
     else roots.push(node);
   }
-  return sortTree(roots);
+  return sortTree(roots, pruneIds);
 }
 
 function findFirstEntry(nodes: MenuNavItem[]): MenuNavItem | null {
@@ -91,11 +105,34 @@ function findFirstEntry(nodes: MenuNavItem[]): MenuNavItem | null {
     if (n.children.length > 0) {
       const child = findFirstEntry(n.children);
       if (child) return child;
-    } else if (n.path && n.menuType !== "DIR") {
+    } else if (n.path && n.menuType !== "DIR" && n.menuType !== "DIRECTORY") {
       return n;
     }
   }
   return null;
+}
+
+function recomputeMenus(
+  rawMenus: IamMenuRow[],
+  appAllowedMenus: Record<string, string[] | null>
+): { enabledMenus: IamMenuRow[]; navigation: MenuNavItem[]; firstEntry: MenuNavItem | null } {
+  const hasPerm = useAuthStore.getState().hasPermission;
+  const enabledMenus = rawMenus.filter((m) => {
+    if (m.status !== "ENABLED" || !hasPerm(m.permissionCode ?? undefined)) return false;
+    if (m.appCode && Object.prototype.hasOwnProperty.call(appAllowedMenus, m.appCode)) {
+      const allowed = appAllowedMenus[m.appCode];
+      if (Array.isArray(allowed) && m.menuType !== "DIRECTORY" && m.menuType !== "DIR") {
+        return allowed.includes(m.menuCode);
+      }
+    }
+    return true;
+  });
+  const navigation = buildNavigationTree(enabledMenus);
+  return {
+    enabledMenus,
+    navigation,
+    firstEntry: findFirstEntry(navigation)
+  };
 }
 
 interface MenuState {
@@ -103,10 +140,12 @@ interface MenuState {
   enabledMenus: IamMenuRow[];
   navigation: MenuNavItem[];
   firstEntry: MenuNavItem | null;
+  appAllowedMenus: Record<string, string[] | null>;
   bootstrapped: boolean;
   loading: boolean;
   error: string;
   bootstrap: (force?: boolean) => Promise<void>;
+  setAppMenuFilter: (appCode: string, allowedMenuCodes: string[] | null) => void;
   clear: () => void;
 }
 
@@ -117,6 +156,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
   enabledMenus: [],
   navigation: [],
   firstEntry: null,
+  appAllowedMenus: {},
   bootstrapped: false,
   loading: false,
   error: "",
@@ -129,14 +169,10 @@ export const useMenuStore = create<MenuState>((set, get) => ({
       set({ loading: true, error: "" });
       try {
         const menus = await fetchCurrentIamMenus({ timeout: 5000 });
-        const hasPerm = useAuthStore.getState().hasPermission;
-        const enabled = menus.filter((m) => m.status === "ENABLED" && hasPerm(m.permissionCode ?? undefined));
-        const navigation = buildNavigationTree(enabled);
+        const computed = recomputeMenus(menus, get().appAllowedMenus);
         set({
           rawMenus: menus,
-          enabledMenus: enabled,
-          navigation,
-          firstEntry: findFirstEntry(navigation),
+          ...computed,
           bootstrapped: true,
           loading: false
         });
@@ -158,15 +194,34 @@ export const useMenuStore = create<MenuState>((set, get) => ({
     return inflightMenus;
   },
 
+  setAppMenuFilter(appCode, allowedMenuCodes) {
+    const nextFilter = { ...get().appAllowedMenus, [appCode]: allowedMenuCodes };
+    const computed = recomputeMenus(get().rawMenus, nextFilter);
+    set({
+      appAllowedMenus: nextFilter,
+      ...computed
+    });
+  },
+
   clear() {
     set({
       rawMenus: [],
       enabledMenus: [],
       navigation: [],
       firstEntry: null,
+      appAllowedMenus: {},
       bootstrapped: false,
       loading: false,
       error: ""
     });
   }
 }));
+
+if (typeof window !== "undefined") {
+  window.addEventListener("sb-menu-filter-changed", (ev: Event) => {
+    const detail = (ev as CustomEvent<{ appCode?: string; allowedMenus?: string[] | null }>).detail;
+    if (detail?.appCode) {
+      useMenuStore.getState().setAppMenuFilter(detail.appCode, detail.allowedMenus ?? null);
+    }
+  });
+}

@@ -1,0 +1,119 @@
+/* ConsoleLayout enterprise navigation styles (light & dark rail, 3 layout modes) */
+
+.console-rail {
+  transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.console-rail--dark {
+  background: linear-gradient(180deg, #111827 0%, #0f172a 100%) !important;
+  border-right-color: rgba(148, 163, 184, 0.16) !important;
+  color: #e2e8f0;
+}
+
+.console-rail--dark .console-rail__border-b {
+  border-bottom-color: rgba(148, 163, 184, 0.14);
+}
+
+.console-rail--dark .console-rail__border-t {
+  border-top-color: rgba(148, 163, 184, 0.14);
+}
+
+.console-rail--dark .console-rail__search {
+  background: rgba(30, 41, 59, 0.72);
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+.console-rail--dark .console-rail__search input {
+  color: #f1f5f9;
+}
+
+.console-rail--dark .console-rail__search input::placeholder {
+  color: #94a3b8;
+}
+
+.console-rail--dark .console-rail__item {
+  color: #cbd5e1;
+}
+
+.console-rail--dark .console-rail__item:hover {
+  background: rgba(148, 163, 184, 0.12);
+  color: #ffffff;
+}
+
+.console-rail--dark .console-rail__item--active {
+  background: rgba(37, 99, 235, 0.24) !important;
+  color: #93c5fd !important;
+}
+
+.console-rail--dark .console-rail__cluster-active {
+  color: #f8fafc;
+  background: rgba(148, 163, 184, 0.1);
+}
+
+.console-rail--dark .console-rail__tree-line {
+  border-left-color: rgba(148, 163, 184, 0.18);
+}
+
+.console-rail--dark .console-rail__muted {
+  color: #94a3b8;
+}
+
+.console-rail--dark .console-rail__footer-btn {
+  color: #cbd5e1;
+}
+
+.console-rail--dark .console-rail__footer-btn:hover {
+  background: rgba(148, 163, 184, 0.14);
+  color: #ffffff;
+}
+
+.console-rail__nav {
+  position: relative;
+}
+
+.console-rail__active-bar {
+  position: absolute;
+  left: 4px;
+  top: 0;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--color-brand, #1677ff);
+  pointer-events: none;
+  opacity: 0;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), height 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+  z-index: 2;
+}
+
+.console-rail__active-bar.is-visible {
+  opacity: 1;
+}
+
+.console-topbar__domains {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+
+.console-topbar__domains::-webkit-scrollbar {
+  display: none;
+}
+
+.console-badge-pill {
+  display: inline-flex;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}

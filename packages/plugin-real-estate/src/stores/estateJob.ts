@@ -29,7 +29,15 @@ export const useEstateJobStore = create<EstateJobState>((set, get) => ({
       const saved =
         typeof localStorage !== "undefined" ? Number(localStorage.getItem(STORAGE_PREFIX + identity)) || 0 : 0;
       const validId = roles.some((r) => r.id === saved) ? saved : 0;
+      const activeRole = roles.find((r) => r.id === validId);
       set({ roles, selectedId: validId, ready: true, identity, error: "" });
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("sb-menu-filter-changed", {
+            detail: { appCode: "real_estate", allowedMenus: activeRole ? activeRole.menus : null }
+          })
+        );
+      }
     } catch (e) {
       set({
         roles: [],
@@ -43,11 +51,28 @@ export const useEstateJobStore = create<EstateJobState>((set, get) => ({
   select: (id) => {
     const { roles, identity } = get();
     const nextId = roles.some((r) => r.id === id) ? id : 0;
+    const activeRole = roles.find((r) => r.id === nextId);
     if (identity && typeof localStorage !== "undefined") {
       localStorage.setItem(STORAGE_PREFIX + identity, String(nextId));
     }
     set({ selectedId: nextId });
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("sb-menu-filter-changed", {
+          detail: { appCode: "real_estate", allowedMenus: activeRole ? activeRole.menus : null }
+        })
+      );
+    }
   },
 
-  clear: () => set({ roles: [], selectedId: 0, ready: false, identity: "", error: "" })
+  clear: () => {
+    set({ roles: [], selectedId: 0, ready: false, identity: "", error: "" });
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("sb-menu-filter-changed", {
+          detail: { appCode: "real_estate", allowedMenus: null }
+        })
+      );
+    }
+  }
 }));

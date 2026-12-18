@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import type { FrontendPluginManifest } from "@saas-basics/plugin-sdk";
 import { KnowledgeSyncSlotButton } from "./web/KnowledgeSyncSlotButton";
+import { ReMenuBadgesSync } from "./web/ReMenuBadgesSync";
 import { RealEstateView } from "./web/RealEstateView";
 import { ReExecutiveDashboard } from "./web/ReExecutiveDashboard";
 import {
@@ -109,6 +110,12 @@ export const realEstatePlugin: FrontendPluginManifest = {
     }
   ],
   slots: [
+    {
+      id: "re-menu-badges-sync",
+      slot: "shell.header.right",
+      order: 5,
+      render: () => createElement(ReMenuBadgesSync)
+    },
     {
       id: "re-kb-sync-btn",
       slot: "ai.knowledge.header-actions",
