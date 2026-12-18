@@ -49,7 +49,7 @@ function paneMatchesOpenTabs(paneKey: string, openTabPaths: string[], userScope:
 }
 
 const suspenseFallback = (
-  <div className="mx-auto max-w-[1680px] flex flex-col gap-4">
+  <div className="flex w-full flex-col gap-4">
     <Skeleton className="h-8 w-52" />
     <div className="grid grid-cols-4 gap-3">
       <Skeleton className="h-20" />

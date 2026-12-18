@@ -189,9 +189,9 @@ public class RagEvaluationService {
                 .eq(AiRagEvalCaseEntity::getTenantId, currentTenantId())
                 .eq(AiRagEvalCaseEntity::getDeleted, 0));
         if (entity != null) {
-            entity.setDeleted(1);
             entity.setDeletedAt(LocalDateTime.now());
             mapper.updateById(entity);
+            mapper.deleteById(entity.getId());
         }
     }
 

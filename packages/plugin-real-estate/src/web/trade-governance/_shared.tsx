@@ -547,7 +547,22 @@ const ENUM_LABELS: Record<string, string> = {
   ARCHIVED: "已归档",
   OPEN: "待处理",
   RESOLVED: "已处理",
-  CLOSED: "已关闭"
+  CLOSED: "已关闭",
+  FILING_PROTECTION_DAYS: "报备保护期",
+  POOL_RECLAIM_DAYS: "公海自动回收期",
+  RESIDENT: "同住长辈",
+  PAYER: "出资人",
+  DECISION_MAKER: "核心决策人",
+  SPOUSE: "配偶",
+  PRIMARY: "主联系人",
+  BUYER: "主购房人",
+  UNKNOWN: "未记录来源",
+  ON_CREATE: "建档自动触发",
+  ON_UPDATE: "需求变更触发",
+  ON_BUDGET_UPDATE: "预算变更触发",
+  ON_UNIT_RELEASE: "房源释放触发",
+  MANUAL: "手动推盘",
+  MANUAL_RECALC: "手动重算"
 };
 
 export function formatEnumLabel(value?: string | null, fallback = "-"): string {

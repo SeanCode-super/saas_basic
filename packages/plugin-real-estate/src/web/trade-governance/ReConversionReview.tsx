@@ -155,7 +155,14 @@ function BuiltinFeedAiHub() {
             title={`信息流渠道 ROI 归因 (${roi.budgetMonth})`}
             extra={<StatusBadge tone="primary">综合转化 {roi.overallConversionPct}%</StatusBadge>}
           />
-          <InlineAlert tone="info" title={roi.aiExecutiveSummary} className="mb-3" />
+          <InlineAlert
+            tone="info"
+            title={roi.aiExecutiveSummary.replace(
+              /关停低质计划「([^」]+)」并将预算倾斜至「\1」/,
+              "当前聚焦「$1」单渠道投放，建议新增优质定向计划做对照测试"
+            )}
+            className="mb-3"
+          />
           <div className="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4 text-xs">
             <div className="rounded-lg border border-line-subtle bg-surface-subtle p-2.5">
               <div className="text-fg-muted">月总投放</div>

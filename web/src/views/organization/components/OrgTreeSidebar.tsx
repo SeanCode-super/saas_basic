@@ -178,7 +178,7 @@ export function OrgTreeSidebar({
   };
 
   return (
-    <SurfaceCard padding="none" className="flex flex-col lg:sticky lg:top-4 lg:max-h-[calc(100vh-140px)]">
+    <SurfaceCard padding="none" className="flex flex-col lg:sticky lg:top-0 lg:min-h-[calc(100vh-300px)] lg:max-h-[calc(100vh-140px)]">
       <div className="flex items-center justify-between gap-2 border-b border-line-subtle px-3.5 py-3">
         <div className="flex items-center gap-2 min-w-0">
           <Building2 className="h-4 w-4 text-brand shrink-0" />

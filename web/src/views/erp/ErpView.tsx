@@ -37,6 +37,44 @@ import {
 
 type ErpTab = "inventory" | "products" | "purchase" | "records";
 
+const ERP_CATEGORY_LABEL: Record<string, string> = {
+  OFFICE: "办公用品",
+  HARDWARE: "智能硬件",
+  DEVICE: "硬件设备",
+  ELECTRONICS: "电子设备",
+  INDUSTRIAL: "工业控制",
+  SENSOR: "传感设备",
+  MATERIAL: "生产物料",
+  RAW_MATERIAL: "原材料",
+  CONSUMABLE: "耗材配件",
+  SOFTWARE: "软件许可",
+  OTHER: "其他品类"
+};
+
+const ERP_PO_STATUS_LABEL: Record<string, string> = {
+  PENDING: "待入库",
+  IN_STORAGE: "已入库",
+  CANCELLED: "已取消"
+};
+
+const ERP_RECORD_TYPE_LABEL: Record<string, string> = {
+  PURCHASE_IN: "采购入库",
+  SALE_OUT: "销售出库",
+  STOCK_IN: "其他入库",
+  STOCK_OUT: "其他出库",
+  MANUAL_IN: "手工入库",
+  MANUAL_OUT: "手工出库",
+  STOCK_CHECK: "盘点核对",
+  RETURN_IN: "退货入库",
+  ADJUST: "盘点调整"
+};
+
+function labelErpEnum(map: Record<string, string>, raw?: string | null): string {
+  if (!raw) return "-";
+  const key = raw.trim().toUpperCase();
+  return map[key] || raw;
+}
+
 export default function ErpView() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<ErpTab>("inventory");
@@ -176,7 +214,14 @@ export default function ErpView() {
         </div>
       )
     },
-    { accessorKey: "category", header: "分类", size: 108 },
+    {
+      accessorKey: "category",
+      header: "分类",
+      size: 108,
+      cell: ({ row }) => (
+        <StatusBadge tone="neutral">{labelErpEnum(ERP_CATEGORY_LABEL, row.original.category)}</StatusBadge>
+      )
+    },
     { accessorKey: "purchasePrice", header: "采购价", size: 100, meta: { align: "right" }, cell: ({ row }) => `¥${Number(row.original.purchasePrice ?? 0).toFixed(2)}` },
     { accessorKey: "salePrice", header: "销售价", size: 100, meta: { align: "right" }, cell: ({ row }) => `¥${Number(row.original.salePrice ?? 0).toFixed(2)}` },
     {
@@ -188,6 +233,8 @@ export default function ErpView() {
         <Button
           variant="ghost"
           size="iconSm"
+          title="删除商品"
+          aria-label="删除商品"
           onClick={() =>
             void deleteErpProduct(row.original.id).then(() => {
               toast.success("商品已删除");
@@ -206,7 +253,17 @@ export default function ErpView() {
     { accessorKey: "supplierName", header: "供应商" },
     { accessorKey: "warehouseName", header: "目标仓库", size: 120 },
     { accessorKey: "totalAmount", header: "采购总额", size: 118, meta: { align: "right" }, cell: ({ row }) => <span className="tabular-nums font-medium">¥{Number(row.original.totalAmount ?? 0).toLocaleString()}</span> },
-    { accessorKey: "status", header: "状态", size: 108, meta: { align: "center" }, cell: ({ row }) => <StatusBadge tone={row.original.status === "IN_STORAGE" ? "success" : "warning"}>{row.original.status}</StatusBadge> },
+    {
+      accessorKey: "status",
+      header: "状态",
+      size: 108,
+      meta: { align: "center" },
+      cell: ({ row }) => (
+        <StatusBadge tone={row.original.status === "IN_STORAGE" ? "success" : "warning"}>
+          {labelErpEnum(ERP_PO_STATUS_LABEL, row.original.status)}
+        </StatusBadge>
+      )
+    },
     {
       id: "ops",
       header: "入库",
@@ -226,7 +283,14 @@ export default function ErpView() {
 
   const recCols: ColumnDef<ErpInventoryRecordRow, unknown>[] = [
     { accessorKey: "recordNo", header: "流水号", cell: ({ row }) => <span className="font-mono text-xs">{row.original.recordNo}</span> },
-    { accessorKey: "recordType", header: "类型", size: 112, cell: ({ row }) => <StatusBadge tone="primary">{row.original.recordType}</StatusBadge> },
+    {
+      accessorKey: "recordType",
+      header: "类型",
+      size: 112,
+      cell: ({ row }) => (
+        <StatusBadge tone="primary">{labelErpEnum(ERP_RECORD_TYPE_LABEL, row.original.recordType)}</StatusBadge>
+      )
+    },
     { accessorKey: "productName", header: "商品" },
     { accessorKey: "changeQuantity", header: "变动量", size: 92, meta: { align: "right" } },
     { accessorKey: "createdAt", header: "时间", size: 155, cell: ({ row }) => <span className="tabular-nums text-xs text-fg-muted">{formatDateTime(row.original.createdAt)}</span> }

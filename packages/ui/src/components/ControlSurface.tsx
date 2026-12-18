@@ -11,7 +11,7 @@ export interface ControlSurfaceProps {
 
 export function ControlSurface({ title, badge, actions, children, className }: ControlSurfaceProps) {
   return (
-    <div className={cn("mx-auto flex w-full max-w-[1680px] flex-col gap-4", className)}>
+    <div className={cn("flex w-full flex-col gap-4", className)}>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <h1 className="truncate text-[18px] font-semibold tracking-tight text-fg">{title}</h1>

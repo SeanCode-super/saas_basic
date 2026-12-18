@@ -395,12 +395,12 @@ export function LeadDispatchCenter() {
           <table className="w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-line bg-surface-subtle text-fg-muted">
-                <th className="min-w-[185px] px-3 py-2.5 font-medium">客户与来源</th>
-                <th className="w-[130px] px-3 py-2.5 font-medium">接收销售</th>
-                <th className="w-[140px] px-3 py-2.5 font-medium">下发人与时间</th>
-                <th className="min-w-[185px] px-3 py-2.5 font-medium">当前进度</th>
-                <th className="min-w-[155px] px-3 py-2.5 font-medium">下一步计划</th>
-                <th className="w-[142px] px-3 py-2.5 text-center font-medium">操作</th>
+                <th className="min-w-[185px] whitespace-nowrap px-3 py-2.5 font-medium">客户与来源</th>
+                <th className="w-[130px] whitespace-nowrap px-3 py-2.5 font-medium">接收销售</th>
+                <th className="w-[140px] whitespace-nowrap px-3 py-2.5 font-medium">下发人与时间</th>
+                <th className="min-w-[185px] whitespace-nowrap px-3 py-2.5 font-medium">当前进度</th>
+                <th className="min-w-[155px] whitespace-nowrap px-3 py-2.5 font-medium">下一步计划</th>
+                <th className="w-[142px] whitespace-nowrap px-3 py-2.5 text-center font-medium">操作</th>
               </tr>
             </thead>
             <tbody>

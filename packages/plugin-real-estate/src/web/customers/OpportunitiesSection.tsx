@@ -103,6 +103,8 @@ import { ReCustomerImportDialog } from "./ReCustomerImportDialog";
 import { ReFollowUpHistory } from "./ReFollowUpHistory";
 import { ReProjectFilingDialog } from "./ReProjectFilingDialog";
 import { ReVisitRecordingPanel } from "./ReVisitRecordingPanel";
+import { useTradeGovernanceStore } from "../trade-governance/_shared";
+import { useWorkbenchDataStore } from "../workbench/_workbenchHelpers";
 
 export interface OpportunitiesSectionProps {
   initialSubView?: "list" | "pool";
@@ -538,14 +540,17 @@ export function OpportunitiesSection({
   }, [detail?.stage]);
 
   const emitGoMatch = (oppId: number) => {
+    setDetailVisible(false);
     if (onGoMatch) onGoMatch(oppId);
     else navigate(`/apps/real_estate/matching/recommendations?opportunityId=${oppId}`);
   };
   const emitScheduleVisit = (oppId: number) => {
+    setDetailVisible(false);
     if (onScheduleVisit) onScheduleVisit(oppId);
     else navigate(`/apps/real_estate/visits/schedule?opportunityId=${oppId}`);
   };
   const emitGoTrade = (oppId: number) => {
+    setDetailVisible(false);
     if (onGoTrade) onGoTrade(oppId);
     else navigate(`/apps/real_estate/contracts/orders?opportunityId=${oppId}`);
   };
@@ -608,7 +613,8 @@ export function OpportunitiesSection({
         setPoolRows(poolRes);
         if (canPool) {
           try {
-            setPoolTotal(await countPoolDemands());
+            const counted = await countPoolDemands();
+            setPoolTotal(Math.max(counted, poolRes.length));
           } catch {
             setPoolTotal(poolRes.length);
           }
@@ -985,6 +991,8 @@ export function OpportunitiesSection({
       syncEditForm(updated);
       toast.success("客户需求与档案已更新保存");
       void invalidateReDomain(qc, ["opportunities", { opportunityDetail: detail.id }]);
+      void useTradeGovernanceStore.getState().ensureOpportunities(true).catch(() => undefined);
+      void useWorkbenchDataStore.getState().ensureOpportunities(true).catch(() => undefined);
       await loadOpportunities();
     } catch (err) {
       toast.error(extractApiErrorMessage(err, "保存失败"));
@@ -1581,12 +1589,12 @@ export function OpportunitiesSection({
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-line bg-surface-subtle text-fg-muted">
-                  <th className="min-w-[235px] px-3 py-2.5 font-medium">客户与购房需求</th>
-                  <th className="w-[130px] px-3 py-2.5 font-medium">资源归属</th>
-                  <th className="w-[126px] px-3 py-2.5 font-medium">预算区间</th>
-                  <th className="w-[110px] px-3 py-2.5 font-medium">进度与意向</th>
-                  <th className="min-w-[165px] px-3 py-2.5 font-medium">下一步跟进</th>
-                  <th className="w-[180px] px-3 py-2.5 font-medium">操作</th>
+                  <th className="min-w-[235px] whitespace-nowrap px-3 py-2.5 font-medium">客户与购房需求</th>
+                  <th className="w-[130px] whitespace-nowrap px-3 py-2.5 font-medium">资源归属</th>
+                  <th className="w-[126px] whitespace-nowrap px-3 py-2.5 font-medium">预算区间</th>
+                  <th className="w-[110px] whitespace-nowrap px-3 py-2.5 font-medium">进度与意向</th>
+                  <th className="min-w-[165px] whitespace-nowrap px-3 py-2.5 font-medium">下一步跟进</th>
+                  <th className="w-[180px] whitespace-nowrap px-3 py-2.5 font-medium">操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -2350,7 +2358,9 @@ export function OpportunitiesSection({
                       {(detail.familyMembers || []).map((row) => (
                         <tr key={row.id} className="border-b border-line-subtle last:border-b-0">
                           <td className="px-2.5 py-2 font-medium text-fg">{row.salutation}</td>
-                          <td className="px-2.5 py-2 text-fg-secondary">{(row.roles || []).join(" / ") || "-"}</td>
+                          <td className="px-2.5 py-2 text-fg-secondary">
+                            {(row.roles || []).map((r) => formatEnumLabel(r)).join(" / ") || "-"}
+                          </td>
                           <td className="px-2.5 py-2">
                             <div className="tabular-nums text-fg">
                               {revealedPhones[row.id] || row.mobileMasked || "无电话成员"}

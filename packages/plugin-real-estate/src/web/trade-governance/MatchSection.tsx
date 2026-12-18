@@ -47,11 +47,20 @@ import {
   TD_CLS,
   TH_CLS,
   errMsg,
+  formatEnumLabel,
   useClientPagination,
   useCurrentAuth,
   useReWorkPage,
   useTradeGovernanceStore
 } from "./_shared";
+
+function formatMatchNote(text?: string | null): string {
+  if (!text) return "";
+  return text.replace(/(\d+(?:\.\d+)?)\s*CNY/gi, (_, num: string) => {
+    const n = Number(num);
+    return Number.isFinite(n) ? formatExactMoney(n) : `${num}元`;
+  });
+}
 
 type MatchStepKey = "needs" | "recommendations" | "compare" | "shares" | "waitlist";
 
@@ -629,22 +638,25 @@ export function MatchSection({
                       {item.unit.orientation || "朝向待补"} · {item.unit.floorNo ? `${item.unit.floorNo}层` : "-"}
                     </div>
                     <div className="mb-1.5 text-[11px] text-fg-muted">
-                      房态核验：{String(item.unit.lastVerifiedAt || "").slice(0, 16) || "实时在售"}
+                      房态核验：
+                      {item.unit.lastVerifiedAt
+                        ? String(item.unit.lastVerifiedAt).replace("T", " ").slice(0, 16)
+                        : "实时在售"}
                     </div>
                     <p className="my-1 text-xs leading-relaxed text-fg-secondary">
                       <strong className="text-fg">为何合适：</strong>
-                      {item.matchReason}
+                      {formatMatchNote(item.matchReason)}
                     </p>
                     {item.tradeOffs?.length ? (
                       <p className="my-1 text-xs leading-relaxed text-fg-secondary">
                         <strong className="text-fg">取舍提示：</strong>
-                        {item.tradeOffs.join("；")}
+                        {item.tradeOffs.map((t) => formatMatchNote(t)).join("；")}
                       </p>
                     ) : null}
                     {item.adverseFactorNotes?.length ? (
                       <p className="my-1 text-xs leading-relaxed text-danger">
                         <strong>不利因素：</strong>
-                        {item.adverseFactorNotes.join("；")}
+                        {item.adverseFactorNotes.map((t) => formatMatchNote(t)).join("；")}
                       </p>
                     ) : null}
                   </div>
@@ -766,11 +778,13 @@ export function MatchSection({
                         </div>
                       </td>
                       <td className={TD_CLS}>{formatExactMoney(row.unit.totalPrice)}</td>
-                      <td className={TD_CLS}>{row.matchReason}</td>
+                      <td className={TD_CLS}>{formatMatchNote(row.matchReason)}</td>
                       <td className={TD_CLS}>
-                        {row.tradeOffs?.length ? <div>{row.tradeOffs.join("；")}</div> : null}
+                        {row.tradeOffs?.length ? <div>{row.tradeOffs.map((t) => formatMatchNote(t)).join("；")}</div> : null}
                         {row.adverseFactorNotes?.length ? (
-                          <div className="text-danger">注意：{row.adverseFactorNotes.join("；")}</div>
+                          <div className="text-danger">
+                            注意：{row.adverseFactorNotes.map((t) => formatMatchNote(t)).join("；")}
+                          </div>
                         ) : null}
                       </td>
                       <td className={TD_CLS}>
@@ -989,13 +1003,7 @@ export function MatchSection({
                           autoRecommendations.map((row, i) => (
                             <tr key={row.id ?? i} className="hover:bg-surface-hover/50">
                               <td className={TD_CLS}>
-                                {row.triggerSource === "ON_CREATE"
-                                  ? "建档自动触发"
-                                  : row.triggerSource === "ON_UPDATE"
-                                    ? "需求变更触发"
-                                    : row.triggerSource === "MANUAL"
-                                      ? "手动推盘"
-                                      : row.triggerSource || "系统触发"}
+                                {formatEnumLabel(row.triggerSource, "系统触发")}
                               </td>
                               <td className={TD_CLS}>
                                 {row.status !== "ACTIVE" ? (

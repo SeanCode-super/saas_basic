@@ -173,6 +173,12 @@ const COMMON_ENUM_LABELS: Record<string, string> = {
   SAME_PERSON: "同一客户",
   SAME_FAMILY: "同家庭成员",
   SEPARATE: "独立客户",
+  RESIDENT: "同住长辈",
+  PAYER: "出资人",
+  DECISION_MAKER: "核心决策人",
+  SPOUSE: "配偶",
+  PRIMARY: "主联系人",
+  BUYER: "主购房人",
   MERGED: "已合并",
   UNMERGED: "已拆档",
   REVERTED: "已拆回"

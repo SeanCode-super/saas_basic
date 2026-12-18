@@ -62,6 +62,53 @@ import { useEChart } from "@/app/useEChart";
 
 type CrmTab = "customers" | "clues" | "businesses" | "contracts" | "receivables";
 
+const CRM_SOURCE_LABEL: Record<string, string> = {
+  REFERRAL: "转介绍",
+  EXHIBITION: "展会活动",
+  ONLINE: "线上渠道",
+  ONLINE_AD: "线上推广",
+  WALK_IN: "自然到访",
+  PHONE: "电话咨询",
+  WECHAT: "微信获客",
+  CHANNEL: "渠道合作",
+  OTHER: "其他渠道"
+};
+
+const CRM_CLUE_STATUS_LABEL: Record<string, string> = {
+  NEW: "新线索",
+  FOLLOWING: "跟进中",
+  CONVERTED: "已转化",
+  INVALID: "无效线索"
+};
+
+const CRM_AUDIT_STATUS_LABEL: Record<string, string> = {
+  DRAFT: "草稿",
+  PENDING: "待审核",
+  APPROVED: "已通过",
+  REJECTED: "已驳回"
+};
+
+const CRM_INDUSTRY_LABEL: Record<string, string> = {
+  REAL_ESTATE: "房地产",
+  IT: "信息技术",
+  INTERNET: "互联网",
+  FINANCE: "金融服务",
+  MANUFACTURING: "智能制造",
+  RETAIL: "新零售",
+  EDUCATION: "教育培训",
+  HEALTHCARE: "医疗健康",
+  ENERGY: "新能源",
+  LOGISTICS: "物流供应链",
+  GOVERNMENT: "政企服务",
+  OTHER: "其他行业"
+};
+
+function labelCrmEnum(map: Record<string, string>, raw?: string | null): string {
+  if (!raw) return "-";
+  const key = raw.trim().toUpperCase();
+  return map[key] || raw;
+}
+
 const STAGE_LABEL: Record<string, string> = {
   INITIAL: "初步接洽",
   PROPOSAL: "方案报价",
@@ -320,7 +367,9 @@ export default function CrmView() {
         <div className="flex items-center gap-1.5">
           <div>
             <div className="font-medium text-fg">{row.original.name}</div>
-            <div className="font-mono text-[11px] text-fg-muted">{row.original.customerCode} · {row.original.industry || "-"}</div>
+            <div className="font-mono text-[11px] text-fg-muted">
+              {row.original.customerCode} · {labelCrmEnum(CRM_INDUSTRY_LABEL, row.original.industry)}
+            </div>
           </div>
           {targetCustomerId === row.original.id && <StatusBadge tone="primary">当前定位</StatusBadge>}
           {row.original.lockStatus === 1 && <StatusBadge tone="danger">锁定</StatusBadge>}
@@ -415,6 +464,8 @@ export default function CrmView() {
           <Button
             variant="ghost"
             size="iconSm"
+            title="删除客户"
+            aria-label="删除客户"
             onClick={() =>
               void deleteCrmCustomer(row.original.id).then(() => {
                 toast.success("客户已移入回收站");
@@ -433,8 +484,27 @@ export default function CrmView() {
     { accessorKey: "name", header: "线索名称" },
     { accessorKey: "contactName", header: "联系人", size: 96 },
     { accessorKey: "mobile", header: "手机号", size: 125, cell: ({ row }) => <span className="font-mono text-xs">{row.original.mobile}</span> },
-    { accessorKey: "source", header: "渠道", size: 96 },
-    { accessorKey: "status", header: "状态", size: 96, meta: { align: "center" }, cell: ({ row }) => <StatusBadge tone={row.original.status === "CONVERTED" ? "success" : "warning"}>{row.original.status}</StatusBadge> },
+    {
+      accessorKey: "source",
+      header: "渠道",
+      size: 96,
+      cell: ({ row }) => (
+        <span className="text-xs text-fg-secondary">
+          {labelCrmEnum(CRM_SOURCE_LABEL, row.original.source)}
+        </span>
+      )
+    },
+    {
+      accessorKey: "status",
+      header: "状态",
+      size: 96,
+      meta: { align: "center" },
+      cell: ({ row }) => (
+        <StatusBadge tone={row.original.status === "CONVERTED" ? "success" : "warning"}>
+          {labelCrmEnum(CRM_CLUE_STATUS_LABEL, row.original.status)}
+        </StatusBadge>
+      )
+    },
     {
       id: "ops",
       header: "操作",
@@ -460,6 +530,8 @@ export default function CrmView() {
           <Button
             variant="ghost"
             size="iconSm"
+            title="删除线索"
+            aria-label="删除线索"
             onClick={() =>
               void deleteCrmClue(row.original.id).then(() => {
                 toast.success("线索已删除");
@@ -512,6 +584,8 @@ export default function CrmView() {
           <Button
             variant="ghost"
             size="iconSm"
+            title="删除商机"
+            aria-label="删除商机"
             onClick={() =>
               void deleteCrmBusiness(row.original.id).then(() => {
                 toast.success("商机已删除");
@@ -538,7 +612,17 @@ export default function CrmView() {
       )
     },
     { accessorKey: "totalPrice", header: "合同金额", size: 120, meta: { align: "right" }, cell: ({ row }) => <span className="tabular-nums font-semibold">¥{Number(row.original.totalPrice ?? 0).toLocaleString()}</span> },
-    { accessorKey: "status", header: "审批态", size: 100, meta: { align: "center" }, cell: ({ row }) => <StatusBadge tone={row.original.status === "APPROVED" ? "success" : "warning"}>{row.original.status}</StatusBadge> },
+    {
+      accessorKey: "status",
+      header: "审批态",
+      size: 100,
+      meta: { align: "center" },
+      cell: ({ row }) => (
+        <StatusBadge tone={row.original.status === "APPROVED" ? "success" : "warning"}>
+          {labelCrmEnum(CRM_AUDIT_STATUS_LABEL, row.original.status)}
+        </StatusBadge>
+      )
+    },
     {
       id: "ops",
       header: "操作",
@@ -564,6 +648,8 @@ export default function CrmView() {
           <Button
             variant="ghost"
             size="iconSm"
+            title="删除合同"
+            aria-label="删除合同"
             onClick={() =>
               void deleteCrmContract(row.original.id).then(() => {
                 toast.success("合同已删除");
@@ -582,7 +668,17 @@ export default function CrmView() {
     { accessorKey: "receivableNo", header: "回款单号", cell: ({ row }) => <span className="font-mono text-xs font-medium">{row.original.receivableNo}</span> },
     { accessorKey: "contractName", header: "关联合同" },
     { accessorKey: "price", header: "回款金额", size: 120, meta: { align: "right" }, cell: ({ row }) => <span className="tabular-nums font-semibold text-success">¥{Number(row.original.price ?? 0).toLocaleString()}</span> },
-    { accessorKey: "status", header: "核销态", size: 96, meta: { align: "center" }, cell: ({ row }) => <StatusBadge tone={row.original.status === "APPROVED" ? "success" : "warning"}>{row.original.status}</StatusBadge> },
+    {
+      accessorKey: "status",
+      header: "核销态",
+      size: 96,
+      meta: { align: "center" },
+      cell: ({ row }) => (
+        <StatusBadge tone={row.original.status === "APPROVED" ? "success" : "warning"}>
+          {labelCrmEnum(CRM_AUDIT_STATUS_LABEL, row.original.status)}
+        </StatusBadge>
+      )
+    },
     {
       id: "ops",
       header: "操作",
@@ -608,6 +704,8 @@ export default function CrmView() {
           <Button
             variant="ghost"
             size="iconSm"
+            title="删除回款单"
+            aria-label="删除回款单"
             onClick={() =>
               void deleteCrmReceivable(row.original.id).then(() => {
                 toast.success("回款单已删除");

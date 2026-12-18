@@ -221,14 +221,28 @@ public class RealEstateFeedAiService {
         double targetConv = Math.max(0.90, round2(convPct * 1.65));
         int projectedExtra = Math.max(4, (int) Math.round(totalLeads * (targetConv - convPct) / 100.0));
 
-        String summary = String.format(
-                "本月信息流总花费 ¥%s，获客 %d 条（均价 ¥%s/条），当前成单 %d 单（转化率 %.2f%%，单均获客成本 ¥%s）。"
-                        + "AI 归因建议：关停低质计划「%s」并将预算倾斜至「%s」，配合黄金5分钟首呼与老客唤醒，同样预算预计可多成 %d 单！",
-                fmtMoney(totalSpend), totalLeads, fmtMoney(avgCpl), totalDeals, convPct, fmtMoney(avgCac),
-                worstRow != null ? worstRow.channelName() : "低效泛词计划",
-                bestRow != null ? bestRow.channelName() : "高意向定向计划",
-                projectedExtra
-        );
+        boolean hasDistinctBestWorst = bestRow != null && worstRow != null
+                && !java.util.Objects.equals(bestRow.channelName(), worstRow.channelName());
+        String summary;
+        if (hasDistinctBestWorst) {
+            summary = String.format(
+                    "本月信息流总花费 ¥%s，获客 %d 条（均价 ¥%s/条），当前成单 %d 单（转化率 %.2f%%，单均获客成本 ¥%s）。"
+                            + "AI 归因建议：关停低质计划「%s」并将预算倾斜至「%s」，配合黄金5分钟首呼与老客唤醒，同样预算预计可多成 %d 单！",
+                    fmtMoney(totalSpend), totalLeads, fmtMoney(avgCpl), totalDeals, convPct, fmtMoney(avgCac),
+                    worstRow.channelName(),
+                    bestRow.channelName(),
+                    projectedExtra
+            );
+        } else {
+            String activePlan = bestRow != null ? bestRow.channelName() : "在投信息流计划";
+            summary = String.format(
+                    "本月信息流总花费 ¥%s，获客 %d 条（均价 ¥%s/条），当前成单 %d 单（转化率 %.2f%%，单均获客成本 ¥%s）。"
+                            + "AI 归因建议：当前聚焦「%s」单渠道投放，建议对比新增优质定向计划，并配合黄金5分钟首呼与老客唤醒提升有效率，预计可多成 %d 单！",
+                    fmtMoney(totalSpend), totalLeads, fmtMoney(avgCpl), totalDeals, convPct, fmtMoney(avgCac),
+                    activePlan,
+                    projectedExtra
+            );
+        }
 
         return new FeedRoiDashboardResponse(
                 targetMonth, totalSpend, totalLeads, avgCpl, totalDeals, avgCac,

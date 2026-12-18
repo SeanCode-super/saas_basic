@@ -27,6 +27,16 @@ function statusDotClass(s: string) {
   return "bg-slate-400";
 }
 
+function formatAiSourceLabel(raw?: string | null): string {
+  const s = String(raw || "").trim();
+  if (!s) return "平台 AI 研判";
+  if (s.includes("STANDARD_RULE_ENGINE")) {
+    return s.includes("AUTO_PLATFORM_LLM") ? "标准规则引擎 + 平台 AI" : "标准规则引擎";
+  }
+  if (s.includes("AUTO_PLATFORM_LLM")) return "平台 AI 模型";
+  return s;
+}
+
 export function ReCustomerFullJourneyAiCard({ opportunityId }: ReCustomerFullJourneyAiCardProps) {
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<CustomerFullJourneyAnalysisResponse | null>(null);
@@ -54,7 +64,7 @@ export function ReCustomerFullJourneyAiCard({ opportunityId }: ReCustomerFullJou
           <strong className="text-sm text-fg">客户全周期跟进诊断 · AI 研判</strong>
           {data && (
             <StatusBadge tone="neutral">
-              规范：{data.appliedProfileName} · {data.aiSource}
+              规范：{data.appliedProfileName} · {formatAiSourceLabel(data.aiSource)}
             </StatusBadge>
           )}
         </div>

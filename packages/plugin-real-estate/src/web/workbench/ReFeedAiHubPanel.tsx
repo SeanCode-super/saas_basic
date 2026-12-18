@@ -311,7 +311,14 @@ export function ReFeedAiHubPanel() {
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-3">
               {roi && (
-                <InlineAlert tone="warning" title={roi.aiExecutiveSummary} className="flex-1" />
+                <InlineAlert
+                  tone="warning"
+                  title={roi.aiExecutiveSummary.replace(
+                    /关停低质计划「([^」]+)」并将预算倾斜至「\1」/,
+                    "当前聚焦「$1」单渠道投放，建议新增优质定向计划做对照测试"
+                  )}
+                  className="flex-1"
+                />
               )}
               {isCompanyAdmin && (
                 <Button variant="primary" size="sm" onClick={() => openBudgetModal()}>

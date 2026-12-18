@@ -93,6 +93,8 @@ const DOMAIN_SECTIONS: Record<string, ReSection> = {
   funds: "finance",
   commissions: "finance",
   aftersales: "after_sales",
+  "after-sales": "after_sales",
+  opening: "opening",
   team: "group",
   oa: "group",
   analytics: "group",
@@ -102,7 +104,10 @@ const DOMAIN_SECTIONS: Record<string, ReSection> = {
 const SPECIALIZED_SECTIONS: Record<string, ReSection> = {
   "onsite/registrations": "opening",
   "onsite/opening": "opening",
+  "opening/sessions": "opening",
   "contracts/claims": "opening",
+  "after-sales/cases": "after_sales",
+  "commissions/ledger": "finance",
   "visits/schedule": "workbench",
   "oa/leave": "workbench",
   "funds/reconciliation": "group"
@@ -202,6 +207,22 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
     },
     [tgSetPendingIntent, wbSetPendingIntent]
   );
+
+  // Redirect legacy/alias direct URLs cleanly to their canonical routes
+  useEffect(() => {
+    if (!isOnRealEstateRoute) return;
+    const ALIAS_REDIRECTS: Record<string, string> = {
+      "analytics/screen": "/real-estate-screen",
+      "analytics/depletion": "/real-estate-screen",
+      "commissions/ledger": "/apps/real_estate/commissions/mine",
+      "opening/sessions": "/apps/real_estate/onsite/opening",
+      "after-sales/cases": "/apps/real_estate/aftersales/tickets"
+    };
+    const target = ALIAS_REDIRECTS[handle];
+    if (target) {
+      navigate(target, { replace: true });
+    }
+  }, [isOnRealEstateRoute, handle, navigate]);
 
   const cityMapHome =
     handle === "projects/list" &&

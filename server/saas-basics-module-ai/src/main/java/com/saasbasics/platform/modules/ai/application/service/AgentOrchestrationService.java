@@ -192,9 +192,9 @@ public class AgentOrchestrationService {
     @Transactional
     public void deleteWorkflow(Long id) {
         AiAgentWorkflowEntity entity = requireWorkflow(id);
-        entity.setDeleted(1);
         entity.setDeletedAt(LocalDateTime.now());
         workflowMapper.updateById(entity);
+        workflowMapper.deleteById(entity.getId());
         recordAudit("DELETE", entity.getPublicId(), entity.getWorkflowName(), true);
     }
 
