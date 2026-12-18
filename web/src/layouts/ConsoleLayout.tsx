@@ -9,7 +9,6 @@ import {
   Command as CommandIcon,
   Grid2x2,
   LogOut,
-  Monitor,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -21,7 +20,7 @@ import {
   X
 } from "lucide-react";
 import { pluginRegistry } from "@saas-basics/plugin-sdk";
-import { resolveRouteTagTitle, translate } from "@saas-basics/shared-domain";
+import { resolveRouteTagTitle } from "@saas-basics/shared-domain";
 import {
   Button,
   DropdownMenu,
@@ -35,16 +34,22 @@ import {
   PopoverContent,
   PopoverTrigger,
   Skeleton,
-  Switch,
   cn
 } from "@saas-basics/ui";
 import { TianshuLogo } from "@/components/brand/TianshuLogo";
+import { AiAssistantDrawer } from "@/components/platform/AiAssistantDrawer";
+import { CommandPaletteDialog } from "@/components/platform/CommandPaletteDialog";
+import { ConsolePreferencesDrawer } from "@/components/platform/ConsolePreferencesDrawer";
+import { NotificationCenter } from "@/components/platform/NotificationCenter";
+import { QuickLaunchpadPopover } from "@/components/platform/QuickLaunchpadPopover";
+import { SecurityWatermark } from "@/components/platform/SecurityWatermark";
+import { TagsView } from "@/components/platform/TagsView";
 import { APP_CLUSTER_ICONS, resolveAppMeta, resolveClusterLabel } from "@/config/appTaxonomy";
 import { useAuthStore } from "@/stores/auth";
 import { useMenuStore, type MenuNavItem } from "@/stores/menu";
 import { useTabsStore } from "@/stores/tabs";
 import { useTenantStore } from "@/stores/tenant";
-import { useThemeStore, type ThemeMode, type ThemePreset } from "@/stores/theme";
+import { useThemeStore } from "@/stores/theme";
 import {
   buildNavLink,
   descendantPages,
@@ -53,10 +58,8 @@ import {
   isMenuSectionActive,
   matchMenuTrail
 } from "@/utils/menuNavigation";
-import { CommandPalette } from "./CommandPalette";
 import { MenuIcon } from "./menuIcons";
 import { NavigationAtlasDialog } from "./NavigationAtlasDialog";
-import { NotificationPopover } from "./NotificationPopover";
 import "./ConsoleLayout.css";
 
 export type LayoutMode = "side" | "mix" | "top";
@@ -69,14 +72,6 @@ interface NavClusterGroup {
   items: MenuNavItem[];
 }
 
-const PRESET_SWATCHES: Array<{ value: ThemePreset; label: string; color: string }> = [
-  { value: "standard", label: "商务蓝", color: "#1677ff" },
-  { value: "graphite", label: "石墨", color: "#1f2937" },
-  { value: "sage", label: "青黛", color: "#0f766e" },
-  { value: "warm", label: "暖纸", color: "#7c5338" },
-  { value: "navy", label: "藏蓝", color: "#1e3a8a" }
-];
-
 const LAYOUT_OPTIONS: Array<{ value: LayoutMode; label: string; desc: string }> = [
   { value: "side", label: "左侧折叠树", desc: "主域大类在左侧分级折叠" },
   { value: "mix", label: "主域置顶", desc: "主域放顶栏，左侧聚焦当前域" },
@@ -88,6 +83,7 @@ const RAIL_THEME_KEY = "sb_rail_theme_v4";
 const EXPANDED_CLUSTERS_KEY = "sb_expanded_clusters_v2";
 const ACCORDION_KEY = "sb_sidebar_accordion";
 const BREADCRUMBS_KEY = "sb_show_breadcrumbs";
+const WATERMARK_KEY = "sb_enable_watermark";
 
 function readInitialLayoutMode(): LayoutMode {
   try {
@@ -124,26 +120,17 @@ export function ConsoleLayout() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const { currentUser, logout, isSuperAdmin, hasPermission, hasFeature } = useAuthStore();
+  const { currentUser, logout, isSuperAdmin, hasPermission, hasFeature, updateUserSnapshot } = useAuthStore();
   const { navigation, loading: menusLoading, error: menusError, bootstrap: bootstrapMenus } = useMenuStore();
   const { currentTenant, tenantOptions, switchTenant } = useTenantStore();
-  const { tabs, addTab, closeTab, closeOthers } = useTabsStore();
-  const {
-    mode,
-    preset,
-    density,
-    locale,
-    isDark,
-    sidebarCollapsed,
-    setMode,
-    setPreset,
-    setDensity,
-    setLocale,
-    toggleSidebar
-  } = useThemeStore();
+  const { tabs, addTab } = useTabsStore();
+  const { isDark, sidebarCollapsed, toggleSidebar, resetPreferences } = useThemeStore();
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [atlasOpen, setAtlasOpen] = useState(false);
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [viewRefreshKey, setViewRefreshKey] = useState(0);
   const [sidebarSearch, setSidebarSearch] = useState("");
   const [layoutMode, setLayoutModeState] = useState<LayoutMode>(readInitialLayoutMode);
   const [railTheme, setRailTheme] = useState<"light" | "dark">(readInitialRailTheme);
@@ -159,6 +146,13 @@ export function ConsoleLayout() {
       return localStorage.getItem(BREADCRUMBS_KEY) !== "false";
     } catch {
       return true;
+    }
+  });
+  const [enableWatermark, setEnableWatermark] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(WATERMARK_KEY) === "true";
+    } catch {
+      return false;
     }
   });
 
@@ -211,8 +205,6 @@ export function ConsoleLayout() {
     if (location.pathname.startsWith("/apps/real_estate") || hasPermission("biz_real_estate:query")) return "置业顾问工作台";
     return "企业工作空间";
   }, [hasPermission, isSuperAdmin, location.pathname]);
-
-  const t = (key: string) => translate(locale, key);
 
   // Build 7-domain cluster groups matching archived Vue ConsoleLayout + app-taxonomy 1:1
   const appGroups = useMemo<NavClusterGroup[]>(() => {
@@ -1084,179 +1076,68 @@ export function ConsoleLayout() {
               运行正常
             </span>
 
+            {/* Quick Launchpad Hub */}
+            <QuickLaunchpadPopover
+              layoutMode={layoutMode}
+              onChangeLayout={setLayoutMode}
+              onOpenPreferences={() => setPrefsOpen(true)}
+            />
+
+            {/* Global AI Assistant Drawer Trigger */}
+            <Button variant="soft" size="xs" onClick={() => setAiDrawerOpen(true)}>
+              <Sparkles className="h-3.5 w-3.5" />
+              AI 助手
+            </Button>
+
+            {/* Notifications (plugin-replaceable for domain reminder inbox) */}
+            {pluginRegistry.getSlots("shell.notification.replace").length > 0 ? (
+              pluginRegistry.getSlots("shell.notification.replace").slice(0, 1).map((slot) => (
+                <Fragment key={slot.id}>
+                  {slot.render({
+                    hasPermission,
+                    hasFeature,
+                    currentUser,
+                    isSuperAdmin: isSuperAdmin(),
+                    isPlatformScope
+                  })}
+                </Fragment>
+              ))
+            ) : (
+              <NotificationCenter />
+            )}
+
+            {/* Plugin Header Slots (e.g. Real Estate Job Context) */}
+            {headerRightPluginSlots.map((slot) => (
+              <Fragment key={slot.id}>
+                {slot.render({
+                  hasPermission,
+                  hasFeature,
+                  currentUser,
+                  isSuperAdmin: isSuperAdmin(),
+                  isPlatformScope,
+                  onUserUpdated: (user) => {
+                    if (user && typeof user === "object") {
+                      updateUserSnapshot(user as Record<string, unknown>);
+                    }
+                  }
+                })}
+              </Fragment>
+            ))}
+
             <span className="hidden xl:inline-flex h-7 items-center rounded-full border border-brand-border bg-brand-soft px-2.5 text-[11px] font-medium text-brand-text">
               {workspaceScopeLabel}
             </span>
 
-            {/* Quick AI Workbench Entry */}
-            <Button variant="soft" size="xs" onClick={() => navigate("/ai/knowledge")}>
-              <Sparkles className="h-3.5 w-3.5" />
-              AI 知识库
-            </Button>
-
-            {/* Plugin Header Slots */}
-            {headerRightPluginSlots.map((slot) => (
-              <Fragment key={slot.id}>{slot.render({ hasPermission, hasFeature })}</Fragment>
-            ))}
-
-            {/* Appearance & Navigation Layout Popover */}
-            <Popover>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  aria-label="布局、主题与偏好"
-                  title="布局、主题与偏好"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-fg-secondary hover:border-line hover:bg-surface-hover hover:text-fg cursor-pointer"
-                >
-                  <SlidersHorizontal className="h-4 w-4" />
-                </button>
-              </PopoverTrigger>
-              <PopoverContent align="end" sideOffset={8} className="w-76 p-3.5 flex flex-col gap-3.5">
-                <div>
-                  <div className="mb-1.5 text-[11.5px] font-medium text-fg-muted">导航布局模式</div>
-                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-surface-subtle p-1 border border-line-subtle">
-                    {LAYOUT_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        title={opt.desc}
-                        onClick={() => setLayoutMode(opt.value)}
-                        className={cn(
-                          "rounded-md py-1.5 text-[11.5px] font-medium cursor-pointer transition-colors",
-                          layoutMode === opt.value ? "bg-surface text-brand-text shadow-xs" : "text-fg-muted hover:text-fg"
-                        )}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="mb-1.5 text-[11.5px] font-medium text-fg-muted">{t("launchpad.theme")}</div>
-                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-surface-subtle p-1 border border-line-subtle">
-                    {(
-                      [
-                        { v: "light", l: "浅色", I: Sun },
-                        { v: "dark", l: "暗色", I: Moon },
-                        { v: "system", l: "自动", I: Monitor }
-                      ] as Array<{ v: ThemeMode; l: string; I: typeof Sun }>
-                    ).map(({ v, l, I }) => (
-                      <button
-                        key={v}
-                        type="button"
-                        onClick={() => setMode(v)}
-                        className={cn(
-                          "flex items-center justify-center gap-1 rounded-md py-1 text-xs font-medium cursor-pointer",
-                          mode === v ? "bg-surface text-fg shadow-xs" : "text-fg-muted hover:text-fg"
-                        )}
-                      >
-                        <I className="h-3.5 w-3.5" />
-                        {l}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="mb-1.5 text-[11.5px] font-medium text-fg-muted">{t("launchpad.preset")}</div>
-                  <div className="grid grid-cols-5 gap-1.5">
-                    {PRESET_SWATCHES.map((sw) => (
-                      <button
-                        key={sw.value}
-                        type="button"
-                        onClick={() => setPreset(sw.value)}
-                        className={cn(
-                          "flex flex-col items-center gap-1 rounded-lg border py-1.5 text-[11px] cursor-pointer transition-colors",
-                          preset === sw.value
-                            ? "border-brand bg-brand-soft text-brand-text font-medium"
-                            : "border-line-subtle bg-surface hover:border-line-strong text-fg-muted"
-                        )}
-                      >
-                        <span className="h-3.5 w-3.5 rounded-full" style={{ backgroundColor: sw.color }} />
-                        <span>{sw.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-2 pt-2 border-t border-line-subtle">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-fg-muted">手风琴模式（仅展开一项）</span>
-                    <Switch
-                      checked={sidebarAccordion}
-                      onCheckedChange={(checked) => {
-                        setSidebarAccordion(checked);
-                        try {
-                          localStorage.setItem(ACCORDION_KEY, String(checked));
-                        } catch {
-                          // ignore
-                        }
-                        if (checked && activeCluster) {
-                          setExpandedClusters([activeCluster]);
-                          persistExpandedClusters([activeCluster]);
-                        }
-                      }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-fg-muted">顶部面包屑导航</span>
-                    <Switch
-                      checked={showBreadcrumbs}
-                      onCheckedChange={(checked) => {
-                        setShowBreadcrumbs(checked);
-                        try {
-                          localStorage.setItem(BREADCRUMBS_KEY, String(checked));
-                        } catch {
-                          // ignore
-                        }
-                      }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-fg-muted">表格密度</span>
-                    <div className="flex gap-1">
-                      <Button
-                        size="xs"
-                        variant={density === "comfortable" ? "soft" : "ghost"}
-                        onClick={() => setDensity("comfortable")}
-                      >
-                        舒适
-                      </Button>
-                      <Button
-                        size="xs"
-                        variant={density === "compact" ? "soft" : "ghost"}
-                        onClick={() => setDensity("compact")}
-                      >
-                        紧凑
-                      </Button>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-fg-muted">界面语言</span>
-                    <div className="flex gap-1">
-                      <Button
-                        size="xs"
-                        variant={locale === "zh-CN" ? "soft" : "ghost"}
-                        onClick={() => setLocale("zh-CN")}
-                      >
-                        中文
-                      </Button>
-                      <Button
-                        size="xs"
-                        variant={locale === "en-US" ? "soft" : "ghost"}
-                        onClick={() => setLocale("en-US")}
-                      >
-                        EN
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </PopoverContent>
-            </Popover>
-
-            {/* Notifications */}
-            <NotificationPopover />
+            {/* Preferences Drawer Trigger */}
+            <button
+              type="button"
+              aria-label="布局、主题与偏好设置"
+              title="布局、主题与偏好设置"
+              onClick={() => setPrefsOpen(true)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-fg-secondary hover:border-line hover:bg-surface-hover hover:text-fg cursor-pointer"
+            >
+              <SlidersHorizontal className="h-4 w-4" />
+            </button>
 
             {/* Tenant Context Switcher */}
             <DropdownMenu>
@@ -1298,8 +1179,11 @@ export function ConsoleLayout() {
                     {(currentUser?.nickname || currentUser?.username || "U").slice(0, 1).toUpperCase()}
                   </span>
                   <span className="hidden lg:flex flex-col leading-tight">
-                    <span className="text-xs font-medium text-fg max-w-[96px] truncate">
+                    <span className="text-xs font-medium text-fg max-w-[104px] truncate">
                       {currentUser?.nickname || currentUser?.username || "管理员"}
+                    </span>
+                    <span className="text-[10px] text-fg-muted max-w-[104px] truncate">
+                      {isSuperAdmin() ? "超级管理员" : currentUser?.tenantName || "企业成员"}
                     </span>
                   </span>
                 </button>
@@ -1329,57 +1213,11 @@ export function ConsoleLayout() {
         </header>
 
         {/* Visited Tabs Bar */}
-        <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-line-subtle bg-surface/75 px-3">
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-            {tabs.map((tab) => {
-              const active = tab.path === location.pathname;
-              return (
-                <div
-                  key={tab.path}
-                  onClick={() => navigate(tab.fullPath)}
-                  className={cn(
-                    "group flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs whitespace-nowrap transition-colors cursor-pointer select-none",
-                    active
-                      ? "border-brand-border bg-brand-soft text-brand-text font-medium"
-                      : "border-transparent text-fg-muted hover:bg-surface-hover hover:text-fg"
-                  )}
-                >
-                  {active && <span className="h-1.5 w-1.5 rounded-full bg-brand" />}
-                  <span>{tab.title}</span>
-                  {!tab.affix && (
-                    <button
-                      type="button"
-                      aria-label={`关闭 ${tab.title}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const fallback = closeTab(tab.path);
-                        if (active && fallback) {
-                          navigate(fallback.fullPath);
-                        }
-                      }}
-                      className="rounded p-0.5 opacity-60 hover:bg-line-subtle hover:opacity-100"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          {tabs.length > 2 && (
-            <button
-              type="button"
-              onClick={() => closeOthers(location.pathname)}
-              className="shrink-0 text-[11px] text-fg-muted hover:text-fg cursor-pointer px-1.5"
-            >
-              关闭其它
-            </button>
-          )}
-        </div>
+        <TagsView onRefreshActiveView={() => setViewRefreshKey((k) => k + 1)} />
 
         {/* Main Workspace Canvas */}
         <main className="flex-1 overflow-y-auto px-5 py-4">
-          <ErrorBoundary key={location.pathname}>
+          <ErrorBoundary key={`${location.pathname}:${viewRefreshKey}`}>
             <Suspense
               fallback={
                 <div className="mx-auto max-w-[1680px] flex flex-col gap-4">
@@ -1394,12 +1232,19 @@ export function ConsoleLayout() {
                 </div>
               }
             >
-              <Outlet />
+              <Outlet key={viewRefreshKey} />
             </Suspense>
           </ErrorBoundary>
         </main>
       </div>
 
+      <SecurityWatermark
+        enabled={enableWatermark}
+        lines={[
+          `${currentUser?.nickname || currentUser?.username || "Tianshu User"}`,
+          `${currentTenant?.name || "天枢协同云平台"}`
+        ]}
+      />
       <NavigationAtlasDialog
         open={atlasOpen}
         onOpenChange={setAtlasOpen}
@@ -1410,7 +1255,61 @@ export function ConsoleLayout() {
         search={location.search}
         onSelect={go}
       />
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      <ConsolePreferencesDrawer
+        open={prefsOpen}
+        onOpenChange={setPrefsOpen}
+        layoutMode={layoutMode}
+        showBreadcrumbs={showBreadcrumbs}
+        sidebarAccordion={sidebarAccordion}
+        enableWatermark={enableWatermark}
+        isPlatformScope={isPlatformScope}
+        onSelectLayout={setLayoutMode}
+        onToggleBreadcrumbs={(checked) => {
+          setShowBreadcrumbs(checked);
+          try {
+            localStorage.setItem(BREADCRUMBS_KEY, String(checked));
+          } catch {
+            // ignore
+          }
+        }}
+        onToggleSidebarAccordion={(checked) => {
+          setSidebarAccordion(checked);
+          try {
+            localStorage.setItem(ACCORDION_KEY, String(checked));
+          } catch {
+            // ignore
+          }
+          if (checked && activeCluster) {
+            setExpandedClusters([activeCluster]);
+            persistExpandedClusters([activeCluster]);
+          }
+        }}
+        onToggleWatermark={(checked) => {
+          setEnableWatermark(checked);
+          try {
+            localStorage.setItem(WATERMARK_KEY, String(checked));
+          } catch {
+            // ignore
+          }
+        }}
+        onResetAll={() => {
+          resetPreferences();
+          setLayoutMode("side");
+          setShowBreadcrumbs(true);
+          setSidebarAccordion(false);
+          setEnableWatermark(false);
+          try {
+            localStorage.setItem(BREADCRUMBS_KEY, "true");
+            localStorage.setItem(ACCORDION_KEY, "false");
+            localStorage.setItem(WATERMARK_KEY, "false");
+          } catch {
+            // ignore
+          }
+          toast.success("已恢复工作区默认设置");
+        }}
+      />
+      <AiAssistantDrawer open={aiDrawerOpen} onOpenChange={setAiDrawerOpen} />
+      <CommandPaletteDialog open={paletteOpen} onOpenChange={setPaletteOpen} />
     </div>
   );
 }

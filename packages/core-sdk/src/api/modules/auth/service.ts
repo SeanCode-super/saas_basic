@@ -40,6 +40,7 @@ import type {
   SmartCaptchaChallenge,
   TenantInviteAcceptPayload,
   TenantInviteResponse,
+  AssignmentChoice,
   VerifyCaptchaPayload,
   VerifyCaptchaResponse
 } from "./types";
@@ -119,6 +120,11 @@ export async function loginBySso(payload: { channel: string; authCode: string; s
 export async function selectAuthContext(assignmentPublicId: string): Promise<AuthCurrentUser> {
   const response = await http.put<ApiResponse<AuthCurrentUser>>("/auth/context", { assignmentPublicId });
   return response.data.data;
+}
+
+export async function fetchAssignmentOptions(): Promise<AssignmentChoice[]> {
+  const response = await http.get<ApiResponse<AssignmentChoice[]>>("/auth/context-options");
+  return response.data.data ?? [];
 }
 
 export async function clearAuthContext(): Promise<AuthCurrentUser> {

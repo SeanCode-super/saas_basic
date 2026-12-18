@@ -162,3 +162,10 @@ export interface TenantInviteAcceptPayload {
   email?: string;
   mobile?: string;
 }
+
+export interface AssignmentChoice {
+  publicId: string;
+  organizationName?: string;
+  unitName?: string;
+  positionName?: string;
+}

@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import type { FrontendPluginManifest } from "@saas-basics/plugin-sdk";
+import { EstateJobContextBar, type EstateJobContextUser } from "./web/EstateJobContextBar";
 import { KnowledgeSyncSlotButton } from "./web/KnowledgeSyncSlotButton";
-import { ReMenuBadgesSync } from "./web/ReMenuBadgesSync";
+import { ReNotificationCenter } from "./web/ReNotificationCenter";
 import { RealEstateView } from "./web/RealEstateView";
 import { ReExecutiveDashboard } from "./web/ReExecutiveDashboard";
 import {
@@ -111,10 +112,22 @@ export const realEstatePlugin: FrontendPluginManifest = {
   ],
   slots: [
     {
-      id: "re-menu-badges-sync",
+      id: "re-notification-center",
+      slot: "shell.notification.replace",
+      order: 10,
+      render: () => createElement(ReNotificationCenter)
+    },
+    {
+      id: "re-job-context-topbar",
       slot: "shell.header.right",
       order: 5,
-      render: () => createElement(ReMenuBadgesSync)
+      render: (ctx) =>
+        createElement(EstateJobContextBar, {
+          compact: true,
+          currentUser: ctx.currentUser as EstateJobContextUser | null | undefined,
+          isSuperAdmin: ctx.isSuperAdmin,
+          onUserUpdated: ctx.onUserUpdated
+        })
     },
     {
       id: "re-kb-sync-btn",

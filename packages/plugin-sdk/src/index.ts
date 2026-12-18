@@ -21,6 +21,9 @@ export interface PluginSlotContext {
   currentTenantCode?: string;
   currentTenantName?: string;
   isPlatformScope?: boolean;
+  isSuperAdmin?: boolean;
+  currentUser?: unknown;
+  onUserUpdated?: (user: unknown) => void;
   enabledRealEstatePaths?: string[];
   hasPermission: (code?: string) => boolean;
   hasFeature: (flag?: string) => boolean;
@@ -28,6 +31,7 @@ export interface PluginSlotContext {
 
 export type PluginSlotName =
   | "shell.header.right"
+  | "shell.notification.replace"
   | "shell.sidebar.header"
   | "ai.knowledge.header-actions"
   | "dashboard.widgets"
