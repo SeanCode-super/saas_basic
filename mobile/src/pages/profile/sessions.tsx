@@ -25,12 +25,35 @@ export default function ProfileSessionsPage() {
     void loadSessions();
   };
 
+  const handleKickAllOthers = async () => {
+    const ok = await ui.confirm("一键下线其他设备", "确认下线除当前本机外的所有登录会话吗？");
+    if (!ok) return;
+    await mobileApi.revokeOtherSessions();
+    ui.toast("其他设备已全部下线", "success");
+    void loadSessions();
+  };
+
+  const otherCount = sessions.filter((s) => !s.isCurrent).length;
+
   return (
     <View className="m-page">
-      <MobileHeader title="在线登录设备" subtitle={`${sessions.length} 个活跃会话`} showBack />
+      <MobileHeader
+        title="在线登录设备"
+        subtitle={`${sessions.length} 个活跃会话`}
+        showBack
+        right={
+          otherCount > 0 ? (
+            <View className="m-btn m-btn-danger" onClick={() => void handleKickAllOthers()}>
+              <Text>下线其他</Text>
+            </View>
+          ) : undefined
+        }
+      />
       <View className="m-container">
         {sessions.length === 0 ? (
-          <View className="m-card m-empty"><Text>暂无活跃设备记录</Text></View>
+          <View className="m-card m-empty">
+            <Text>暂无活跃设备记录</Text>
+          </View>
         ) : (
           sessions.map((s) => (
             <View key={s.sessionNo} className="m-card m-row">

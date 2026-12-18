@@ -166,6 +166,7 @@ export const mobileApi = {
     request<MobileFollowUp[]>({ url: "/api/crm/follow-up-records", params: { bizType: "CUSTOMER", bizId: customerId }, silent: true }),
   addFollowUp: (bizId: number, followType: string, content: string) =>
     request<unknown>({ url: "/api/crm/follow-up-records", method: "POST", data: { bizType: "CUSTOMER", bizId, followType, content } }),
+  crmQuickPhrases: () => request<string[]>({ url: "/api/crm/follow-up-records/quick-phrases", silent: true }),
 
   // Contacts
   contacts: () => request<MobileContactUser[]>({ url: "/api/system/users", silent: true }),
@@ -178,10 +179,24 @@ export const mobileApi = {
 
   // ERP
   inventory: () => request<MobileInventory[]>({ url: "/api/erp/inventory", silent: true }),
+  inventoryRecords: () =>
+    request<Array<{ id: number; productName?: string; warehouseName?: string; recordType?: string; quantity?: number; remark?: string; createdAt?: string }>>({
+      url: "/api/erp/inventory/records",
+      silent: true
+    }),
+  adjustInventory: (payload: { productId: number; warehouseId: number; quantity: number; recordType: "IN" | "OUT"; remark?: string }) =>
+    request<unknown>({ url: "/api/erp/inventory/adjust", method: "POST", data: payload }),
 
   // AI
   askKnowledge: (question: string) =>
     request<MobileRagAnswer>({ url: "/api/ai/knowledge/ask", method: "POST", data: { question, topK: 3 } }),
+  exportTasks: () =>
+    request<Array<{ id: number; taskName: string; exportFormat: string; status: string; traceCode?: string; createdAt?: string }>>({
+      url: "/api/export/tasks",
+      silent: true
+    }),
+  submitExportTask: (payload: { taskName: string; sourceType: string; sourceCode: string; exportFormat: string; async?: boolean }) =>
+    request<{ traceCode?: string }>({ url: "/api/export/async", method: "POST", data: payload }),
 
   // Profile
   profile: () => request<MobileUser>({ url: "/api/iam/profile", silent: true }),
@@ -192,6 +207,8 @@ export const mobileApi = {
   mySessions: () => request<MobileSession[]>({ url: "/api/iam/profile/sessions", silent: true }),
   revokeSession: (sessionNo: string) =>
     request<void>({ url: `/api/iam/profile/sessions/${encodeURIComponent(sessionNo)}`, method: "DELETE" }),
+  revokeOtherSessions: () =>
+    request<void>({ url: "/api/iam/profile/sessions/others", method: "DELETE" }),
 
   // Dynamic & Industry
   dynamicMeta: (modelCode: string) =>
@@ -206,6 +223,10 @@ export const mobileApi = {
       data: { page: 1, size: 30 },
       silent: true
     }),
+  dynamicCreate: (modelCode: string, data: Record<string, string>) =>
+    request<unknown>({ url: `/api/dynamic/${modelCode}`, method: "POST", data }),
+  dynamicDelete: (modelCode: string, id: number) =>
+    request<void>({ url: `/api/dynamic/${modelCode}/${id}`, method: "DELETE" }),
   industryEntries: () =>
     request<MobileIndustryEntry[]>({ url: "/api/industry/workspace", params: { terminal: "mobile" }, silent: true })
 };
