@@ -318,11 +318,11 @@ html.dark[data-preset="navy"] {
 @keyframes sb-modal-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -48%) scale(0.975);
+    transform: translate3d(0, 6px, 0) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
