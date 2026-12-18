@@ -147,9 +147,9 @@ public class AgentStudioService {
                 .eq(AiAgentEntity::getTenantId, currentTenantId())
                 .eq(AiAgentEntity::getDeleted, 0));
         if (entity != null) {
-            entity.setDeleted(1);
             entity.setDeletedAt(LocalDateTime.now());
             mapper.updateById(entity);
+            mapper.deleteById(entity.getId());
         }
     }
 

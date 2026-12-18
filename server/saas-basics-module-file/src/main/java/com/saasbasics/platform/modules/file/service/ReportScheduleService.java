@@ -133,9 +133,9 @@ public class ReportScheduleService {
                 .eq(ReportScheduleEntity::getTenantId, currentTenantId())
                 .eq(ReportScheduleEntity::getDeleted, 0));
         if (entity != null) {
-            entity.setDeleted(1);
             entity.setDeletedAt(LocalDateTime.now());
             mapper.updateById(entity);
+            mapper.deleteById(entity.getId());
         }
     }
 

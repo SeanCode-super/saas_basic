@@ -221,9 +221,9 @@ public class KnowledgeRagService {
                 .eq(KnowledgeDocEntity::getDeleted, 0));
         if (doc == null) return;
 
-        doc.setDeleted(1);
         doc.setDeletedAt(LocalDateTime.now());
         docMapper.updateById(doc);
+        docMapper.deleteById(doc.getId());
 
         if (chunkMapper != null) {
             List<KnowledgeChunkEntity> chunks = chunkMapper.selectList(new LambdaQueryWrapper<KnowledgeChunkEntity>()
@@ -231,9 +231,9 @@ public class KnowledgeRagService {
                     .eq(KnowledgeChunkEntity::getDocId, docId)
                     .eq(KnowledgeChunkEntity::getDeleted, 0));
             for (KnowledgeChunkEntity c : chunks) {
-                c.setDeleted(1);
                 c.setDeletedAt(LocalDateTime.now());
                 chunkMapper.updateById(c);
+                chunkMapper.deleteById(c.getId());
             }
         }
         recalcKbCounters(tenantId, doc.getKbId());
