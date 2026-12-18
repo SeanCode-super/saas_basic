@@ -2,11 +2,12 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { Hammer, Pencil, Play, Plus, RefreshCw, RotateCcw, Square, Terminal, Trash2 } from "lucide-react";
+import { FileText, Hammer, Pencil, Play, Plus, RefreshCw, RotateCcw, Square, Terminal, Trash2, Upload } from "lucide-react";
 import {
   checkAppServicePort,
   deleteAppService,
   fetchAppArtifacts,
+  fetchAppBuildLogs,
   fetchAppBuildRecords,
   fetchAppRecentLogs,
   fetchAppServices,
@@ -16,6 +17,7 @@ import {
   startAppService,
   stopAppService,
   triggerAppBuild,
+  uploadAppArtifact,
   type AppServiceItem
 } from "@saas-basics/core-sdk/api/devops";
 import { extractApiErrorMessage } from "@saas-basics/core-sdk";
@@ -42,6 +44,8 @@ export default function AppServiceView() {
   const [deleting, setDeleting] = useState<AppServiceItem | null>(null);
   const [inspectSvc, setInspectSvc] = useState<AppServiceItem | null>(null);
   const [drawerTab, setDrawerTab] = useState<"logs" | "builds" | "artifacts">("logs");
+  const [selectedBuildId, setSelectedBuildId] = useState<number | null>(null);
+  const [uploadingArtifact, setUploadingArtifact] = useState(false);
 
   const [form, setForm] = useState<Partial<AppServiceItem>>({
     serviceCode: "",
@@ -70,6 +74,11 @@ export default function AppServiceView() {
     queryKey: ["devops", "artifacts", inspectSvc?.id ?? 0],
     queryFn: () => fetchAppArtifacts(inspectSvc!.id),
     enabled: Boolean(inspectSvc && drawerTab === "artifacts")
+  });
+  const buildLogsQ = useQuery({
+    queryKey: ["devops", "build-logs", selectedBuildId ?? 0],
+    queryFn: () => fetchAppBuildLogs(selectedBuildId!),
+    enabled: Boolean(selectedBuildId && drawerTab === "builds")
   });
 
   const saveMut = useMutation({
@@ -341,18 +350,62 @@ export default function AppServiceView() {
           {drawerTab === "builds" && (
             <div className="flex flex-col gap-2">
               {(buildsQ.data ?? []).map((b) => (
-                <div key={b.id} className="rounded-xl border border-line bg-surface-subtle p-3 text-xs">
-                  <div className="flex items-center justify-between">
+                <div key={b.id} className="rounded-xl border border-line bg-surface-subtle p-3 text-xs space-y-2">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="font-mono font-semibold text-fg">{b.buildNo}</span>
-                    <StatusBadge tone={b.status === "SUCCESS" ? "success" : "warning"}>{b.status}</StatusBadge>
+                    <div className="flex items-center gap-1.5">
+                      <StatusBadge tone={b.status === "SUCCESS" ? "success" : "warning"}>{b.status}</StatusBadge>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => setSelectedBuildId((cur) => (cur === b.id ? null : b.id))}
+                      >
+                        <FileText className="h-3 w-3" />
+                        {selectedBuildId === b.id ? "收起日志" : "构建日志"}
+                      </Button>
+                    </div>
                   </div>
-                  <div className="mt-1 text-[11px] text-fg-muted">{formatDateTime(b.startTime)} · {b.durationMs ?? 0}ms</div>
+                  <div className="text-[11px] text-fg-muted">{formatDateTime(b.startTime)} · {b.durationMs ?? 0}ms</div>
+                  {selectedBuildId === b.id && (
+                    <pre className="max-h-60 overflow-auto rounded-lg bg-slate-950 p-2.5 font-mono text-[11px] text-slate-200">
+                      {buildLogsQ.isLoading
+                        ? "加载构建日志中..."
+                        : (buildLogsQ.data ?? []).join("\n") || "暂无构建日志输出"}
+                    </pre>
+                  )}
                 </div>
               ))}
             </div>
           )}
           {drawerTab === "artifacts" && (
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2.5">
+              <div className="flex items-center justify-between rounded-xl border border-dashed border-line bg-surface-subtle/50 px-3 py-2 text-xs">
+                <span className="text-fg-secondary">支持上传本地构建产物（.jar / .zip / .tar.gz）并登记版本</span>
+                <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-brand px-2.5 py-1 text-xs font-medium text-white hover:opacity-90">
+                  <Upload className="h-3.5 w-3.5" />
+                  {uploadingArtifact ? "上传中..." : "上传制品包"}
+                  <input
+                    type="file"
+                    className="hidden"
+                    disabled={uploadingArtifact || !inspectSvc}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file || !inspectSvc) return;
+                      setUploadingArtifact(true);
+                      try {
+                        await uploadAppArtifact(inspectSvc.id, file, `手动上传 ${file.name}`);
+                        toast.success(`制品 ${file.name} 已上传归档`);
+                        void qc.invalidateQueries({ queryKey: ["devops", "artifacts", inspectSvc.id] });
+                      } catch (err) {
+                        toast.error(extractApiErrorMessage(err, "上传制品失败"));
+                      } finally {
+                        setUploadingArtifact(false);
+                        e.target.value = "";
+                      }
+                    }}
+                  />
+                </label>
+              </div>
               {(artifactsQ.data ?? []).map((a) => (
                 <div key={a.id} className="flex items-center justify-between rounded-xl border border-line bg-surface-subtle p-3 text-xs">
                   <div>

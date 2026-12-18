@@ -174,17 +174,23 @@ export function AppRouter() {
         <Route path="file/download-center" element={<DownloadCenterView />} />
         <Route path="export" element={<DownloadCenterView />} />
         <Route path="audit" element={<AuditView />} />
+        <Route path="audit/trail" element={<AuditView initialTab="trail" />} />
         <Route path="monitor" element={<ServerMonitorView />} />
         <Route path="server-monitor" element={<ServerMonitorView />} />
         <Route path="scheduler" element={<SchedulerView />} />
         <Route path="integration" element={<IntegrationView />} />
+        <Route path="integration/pay" element={<IntegrationView initialTab="pay" />} />
+        <Route path="integration/message" element={<IntegrationView initialTab="message" />} />
+        <Route path="integration/callbacks" element={<IntegrationView initialTab="callback" />} />
         <Route path="codegen" element={<CodegenView />} />
+        <Route path="codegen/ai-builder" element={<CodegenView initialTab="ai-builder" />} />
         <Route path="devops" element={<AppServiceView />} />
         <Route path="crm" element={<CrmView />} />
         <Route path="crm/*" element={<CrmView />} />
         <Route path="erp" element={<ErpView />} />
         <Route path="erp/*" element={<ErpView />} />
         <Route path="dynamic/:modelCode" element={<DynamicDataView />} />
+        <Route path="print" element={<PrintCenterView />} />
         <Route path="report/print" element={<PrintCenterView />} />
         <Route path="print-center" element={<PrintCenterView />} />
         <Route path="industry" element={<IndustryDirectory />} />
