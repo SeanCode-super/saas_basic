@@ -2,6 +2,7 @@ import { request } from "./request";
 
 export interface MobileUser {
   id: number;
+  userId?: number;
   tenantId: number;
   tenantCode: string;
   tenantName?: string;
@@ -9,19 +10,25 @@ export interface MobileUser {
   nickname: string;
   mobile?: string;
   email?: string;
+  avatarUrl?: string;
   userType?: string;
+  roleIds?: number[];
   roles?: string[];
   permissions?: string[];
+  featureFlags?: string[];
 }
 
 export interface MobileWorkflowTask {
   id: number;
   taskId?: number;
   instanceId?: number;
+  instanceNo?: string;
+  instanceTitle?: string;
   title?: string;
   processTitle?: string;
   nodeName?: string;
   applicantName?: string;
+  initiatorName?: string;
   status?: string;
   createdAt?: string;
 }
@@ -165,7 +172,7 @@ export const mobileApi = {
 
   // Notify
   notifications: () => request<MobileNotification[]>({ url: "/api/system/notify/my-messages", silent: true }),
-  unreadCount: () => request<{ count: number }>({ url: "/api/system/notify/unread-count", silent: true }),
+  unreadCount: () => request<{ count?: number; unreadCount?: number }>({ url: "/api/system/notify/unread-count", silent: true }),
   markRead: (id: number) => request<void>({ url: `/api/system/notify/read/${id}`, method: "PUT" }),
   markAllRead: () => request<void>({ url: "/api/system/notify/read-all", method: "PUT" }),
 

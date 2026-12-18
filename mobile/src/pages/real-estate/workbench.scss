@@ -1,0 +1,284 @@
+.re-wb-page {
+  .re-wb-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    gap: 8px;
+  }
+
+  .re-wb-title {
+    font-size: 20px;
+    font-weight: 700;
+    display: block;
+    color: #0f172a;
+  }
+
+  .re-wb-date {
+    font-size: 13px;
+    color: #64748b;
+  }
+
+  .re-date-pills {
+    display: flex;
+    gap: 6px;
+  }
+
+  .re-pill-btn {
+    font-size: 14px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 8px;
+    background: #e2e8f0;
+    color: #334155;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+
+    &.active {
+      background: #1d4ed8;
+      color: #fff;
+    }
+  }
+
+  .re-quick-bar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .re-wb-tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .re-tab {
+    flex: 1;
+    font-size: 14px;
+    min-height: 44px;
+    border-radius: 8px;
+    background: #e2e8f0;
+    color: #334155;
+    margin: 0;
+
+    &.active {
+      background: #2563eb;
+      color: #ffffff;
+    }
+  }
+
+  .re-banner {
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .re-banner-warn {
+    background: #fffbeb;
+    border-left: 4px solid #f59e0b;
+  }
+
+  .re-banner-err {
+    background: #fef2f2;
+    border-left: 4px solid #dc2626;
+  }
+
+  .re-mini-btn {
+    min-height: 36px;
+    font-size: 13px;
+    padding: 0 12px;
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    margin: 0;
+  }
+
+  .re-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 10px;
+  }
+
+  .re-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+
+  .re-time-badge {
+    font-size: 14px;
+    font-weight: 700;
+    color: #1d4ed8;
+  }
+
+  .re-status-badge {
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #eff6ff;
+    color: #1d4ed8;
+  }
+
+  .re-card-title {
+    font-size: 16px;
+    font-weight: 600;
+    display: block;
+    color: #0f172a;
+  }
+
+  .re-meta {
+    font-size: 13px;
+    color: #64748b;
+    display: block;
+    margin: 4px 0 10px;
+  }
+
+  .re-row-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .re-btn {
+    flex: 1;
+    font-size: 15px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+  }
+
+  .re-btn-primary {
+    background: #2563eb;
+    color: #ffffff;
+  }
+
+  .re-btn-secondary {
+    background: #f1f5f9;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+  }
+
+  .re-btn-warn {
+    background: #f59e0b;
+    color: #ffffff;
+  }
+
+  .re-picker-box {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    font-size: 15px;
+    background: #fff;
+  }
+
+  .re-input,
+  .re-textarea {
+    width: 100%;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 10px;
+    margin-bottom: 10px;
+    font-size: 16px;
+    box-sizing: border-box;
+    background: #fff;
+  }
+
+  .re-input {
+    height: 44px;
+    padding: 0 12px;
+  }
+
+  .re-draft-box {
+    margin-top: 12px;
+    border-top: 1px solid #e2e8f0;
+    padding-top: 10px;
+  }
+
+  .re-empty-box {
+    text-align: center;
+    padding: 24px 14px;
+  }
+
+  .re-empty {
+    text-align: center;
+    color: #94a3b8;
+    padding: 28px 0;
+    font-size: 15px;
+  }
+
+  .re-notif-row {
+    border-top: 1px dashed #e2e8f0;
+    padding-top: 6px;
+    margin-top: 6px;
+  }
+
+  .re-sheet-mask {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    display: flex;
+    align-items: flex-end;
+    z-index: 999;
+  }
+
+  .re-sheet-body {
+    width: 100%;
+    background: #fff;
+    border-radius: 16px 16px 0 0;
+    padding: 18px 16px 24px;
+    max-height: 85vh;
+    overflow-y: auto;
+  }
+
+  .plan-time-modes,
+  .plan-time-modes label,
+  .plan-end-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .plan-time-modes {
+    margin-bottom: 8px;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+
+  .plan-time-modes label,
+  .clear-plan-end {
+    min-height: 44px;
+    font-size: 15px;
+  }
+
+  .plan-end-row picker {
+    flex: 1;
+  }
+
+  .clear-plan-end {
+    margin: 0 0 10px;
+    padding: 0 12px;
+    line-height: 44px;
+    color: #355885;
+    background: #f1f5f9;
+  }
+
+  .plan-time-error {
+    display: block;
+    margin: 0 0 10px;
+    color: #a02a23;
+  }
+}

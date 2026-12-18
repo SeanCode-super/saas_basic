@@ -1,0 +1,333 @@
+/* ReHomeMetrics */
+.estate-metrics {
+  margin: 0 0 16px;
+}
+
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.metric {
+  width: 100%;
+  min-height: 87px;
+  padding: 13px 15px;
+  margin: 0;
+  text-align: left;
+  border-radius: var(--ios-radius-md);
+  border: 1px solid var(--metric-border);
+  background: var(--metric-bg);
+  color: var(--metric-ink);
+  line-height: 1.3;
+  box-shadow: var(--ios-glass-shadow-sm);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.metric-blue {
+  --metric-bg: #edf5ff;
+  --metric-border: #cbdff7;
+  --metric-ink: #28548c;
+}
+
+.metric-indigo {
+  --metric-bg: #f0f1ff;
+  --metric-border: #d8dafa;
+  --metric-ink: #4b5189;
+}
+
+.metric-amber {
+  --metric-bg: #fcf6e9;
+  --metric-border: #eee1c4;
+  --metric-ink: #805d20;
+}
+
+.metric-emerald {
+  --metric-bg: #eaf6f2;
+  --metric-border: #cbe7dd;
+  --metric-ink: #2f6956;
+}
+
+.metric-heading,
+.metric-total {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.metric-heading {
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.metric-total {
+  margin-top: 7px;
+  align-items: baseline;
+  color: var(--ios-text-primary);
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.metric-unit {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ios-text-secondary);
+}
+
+.metric-placeholder {
+  display: block;
+  width: 32px;
+  height: 24px;
+  border-radius: 5px;
+  background: var(--metric-border);
+}
+
+.metric-retry {
+  margin: 4px 0 0;
+  min-height: 38px;
+  line-height: 1.5;
+  background: transparent;
+  font-size: 13px;
+  color: var(--ios-primary);
+}
+
+/* ReBusinessDirectory */
+.directory-search,
+.domain-toggle,
+.domain-page,
+.clear-search {
+  display: flex;
+  align-items: center;
+}
+
+.directory-search {
+  gap: 8px;
+  padding: 0 12px;
+  margin: 0 0 6px;
+  border: 1px solid var(--ios-glass-border-subtle);
+  border-radius: var(--ios-radius-sm);
+  background: #f3f6fa;
+  color: var(--ios-text-secondary);
+  box-sizing: border-box;
+}
+
+.search-input {
+  height: 44px;
+  min-width: 0;
+  flex: 1;
+  font-size: 15px;
+  color: #0f172a;
+}
+
+.clear-search {
+  margin: 0;
+  padding: 0 7px;
+  min-height: 40px;
+  background: transparent;
+}
+
+.domain-toggle,
+.domain-page {
+  margin: 0;
+  width: 100%;
+  min-height: 49px;
+  line-height: 1.45;
+  text-align: left;
+  background: transparent;
+  justify-content: space-between;
+  color: var(--ios-text-primary);
+  box-sizing: border-box;
+}
+
+.domain-toggle {
+  padding: 6px 2px;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 0;
+  border-bottom: 1px solid #e8edf3;
+}
+
+.domain-toggle .app-icon {
+  color: var(--ios-primary);
+}
+
+.domain-count {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ios-text-secondary);
+}
+
+.domain-arrow {
+  display: flex;
+  color: #62738c;
+  transition: transform 0.16s ease;
+}
+
+.domain-arrow.opened {
+  transform: rotate(90deg);
+}
+
+.domain-items {
+  padding: 3px 8px 5px 26px;
+  background: #f5f8fc;
+  border-radius: var(--ios-radius-sm);
+}
+
+.domain-page {
+  padding: 6px;
+  font-size: 14px;
+  gap: 8px;
+}
+
+.directory-empty {
+  display: block;
+  padding: 22px 4px;
+  text-align: center;
+  color: var(--ios-text-secondary);
+  font-size: 14px;
+}
+
+/* EstateHomeTasks */
+.home-tasks {
+  padding: 16px;
+  margin-bottom: 16px;
+  border-radius: var(--ios-radius-lg);
+  background: var(--ios-glass-bg);
+  border: 1px solid var(--ios-glass-border);
+  box-shadow: var(--ios-glass-shadow);
+  box-sizing: border-box;
+}
+
+.tasks-title {
+  display: block;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--ios-text-primary);
+  margin-bottom: 8px;
+}
+
+.home-task-retry {
+  background: transparent;
+  color: var(--ios-primary);
+  font-size: 13px;
+  margin: 0 0 6px;
+  padding: 4px 0;
+  text-align: left;
+}
+
+.home-task {
+  background: transparent;
+  border-bottom: 1px solid var(--ios-glass-border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin: 4px 0;
+  padding: 6px 2px;
+  text-align: left;
+  font-size: 14px;
+  color: var(--ios-text-primary);
+  box-sizing: border-box;
+}
+
+/* ReAccessNotice */
+.access-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px 20px;
+  color: #293b4a;
+  line-height: 1.6;
+}
+
+.access-pending .pending-bar {
+  height: 16px;
+  width: 68%;
+  margin: 10px 0;
+  background: #e6ebf3;
+  border-radius: 4px;
+}
+
+.access-pending .pending-bar.first {
+  height: 28px;
+  width: 40%;
+}
+
+.access-notice .heading {
+  font-size: 21px;
+  font-weight: 650;
+}
+
+.access-notice button {
+  margin: 0;
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.access-notice .company-code {
+  padding: 0 12px;
+  min-height: 44px;
+  background: #fff;
+  border: 1px solid #9aa8b2;
+  border-radius: 6px;
+}
+
+.access-notice .company-err-text {
+  color: #dc2626;
+  font-size: 13px;
+}
+
+/* ReMobileNav */
+.estate-navbar {
+  display: grid;
+  grid-template-columns: minmax(60px, 1fr) minmax(0, 2fr) minmax(60px, 1fr);
+  align-items: center;
+  gap: 6px;
+  height: auto;
+  min-height: 48px;
+  margin-bottom: 12px;
+}
+
+.estate-navbar .ios-nav-title {
+  text-align: center;
+  font-size: 16px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.estate-navbar button {
+  margin: 0;
+  line-height: 1.4;
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.estate-navbar .estate-back {
+  justify-self: start;
+  min-height: 36px;
+  height: auto;
+  padding: 4px 10px 4px 6px;
+  color: var(--ios-text-primary);
+  border-radius: var(--ios-radius-full);
+}
+
+.estate-navbar .estate-all {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  justify-self: end;
+  padding: 0 3px;
+  min-height: 42px;
+  color: var(--ios-primary-dark);
+  background: transparent;
+}

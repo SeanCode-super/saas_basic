@@ -46,6 +46,9 @@ importers:
       '@tarojs/taro':
         specifier: 4.3.3
         version: 4.3.3(@tarojs/components@4.3.3(@tarojs/helper@4.3.3)(@types/react@18.3.33)(postcss@8.5.35)(rollup@3.30.0))(@tarojs/helper@4.3.3)(@tarojs/shared@4.3.3)(@types/react@18.3.33)(postcss@8.5.35)(rollup@3.30.0)
+      leaflet:
+        specifier: ^1.9.4
+        version: 1.9.4
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -68,6 +71,12 @@ importers:
       '@tarojs/vite-runner':
         specifier: 4.3.3
         version: 4.3.3(@tarojs/runtime@4.3.3)(@types/babel__core@7.20.5)(jiti@2.7.0)(postcss@8.5.35)(rollup@3.30.0)(terser@5.51.4)(typescript@5.9.3)(vite@4.5.14(@types/node@22.20.8)(lightningcss@1.33.0)(sass@1.109.0)(terser@5.51.4))
+      '@types/geojson':
+        specifier: ^7946.0.16
+        version: 7946.0.16
+      '@types/leaflet':
+        specifier: ^1.9.16
+        version: 1.9.23
       '@types/node':
         specifier: ^22.13.4
         version: 22.20.8

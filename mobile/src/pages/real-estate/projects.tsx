@@ -1,119 +1,2104 @@
-import { useCallback, useEffect, useState } from "react";
-import { Image, Text, View } from "@tarojs/components";
-import { useDidShow } from "@tarojs/taro";
-import { MobileHeader } from "@/components/MobileHeader";
-import { reMobileApi, type ReMobileFloorPlan, type ReMobileProject, type ReMobileUnit } from "@/services/real-estate";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Taro, { useDidHide, useLoad } from "@tarojs/taro";
+import {
+  Button,
+  Input,
+  Label,
+  Picker,
+  Radio,
+  RadioGroup,
+  ScrollView,
+  Switch,
+  Text,
+  Textarea,
+  View
+} from "@tarojs/components";
+import ReAccessNotice from "@/components/real-estate/ReAccessNotice";
+import ReCityProjectMap from "@/components/real-estate/ReCityProjectMap";
+import ReLocationMap from "@/components/real-estate/ReLocationMap";
+import ReMobileFloorPlans from "@/components/real-estate/ReMobileFloorPlans";
+import ReMobileModel from "@/components/real-estate/ReMobileModel";
+import ReMobileModelEditor from "@/components/real-estate/ReMobileModelEditor";
+import ReMobileNav from "@/components/real-estate/ReMobileNav";
+import ReMobileProjectDossier from "@/components/real-estate/ReMobileProjectDossier";
+import ReMobileQuoteSheet from "@/components/real-estate/ReMobileQuoteSheet";
+import ReProjectLedgerEntry from "@/components/real-estate/ReProjectLedgerEntry";
+import {
+  apiCreateOrUpdateReProject,
+  apiCreateReShareGrant,
+  apiDisplayCoordinate,
+  apiGetReProject,
+  apiListRealEstateOpportunities,
+  apiListReProjects,
+  apiListReProjectUnits,
+  apiMatchReAiUnits,
+  apiRequestReUnitHold,
+  apiReverseReGeocode,
+  apiSearchReCommunities,
+  apiTriggerReAutoRecommend
+} from "@/services/real-estate";
+import { request } from "@/services/request";
+import { operationId } from "@/utils/operation-id";
+import {
+  isCityMapEntry,
+  mapReturnQuery,
+  mapRouteText,
+  readMapReturn,
+  type MapReturnState
+} from "@/utils/re-city-map";
+import { estateAccessDenied, estateViewScope, hasReAction, mobileWorkUrl } from "@/utils/re-navigation";
+import {
+  isOfflineNetworkError,
+  loadReOfflineSnapshot,
+  resolveActiveReUserIdentity,
+  saveOfflineRoomList
+} from "@/utils/re-offline-cache";
+import { useEstatePageAccess } from "@/utils/re-page-access";
+import {
+  applyCommunity,
+  clearPickForChangedCity,
+  createPlaceSearch,
+  emptyPlaceSearch,
+  mapPoint,
+  type MapPoint,
+  type PickedLocation,
+  type Place
+} from "@/utils/re-project-location";
+import { formatField } from "@/utils/re-queues";
+import { cityViewportCenter } from "../../../../shared/real-estate/city-viewports";
+import { DEFAULT_MAP_ZOOM, DEFAULT_PROJECT_CITY } from "../../../../shared/real-estate/map-location";
+import {
+  emptyDossier,
+  inventoryStamp,
+  roomDossierRows,
+  roomVerificationChoices,
+  saleableRoom,
+  type OpeningRoom,
+  type ProjectContact,
+  type ProjectInventory,
+  type Sandtable,
+  type UnitEffectiveInfo
+} from "../../../../shared/real-estate/project";
+import "./projects.scss";
 
-export default function ReProjectsPage() {
-  const [projects, setProjects] = useState<ReMobileProject[]>([]);
-  const [activeId, setActiveId] = useState<number>(0);
-  const [subTab, setSubTab] = useState<"fp" | "units">("fp");
-  const [floorPlans, setFloorPlans] = useState<ReMobileFloorPlan[]>([]);
-  const [units, setUnits] = useState<ReMobileUnit[]>([]);
+const OSM_CREDIT = "https://www.openstreetmap.org/copyright";
 
-  const loadProjects = useCallback(async () => {
-    const list = await reMobileApi.projects().catch(() => []);
-    setProjects(list || []);
-    if (list && list.length > 0 && !activeId) {
-      setActiveId(list[0].id);
-    }
-  }, [activeId]);
+const DETAIL_MODES = [
+  { key: "list", label: "项目资料" },
+  { key: "inventory", label: "楼栋房号" },
+  { key: "materials", label: "3D 沙盘" },
+  { key: "nearby", label: "周边配套" }
+];
 
-  useDidShow(() => {
-    void loadProjects();
-  });
+const PROJECT_STAGES: Record<string, string> = {
+  PRE_SALE: "待售",
+  ON_SALE: "在售",
+  PAUSED: "停售",
+  SOLD_OUT: "售罄"
+};
+
+const OTHER_FIELDS: Array<{ key: keyof OtherFieldsState; label: string }> = [
+  { key: "filingContactName", label: "报备人" },
+  { key: "filingContactPhone", label: "报备人联系方式" },
+  { key: "registeredName", label: "备案名称" },
+  { key: "developerName", label: "开发商" },
+  { key: "agencyName", label: "代理单位" },
+  { key: "propertyCompany", label: "物业公司" },
+  { key: "businessHours", label: "接待时间" },
+  { key: "receivingLegalEntity", label: "收款主体" }
+];
+
+interface OtherFieldsState {
+  filingContactName: string;
+  filingContactPhone: string;
+  registeredName: string;
+  developerName: string;
+  agencyName: string;
+  propertyCompany: string;
+  businessHours: string;
+  receivingLegalEntity: string;
+}
+
+const EMPTY_OTHER: OtherFieldsState = {
+  filingContactName: "",
+  filingContactPhone: "",
+  registeredName: "",
+  developerName: "",
+  agencyName: "",
+  propertyCompany: "",
+  businessHours: "",
+  receivingLegalEntity: ""
+};
+
+interface NewProjState {
+  saleMode: string;
+  saleStatus: string;
+  projectCode: string;
+  projectName: string;
+  city: string;
+  district: string;
+  address: string;
+  salesOfficeAddress: string;
+  longitude?: number;
+  latitude?: number;
+  coordSystem: string;
+}
+
+function makeEmptyProj(initialCity?: string): NewProjState {
+  return {
+    saleMode: "SELF_MANAGED",
+    saleStatus: "ON_SALE",
+    projectCode: `PRJ-${operationId().slice(0, 12).toUpperCase()}`,
+    projectName: "",
+    city: initialCity && initialCity.trim() ? initialCity : DEFAULT_PROJECT_CITY,
+    district: "",
+    address: "",
+    salesOfficeAddress: "",
+    longitude: undefined,
+    latitude: undefined,
+    coordSystem: "GCJ02"
+  };
+}
+
+function osmSource(url?: string | null) {
+  return !!url && /^https:\/\/www\.openstreetmap\.org\/(node|way|relation)\/\d+\/?$/.test(url);
+}
+
+function formatExactMoney(yuan?: number | null): string {
+  if (yuan == null || !Number.isFinite(Number(yuan))) return "待核实";
+  const num = Number(yuan);
+  const [whole, fraction] = num.toFixed(2).split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const exact = fraction === "00" ? grouped : `${grouped}.${fraction}`;
+  if (Math.abs(num) >= 10000) {
+    const wan = Number((num / 10000).toFixed(2));
+    return `¥${exact}（${wan} 万元）`;
+  }
+  return `¥${exact}`;
+}
+
+function shareOrigin(): string {
+  let origin = String(process.env.TARO_APP_PUBLIC_CONSOLE_ORIGIN || "").replace(/\/+$/, "");
+  if (process.env.TARO_ENV === "h5" && typeof window !== "undefined" && !origin) {
+    origin =
+      process.env.NODE_ENV === "development"
+        ? `${window.location.protocol}//${window.location.hostname}:9529`
+        : window.location.origin;
+  }
+  return origin;
+}
+
+function readInitialParams(): Record<string, string | undefined> {
+  try {
+    return (Taro.getCurrentInstance()?.router?.params || {}) as Record<string, string | undefined>;
+  } catch {
+    return {};
+  }
+}
+
+export default function RealEstateProjectsPage() {
+  const initP = useMemo(() => readInitialParams(), []);
+  const initMapEntry = isCityMapEntry(initP);
+  const initLeaf = initMapEntry ? "list" : String(initP?.page || "list");
+  const initRouteProject =
+    Number(initP?.recordId) > 0 && initP?.domain === "projects" ? Number(initP.recordId) : undefined;
+  const initLinkedRoom =
+    initLeaf === "inventory" && Number.isSafeInteger(Number(initP?.unitId)) && Number(initP?.unitId) > 0
+      ? Number(initP?.unitId)
+      : undefined;
+
+  const [projects, setProjects] = useState<any[]>([]);
+  const [snapshotOnly, setSnapshotOnly] = useState(false);
+  const [snapshotAt, setSnapshotAt] = useState("");
+  const [archiveView, setArchiveView] = useState(initP?.view === "archive");
+  const [legacyMap, setLegacyMap] = useState(initP?.page === "map");
+  const [mapEntry, setMapEntry] = useState(initMapEntry);
+  const [mapVisible, setMapVisible] = useState(false);
+  const [fromCityMap, setFromCityMap] = useState(initP?.fromMap === "1");
+  const [mapContext, setMapContext] = useState<MapReturnState>(() => readMapReturn(initP, false));
+  const [routeIntent, setRouteIntent] = useState(String(initP?.intent || ""));
+  const [selectedProjectId, setSelectedProjectId] = useState<number | undefined>(undefined);
+  const [units, setUnits] = useState<any[]>([]);
+  const [roomSearch, setRoomSearch] = useState("");
+  const [roomLimit, setRoomLimit] = useState(50);
+  const [syncIssue, setSyncIssue] = useState("");
+  const [loadIssue, setLoadIssue] = useState("");
+  const [dataIssue, setDataIssue] = useState("");
+  const [projectListReady, setProjectListReady] = useState(false);
+  const [inspectedRoomId, setInspectedRoomId] = useState<number | undefined>(undefined);
+  const [roomDetails, setRoomDetails] = useState<UnitEffectiveInfo | undefined>(undefined);
+  const [roomDetailsIssue, setRoomDetailsIssue] = useState("");
+  const [quoteSheetVisible, setQuoteSheetVisible] = useState(false);
+  const [quoteSheetUnit, setQuoteSheetUnit] = useState<any>(null);
+
+  const [verificationRoom, setVerificationRoom] = useState<
+    { id: number; projectId: number; version: number; unitStatus: string } | undefined
+  >(undefined);
+  const [verificationEvidence, setVerificationEvidence] = useState("");
+  const [verificationStatus, setVerificationStatus] = useState("");
+  const [verifying, setVerifying] = useState(false);
+
+  const [aiResult, setAiResult] = useState<any>(null);
+  const [autoRecQuestions, setAutoRecQuestions] = useState<string[]>([]);
+  const [shareToken, setShareToken] = useState("");
+  const [shareId, setShareId] = useState<number | undefined>(undefined);
+  const [selectedRoomIds, setSelectedRoomIds] = useState<number[]>([]);
+  const [recipientLast4, setRecipientLast4] = useState("");
+  const [matchBusy, setMatchBusy] = useState(false);
+  const [defaultOppId, setDefaultOppId] = useState<number | undefined>(undefined);
+  const [opportunities, setOpportunities] = useState<any[]>([]);
+
+  const [showCreateSheet, setShowCreateSheet] = useState(false);
+  const [editing, setEditing] = useState<any>(undefined);
+  const [projectLeaf, setProjectLeaf] = useState(initLeaf);
+  const [projectSearch, setProjectSearch] = useState("");
+  const [moreProjects, setMoreProjects] = useState(false);
+
+  const [communityKeyword, setCommunityKeyword] = useState("");
+  const [placeSearch, setPlaceSearch] = useState(emptyPlaceSearch);
+  const [locationNotice, setLocationNotice] = useState("");
+  const [mapPreparing, setMapPreparing] = useState(false);
+  const [pickerStart, setPickerStart] = useState<MapPoint | null>(null);
+  const [pendingPoint, setPendingPoint] = useState<MapPoint | null>(null);
+  const [pickerZoom, setPickerZoom] = useState(DEFAULT_MAP_ZOOM);
+  const [newProj, setNewProj] = useState<NewProjState>(() => makeEmptyProj(DEFAULT_PROJECT_CITY));
+  const [draftDossier, setDraftDossier] = useState(emptyDossier);
+  const [draftModel, setDraftModel] = useState<Sandtable | null>(null);
+  const [draftRooms, setDraftRooms] = useState<OpeningRoom[]>([]);
+  const [draftContacts, setDraftContacts] = useState<ProjectContact[]>([]);
+  const [other, setOther] = useState<OtherFieldsState>(EMPTY_OTHER);
+  const [savingProject, setSavingProject] = useState(false);
+
+  const [onlySale, setOnlySale] = useState(initLeaf === "inventory" && initP?.saleable === "1");
+  const [building, setBuilding] = useState(initLeaf === "inventory" ? mapRouteText(initP?.building, false) : "");
+  const [routeProject, setRouteProject] = useState<number | undefined>(initRouteProject);
+  const [linkedRoom, setLinkedRoom] = useState<number | undefined>(initLinkedRoom);
+  const [linkedRoomIssue, setLinkedRoomIssue] = useState("");
+
+  const projectsRef = useRef(projects);
+  const selectedProjectIdRef = useRef(selectedProjectId);
+  const fromCityMapRef = useRef(fromCityMap);
+  const archiveViewRef = useRef(archiveView);
+  const routeProjectRef = useRef(routeProject);
+  const linkedRoomRef = useRef(linkedRoom);
+  const routeIntentRef = useRef(routeIntent);
+  const projectLeafRef = useRef(projectLeaf);
+  const mapEntryRef = useRef(mapEntry);
+  const legacyMapRef = useRef(legacyMap);
+  const mapContextRef = useRef(mapContext);
+  const showCreateSheetRef = useRef(showCreateSheet);
+  const snapshotOnlyRef = useRef(snapshotOnly);
+  const newProjRef = useRef(newProj);
+  const estateAccessRef = useRef<string>("checking");
+
+  projectsRef.current = projects;
+  selectedProjectIdRef.current = selectedProjectId;
+  fromCityMapRef.current = fromCityMap;
+  archiveViewRef.current = archiveView;
+  routeProjectRef.current = routeProject;
+  linkedRoomRef.current = linkedRoom;
+  routeIntentRef.current = routeIntent;
+  projectLeafRef.current = projectLeaf;
+  mapEntryRef.current = mapEntry;
+  legacyMapRef.current = legacyMap;
+  mapContextRef.current = mapContext;
+  showCreateSheetRef.current = showCreateSheet;
+  snapshotOnlyRef.current = snapshotOnly;
+  newProjRef.current = newProj;
+
+  const listGenerationRef = useRef(0);
+  const supplementaryGenerationRef = useRef(0);
+  const roomSeqRef = useRef(0);
+  const roomReadRef = useRef(0);
+  const matchGenerationRef = useRef(0);
+  const draftGenerationRef = useRef(0);
+  const locationGenerationRef = useRef(0);
+  const pickedLocationRef = useRef<PickedLocation | undefined>(undefined);
+  const focusedOpenedForRef = useRef<number | undefined>(undefined);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pageVisibleRef = useRef(false);
+  const refreshingRef = useRef(false);
+  const lastProjectScopeRef = useRef("");
+
+  const communityLookup = useMemo(
+    () => createPlaceSearch(apiSearchReCommunities, (s) => setPlaceSearch(s)),
+    []
+  );
+
+  const detailView = fromCityMap && !archiveView && !!routeProject;
+  const matchMode = ["recommendations", "shares"].includes(projectLeaf);
+  const mobileModes = useMemo(
+    () => [
+      { key: "list", label: "楼盘资料" },
+      { key: "inventory", label: "查房号" },
+      { key: "nearby", label: "地图周边" },
+      { key: "materials", label: "三维沙盘" },
+      ...(hasReAction("ai") ? [{ key: "recommendations", label: "智能选房" }] : [])
+    ],
+    []
+  );
+  const detailTitle = useMemo(
+    () => DETAIL_MODES.find((s) => s.key === projectLeaf)?.label || "项目资料",
+    [projectLeaf]
+  );
+  const hasOsmResults = useMemo(
+    () => placeSearch.items.some((p) => p.source?.startsWith("OSM")),
+    [placeSearch.items]
+  );
+  const activeProject = useMemo(
+    () => projects.find((p) => p.id === selectedProjectId),
+    [projects, selectedProjectId]
+  );
+  const availableRooms = useMemo(
+    () => units.filter((u) => saleableRoom(u, activeProject)),
+    [units, activeProject]
+  );
+  const displayedRooms = useMemo(
+    () =>
+      (onlySale ? availableRooms : units).filter(
+        (u) =>
+          (!building || u.buildingCode === building) &&
+          (!roomSearch.trim() ||
+            [u.unitLabel, u.roomNo, u.layoutText, u.buildingCode].some((v) => v?.includes(roomSearch.trim()))) &&
+          (projectLeaf !== "checks" ||
+            u.externalConflictFlag ||
+            (u.unitStatus === "AVAILABLE" && !saleableRoom(u, activeProject)))
+      ),
+    [onlySale, availableRooms, units, building, roomSearch, projectLeaf, activeProject]
+  );
+  const opportunityLabels = useMemo(
+    () => opportunities.map((o) => `${o.opportunityCode} · ${o.title}`),
+    [opportunities]
+  );
+  const selectedOpportunityLabel = useMemo(() => {
+    const o = opportunities.find((x) => x.id === defaultOppId);
+    return o ? `${o.opportunityCode} · ${o.title}` : "";
+  }, [opportunities, defaultOppId]);
 
   useEffect(() => {
-    if (!activeId) return;
-    void Promise.all([
-      reMobileApi.floorPlans(activeId).catch(() => []),
-      reMobileApi.units(activeId).catch(() => [])
-    ]).then(([fps, us]) => {
-      setFloorPlans(fps || []);
-      setUnits(us || []);
-    });
-  }, [activeId]);
+    setRoomLimit(50);
+  }, [roomSearch, selectedProjectId]);
 
-  const fallbackImg = (fp: ReMobileFloorPlan) => {
-    if (fp.imageUrl) {
-      if (fp.imageUrl.startsWith("/floor-plans/")) {
-        return `/static${fp.imageUrl}`;
+  useEffect(() => {
+    matchGenerationRef.current++;
+    setAiResult(null);
+    setMatchBusy(false);
+    setSelectedRoomIds([]);
+    setShareToken("");
+    setShareId(undefined);
+    setRecipientLast4("");
+    setAutoRecQuestions([]);
+  }, [defaultOppId, selectedProjectId]);
+
+  const showOfflineRooms = useCallback((id?: number) => {
+    if (linkedRoomRef.current && (!id || id === routeProjectRef.current)) return false;
+    const who = resolveActiveReUserIdentity();
+    if (!who) return false;
+    const snapshot = loadReOfflineSnapshot(who.tenantId, who.userId);
+    if (!snapshot?.projects?.length) return false;
+    const selected = id || routeProjectRef.current || snapshot.projects[0].id;
+    const found = snapshot.projects.some((p) => p.id === selected);
+    if (!found) return false;
+    setProjects(snapshot.projects);
+    selectedProjectIdRef.current = selected;
+    setSelectedProjectId(selected);
+    setUnits(snapshot.units.filter((r: any) => r.projectId === selected));
+    setSnapshotOnly(true);
+    setSnapshotAt((snapshot.projectSavedAt?.[String(selected)] || snapshot.savedAt).slice(0, 16).replace("T", " "));
+    return true;
+  }, []);
+
+  const readRoom = useCallback(
+    async (unit: { id: number; projectId: number; phaseCode?: string; buildingCode: string; unitLabel: string }) => {
+      const generation = ++roomReadRef.current;
+      let opening = false;
+      setInspectedRoomId((prev) => {
+        if (prev === unit.id) {
+          opening = false;
+          return undefined;
+        }
+        opening = true;
+        return unit.id;
+      });
+      setRoomDetails(undefined);
+      setRoomDetailsIssue("");
+      if (!opening) return;
+      try {
+        const details = await request<UnitEffectiveInfo>({
+          url: "/api/real-estate/projects/" + unit.projectId + "/effective-info",
+          params: {
+            phaseCode: unit.phaseCode,
+            buildingCode: unit.buildingCode,
+            unitLabel: unit.unitLabel
+          }
+        });
+        if (generation === roomReadRef.current) setRoomDetails(details);
+      } catch (error: any) {
+        if (generation === roomReadRef.current) setRoomDetailsIssue(error?.message || "交付资料读取失败");
       }
-      return fp.imageUrl;
+    },
+    []
+  );
+
+  const selectProject = useCallback(
+    async (projectId: number) => {
+      const round = ++roomSeqRef.current;
+      if (selectedProjectIdRef.current !== projectId) {
+        setUnits([]);
+        if (selectedProjectIdRef.current) setBuilding("");
+      }
+      selectedProjectIdRef.current = projectId;
+      setSelectedProjectId(projectId);
+      const who = resolveActiveReUserIdentity();
+      try {
+        const target = projectId === routeProjectRef.current ? linkedRoomRef.current : undefined;
+        const result = await apiListReProjectUnits(projectId, target);
+        if (round !== roomSeqRef.current) return;
+        const safeUnits = result || [];
+        setUnits(safeUnits);
+        setSnapshotOnly(false);
+        if (target) {
+          const row = safeUnits.find((u: any) => u.id === target && u.projectId === projectId);
+          setLinkedRoomIssue(row ? "" : "这条提醒关联的房号已无法查看");
+          if (row && focusedOpenedForRef.current !== target) {
+            focusedOpenedForRef.current = target;
+            void readRoom(row);
+          }
+          return;
+        }
+        const now = resolveActiveReUserIdentity();
+        const project = projectsRef.current.find((p) => p.id === projectId);
+        if (project && who && now?.userId === who.userId && now.tenantId === who.tenantId) {
+          await saveOfflineRoomList(who.tenantId, who.userId, project, safeUnits);
+        }
+      } catch (error) {
+        if (round === roomSeqRef.current && isOfflineNetworkError(error) && showOfflineRooms(projectId)) return;
+        throw error;
+      }
+    },
+    [readRoom, showOfflineRooms]
+  );
+
+  const cancelMapPoint = useCallback(() => {
+    ++locationGenerationRef.current;
+    setMapPreparing(false);
+    setPickerStart(null);
+    setPendingPoint(null);
+  }, []);
+
+  const resetDraftLocation = useCallback(() => {
+    pickedLocationRef.current = undefined;
+    setCommunityKeyword("");
+    communityLookup.clear();
+    cancelMapPoint();
+    setLocationNotice("");
+    return ++draftGenerationRef.current;
+  }, [cancelMapPoint, communityLookup]);
+
+  const openNewProjectSheet = useCallback(
+    (initialCity?: unknown) => {
+      resetDraftLocation();
+      setEditing(undefined);
+      setDraftDossier(emptyDossier());
+      setDraftModel(null);
+      setDraftRooms([]);
+      setDraftContacts([]);
+      setOther(EMPTY_OTHER);
+      setNewProj(makeEmptyProj(typeof initialCity === "string" ? initialCity : DEFAULT_PROJECT_CITY));
+      setShowCreateSheet(true);
+    },
+    [resetDraftLocation]
+  );
+
+  const loadInitial = useCallback(async () => {
+    setLoadIssue("");
+    setDataIssue("");
+    const generation = ++listGenerationRef.current;
+    const supplementaryRequest = ++supplementaryGenerationRef.current;
+    const isFromCity = fromCityMapRef.current;
+    const isDetailView = isFromCity && !archiveViewRef.current && !!routeProjectRef.current;
+    const isMatch = ["recommendations", "shares"].includes(projectLeafRef.current);
+
+    try {
+      const supplemental = isFromCity
+        ? Promise.resolve()
+        : apiListRealEstateOpportunities()
+            .then((buyers) => {
+              if (supplementaryRequest === supplementaryGenerationRef.current) setOpportunities(buyers || []);
+            })
+            .catch(() => {
+              if (supplementaryRequest === supplementaryGenerationRef.current && isMatch) {
+                setLoadIssue("客户名单暂未同步。");
+              }
+            });
+      const detail = isDetailView ? routeProjectRef.current : undefined;
+      if (isFromCity && routeIntentRef.current === "create" && !hasReAction("unit")) {
+        throw new Error("当前岗位没有新建楼盘权限。");
+      }
+      const projRes = detail
+        ? [await apiGetReProject(detail, hasReAction("unit"))]
+        : await apiListReProjects({ includeInternalContacts: hasReAction("unit"), size: 50 });
+      if (generation !== listGenerationRef.current) return;
+      setSnapshotOnly(false);
+      setMoreProjects(!detail && projRes.length === 50);
+      const listCopy = [...projRes];
+      if (routeProjectRef.current && !listCopy.some((p) => p.id === routeProjectRef.current)) {
+        listCopy.push(await apiGetReProject(routeProjectRef.current, hasReAction("unit")));
+      }
+      projectsRef.current = listCopy;
+      setProjects(listCopy);
+      if (isFromCity && routeIntentRef.current === "create") {
+        if (!showCreateSheetRef.current) openNewProjectSheet(mapContextRef.current.city);
+      } else if (listCopy.length) {
+        const id = routeProjectRef.current || selectedProjectIdRef.current || listCopy[0].id;
+        if (detail && projectLeafRef.current !== "inventory") {
+          selectedProjectIdRef.current = id;
+          setSelectedProjectId(id);
+        } else {
+          await selectProject(id);
+        }
+      }
+      setProjectListReady(true);
+      await supplemental;
+    } catch (err: any) {
+      if (generation !== listGenerationRef.current) return;
+      if (isOfflineNetworkError(err) && showOfflineRooms(selectedProjectIdRef.current)) {
+        setLoadIssue("");
+        return;
+      }
+      if (err?.statusCode === 401 || err?.statusCode === 403) {
+        setProjects([]);
+        setUnits([]);
+        setSnapshotOnly(false);
+      }
+      setDataIssue(err?.message || "项目读取失败");
     }
-    if ((fp.bedrooms ?? 3) >= 5) return "/static/floor-plans/layout-5r2h4b.svg";
-    if (fp.bedrooms === 4) return "/static/floor-plans/layout-4r2h2b.svg";
-    if (fp.bedrooms === 2) return "/static/floor-plans/layout-2r2h1b.svg";
-    return "/static/floor-plans/layout-3r2h2b.svg";
+  }, [openNewProjectSheet, selectProject, showOfflineRooms]);
+
+  const refreshCurrent = useCallback(async () => {
+    if (!pageVisibleRef.current || estateAccessRef.current !== "allowed" || refreshingRef.current) return;
+    if (timerRef.current) clearTimeout(timerRef.current);
+    refreshingRef.current = true;
+    let hadIssue = false;
+    try {
+      const id = selectedProjectIdRef.current;
+      const ids = id ? [id] : [];
+      for (let i = 0; i < ids.length; i += 200) {
+        const summaries = await request<ProjectInventory[]>({
+          url: "/api/real-estate/inventory-summaries",
+          params: { projectIds: ids.slice(i, i + 200).join(",") },
+          silent: true
+        });
+        const counts = new Map((summaries || []).map((row) => [row.projectId, row]));
+        const project = projectsRef.current.find((p) => p.id === id);
+        const current = counts.get(id || 0);
+        if (
+          project &&
+          current &&
+          selectedProjectIdRef.current === id &&
+          inventoryStamp(project.inventory) !== inventoryStamp(current)
+        ) {
+          if (project.inventory?.projectVersion !== current.projectVersion) {
+            const refreshed = await apiGetReProject(project.id, hasReAction("unit"));
+            setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, ...refreshed, inventory: current } : p)));
+          } else {
+            setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, inventory: current } : p)));
+          }
+          if (selectedProjectIdRef.current !== id) return;
+          await selectProject(project.id);
+        }
+      }
+      setSyncIssue("");
+    } catch (error: any) {
+      if (estateAccessDenied(error)) {
+        setUnits([]);
+        setProjects([]);
+        setSnapshotOnly(false);
+        setProjectListReady(false);
+        setDataIssue("当前账号无法查看房态，请重新读取。");
+        return;
+      }
+      if (isOfflineNetworkError(error)) showOfflineRooms(selectedProjectIdRef.current);
+      hadIssue = true;
+      setSyncIssue("房态同步中断，当前显示上次读取的房源。");
+    } finally {
+      refreshingRef.current = false;
+      if (pageVisibleRef.current) {
+        timerRef.current = setTimeout(() => void refreshCurrent(), hadIssue ? 8000 : 4000);
+      }
+    }
+  }, [selectProject, showOfflineRooms]);
+
+  const stopRefresh = useCallback(() => {
+    pageVisibleRef.current = false;
+    setMapVisible(false);
+    if (timerRef.current) clearTimeout(timerRef.current);
+  }, []);
+
+  useLoad((params) => {
+    const nextLegacy = params?.page === "map";
+    const nextArchive = params?.view === "archive";
+    const nextMapEntry = isCityMapEntry(params);
+    const nextCtx = readMapReturn(params, false);
+    const nextFromMap = params?.fromMap === "1";
+    const nextIntent = String(params?.intent || "");
+    const nextLeaf = nextMapEntry ? "list" : String(params?.page || "list");
+
+    legacyMapRef.current = nextLegacy;
+    archiveViewRef.current = nextArchive;
+    mapEntryRef.current = nextMapEntry;
+    mapContextRef.current = nextCtx;
+    fromCityMapRef.current = nextFromMap;
+    routeIntentRef.current = nextIntent;
+    projectLeafRef.current = nextLeaf;
+
+    setLegacyMap(nextLegacy);
+    setArchiveView(nextArchive);
+    setMapEntry(nextMapEntry);
+    setMapContext(nextCtx);
+    setFromCityMap(nextFromMap);
+    setRouteIntent(nextIntent);
+    setProjectLeaf(nextLeaf);
+
+    if (Number(params?.recordId) > 0 && params?.domain === "projects") {
+      const rp = Number(params.recordId);
+      routeProjectRef.current = rp;
+      setRouteProject(rp);
+    }
+    if (nextLeaf === "inventory") {
+      if (Number.isSafeInteger(Number(params?.unitId)) && Number(params?.unitId) > 0) {
+        const lr = Number(params?.unitId);
+        linkedRoomRef.current = lr;
+        setLinkedRoom(lr);
+      }
+      setOnlySale(params?.saleable === "1");
+      setBuilding(mapRouteText(params?.building, false));
+    }
+  });
+
+  const { state: estateAccess, check: retryAccess } = useEstatePageAccess(
+    "projects",
+    (firstOpen) => {
+      const scope = estateViewScope();
+      if (lastProjectScopeRef.current && scope !== lastProjectScopeRef.current) {
+        ++listGenerationRef.current;
+        ++roomSeqRef.current;
+        ++roomReadRef.current;
+        ++supplementaryGenerationRef.current;
+        setProjects([]);
+        setUnits([]);
+        setOpportunities([]);
+        selectedProjectIdRef.current = undefined;
+        setSelectedProjectId(undefined);
+        setInspectedRoomId(undefined);
+        setRoomDetails(undefined);
+        setVerificationRoom(undefined);
+        setDefaultOppId(undefined);
+        setProjectListReady(false);
+        setSnapshotOnly(false);
+        setShowCreateSheet(false);
+      }
+      lastProjectScopeRef.current = scope;
+      pageVisibleRef.current = true;
+      setMapVisible(true);
+      if (legacyMapRef.current) {
+        legacyMapRef.current = false;
+        setLegacyMap(false);
+        void Taro.redirectTo({ url: mobileWorkUrl("projects", "list") + "&" + mapReturnQuery(mapContextRef.current) });
+        return;
+      }
+      if (mapEntryRef.current) return;
+      if (firstOpen) void loadInitial();
+      void refreshCurrent();
+    },
+    true
+  );
+  estateAccessRef.current = estateAccess;
+
+  useDidHide(stopRefresh);
+
+  useEffect(() => {
+    const reconnected = (event: { isConnected: boolean }) => {
+      if (event.isConnected && pageVisibleRef.current && !mapEntryRef.current && estateAccessRef.current === "allowed") {
+        if (snapshotOnlyRef.current) void loadInitial();
+        else void refreshCurrent();
+      }
+    };
+    try {
+      Taro.onNetworkStatusChange(reconnected);
+    } catch {
+      // ignore
+    }
+    return () => {
+      ++supplementaryGenerationRef.current;
+      resetDraftLocation();
+      stopRefresh();
+      try {
+        Taro.offNetworkStatusChange(reconnected);
+      } catch {
+        // ignore
+      }
+    };
+  }, [loadInitial, refreshCurrent, resetDraftLocation, stopRefresh]);
+
+  const openMapSubpage = (url: string) => {
+    void Taro.navigateTo({ url });
   };
 
+  const openFromCityMap = (leaf: string, id: number, state: MapReturnState) => {
+    const targetLeaf = leaf === "nearby" ? "list" : leaf;
+    let url = mobileWorkUrl("projects", targetLeaf, id) + "&fromMap=1&" + mapReturnQuery(state);
+    if (targetLeaf === "inventory" && state.preview) {
+      if (state.preview.roomId) url += "&unitId=" + state.preview.roomId;
+      if (state.preview.building) url += "&building=" + encodeURIComponent(state.preview.building);
+      if (state.preview.saleableOnly) url += "&saleable=1";
+    }
+    openMapSubpage(url);
+  };
+
+  const openCityArchive = (state: MapReturnState) => {
+    openMapSubpage(mobileWorkUrl("projects", "list") + "&view=archive&fromMap=1&" + mapReturnQuery(state));
+  };
+
+  const startCityProject = (state: MapReturnState) => {
+    openMapSubpage(mobileWorkUrl("projects", "list") + "&intent=create&fromMap=1&" + mapReturnQuery(state));
+  };
+
+  const backToCityMap = (state = mapContext) => {
+    const pages = Taro.getCurrentPages();
+    const previous = pages[pages.length - 2] as any;
+    if (previous?.route === "pages/real-estate/projects" && isCityMapEntry(previous.options || previous.$page?.options)) {
+      void Taro.navigateBack();
+      return;
+    }
+    void Taro.redirectTo({ url: mobileWorkUrl("projects", "list") + "&" + mapReturnQuery(state) });
+  };
+
+  const openMode = (leaf: string) => {
+    if (leaf === "nearby") {
+      const state: MapReturnState = {
+        ...mapContext,
+        city: activeProject?.city || mapContext.city,
+        focusId: selectedProjectId,
+        view: undefined,
+        listOpen: true,
+        preview: { tab: "nearby", building: "", roomKeyword: "", saleableOnly: true }
+      };
+      void Taro.navigateTo({ url: mobileWorkUrl("projects", "list") + "&" + mapReturnQuery(state) });
+      return;
+    }
+    if (fromCityMap && routeProject) {
+      if (leaf !== projectLeaf) {
+        void Taro.redirectTo({
+          url: mobileWorkUrl("projects", leaf, routeProject) + "&fromMap=1&" + mapReturnQuery(mapContext)
+        });
+      }
+    } else {
+      projectLeafRef.current = leaf;
+      setProjectLeaf(leaf);
+    }
+  };
+
+  const searchProjects = async (kwOverride?: string) => {
+    const kw = (kwOverride ?? projectSearch).trim();
+    const generation = ++listGenerationRef.current;
+    try {
+      const found = await apiListReProjects({ keyword: kw, size: 50, includeInternalContacts: hasReAction("unit") });
+      if (generation !== listGenerationRef.current) return;
+      projectsRef.current = found;
+      setProjects(found);
+      setMoreProjects(found.length === 50);
+      if (found.length) await selectProject(found[0].id);
+      else {
+        selectedProjectIdRef.current = undefined;
+        setSelectedProjectId(undefined);
+        setUnits([]);
+      }
+    } catch (e: any) {
+      void Taro.showToast({ title: e?.message || "项目搜索失败", icon: "none" });
+    }
+  };
+
+  const loadMore = async () => {
+    const last = projects[projects.length - 1];
+    if (!last) return;
+    const generation = listGenerationRef.current;
+    const next = await apiListReProjects({
+      keyword: projectSearch.trim(),
+      beforeId: last.id,
+      size: 50,
+      includeInternalContacts: hasReAction("unit")
+    });
+    if (generation === listGenerationRef.current) {
+      setProjects((prev) => [...prev, ...next.filter((r: any) => !prev.some((p) => p.id === r.id))]);
+      setMoreProjects(next.length === 50);
+    }
+  };
+
+  const openMapSource = (url?: string | null) => {
+    if (!url || (url !== OSM_CREDIT && !osmSource(url))) return;
+    if (process.env.TARO_ENV === "h5" && typeof window !== "undefined") {
+      window.open(url, "_blank", "noopener,noreferrer");
+    } else {
+      void Taro.setClipboardData({ data: url });
+    }
+  };
+
+  const handleCityInput = (nextCity: string) => {
+    communityLookup.clear();
+    cancelMapPoint();
+    setLocationNotice("");
+    const cloned = { ...newProj, city: nextCity };
+    if (clearPickForChangedCity(cloned, pickedLocationRef.current)) {
+      pickedLocationRef.current = undefined;
+      setLocationNotice("已切换项目城市，请重新确认楼盘位置。");
+    }
+    setNewProj(cloned);
+  };
+
+  const handleCommunityInput = (nextKw: string) => {
+    setCommunityKeyword(nextKw);
+    communityLookup.clear();
+    cancelMapPoint();
+    setLocationNotice("");
+  };
+
+  const searchCommunities = () => {
+    cancelMapPoint();
+    setLocationNotice("");
+    return communityLookup.search(communityKeyword, newProj.city);
+  };
+
+  const pickCommunity = (item: Place) => {
+    if (!placeSearch.items.includes(item)) return;
+    cancelMapPoint();
+    communityLookup.clear();
+    const cloned = { ...newProj };
+    pickedLocationRef.current = applyCommunity(cloned, item, !!editing);
+    setNewProj(cloned);
+    const hasPoint = !!item.coordSystem && !!mapPoint(item.longitude, item.latitude);
+    let hint = "请核对楼盘地址和位置。";
+    if (!hasPoint) hint = "该结果未提供位置，可在地图上选点。";
+    else if (!item.address) hint = "地图未提供街道门牌，请核对或填写楼盘地址。";
+    setLocationNotice(`已选“${item.name}”${item.positionPrecision ? `（${item.positionPrecision}）` : ""}。${hint}`);
+  };
+
+  const pickerCenter = async (target: string) => {
+    const cur = newProjRef.current;
+    const existing = mapPoint(cur.longitude, cur.latitude);
+    if (!existing) {
+      const center = cityViewportCenter(cur.city, target);
+      setPickerZoom(center ? DEFAULT_MAP_ZOOM : 4);
+      return center ?? { lng: 104, lat: 35 };
+    }
+    setPickerZoom(DEFAULT_MAP_ZOOM);
+    const source = cur.coordSystem || "GCJ02";
+    if (source === target || (source === "CGCS2000" && target === "WGS84")) return existing;
+    const point = await apiDisplayCoordinate(existing, source, target);
+    const displayed = mapPoint(point?.lng, point?.lat);
+    if (!displayed) throw new Error("无法读取原有楼盘坐标");
+    return displayed;
+  };
+
+  const setMapLocation = async (point: MapPoint, system: string, address?: string, name?: string) => {
+    cancelMapPoint();
+    const current = locationGenerationRef.current;
+    const cur = newProjRef.current;
+    const previousAddress = cur.address;
+    const selected: PickedLocation = {
+      city: cur.city,
+      point,
+      address: address && address !== previousAddress ? address : undefined
+    };
+    pickedLocationRef.current = selected;
+    const updated: NewProjState = {
+      ...cur,
+      longitude: point.lng,
+      latitude: point.lat,
+      coordSystem: system,
+      address: address || cur.address,
+      projectName: !cur.projectName && name ? name : cur.projectName
+    };
+    newProjRef.current = updated;
+    setNewProj(updated);
+    const prior = { address: updated.address, district: updated.district, projectName: updated.projectName };
+    setLocationNotice("位置已选，正在查找对应地址…");
+    try {
+      const rev = await apiReverseReGeocode(point.lng, point.lat, system);
+      if (current !== locationGenerationRef.current) return;
+      setNewProj((latest) => {
+        const next = { ...latest };
+        if (rev?.address && !address && prior.address === latest.address && rev.address !== latest.address) {
+          next.address = rev.address;
+          selected.address = rev.address;
+        }
+        if (rev?.district && prior.district === latest.district && rev.district !== latest.district) {
+          next.district = rev.district;
+          selected.district = rev.district;
+        }
+        if (rev?.communityName && !prior.projectName && !latest.projectName) {
+          next.projectName = rev.communityName;
+        }
+        if (rev?.city) {
+          selected.city = rev.city;
+          next.city = rev.city;
+        }
+        return next;
+      });
+      setLocationNotice(
+        rev?.address || address
+          ? "位置已选，请核对楼盘地址。"
+          : "位置已选，暂未找到对应地址，请核对或手动填写楼盘地址。"
+      );
+    } catch {
+      if (current === locationGenerationRef.current) {
+        setLocationNotice("位置已选，地址查询未完成。可以直接填写楼盘地址。");
+      }
+    }
+  };
+
+  const chooseMapLocation = async () => {
+    cancelMapPoint();
+    communityLookup.clear();
+    setLocationNotice("");
+    const current = locationGenerationRef.current;
+    setMapPreparing(true);
+    try {
+      if (process.env.TARO_ENV === "weapp") {
+        const nativeStart = await pickerCenter("GCJ02");
+        if (current !== locationGenerationRef.current) return;
+        Taro.chooseLocation({
+          longitude: nativeStart.lng,
+          latitude: nativeStart.lat,
+          success: (res) => {
+            const point = mapPoint(res.longitude, res.latitude);
+            if (current === locationGenerationRef.current && point) {
+              void setMapLocation(point, "GCJ02", res.address, res.name);
+            }
+          },
+          fail: (err) => {
+            if (current === locationGenerationRef.current && !/cancel/i.test(err.errMsg || "")) {
+              setLocationNotice("地图暂时无法打开，可以重新选点或搜索小区。");
+            }
+          }
+        });
+      } else {
+        const start = await pickerCenter("WGS84");
+        if (current === locationGenerationRef.current) setPickerStart(start);
+      }
+    } catch {
+      if (current === locationGenerationRef.current) {
+        setLocationNotice("未能读取当前楼盘的地图位置。请检查网络后重试。");
+      }
+    } finally {
+      if (current === locationGenerationRef.current) setMapPreparing(false);
+    }
+  };
+
+  const confirmMapPoint = () => {
+    if (pickerStart && pendingPoint) void setMapLocation(pendingPoint, "WGS84");
+  };
+
+  const closeProjectSheet = (saved = false) => {
+    resetDraftLocation();
+    setShowCreateSheet(false);
+    if (fromCityMap && routeIntent === "create" && !saved) backToCityMap();
+  };
+
+  const editProject = async () => {
+    if (!activeProject) return;
+    const projectId = activeProject.id;
+    const current = resetDraftLocation();
+    try {
+      const p = await apiGetReProject(projectId, true);
+      if (current !== draftGenerationRef.current || selectedProjectIdRef.current !== projectId) return;
+      setEditing(p);
+      setNewProj({
+        saleMode: p.saleMode || "SELF_MANAGED",
+        saleStatus: p.saleStatus || "ON_SALE",
+        projectCode: p.projectCode || "",
+        projectName: p.projectName || "",
+        city: p.city || DEFAULT_PROJECT_CITY,
+        district: p.district || "",
+        address: p.address || "",
+        salesOfficeAddress: p.salesOfficeAddress || "",
+        longitude: p.longitude ?? undefined,
+        latitude: p.latitude ?? undefined,
+        coordSystem: p.coordSystem || "GCJ02"
+      });
+      setOther({
+        filingContactName: p.filingContactName || "",
+        filingContactPhone: p.filingContactPhone || "",
+        registeredName: p.registeredName || "",
+        developerName: p.developerName || "",
+        agencyName: p.agencyName || "",
+        propertyCompany: p.propertyCompany || "",
+        businessHours: p.businessHours || "",
+        receivingLegalEntity: p.receivingLegalEntity || ""
+      });
+      setDraftDossier(p.dossier || emptyDossier());
+      setDraftModel(p.sandtable || null);
+      setDraftContacts(p.contacts || []);
+      setDraftRooms([]);
+      setShowCreateSheet(true);
+    } catch (e: any) {
+      if (current === draftGenerationRef.current) {
+        void Taro.showToast({ title: e?.message || "未能读取楼盘", icon: "none" });
+      }
+    }
+  };
+
+  const submitNewProject = async () => {
+    if (!newProj.projectName.trim() || !newProj.city.trim()) {
+      void Taro.showToast({ title: "请填写项目名称和城市", icon: "none" });
+      return;
+    }
+    if (savingProject) return;
+    if (draftRooms.some((r) => !r.buildingCode || !r.roomNo || !(Number(r.totalPrice) > 0))) {
+      void Taro.showToast({ title: "请补齐首批房号、楼栋和总价", icon: "none" });
+      return;
+    }
+    setSavingProject(true);
+    const draft = draftGenerationRef.current;
+    try {
+      const saved = await apiCreateOrUpdateReProject({
+        ...(editing || {}),
+        ...newProj,
+        ...other,
+        contacts: draftContacts,
+        registration: {
+          createOnly: !editing,
+          expectedVersion: editing?.version,
+          dossier: draftDossier,
+          model: draftModel || undefined,
+          openingUnits: editing ? undefined : draftRooms
+        }
+      });
+      if (draft === draftGenerationRef.current) {
+        selectedProjectIdRef.current = saved.id;
+        setSelectedProjectId(saved.id);
+        if (!archiveView) {
+          routeProjectRef.current = saved.id;
+          setRouteProject(saved.id);
+        } else {
+          setProjectSearch("");
+        }
+        closeProjectSheet(true);
+      }
+      void Taro.showToast({ title: "项目已保存", icon: "success" });
+      if (fromCityMap && routeIntent === "create") {
+        const state: MapReturnState = { city: newProj.city, keyword: "", focusId: saved.id, listOpen: true };
+        Taro.eventCenter.trigger("re-city-project-saved", state);
+        backToCityMap(state);
+        return;
+      }
+      await loadInitial();
+    } catch (e: any) {
+      void Taro.showToast({ title: e?.message || "保存失败", icon: "none" });
+    } finally {
+      setSavingProject(false);
+    }
+  };
+
+  const refreshLedgerEntry = async () => {
+    const id = selectedProjectIdRef.current;
+    if (!id) return;
+    try {
+      const updated = await apiGetReProject(id, hasReAction("unit"), true);
+      if (selectedProjectIdRef.current !== id) return;
+      setProjects((prev) => prev.map((p) => (p.id === id ? updated : p)));
+      await selectProject(id);
+    } catch (e: any) {
+      setSyncIssue(e?.message || "已保存，重新读取楼盘时网络中断");
+    }
+  };
+
+  const showBuildingRooms = (code: string) => {
+    if (fromCityMap && routeProject) {
+      void Taro.redirectTo({
+        url:
+          mobileWorkUrl("projects", "inventory", routeProject) +
+          "&fromMap=1&saleable=1&building=" +
+          encodeURIComponent(code) +
+          "&" +
+          mapReturnQuery(mapContext)
+      });
+      return;
+    }
+    projectLeafRef.current = "inventory";
+    setProjectLeaf("inventory");
+    setBuilding(code);
+    setOnlySale(true);
+  };
+
+  const openAllProjectRooms = () => {
+    if (selectedProjectId) {
+      void Taro.redirectTo({ url: mobileWorkUrl("projects", "inventory", selectedProjectId) });
+    }
+  };
+
+  const startVerification = (unit: { id: number; projectId: number; version: number; unitStatus: string }) => {
+    setVerificationRoom(unit);
+    const choices = roomVerificationChoices(unit.unitStatus);
+    setVerificationStatus(choices.length === 1 ? choices[0] : "");
+    setVerificationEvidence("");
+  };
+
+  const submitVerification = async () => {
+    if (!verificationRoom || !verificationStatus || !verificationEvidence.trim() || verifying) return;
+    setVerifying(true);
+    try {
+      await request({
+        url: "/api/real-estate/units/" + verificationRoom.id + "/resolve-conflict",
+        method: "POST",
+        data: {
+          expectedVersion: verificationRoom.version,
+          verifiedStatus: verificationStatus,
+          evidence: verificationEvidence.trim()
+        }
+      });
+      const pid = verificationRoom.projectId;
+      setVerificationRoom(undefined);
+      if (selectedProjectId === pid) await selectProject(pid);
+      void Taro.showToast({ title: "房态已核验", icon: "success" });
+    } catch (error: any) {
+      void Taro.showToast({ title: error?.message || "提交失败，请刷新房态核对", icon: "none" });
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const handleHold = async (unitId: number) => {
+    if (!defaultOppId) {
+      void Taro.showToast({ title: "请先建立购房机会再锁房", icon: "none" });
+      return;
+    }
+    try {
+      const res = await apiRequestReUnitHold(unitId, defaultOppId);
+      void Taro.showToast({
+        title: res.requestStatus === "CONFIRMED" ? "锁房成功" : "已提交代理案场回执确认",
+        icon: "success"
+      });
+      if (selectedProjectId) await selectProject(selectedProjectId);
+    } catch (err: any) {
+      void Taro.showToast({ title: err?.message || "锁房失败", icon: "none" });
+    }
+  };
+
+  const openQuote = (unitId: number) => {
+    const url =
+      mobileWorkUrl("contracts", "quotes") +
+      "&intent=quote&unitId=" +
+      unitId +
+      "&projectId=" +
+      selectedProjectId +
+      (defaultOppId ? "&opportunityId=" + defaultOppId : "");
+    void Taro.navigateTo({ url });
+  };
+
+  const runAiMatch = async () => {
+    if (!defaultOppId) {
+      void Taro.showToast({ title: "缺少购房机会", icon: "none" });
+      return;
+    }
+    const sequence = ++matchGenerationRef.current;
+    setSelectedRoomIds([]);
+    setAiResult(null);
+    setMatchBusy(true);
+    try {
+      const data = await apiMatchReAiUnits(defaultOppId, selectedProjectId);
+      if (sequence === matchGenerationRef.current) setAiResult(data);
+    } catch (e: any) {
+      if (sequence === matchGenerationRef.current) void Taro.showToast({ title: e?.message || "推荐失败", icon: "none" });
+    } finally {
+      if (sequence === matchGenerationRef.current) setMatchBusy(false);
+    }
+  };
+
+  const runAutoRecommend = async () => {
+    if (!defaultOppId) {
+      void Taro.showToast({ title: "缺少购房机会", icon: "none" });
+      return;
+    }
+    const sequence = ++matchGenerationRef.current;
+    setMatchBusy(true);
+    setSelectedRoomIds([]);
+    setAiResult(null);
+    try {
+      const rec = await apiTriggerReAutoRecommend(defaultOppId, "MOBILE_PROJECTS");
+      if (sequence !== matchGenerationRef.current) return;
+      setAutoRecQuestions(rec.followUpQuestions || []);
+      setAiResult({ summary: "按家庭需求推荐 · 全部在售项目", candidates: rec.topRecommendations || [] });
+    } catch (e: any) {
+      if (sequence === matchGenerationRef.current) void Taro.showToast({ title: e?.message || "推荐失败", icon: "none" });
+    } finally {
+      if (sequence === matchGenerationRef.current) setMatchBusy(false);
+    }
+  };
+
+  const toggleRoom = (id: number) => {
+    setSelectedRoomIds((prev) => (prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]));
+  };
+
+  const createShare = async () => {
+    if (!defaultOppId || !selectedRoomIds.length || !/^\d{4}$/.test(recipientLast4)) {
+      void Taro.showToast({ title: "请勾选房源并填写受邀客户手机号后四位", icon: "none" });
+      return;
+    }
+    const origin = shareOrigin();
+    if (!origin) {
+      void Taro.showToast({ title: "请管理员设置对外选房页网址", icon: "none" });
+      return;
+    }
+    const generation = matchGenerationRef.current;
+    setMatchBusy(true);
+    try {
+      const share = await apiCreateReShareGrant(defaultOppId, [...selectedRoomIds], recipientLast4);
+      if (generation !== matchGenerationRef.current) return;
+      setShareToken(origin + "/public/re-share/" + encodeURIComponent(share.shareToken));
+      setShareId(share.id);
+    } catch (e: any) {
+      void Taro.showToast({ title: e?.message || "分享生成失败", icon: "none" });
+    } finally {
+      if (generation === matchGenerationRef.current) setMatchBusy(false);
+    }
+  };
+
+  const copyShare = () => {
+    if (shareToken) void Taro.setClipboardData({ data: shareToken });
+  };
+
+  const revokeShare = () => {
+    if (!shareId) return;
+    const target = shareId;
+    void Taro.showModal({
+      title: "撤回外客分享",
+      content: "撤回后此链接将无法打开。",
+      success: async (r) => {
+        if (!r.confirm) return;
+        try {
+          await request({ url: "/api/real-estate/shares/" + target + "/revoke", method: "POST" });
+          setShareId((curr) => {
+            if (curr === target) {
+              setShareToken("");
+              return undefined;
+            }
+            return curr;
+          });
+        } catch (e: any) {
+          void Taro.showToast({ title: e?.message || "撤回失败", icon: "none" });
+        }
+      }
+    });
+  };
+
+  if (estateAccess !== "allowed") {
+    return <ReAccessNotice state={estateAccess} onRetry={() => void retryAccess()} />;
+  }
+
+  if (mapEntry) {
+    return (
+      <ReCityProjectMap
+        initial={mapContext}
+        visible={mapVisible}
+        onDetail={openFromCityMap}
+        onArchive={openCityArchive}
+        onCreate={startCityProject}
+      />
+    );
+  }
+
   return (
-    <View className="m-page">
-      <MobileHeader title="在售项目与户型销控" subtitle={`${projects.length} 个楼盘`} showBack />
-      <View className="m-container">
-        <View style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-          {projects.map((p) => (
-            <View
-              key={p.id}
-              className={`m-btn ${activeId === p.id ? "m-btn-primary" : "m-btn-outline"}`}
-              onClick={() => setActiveId(p.id)}
-            >
-              <Text>{p.projectName}</Text>
+    <View className="estate-page re-projects-page">
+      <ReMobileNav
+        active="projects"
+        title={
+          fromCityMap && routeIntent === "create"
+            ? "新建项目"
+            : fromCityMap && detailView
+              ? detailTitle
+              : "项目台账"
+        }
+        backLabel={fromCityMap ? "返回地图" : undefined}
+        onReturn={fromCityMap ? () => backToCityMap() : undefined}
+      />
+
+      {snapshotOnly && (
+        <View className="sync-issue">离线房源资料 · {snapshotAt} 保存 · 每盘最多 200 套，联网后核对现价与房态</View>
+      )}
+      {syncIssue ? (
+        <View className="sync-issue">
+          <Text>{syncIssue}</Text>
+          <Button size="mini" onClick={() => void refreshCurrent()}>
+            重新同步
+          </Button>
+        </View>
+      ) : null}
+      {(loadIssue || dataIssue) ? (
+        <View className="sync-issue">
+          <Text>{dataIssue || loadIssue}</Text>
+          <Button size="mini" onClick={() => void loadInitial()}>
+            重新加载
+          </Button>
+        </View>
+      ) : null}
+
+      {(!fromCityMap || (!detailView && routeIntent !== "create")) && (
+        <View className="header-bar">
+          <View style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+            <Text className="title">{fromCityMap ? "全部项目台账" : "在售项目与 AI 选房"}</Text>
+            {projectListReady && !dataIssue && !snapshotOnly && hasReAction("unit") && (
+              <Button
+                size="mini"
+                className="project-primary"
+                type="primary"
+                onClick={() => openNewProjectSheet()}
+              >
+                新建项目
+              </Button>
+            )}
+          </View>
+        </View>
+      )}
+
+      {!dataIssue && !projectListReady && !snapshotOnly && (
+        <Text className="estate-load-hint">正在读取项目…</Text>
+      )}
+
+      {!dataIssue && (projectListReady || snapshotOnly) && (
+        <>
+          {!showCreateSheet && routeIntent !== "create" && (
+            <View className="proj-sections">
+              {(detailView ? DETAIL_MODES : mobileModes).map((s) => (
+                <Button
+                  key={s.key}
+                  size="mini"
+                  className={s.key === projectLeaf ? "chosen" : ""}
+                  onClick={() => openMode(s.key)}
+                >
+                  {s.label}
+                </Button>
+              ))}
             </View>
-          ))}
-        </View>
+          )}
 
-        <View className="m-seg">
-          <View className={`m-seg-item ${subTab === "fp" ? "m-seg-active" : ""}`} onClick={() => setSubTab("fp")}>
-            <Text>主力户型 ({floorPlans.length})</Text>
-          </View>
-          <View className={`m-seg-item ${subTab === "units" ? "m-seg-active" : ""}`} onClick={() => setSubTab("units")}>
-            <Text>实时房源 ({units.length})</Text>
-          </View>
-        </View>
-
-        {subTab === "fp" ? (
-          floorPlans.length === 0 ? (
-            <View className="m-card m-empty"><Text>当前项目暂无户型图档案</Text></View>
-          ) : (
-            floorPlans.map((fp) => (
-              <View key={fp.id} className="m-card m-col" style={{ gap: "8px" }}>
-                <Image
-                  src={fallbackImg(fp)}
-                  mode="aspectFit"
-                  style={{ width: "100%", height: "160px", backgroundColor: "#ffffff", borderRadius: "8px" }}
+          {showCreateSheet && (
+            <View className="re-sheet-card">
+              <Text className="title" style={{ fontSize: "15px", marginBottom: "8px" }}>
+                {editing ? "编辑项目资料" : "新建在售项目"}
+              </Text>
+              <Label className="location-label">
+                <Text>项目城市</Text>
+                <Input
+                  value={newProj.city}
+                  className="buyer-input"
+                  placeholder="请输入城市"
+                  onInput={(e) => handleCityInput(e.detail.value)}
                 />
-                <View className="m-row">
-                  <Text style={{ fontWeight: 600 }}>{fp.layoutName} ({fp.layoutCode})</Text>
-                  <Text className="m-tag m-tag-success">可售 {fp.availableUnitCount ?? 0} 套</Text>
+              </Label>
+              <Label className="location-label">
+                <Text>小区名称</Text>
+                <Input
+                  value={communityKeyword}
+                  className="buyer-input"
+                  confirmType="search"
+                  placeholder="例如：玉带湾"
+                  onInput={(e) => handleCommunityInput(e.detail.value)}
+                  onConfirm={() => void searchCommunities()}
+                />
+              </Label>
+              <View className="location-actions">
+                <Button
+                  size="mini"
+                  className="project-primary"
+                  type="primary"
+                  disabled={placeSearch.state === "loading"}
+                  loading={placeSearch.state === "loading"}
+                  onClick={() => void searchCommunities()}
+                >
+                  搜索小区
+                </Button>
+                <Button size="mini" disabled={mapPreparing} loading={mapPreparing} onClick={() => void chooseMapLocation()}>
+                  地图选点
+                </Button>
+              </View>
+              {placeSearch.message ? <Text className="location-message">{placeSearch.message}</Text> : null}
+              {placeSearch.items.map((c) => (
+                <View key={[c.source, c.name, c.longitude, c.latitude].join("/")} className="re-comm-item">
+                  <Button className="community-choice" onClick={() => pickCommunity(c)}>
+                    <Text className="unit-name">{c.name}</Text>
+                    <Text className="reason">{[c.city, c.district, c.address].filter(Boolean).join(" · ")}</Text>
+                    {(c.placeType || c.positionPrecision) && (
+                      <Text className="reason">{[c.placeType, c.positionPrecision].filter(Boolean).join(" · ")}</Text>
+                    )}
+                  </Button>
+                  {osmSource(c.sourceUrl) && (
+                    <Button className="map-credit" onClick={() => openMapSource(c.sourceUrl)}>
+                      查看地图来源
+                    </Button>
+                  )}
                 </View>
-                <Text className="m-subtitle">
-                  {fp.roomStructure || "-"} · {fp.areaSqm ?? "-"}㎡ · {fp.orientation || "南北通透"}
+              ))}
+              {hasOsmResults && (
+                <Button className="map-credit" onClick={() => openMapSource(OSM_CREDIT)}>
+                  © OpenStreetMap contributors
+                </Button>
+              )}
+              {process.env.TARO_ENV !== "weapp" && pickerStart && (
+                <View className="project-pin-picker">
+                  <Text>点选楼盘在地图上的位置</Text>
+                  <ReLocationMap
+                    center={pickerStart}
+                    zoom={pickerZoom}
+                    city={newProj.city}
+                    selectedPoint={pendingPoint}
+                    picking
+                    onPick={(pt) => setPendingPoint(pt)}
+                  />
+                  <View className="location-actions">
+                    <Button
+                      className="project-primary"
+                      type="primary"
+                      size="mini"
+                      disabled={!pendingPoint}
+                      onClick={confirmMapPoint}
+                    >
+                      使用这个位置
+                    </Button>
+                    <Button size="mini" onClick={cancelMapPoint}>
+                      取消选点
+                    </Button>
+                  </View>
+                </View>
+              )}
+              {locationNotice ? <Text className="location-message">{locationNotice}</Text> : null}
+
+              <Label className="location-label">
+                <Text>项目编码</Text>
+                <Input
+                  value={newProj.projectCode}
+                  disabled={!!editing}
+                  className="buyer-input project-code-input"
+                  onInput={(e) => setNewProj((p) => ({ ...p, projectCode: e.detail.value }))}
+                />
+              </Label>
+              <Label className="location-label">
+                <Text>项目名称</Text>
+                <Input
+                  value={newProj.projectName}
+                  className="buyer-input"
+                  placeholder="选小区后自动带入"
+                  onInput={(e) => setNewProj((p) => ({ ...p, projectName: e.detail.value }))}
+                />
+              </Label>
+              <Label className="location-label">
+                <Text>区县 / 板块</Text>
+                <Input
+                  value={newProj.district}
+                  className="buyer-input"
+                  placeholder="请输入所在区县或板块"
+                  onInput={(e) => setNewProj((p) => ({ ...p, district: e.detail.value }))}
+                />
+              </Label>
+              <Label className="location-label">
+                <Text>楼盘地址</Text>
+                <Input
+                  value={newProj.address}
+                  className="buyer-input"
+                  placeholder="楼盘所在街道及门牌号"
+                  onInput={(e) => setNewProj((p) => ({ ...p, address: e.detail.value }))}
+                />
+              </Label>
+              <Label className="location-label">
+                <Text>售楼处地址</Text>
+                <Input
+                  value={newProj.salesOfficeAddress}
+                  className="buyer-input"
+                  placeholder="可选填"
+                  onInput={(e) => setNewProj((p) => ({ ...p, salesOfficeAddress: e.detail.value }))}
+                />
+              </Label>
+              {mapPoint(newProj.longitude, newProj.latitude) && (
+                <Text className="map-tip" style={{ marginBottom: "8px" }}>
+                  已选坐标：{newProj.longitude}, {newProj.latitude} ({newProj.coordSystem})
                 </Text>
-              </View>
-            ))
-          )
-        ) : units.length === 0 ? (
-          <View className="m-card m-empty"><Text>暂无在售房源销控明细</Text></View>
-        ) : (
-          units.slice(0, 40).map((u) => (
-            <View key={u.id} className="m-card m-row">
-              <View className="m-col" style={{ gap: "2px" }}>
-                <Text style={{ fontWeight: 600 }}>{u.buildingCode}-{u.unitLabel}</Text>
-                <Text className="m-subtitle">{u.layoutText || "-"} · {u.areaSqm ?? "-"}㎡</Text>
-              </View>
-              <View className="m-col" style={{ alignItems: "flex-end", gap: "2px" }}>
-                <Text style={{ fontWeight: 700, color: "#1677ff" }}>
-                  ¥{(Number(u.totalPrice ?? 0) / 10000).toFixed(1)}万
-                </Text>
-                <Text className={`m-tag ${u.unitStatus === "AVAILABLE" ? "m-tag-success" : "m-tag-neutral"}`}>
-                  {u.unitStatus}
-                </Text>
+              )}
+
+              {OTHER_FIELDS.map(({ key, label }) => (
+                <Label key={key} className="location-label">
+                  <Text>{label}</Text>
+                  <Input
+                    value={other[key]}
+                    className="buyer-input"
+                    onInput={(e) => setOther((prev) => ({ ...prev, [key]: e.detail.value }))}
+                  />
+                </Label>
+              ))}
+
+              <Picker
+                mode="selector"
+                range={["自营项目", "代理项目"]}
+                onChange={(e) =>
+                  setNewProj((p) => ({ ...p, saleMode: Number(e.detail.value) ? "AGENCY" : "SELF_MANAGED" }))
+                }
+              >
+                <View className="sheet-picker-bar">
+                  <Text>合作方式：{newProj.saleMode === "AGENCY" ? "代理项目" : "自营项目"}</Text>
+                  <Text className="sheet-arrow">›</Text>
+                </View>
+              </Picker>
+
+              <Picker
+                mode="selector"
+                range={Object.values(PROJECT_STAGES)}
+                onChange={(e) =>
+                  setNewProj((p) => ({ ...p, saleStatus: Object.keys(PROJECT_STAGES)[Number(e.detail.value)] }))
+                }
+              >
+                <View className="sheet-picker-bar">
+                  <Text>销售状态：{PROJECT_STAGES[newProj.saleStatus]}</Text>
+                  <Text className="sheet-arrow">›</Text>
+                </View>
+              </Picker>
+
+              {draftContacts.map((c, i) => (
+                <View key={i} className="contact-draft-card">
+                  <View className="contact-draft-grid">
+                    <Input
+                      value={c.name || ""}
+                      className="buyer-input"
+                      placeholder="联系人姓名"
+                      onInput={(e) =>
+                        setDraftContacts((prev) =>
+                          prev.map((x, idx) => (idx === i ? { ...x, name: e.detail.value } : x))
+                        )
+                      }
+                    />
+                    <Input
+                      value={c.role || ""}
+                      className="buyer-input"
+                      placeholder="职责"
+                      onInput={(e) =>
+                        setDraftContacts((prev) =>
+                          prev.map((x, idx) => (idx === i ? { ...x, role: e.detail.value } : x))
+                        )
+                      }
+                    />
+                  </View>
+                  <Input
+                    value={c.phone || ""}
+                    className="buyer-input"
+                    placeholder="联系方式"
+                    onInput={(e) =>
+                      setDraftContacts((prev) =>
+                        prev.map((x, idx) => (idx === i ? { ...x, phone: e.detail.value } : x))
+                      )
+                    }
+                  />
+                  <View className="contact-draft-foot">
+                    <Label className="contact-switch">
+                      <Switch
+                        checked={c.internalOnly !== false}
+                        onChange={(e) =>
+                          setDraftContacts((prev) =>
+                            prev.map((x, idx) => (idx === i ? { ...x, internalOnly: Boolean(e.detail.value) } : x))
+                          )
+                        }
+                      />
+                      <Text>仅内部可见</Text>
+                    </Label>
+                    <Button
+                      className="contact-del-btn"
+                      onClick={() => setDraftContacts((prev) => prev.filter((_, idx) => idx !== i))}
+                    >
+                      移除
+                    </Button>
+                  </View>
+                </View>
+              ))}
+              <Button
+                className="sheet-add-btn"
+                onClick={() => setDraftContacts((prev) => [...prev, { name: "", role: "", phone: "", internalOnly: true }])}
+              >
+                + 添加内部联系人
+              </Button>
+
+              <ReMobileProjectDossier
+                value={draftDossier}
+                rooms={editing ? undefined : draftRooms}
+                editable
+                onChange={setDraftDossier}
+                onRoomsChange={setDraftRooms}
+              />
+              <ReMobileModelEditor value={draftModel} buildings={draftDossier.buildings} onChange={setDraftModel} />
+
+              <View className="sheet-footer-bar">
+                <Button className="u-btn outline" onClick={() => closeProjectSheet(false)}>
+                  取消
+                </Button>
+                <Button
+                  className="u-btn primary"
+                  loading={savingProject}
+                  disabled={savingProject}
+                  onClick={() => void submitNewProject()}
+                >
+                  保存项目
+                </Button>
               </View>
             </View>
-          ))
-        )}
-      </View>
+          )}
+
+          {matchMode && (
+            <View className="opp-bar">
+              <Picker
+                mode="selector"
+                range={opportunityLabels}
+                onChange={(e) => {
+                  const idx = Number(e?.detail?.value);
+                  if (opportunities[idx]) setDefaultOppId(opportunities[idx].id);
+                }}
+              >
+                <View className="opp-picker">
+                  <Text>当前服务客户：{selectedOpportunityLabel || "点击选择客户"}</Text>
+                </View>
+              </Picker>
+            </View>
+          )}
+
+          {!showCreateSheet && routeIntent !== "create" && (
+            <>
+              {projectLeaf === "list" && !detailView && (
+                <View className="project-search">
+                  <Input
+                    value={projectSearch}
+                    confirmType="search"
+                    placeholder="按项目、城市或区域搜索"
+                    onInput={(e) => setProjectSearch(e.detail.value)}
+                    onConfirm={() => void searchProjects()}
+                  />
+                  <Button size="mini" onClick={() => void searchProjects()}>
+                    搜索
+                  </Button>
+                </View>
+              )}
+
+              {!detailView && (
+                <ScrollView scrollX showScrollbar={false} className="proj-tabs">
+                  {projects.map((p) => (
+                    <View
+                      key={p.id}
+                      className={`proj-pill ${selectedProjectId === p.id ? "active" : ""}`}
+                      onClick={() => void selectProject(p.id)}
+                    >
+                      <Text>{p.projectName}</Text>
+                      <Text className="mode-tag">{p.saleMode === "AGENCY" ? "代理" : "自营"}</Text>
+                    </View>
+                  ))}
+                </ScrollView>
+              )}
+
+              {moreProjects && projectLeaf === "list" && (
+                <Button size="mini" onClick={() => void loadMore()}>
+                  更多项目
+                </Button>
+              )}
+              {!activeProject && !projects.length && (
+                <Text className="unit-meta">
+                  {projectSearch ? "没有符合当前筛选条件的项目" : "当前可查看范围内尚未登记项目"}
+                </Text>
+              )}
+              {!projects.length && projectSearch && (
+                <Button
+                  size="mini"
+                  onClick={() => {
+                    setProjectSearch("");
+                    void searchProjects("");
+                  }}
+                >
+                  清除筛选
+                </Button>
+              )}
+
+              {activeProject && (
+                <View className="proj-hero-card">
+                  <View className="proj-hero-head">
+                    <View className="proj-hero-title-wrap">
+                      <Text className="proj-hero-name">{activeProject.projectName}</Text>
+                      <Text className="proj-status-pill">
+                        {activeProject.saleMode === "AGENCY" ? "代理在售" : "自营在售"}
+                      </Text>
+                    </View>
+                    {!snapshotOnly && hasReAction("unit") && (
+                      <Button className="proj-edit-btn" onClick={() => void editProject()}>
+                        编辑资料
+                      </Button>
+                    )}
+                  </View>
+
+                  <View className="proj-meta-box">
+                    {(activeProject.filingContactName || activeProject.filingContactPhone) && (
+                      <View className="proj-meta-row">
+                        <Text className="proj-meta-key">报备对接</Text>
+                        <Text className="proj-meta-val strong">
+                          {activeProject.filingContactName || "-"}
+                          {activeProject.filingContactPhone ? ` · ${activeProject.filingContactPhone}` : ""}
+                        </Text>
+                      </View>
+                    )}
+                    <View className="proj-meta-row">
+                      <Text className="proj-meta-key">物业接待</Text>
+                      <Text className="proj-meta-val">
+                        {activeProject.propertyCompany || "物业公司待补"} ·{" "}
+                        {activeProject.businessHours || "接待时间待补"}
+                      </Text>
+                    </View>
+                    {(activeProject.contacts || []).map((c: any) => (
+                      <View key={c.name} className="proj-meta-row">
+                        <Text className="proj-meta-key">{c.role}</Text>
+                        <Text className="proj-meta-val">
+                          {c.name} · {c.phone}
+                        </Text>
+                      </View>
+                    ))}
+                    {fromCityMap && projectLeaf === "list" && (
+                      <>
+                        {(activeProject.address || activeProject.district) && (
+                          <View className="proj-meta-row">
+                            <Text className="proj-meta-key">项目位置</Text>
+                            <Text className="proj-meta-val">
+                              {[activeProject.city, activeProject.district, activeProject.address]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </Text>
+                          </View>
+                        )}
+                        {activeProject.developerName && (
+                          <View className="proj-meta-row">
+                            <Text className="proj-meta-key">开发企业</Text>
+                            <Text className="proj-meta-val">{activeProject.developerName}</Text>
+                          </View>
+                        )}
+                        {activeProject.salesOfficeAddress && (
+                          <View className="proj-meta-row">
+                            <Text className="proj-meta-key">售楼处址</Text>
+                            <Text className="proj-meta-val">{activeProject.salesOfficeAddress}</Text>
+                          </View>
+                        )}
+                      </>
+                    )}
+                  </View>
+
+                  {!snapshotOnly && !matchMode && (
+                    <ReProjectLedgerEntry
+                      key={activeProject.id}
+                      project={activeProject}
+                      onSaved={() => void refreshLedgerEntry()}
+                    />
+                  )}
+                  {activeProject.dossier && projectLeaf === "list" && (
+                    <ReMobileProjectDossier value={activeProject.dossier} />
+                  )}
+                  {activeProject.sandtable && projectLeaf === "materials" ? (
+                    <ReMobileModel
+                      key={activeProject.id}
+                      model={activeProject.sandtable}
+                      buildings={activeProject.dossier?.buildings}
+                      onBuilding={showBuildingRooms}
+                    />
+                  ) : projectLeaf === "materials" ? (
+                    <Text className="unit-meta" style={{ marginTop: "10px" }}>
+                      本项目尚未发布 3D 沙盘
+                    </Text>
+                  ) : null}
+                  {building && (
+                    <Button
+                      className="proj-filter-chip"
+                      style={{ marginTop: "10px" }}
+                      onClick={() => setBuilding("")}
+                    >
+                      当前楼栋：{building} · 点击显示全部
+                    </Button>
+                  )}
+                </View>
+              )}
+
+              {matchMode && !snapshotOnly && (
+                <View className="ai-box">
+                  <Button size="mini" className="project-primary" type="primary" onClick={() => void runAiMatch()}>
+                    AI 智能选房推荐
+                  </Button>
+                  <Button
+                    size="mini"
+                    type="default"
+                    style={{ marginLeft: "6px" }}
+                    onClick={() => void runAutoRecommend()}
+                  >
+                    触发 Top-3 补问
+                  </Button>
+                  {selectedRoomIds.length > 0 && (
+                    <>
+                      <Input
+                        value={recipientLast4}
+                        type="number"
+                        maxlength={4}
+                        className="buyer-input"
+                        style={{ marginTop: "8px" }}
+                        placeholder="受邀客户手机号后四位"
+                        onInput={(e) => setRecipientLast4(e.detail.value)}
+                      />
+                      <Button size="mini" disabled={matchBusy} onClick={() => void createShare()}>
+                        分享已选 {selectedRoomIds.length} 套
+                      </Button>
+                    </>
+                  )}
+                  {shareToken && (
+                    <View className="share-tip">
+                      <Text selectable>{shareToken}</Text>
+                      <Button size="mini" onClick={copyShare}>
+                        复制链接
+                      </Button>
+                      <Button size="mini" onClick={revokeShare}>
+                        撤回此分享
+                      </Button>
+                    </View>
+                  )}
+                  {autoRecQuestions.length > 0 && (
+                    <View className="ai-summary">
+                      <Text className="ai-title">建议先追问补齐：{autoRecQuestions.join("；")}</Text>
+                    </View>
+                  )}
+                  {aiResult && (
+                    <View className="ai-summary">
+                      <Text className="ai-title">{aiResult.summary}</Text>
+                      {(aiResult.candidates || []).map((item: any) => (
+                        <View key={item.unit.id} className="ai-item">
+                          <Text className="unit-name">
+                            {item.projectName} · {item.unit.unitLabel} · {formatExactMoney(item.unit.totalPrice)}
+                          </Text>
+                          <Text className="reason">{item.matchReason}</Text>
+                          <Text className="reason">
+                            房态核验 · {(item.unit.lastVerifiedAt || "").replace("T", " ")}
+                          </Text>
+                          <Button size="mini" onClick={() => toggleRoom(item.unit.id)}>
+                            {selectedRoomIds.includes(item.unit.id) ? "移出分享" : "加入分享"}
+                          </Button>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {activeProject && !matchMode && projectLeaf !== "materials" && !snapshotOnly && (
+                <ReMobileFloorPlans
+                  projectId={activeProject.id}
+                  projectName={activeProject.projectName}
+                  onFilterLayout={(layout) => {
+                    setRoomSearch(layout);
+                    setOnlySale(true);
+                    if (detailView && projectLeaf === "list") openMode("inventory");
+                  }}
+                />
+              )}
+
+              {!matchMode && projectLeaf !== "materials" && !(detailView && projectLeaf === "list") && (
+                <View className="unit-list">
+                  {fromCityMap && projectLeaf === "inventory" && projectListReady && !units.length && (
+                    <Text className="unit-meta">本项目尚未登记房号。</Text>
+                  )}
+                  {linkedRoom && selectedProjectId === routeProject ? (
+                    <View>
+                      <Text className="unit-meta">{linkedRoomIssue || "当前显示提醒关联的房号"}</Text>
+                      <Button size="mini" onClick={openAllProjectRooms}>
+                        查看本项目全部房号
+                      </Button>
+                    </View>
+                  ) : units.length > 0 ? (
+                    <View className="room-toolbar">
+                      <Input
+                        value={roomSearch}
+                        className="room-search-input"
+                        placeholder="查房号、楼栋或户型"
+                        onInput={(e) => setRoomSearch(e.detail.value)}
+                      />
+                      {(projectLeaf === "inventory" || !fromCityMap) && (
+                        <Button
+                          className={`room-sale-toggle ${onlySale ? "active" : ""}`}
+                          onClick={() => setOnlySale((v) => !v)}
+                        >
+                          {onlySale ? `仅看可售(${availableRooms.length})` : `全部房源(${units.length})`}
+                        </Button>
+                      )}
+                    </View>
+                  ) : null}
+
+                  {displayedRooms.slice(0, roomLimit).map((u) => (
+                    <View key={u.id} className="unit-card">
+                      <View className="unit-top">
+                        <View className="unit-title-group">
+                          <Text className="unit-code">{u.unitLabel}</Text>
+                          <Text className="unit-layout-pill">{u.layoutText || "住宅"}</Text>
+                        </View>
+                        {u.externalConflictFlag ? (
+                          <Text className="unit-status-pill conflict">外部冲突</Text>
+                        ) : u.unitStatus === "AVAILABLE" && !saleableRoom(u, activeProject) ? (
+                          <Text className="unit-status-pill stale">待复核</Text>
+                        ) : (
+                          <Text className={`unit-status-pill ${u.unitStatus === "AVAILABLE" ? "saleable" : ""}`}>
+                            {formatField(u.unitStatus)}
+                          </Text>
+                        )}
+                      </View>
+
+                      <View className="unit-price-row">
+                        <View className="unit-price-main">
+                          <Text className="unit-price-num">
+                            {u.totalPrice ? (Number(u.totalPrice) / 10000).toFixed(2).replace(/\.00$/, "") : "-"}
+                          </Text>
+                          {u.totalPrice ? <Text className="unit-price-unit">万</Text> : null}
+                        </View>
+                        <View className="unit-specs-pills">
+                          <Text className="unit-spec-chip">
+                            {u.areaSqm == null ? "面积待补" : `建面 ${u.areaSqm}㎡`}
+                          </Text>
+                          {u.totalPrice && u.areaSqm && (
+                            <Text className="unit-spec-chip">
+                              约 {Math.round(Number(u.totalPrice) / Number(u.areaSqm)).toLocaleString()}元/㎡
+                            </Text>
+                          )}
+                        </View>
+                      </View>
+
+                      {(u.measurements?.interiorArea != null ||
+                        u.measurements?.clearHeight ||
+                        u.measurements?.registryNo ||
+                        u.measurements?.titleRestriction) && (
+                        <View className="unit-extra-meta">
+                          {u.measurements?.interiorArea != null && (
+                            <Text className="unit-sub-meta">
+                              套内 {u.measurements.interiorArea} ㎡ · 公摊 {u.measurements.sharedArea ?? "待核"} ㎡
+                            </Text>
+                          )}
+                          {u.measurements?.clearHeight && (
+                            <Text className="unit-sub-meta">层高 {u.measurements.clearHeight} 米</Text>
+                          )}
+                          {(u.measurements?.registryNo || u.measurements?.titleRestriction) && (
+                            <Text className="unit-sub-meta">
+                              {u.measurements.registryNo} {u.measurements.titleRestriction}
+                            </Text>
+                          )}
+                        </View>
+                      )}
+                      {u.externalConflictFlag && (
+                        <Text className="conflict-warn">外联冲突：{u.conflictNote || "暂停认购"}</Text>
+                      )}
+
+                      <View className="unit-dossier-toggle" onClick={() => void readRoom(u)}>
+                        <Text className="unit-dossier-link">
+                          {inspectedRoomId === u.id ? "收起交付与产权详情 ▴" : "查看交付与产权详情 ▾"}
+                        </Text>
+                      </View>
+                      {inspectedRoomId === u.id && (
+                        <View className="unit-dossier-box">
+                          {roomDetailsIssue ? (
+                            <Text className="conflict-warn">{roomDetailsIssue}</Text>
+                          ) : roomDetails ? (
+                            roomDossierRows(activeProject?.dossier, roomDetails).map((item) => (
+                              <View key={item.label} className="unit-dossier-row">
+                                <Text className="ud-key">{item.label}</Text>
+                                <Text className="ud-val">{item.value}</Text>
+                              </View>
+                            ))
+                          ) : (
+                            <Text className="unit-sub-meta">正在读取交付资料…</Text>
+                          )}
+                        </View>
+                      )}
+
+                      {!snapshotOnly &&
+                        hasReAction("unit") &&
+                        (u.externalConflictFlag || (u.unitStatus === "AVAILABLE" && !saleableRoom(u, activeProject))) && (
+                          <Button className="unit-verify-btn" onClick={() => startVerification(u)}>
+                            核验房态
+                          </Button>
+                        )}
+
+                      {!snapshotOnly && verificationRoom && verificationRoom.id === u.id && (
+                        <View className="verification-form">
+                          <Text>案场核实的房态</Text>
+                          <RadioGroup onChange={(e) => setVerificationStatus(e.detail.value)}>
+                            {roomVerificationChoices(verificationRoom.unitStatus).map((status) => (
+                              <Label key={status}>
+                                <Radio value={status} checked={verificationStatus === status} />
+                                {formatField(status)}
+                              </Label>
+                            ))}
+                          </RadioGroup>
+                          <Textarea
+                            value={verificationEvidence}
+                            maxlength={500}
+                            placeholder="填写销控单号、接收时间及确认内容"
+                            onInput={(e) => setVerificationEvidence(e.detail.value)}
+                          />
+                          <Button size="mini" onClick={() => setVerificationRoom(undefined)}>
+                            取消
+                          </Button>
+                          <Button
+                            size="mini"
+                            className="project-primary"
+                            type="primary"
+                            disabled={verifying || !verificationStatus || !verificationEvidence.trim()}
+                            onClick={() => void submitVerification()}
+                          >
+                            提交核验
+                          </Button>
+                        </View>
+                      )}
+
+                      <View className="unit-action-bar">
+                        <Button
+                          className="u-btn outline"
+                          onClick={() => {
+                            setQuoteSheetUnit(u);
+                            setQuoteSheetVisible(true);
+                          }}
+                        >
+                          算价报价单
+                        </Button>
+                        {!snapshotOnly && hasReAction("trade") && saleableRoom(u, activeProject) && (
+                          <>
+                            <Button className="u-btn soft" onClick={() => void handleHold(u.id)}>
+                              发起锁房
+                            </Button>
+                            <Button className="u-btn primary" onClick={() => openQuote(u.id)}>
+                              为此房报价
+                            </Button>
+                          </>
+                        )}
+                      </View>
+                    </View>
+                  ))}
+
+                  {displayedRooms.length > roomLimit && (
+                    <Button className="more-rooms-btn" onClick={() => setRoomLimit((l) => l + 50)}>
+                      加载更多房号（已显示 {roomLimit} / {displayedRooms.length} 套）
+                    </Button>
+                  )}
+                </View>
+              )}
+            </>
+          )}
+        </>
+      )}
+
+      <ReMobileQuoteSheet
+        visible={quoteSheetVisible}
+        projectName={activeProject?.projectName}
+        unitLabel={quoteSheetUnit?.unitLabel}
+        areaSqm={quoteSheetUnit?.areaSqm}
+        totalPrice={quoteSheetUnit?.totalPrice}
+        onClose={() => setQuoteSheetVisible(false)}
+      />
     </View>
   );
 }

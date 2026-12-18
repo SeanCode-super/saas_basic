@@ -1,11 +1,15 @@
 import { create } from "zustand";
 import { mobileApi, type MobileUser } from "@/services/api";
 import {
+  bumpMobileLoginEpoch,
   clearMobileAuthTokens,
   getMobileTenantCode,
   getMobileToken,
+  getMobileUserRaw,
   setMobileAuthTokens,
-  setMobileTenantCode
+  setMobileTenantCode,
+  setMobileTenantId,
+  setMobileUserRaw
 } from "@/services/request";
 
 interface MobileAuthState {
@@ -23,13 +27,19 @@ interface MobileAuthState {
     password: string;
   }) => Promise<void>;
   logout: () => Promise<void>;
-  refreshUser: () => Promise<void>;
+  refreshUser: () => Promise<MobileUser | null>;
+}
+
+function persistUser(user: MobileUser | null) {
+  setMobileUserRaw(user);
+  if (user?.tenantCode) setMobileTenantCode(user.tenantCode);
+  if (user?.tenantId) setMobileTenantId(user.tenantId);
 }
 
 export const useAuthStore = create<MobileAuthState>((set) => ({
   token: getMobileToken(),
   tenantCode: getMobileTenantCode(),
-  user: null,
+  user: getMobileUserRaw<MobileUser>(),
   bootstrapped: false,
 
   bootstrap: async () => {
@@ -41,9 +51,11 @@ export const useAuthStore = create<MobileAuthState>((set) => ({
     }
     try {
       const user = await mobileApi.me();
+      persistUser(user);
       set({ token, tenantCode: user.tenantCode || tenantCode, user, bootstrapped: true });
     } catch {
       clearMobileAuthTokens();
+      bumpMobileLoginEpoch();
       set({ token: "", tenantCode, user: null, bootstrapped: true });
     }
   },
@@ -60,8 +72,9 @@ export const useAuthStore = create<MobileAuthState>((set) => ({
       password
     });
     setMobileAuthTokens(res.accessToken, res.refreshToken);
+    bumpMobileLoginEpoch();
     const user = res.currentUser || (await mobileApi.me());
-    if (user?.tenantCode) setMobileTenantCode(user.tenantCode);
+    persistUser(user);
     set({ token: res.accessToken, tenantCode: user.tenantCode || cleanTenant, user, bootstrapped: true });
   },
 
@@ -72,11 +85,14 @@ export const useAuthStore = create<MobileAuthState>((set) => ({
       // ignore
     }
     clearMobileAuthTokens();
+    bumpMobileLoginEpoch();
     set({ token: "", user: null, bootstrapped: true });
   },
 
   refreshUser: async () => {
     const user = await mobileApi.me();
-    set({ user });
+    persistUser(user);
+    set({ user, tenantCode: user.tenantCode || getMobileTenantCode() });
+    return user;
   }
 }));

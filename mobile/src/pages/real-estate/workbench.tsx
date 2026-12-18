@@ -1,139 +1,1701 @@
-import { useCallback, useState } from "react";
-import { Input, Text, View } from "@tarojs/components";
-import { useDidShow } from "@tarojs/taro";
-import { MobileHeader } from "@/components/MobileHeader";
-import { reMobileApi, type ReMobilePlan } from "@/services/real-estate";
-import { nav, ui } from "@/platform/bridge";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Taro, { useDidShow, useLoad } from "@tarojs/taro";
+import {
+  Button,
+  Checkbox,
+  CheckboxGroup,
+  Input,
+  Label,
+  Picker,
+  Radio,
+  RadioGroup,
+  Text,
+  Textarea,
+  View
+} from "@tarojs/components";
+import ReAccessNotice from "@/components/real-estate/ReAccessNotice";
+import ReBuyerDocuments from "@/components/real-estate/ReBuyerDocuments";
+import ReMobileDailyActionsCard from "@/components/real-estate/ReMobileDailyActionsCard";
+import ReMobileInbox from "@/components/real-estate/ReMobileInbox";
+import ReMobileNav from "@/components/real-estate/ReMobileNav";
+import ReMobileVisitorRadar from "@/components/real-estate/ReMobileVisitorRadar";
+import ReVisitRecording, { type ReVisitRecordingHandle } from "@/components/real-estate/ReVisitRecording";
+import {
+  apiAcceptReAssignment,
+  apiClaimRePoolOpportunity,
+  apiCompleteReWorkPlan,
+  apiConfirmReAiDraft,
+  apiCreateReWorkPlan,
+  apiDecideReLeave,
+  apiGenerateReAiDraft,
+  apiGetRePurchaseSituation,
+  apiListMyReVisits,
+  apiListRealEstateOpportunities,
+  apiListReAlerts,
+  apiListReDailyVisits,
+  apiListReLeave,
+  apiListReOfflineConflicts,
+  apiListRePendingAssignments,
+  apiListRePoolOpportunities,
+  apiListReProjects,
+  apiListReTeamUsers,
+  apiListReWorkPlans,
+  apiRejectReAssignment,
+  apiReopenReWorkPlan,
+  apiRescheduleReVisit,
+  apiResolveReOfflineConflict,
+  apiRevealReDelegateContact,
+  apiScheduleReVisit,
+  apiSubmitReLeave,
+  apiSyncFieldDraft
+} from "@/services/real-estate";
+import { estateAccessDenied, hasReAction } from "@/utils/re-navigation";
+import {
+  isOfflineNetworkError,
+  loadReOfflineSnapshot,
+  removeFieldDraft,
+  resolveActiveReUserIdentity,
+  saveFieldDraft,
+  saveReOfflineSnapshot,
+  wipeReOfflineSnapshotsOnRevoke,
+  type FieldDraft
+} from "@/utils/re-offline-cache";
+import { useEstatePageAccess } from "@/utils/re-page-access";
+import { useEstateReadState } from "@/utils/re-read-state";
+import {
+  localWorkDate,
+  personalPlanTiming,
+  workPlanSlot,
+  workPlanTitle
+} from "../../../../shared/real-estate/calendar";
+import { opportunityStageLabel } from "../../../../shared/real-estate/follow-up-history";
+import { readRecapFields } from "../../../../shared/real-estate/recap";
+import "./workbench.scss";
 
-export default function ReWorkbenchPage() {
-  const [plans, setPlans] = useState<ReMobilePlan[]>([]);
-  const [visitsCount, setVisitsCount] = useState(0);
-  const [alerts, setAlerts] = useState<Array<{ title: string; category?: string }>>([]);
-  const [aiQuestion, setAiQuestion] = useState("");
-  const [aiAnswer, setAiAnswer] = useState("");
-  const [aiBusy, setAiBusy] = useState(false);
+type WbTab = "today" | "pool" | "ai" | "leave";
+type SheetKind = "" | "visit" | "reschedule" | "complete" | "followup" | "plan";
 
-  const loadData = useCallback(async () => {
-    const today = new Date().toISOString().slice(0, 10);
-    const [p, v, a] = await Promise.all([
-      reMobileApi.workPlans(today).catch(() => []),
-      reMobileApi.dailyVisits(today).catch(() => []),
-      reMobileApi.alerts().catch(() => [])
-    ]);
-    setPlans((p || []).filter((x) => x.status !== "DONE" && x.status !== "COMPLETED"));
-    setVisitsCount((v || []).length);
-    setAlerts((a || []).slice(0, 5));
+const VISIT_STATUS_MAP: Record<string, string> = {
+  SCHEDULED: "已约好",
+  COMPLETED: "已完成",
+  RESCHEDULED: "已改时间",
+  NO_SHOW: "未到",
+  CANCELLED: "双方取消",
+  CLIENT_CANCELLED: "客户单方取消"
+};
+
+const LEAVE_STATUS_MAP: Record<string, string> = {
+  PENDING: "待审批",
+  APPROVED: "已批准",
+  EXPIRED: "已结束",
+  REJECTED: "已驳回"
+};
+
+function visitStatusLabel(status?: string) {
+  return (status && VISIT_STATUS_MAP[status]) || status || "已安排";
+}
+
+function readInitialParams(): Record<string, string | undefined> {
+  try {
+    return (Taro.getCurrentInstance()?.router?.params || {}) as Record<string, string | undefined>;
+  } catch {
+    return {};
+  }
+}
+
+export default function RealEstateWorkbenchPage() {
+  const todayStr = useMemo(() => localWorkDate(), []);
+  const tomorrowStr = useMemo(() => localWorkDate(1), []);
+  const initP = useMemo(() => readInitialParams(), []);
+
+  const [activeDate, setActiveDate] = useState(todayStr);
+  const [agendaFilter, setAgendaFilter] = useState<"" | "visits" | "plans">(
+    initP?.agenda === "visits" || initP?.agenda === "plans" ? initP.agenda : ""
+  );
+  const [requestedAssignment, setRequestedAssignment] = useState<number | undefined>(
+    Number(initP?.assignmentId) > 0 ? Number(initP?.assignmentId) : undefined
+  );
+  const [tab, setTab] = useState<WbTab>(
+    ["today", "pool", "ai", "leave"].includes(String(initP?.tab || ""))
+      ? (String(initP?.tab) as WbTab)
+      : "today"
+  );
+  const [activeSheet, setActiveSheet] = useState<SheetKind>("");
+
+  const [plans, setPlans] = useState<any[]>([]);
+  const [visits, setVisits] = useState<any[]>([]);
+  const [poolCards, setPoolCards] = useState<any[]>([]);
+  const [alerts, setAlerts] = useState<any[]>([]);
+  const [inboxRevision, setInboxRevision] = useState(0);
+  const [opportunities, setOpportunities] = useState<any[]>([]);
+  const [projects, setProjects] = useState<any[]>([]);
+  const [teamUsers, setTeamUsers] = useState<any[]>([]);
+  const [leaveRequests, setLeaveRequests] = useState<any[]>([]);
+  const [leaveRange, setLeaveRange] = useState({
+    from: todayStr,
+    to: todayStr,
+    start: "09:00",
+    end: "18:00"
+  });
+  const [assignmentsReady, setAssignmentsReady] = useState(false);
+  const [pendingAssignments, setPendingAssignments] = useState<any[]>([]);
+  const [offlineConflicts, setOfflineConflicts] = useState<any[]>([]);
+
+  const [offlineNotice, setOfflineNotice] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [agendaBusy, setAgendaBusy] = useState(true);
+
+  const [recordingVisitId, setRecordingVisitId] = useState<number | undefined>(
+    Number(initP?.visitId) > 0 ? Number(initP?.visitId) : undefined
+  );
+  const [selectedOppId, setSelectedOppId] = useState<number | undefined>(
+    Number(initP?.opportunityId) > 0 ? Number(initP?.opportunityId) : undefined
+  );
+  const [selectedProjectCode, setSelectedProjectCode] = useState("");
+  const [aiTranscript, setAiTranscript] = useState("");
+  const [editedSummary, setEditedSummary] = useState("");
+  const [draft, setDraft] = useState<any>(null);
+  const [reviewedNeeds, setReviewedNeeds] = useState<string[]>([]);
+  const [recapNextAction, setRecapNextAction] = useState("");
+  const [recapDay, setRecapDay] = useState("");
+  const [recapTime, setRecapTime] = useState("");
+  const [situation, setSituation] = useState<any>(null);
+
+  const [delegateUserId, setDelegateUserId] = useState<number | undefined>(undefined);
+  const [leaveReason, setLeaveReason] = useState("");
+
+  const [visitForm, setVisitForm] = useState({ date: todayStr, time: "10:00", projectCode: "" });
+  const [rescheduleForm, setRescheduleForm] = useState({
+    visitId: 0,
+    opportunityTitle: "",
+    originalTime: "",
+    newDate: todayStr,
+    newTime: "14:00",
+    reason: ""
+  });
+  const [completeForm, setCompleteForm] = useState<{
+    visitId: number;
+    opportunityTitle: string;
+    outcome: "COMPLETED" | "NO_SHOW" | "CANCELLED" | "CLIENT_CANCELLED";
+    feedbackText: string;
+    nextPromise: string;
+  }>({
+    visitId: 0,
+    opportunityTitle: "",
+    outcome: "COMPLETED",
+    feedbackText: "",
+    nextPromise: ""
+  });
+  const [followUpForm, setFollowUpForm] = useState({ quoteOrSummary: "", nextAction: "" });
+  const [planForm, setPlanForm] = useState({
+    title: "",
+    planDate: todayStr,
+    timed: false,
+    startTime: "",
+    endTime: ""
+  });
+  const [planSaving, setPlanSaving] = useState(false);
+  const [planTimingIssue, setPlanTimingIssue] = useState("");
+
+  const agendaState = useEstateReadState();
+  const recordingPanelRef = useRef<ReVisitRecordingHandle | null>(null);
+  const agendaRequestRef = useRef(0);
+  const activeDateRef = useRef(activeDate);
+  const agendaFilterRef = useRef(agendaFilter);
+  const requestedAssignmentRef = useRef(requestedAssignment);
+  const completeVisitIdRef = useRef<number | undefined>(
+    Number(initP?.completeVisit) > 0 ? Number(initP?.completeVisit) : undefined
+  );
+  const selectedOppIdRef = useRef(selectedOppId);
+  const estateAccessRef = useRef<string>("checking");
+
+  activeDateRef.current = activeDate;
+  agendaFilterRef.current = agendaFilter;
+  requestedAssignmentRef.current = requestedAssignment;
+  selectedOppIdRef.current = selectedOppId;
+
+  const agendaTitle = agendaFilter === "visits" ? "我的带看" : agendaFilter === "plans" ? "我的计划" : "我的工作";
+  const agendaCustomers = useMemo(() => new Map(opportunities.map((o) => [o.id, o])), [opportunities]);
+  const displayedAssignments = useMemo(
+    () => (requestedAssignment ? pendingAssignments.filter((a) => a.id === requestedAssignment) : pendingAssignments),
+    [pendingAssignments, requestedAssignment]
+  );
+  const recapFields = useMemo(() => readRecapFields(draft?.extractedJson), [draft]);
+  const opportunityLabels = useMemo(
+    () => opportunities.map((o) => `${o.opportunityCode} · ${o.title}`),
+    [opportunities]
+  );
+  const projectLabels = useMemo(() => projects.map((p) => p.projectName), [projects]);
+  const teamUserLabels = useMemo(() => teamUsers.map((u) => u.nickname || u.username), [teamUsers]);
+  const selectedOpportunityLabel = useMemo(() => {
+    const o = opportunities.find((x) => x.id === selectedOppId);
+    return o ? `${o.opportunityCode} · ${o.title}` : "";
+  }, [opportunities, selectedOppId]);
+  const selectedProjectLabel = useMemo(() => {
+    const p = projects.find((x) => x.projectCode === selectedProjectCode);
+    return p ? p.projectName : selectedProjectCode;
+  }, [projects, selectedProjectCode]);
+  const selectedDelegateLabel = useMemo(() => {
+    const u = teamUsers.find((x) => x.id === delegateUserId);
+    return u ? u.nickname || u.username : "";
+  }, [teamUsers, delegateUserId]);
+
+  const agendaItems = useMemo(() => {
+    const items: Array<{
+      key: string;
+      kind: "VISIT" | "PLAN";
+      sortKey: string;
+      timeLabel: string;
+      visit?: any;
+      plan?: any;
+    }> = [];
+    for (const v of agendaFilter === "plans" ? [] : visits) {
+      const t = String(v.scheduledStartAt || "").slice(11, 16) || "00:00";
+      items.push({
+        key: `V-${v.id}`,
+        kind: "VISIT",
+        sortKey: `${v.scheduledStartAt || ""}-V-${v.id}`,
+        timeLabel: t,
+        visit: v
+      });
+    }
+    for (const p of agendaFilter === "visits" ? [] : plans) {
+      const slot = workPlanSlot(p, p.planDate || activeDate);
+      items.push({
+        key: `P-${p.id}`,
+        kind: "PLAN",
+        sortKey: `${slot.sortAt}-P-${p.id}`,
+        timeLabel: slot.label,
+        plan: p
+      });
+    }
+    return items.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+  }, [activeDate, agendaFilter, plans, visits]);
+
+  const openCompleteVisit = useCallback((v: any) => {
+    setCompleteForm({
+      visitId: v.id,
+      opportunityTitle: v.opportunityTitle,
+      outcome: "COMPLETED",
+      feedbackText: "",
+      nextPromise: ""
+    });
+    setActiveSheet("complete");
   }, []);
 
-  useDidShow(() => {
-    void loadData();
+  const loadAll = useCallback(
+    async (override?: { date?: string; filter?: "" | "visits" | "plans" }) => {
+      const curDate = override?.date ?? activeDateRef.current;
+      const curFilter = override && "filter" in override ? override.filter! : agendaFilterRef.current;
+      const revision = ++agendaRequestRef.current;
+      const view = agendaState.begin(curDate, curFilter);
+      setAgendaBusy(true);
+      setOfflineNotice("");
+      setLoadError("");
+      const identity = resolveActiveReUserIdentity();
+      try {
+        const [p, v, pool, a, opps, projs, users, assigns, conflicts, leaves] = await Promise.all([
+          apiListReWorkPlans(curDate),
+          curFilter === "visits" ? apiListMyReVisits(curDate) : apiListReDailyVisits(curDate),
+          hasReAction("pool") ? apiListRePoolOpportunities() : [],
+          apiListReAlerts(),
+          apiListRealEstateOpportunities(),
+          apiListReProjects(),
+          hasReAction("visit") || hasReAction("oa") ? apiListReTeamUsers() : [],
+          apiListRePendingAssignments().catch(() => []),
+          apiListReOfflineConflicts().catch(() => []),
+          hasReAction("query") ? apiListReLeave() : []
+        ]);
+        if (revision !== agendaRequestRef.current || !view.current()) return;
+        let refreshedConflicts = conflicts || [];
+        if (identity) {
+          const queue = loadReOfflineSnapshot(identity.tenantId, identity.userId)?.drafts || [];
+          for (const d of queue) {
+            const signedIn = resolveActiveReUserIdentity();
+            if (!signedIn || signedIn.tenantId !== identity.tenantId || signedIn.userId !== identity.userId) return;
+            await apiSyncFieldDraft(d);
+            await removeFieldDraft(identity.tenantId, identity.userId, d.draftKey);
+          }
+          if (queue.length) {
+            refreshedConflicts = await apiListReOfflineConflicts();
+            void Taro.showToast({ title: "离线草稿已同步", icon: "none" });
+          }
+        }
+        if (revision !== agendaRequestRef.current || !view.current()) return;
+        view.confirm();
+        const nextPlans = p || [];
+        const nextVisits = v || [];
+        const nextOpps = opps || [];
+        setLeaveRequests(leaves || []);
+        setPlans(nextPlans);
+        setVisits(nextVisits);
+        if (completeVisitIdRef.current) {
+          const targetId = completeVisitIdRef.current;
+          completeVisitIdRef.current = undefined;
+          const visit = nextVisits.find((row: any) => row.id === targetId);
+          if (visit && visit.status === "SCHEDULED") openCompleteVisit(visit);
+          else void Taro.showToast({ title: "预约状态已变更，请核对日程", icon: "none" });
+        }
+        setPoolCards(pool || []);
+        setAlerts(a || []);
+        setOpportunities(nextOpps);
+        setProjects(projs || []);
+        setTeamUsers(users || []);
+        setPendingAssignments(assigns || []);
+        setAssignmentsReady(true);
+        if (requestedAssignmentRef.current) {
+          void Taro.pageScrollTo({ selector: "#inbound-assignment", duration: 0 }).catch(() => undefined);
+        }
+        setOfflineConflicts(refreshedConflicts.filter((c: any) => c.resolutionStatus === "CONFLICT_PENDING"));
+        if (!selectedOppIdRef.current && nextOpps.length > 0) {
+          selectedOppIdRef.current = nextOpps[0].id;
+          setSelectedOppId(nextOpps[0].id);
+        }
+        if (identity) {
+          await saveReOfflineSnapshot({
+            opportunities: nextOpps.map((o: any) => ({ id: o.id, title: o.title, version: o.version })),
+            tenantId: identity.tenantId,
+            userId: identity.userId,
+            savedAt: new Date().toISOString(),
+            plans: nextPlans,
+            visits: nextVisits
+          });
+        }
+      } catch (err: any) {
+        if (revision !== agendaRequestRef.current || !view.current()) return;
+        if (estateAccessDenied(err)) {
+          agendaState.setReady(false);
+          wipeReOfflineSnapshotsOnRevoke();
+          setPlans([]);
+          setVisits([]);
+          setLoadError("登录已过期或权限已变更，已清理离线缓存，请重新登录");
+          return;
+        }
+        if (identity && isOfflineNetworkError(err)) {
+          const snap = loadReOfflineSnapshot(identity.tenantId, identity.userId);
+          if (snap) {
+            setPlans((snap.plans || []).filter((plan) => plan.planDate === curDate));
+            setVisits(
+              (snap.visits || []).filter(
+                (visit) =>
+                  String(visit.scheduledStartAt).startsWith(curDate) &&
+                  (curFilter !== "visits" ||
+                    [visit.ownerUserId, visit.hostUserId, visit.delegateUserId].includes(identity.userId))
+              )
+            );
+            const snapOpps = snap.opportunities || [];
+            setOpportunities(snapOpps);
+            if (!selectedOppIdRef.current && snapOpps.length) {
+              selectedOppIdRef.current = snapOpps[0].id;
+              setSelectedOppId(snapOpps[0].id);
+            }
+            view.confirm();
+            setOfflineNotice(
+              `网络异常，当前为加密只读离线快照（${snap.savedAt.slice(0, 16).replace("T", " ")}）`
+            );
+            return;
+          }
+        }
+        setLoadError(err?.message || "日程读取失败，点击可重试");
+      } finally {
+        if (revision === agendaRequestRef.current) setAgendaBusy(false);
+      }
+    },
+    [agendaState, openCompleteVisit]
+  );
+
+  useLoad((params) => {
+    const value = String(params?.tab || "");
+    if (["today", "pool", "ai", "leave"].includes(value)) setTab(value as WbTab);
+    if (params?.agenda === "visits" || params?.agenda === "plans") {
+      agendaFilterRef.current = params.agenda;
+      setAgendaFilter(params.agenda);
+    }
+    if (Number(params?.assignmentId) > 0) {
+      const aid = Number(params?.assignmentId);
+      requestedAssignmentRef.current = aid;
+      setRequestedAssignment(aid);
+    }
+    if (Number(params?.completeVisit) > 0) completeVisitIdRef.current = Number(params?.completeVisit);
+    if (Number(params?.opportunityId) > 0) {
+      const oid = Number(params?.opportunityId);
+      selectedOppIdRef.current = oid;
+      setSelectedOppId(oid);
+    }
+    if (Number(params?.visitId) > 0) setRecordingVisitId(Number(params?.visitId));
   });
 
-  const handleComplete = async (id: number) => {
-    await reMobileApi.completePlan(id);
-    ui.toast("待办已完成", "success");
-    void loadData();
-  };
+  useDidShow(() => {
+    setInboxRevision((v) => v + 1);
+  });
 
-  const handleAskAi = async () => {
-    if (!aiQuestion.trim() || aiBusy) return;
-    setAiBusy(true);
+  const { state: estateAccess, check: retryAccess } = useEstatePageAccess(
+    "workbench",
+    () => {
+      void loadAll();
+    },
+    true
+  );
+  estateAccessRef.current = estateAccess;
+
+  useEffect(() => {
+    const networkChanged = (state: { isConnected: boolean }) => {
+      if (state.isConnected && estateAccessRef.current === "allowed") void loadAll();
+    };
     try {
-      const res = await reMobileApi.advisorReply(aiQuestion.trim());
-      const text = (res?.replies || []).map((r) => `【${r.styleLabel}】${r.script}`).join("\n\n");
-      setAiAnswer(text || "已生成建议回复");
-    } catch (err) {
-      ui.toast(err instanceof Error ? err.message : "AI 回复生成失败");
-    } finally {
-      setAiBusy(false);
+      Taro.onNetworkStatusChange(networkChanged);
+    } catch {
+      // ignore
+    }
+    return () => {
+      try {
+        Taro.offNetworkStatusChange(networkChanged);
+      } catch {
+        // ignore
+      }
+    };
+  }, [loadAll]);
+
+  const openTeamManage = () => void Taro.navigateTo({ url: "/pages/real-estate/team" });
+  const openQuickCreate = () => void Taro.navigateTo({ url: "/pages/real-estate/opportunities?intent=create" });
+  const openProjectsCalc = () => void Taro.navigateTo({ url: "/pages/real-estate/projects" });
+  const openWorkphoneHub = () =>
+    void Taro.navigateTo({ url: "/pages/real-estate/queue?domain=visits&page=recordings" });
+  const openFeedAiHub = () =>
+    void Taro.navigateTo({ url: "/pages/real-estate/queue?domain=analytics&page=conversion" });
+
+  const onSelectOppPicker = (e: any) => {
+    setRecordingVisitId(undefined);
+    const idx = Number(e?.detail?.value);
+    if (opportunities[idx]) {
+      selectedOppIdRef.current = opportunities[idx].id;
+      setSelectedOppId(opportunities[idx].id);
     }
   };
 
-  const tiles = [
-    { badge: "客", label: "客户与公海", url: "/pages/real-estate/opportunities" },
-    { badge: "盘", label: "在售项目", url: "/pages/real-estate/projects" },
-    { badge: "单", label: "案场交易", url: "/pages/real-estate/trade" },
-    { badge: "财", label: "资金佣金", url: "/pages/real-estate/finance" },
-    { badge: "派", label: "客资派单", url: "/pages/real-estate/dispatch" },
-    { badge: "队", label: "团队经营", url: "/pages/real-estate/team" },
-    { badge: "开", label: "开盘排号", url: "/pages/real-estate/queue" },
-    { badge: "全", label: "全部模块", url: "/pages/real-estate/directory" }
-  ];
+  const onSelectProjectPicker = (e: any) => {
+    const idx = Number(e?.detail?.value);
+    if (projects[idx]) {
+      setSelectedProjectCode(projects[idx].projectCode);
+      setVisitForm((f) => ({ ...f, projectCode: projects[idx].projectCode }));
+    }
+  };
+
+  const onSelectDelegatePicker = (e: any) => {
+    const idx = Number(e?.detail?.value);
+    if (teamUsers[idx]) setDelegateUserId(teamUsers[idx].id);
+  };
+
+  const switchDate = (date: string) => {
+    activeDateRef.current = date;
+    setActiveDate(date);
+    void loadAll({ date });
+  };
+
+  const openSheet = (name: "visit" | "followup" | "plan") => {
+    if (name === "plan") {
+      setPlanTimingIssue("");
+      setPlanForm((f) =>
+        f.title.trim() ? f : { ...f, planDate: activeDate, timed: false, startTime: "", endTime: "" }
+      );
+    }
+    if (name === "visit") setVisitForm((f) => ({ ...f, date: activeDate }));
+    setActiveSheet(name);
+  };
+
+  const showDelegateContact = async (visitId: number) => {
+    try {
+      const { mobile } = await apiRevealReDelegateContact(visitId);
+      await Taro.showModal({ title: "本场代班联系电话", content: mobile, showCancel: false });
+    } catch (error: any) {
+      void Taro.showToast({ title: error?.message || "联系方式暂不可查", icon: "none" });
+    }
+  };
+
+  const openRecording = (visit: any) => {
+    selectedOppIdRef.current = visit.opportunityId;
+    setSelectedOppId(visit.opportunityId);
+    setRecordingVisitId(visit.id);
+    setDraft(null);
+    setSituation(null);
+    setAiTranscript("");
+    setEditedSummary("");
+    setTab("ai");
+  };
+
+  const openVisitWithOpp = (oppId: number) => {
+    selectedOppIdRef.current = oppId;
+    setSelectedOppId(oppId);
+    setVisitForm((f) => ({ ...f, date: activeDate }));
+    setActiveSheet("visit");
+  };
+
+  const openFollowUpWithOpp = (oppId: number) => {
+    selectedOppIdRef.current = oppId;
+    setSelectedOppId(oppId);
+    setFollowUpForm({ quoteOrSummary: "", nextAction: "" });
+    setActiveSheet("followup");
+  };
+
+  const openReschedule = (v: any) => {
+    setRescheduleForm({
+      visitId: v.id,
+      opportunityTitle: v.opportunityTitle,
+      originalTime: String(v.scheduledStartAt || "").slice(0, 16).replace("T", " "),
+      newDate: String(v.scheduledStartAt || activeDate).slice(0, 10),
+      newTime: String(v.scheduledStartAt || "14:00").slice(11, 16) || "14:00",
+      reason: ""
+    });
+    setActiveSheet("reschedule");
+  };
+
+  const submitVisit = async () => {
+    if (!selectedOppId) {
+      void Taro.showToast({ title: "请选择客户", icon: "none" });
+      return;
+    }
+    try {
+      await apiScheduleReVisit({
+        opportunityId: selectedOppId,
+        projectCode: visitForm.projectCode || undefined,
+        visitKind: "ONSITE",
+        channel: "WECHAT",
+        candidateTime: `${visitForm.date}T${visitForm.time}:00`,
+        durationMinutes: 60,
+        confirmedByCustomer: true
+      });
+      setActiveSheet("");
+      activeDateRef.current = visitForm.date;
+      setActiveDate(visitForm.date);
+      void Taro.showToast({ title: "带看已约好", icon: "success" });
+      await loadAll({ date: visitForm.date });
+    } catch (err: any) {
+      void Taro.showToast({ title: err?.message || "时段冲突或保存失败", icon: "none" });
+    }
+  };
+
+  const submitReschedule = async () => {
+    if (!rescheduleForm.reason.trim()) {
+      void Taro.showToast({ title: "请填写改时间原因", icon: "none" });
+      return;
+    }
+    try {
+      await apiRescheduleReVisit(
+        rescheduleForm.visitId,
+        `${rescheduleForm.newDate}T${rescheduleForm.newTime}:00`,
+        rescheduleForm.reason.trim()
+      );
+      setActiveSheet("");
+      activeDateRef.current = rescheduleForm.newDate;
+      setActiveDate(rescheduleForm.newDate);
+      void Taro.showToast({ title: "改时间已保存", icon: "success" });
+      await loadAll({ date: rescheduleForm.newDate });
+    } catch (err: any) {
+      void Taro.showToast({ title: err?.message || "改期冲突或失败", icon: "none" });
+    }
+  };
+
+  const submitFieldDraft = async (
+    kind: FieldDraft["draftType"],
+    targetId: number,
+    version: number,
+    formPayload: object
+  ) => {
+    const identity = resolveActiveReUserIdentity();
+    if (!identity) throw new Error("请重新登录以保存草稿");
+    const localDraft = await saveFieldDraft(identity.tenantId, identity.userId, {
+      draftType: kind,
+      targetId,
+      clientVersion: version,
+      localPayloadJson: JSON.stringify(formPayload)
+    });
+    try {
+      const result = await apiSyncFieldDraft(localDraft);
+      await removeFieldDraft(identity.tenantId, identity.userId, localDraft.draftKey);
+      return result.resolutionStatus === "CONFLICT_PENDING" ? "草稿已送入冲突箱，请核对" : "已保存";
+    } catch (error: any) {
+      if (isOfflineNetworkError(error)) return "草稿已加密保存在本机，联网后自动提交";
+      await removeFieldDraft(identity.tenantId, identity.userId, localDraft.draftKey);
+      throw error;
+    }
+  };
+
+  const submitCompleteVisit = async () => {
+    try {
+      const row = visits.find((v) => v.id === completeForm.visitId);
+      const msg = await submitFieldDraft("VISIT_FEEDBACK", completeForm.visitId, row?.version, {
+        outcome: completeForm.outcome,
+        actualAttendeeCount: completeForm.outcome === "COMPLETED" ? 1 : 0,
+        unitFeedbacks: completeForm.feedbackText.trim() ? [completeForm.feedbackText.trim()] : [],
+        nextPromise: completeForm.nextPromise.trim() || undefined,
+        cancelOrNoShowReason: completeForm.outcome === "COMPLETED" ? undefined : completeForm.feedbackText.trim()
+      });
+      setActiveSheet("");
+      void Taro.showToast({ title: msg, icon: "none" });
+      await loadAll();
+    } catch (error: any) {
+      void Taro.showToast({ title: error?.message || "登记失败", icon: "none" });
+    }
+  };
+
+  const submitFollowUp = async () => {
+    if (!selectedOppId || !followUpForm.quoteOrSummary.trim()) {
+      void Taro.showToast({ title: "请选择客户并填写沟通结果", icon: "none" });
+      return;
+    }
+    try {
+      const row = opportunities.find((o) => o.id === selectedOppId);
+      const msg = await submitFieldDraft("FOLLOW_UP", selectedOppId, row?.version, {
+        opportunityId: selectedOppId,
+        channel: "PHONE",
+        quoteOrSummary: followUpForm.quoteOrSummary.trim(),
+        nextAction: followUpForm.nextAction.trim() || undefined
+      });
+      setActiveSheet("");
+      void Taro.showToast({ title: msg, icon: "none" });
+      await loadAll();
+    } catch (error: any) {
+      void Taro.showToast({ title: error?.message || "保存失败", icon: "none" });
+    }
+  };
+
+  const submitPlan = async () => {
+    if (planSaving) return;
+    if (!planForm.title.trim()) {
+      void Taro.showToast({ title: "请输入计划内容", icon: "none" });
+      return;
+    }
+    const timing = personalPlanTiming(planForm);
+    if (!timing.ok) {
+      setPlanTimingIssue(timing.issue);
+      return;
+    }
+    setPlanTimingIssue("");
+    setPlanSaving(true);
+    try {
+      await apiCreateReWorkPlan({
+        ...timing.fields,
+        title: planForm.title.trim(),
+        planDate: planForm.planDate,
+        taskType: "PERSONAL"
+      });
+      setActiveSheet("");
+      const nextDate = planForm.planDate;
+      setPlanForm((f) => ({ ...f, title: "" }));
+      activeDateRef.current = nextDate;
+      setActiveDate(nextDate);
+      void Taro.showToast({ title: "个人计划已添加", icon: "success" });
+      await loadAll({ date: nextDate });
+    } catch (err: any) {
+      void Taro.showToast({ title: err?.message || "保存失败", icon: "none" });
+    } finally {
+      setPlanSaving(false);
+    }
+  };
+
+  const completePlan = async (planId: number) => {
+    await apiCompleteReWorkPlan(planId, "移动端完成");
+    void Taro.showToast({ title: "计划已完成", icon: "success" });
+    await loadAll();
+  };
+
+  const reopenPlan = async (planId: number) => {
+    await apiReopenReWorkPlan(planId);
+    void Taro.showToast({ title: "已撤销完成", icon: "success" });
+    await loadAll();
+  };
+
+  const acceptAssign = async (id: number) => {
+    await apiAcceptReAssignment(id);
+    void Taro.showToast({ title: "已接收客户", icon: "success" });
+    await loadAll();
+  };
+
+  const rejectAssign = async (id: number) => {
+    await apiRejectReAssignment(id);
+    void Taro.showToast({ title: "已退回派单", icon: "none" });
+    await loadAll();
+  };
+
+  const resolveConflict = async (conflictId: number, acceptLocal: boolean) => {
+    await apiResolveReOfflineConflict(conflictId, acceptLocal);
+    void Taro.showToast({ title: "离线冲突已处理", icon: "success" });
+    await loadAll();
+  };
+
+  const reviewLeave = async (row: any, approve: boolean) => {
+    try {
+      let delegate = row.delegateUserId;
+      if (approve) {
+        const options = teamUsers.filter((u) => u.id !== row.applicantUserId);
+        if (!options.length) {
+          void Taro.showToast({ title: "暂无可指派同事", icon: "none" });
+          return;
+        }
+        const choice = await Taro.showActionSheet({
+          itemList: options.map((u) => u.nickname || u.username)
+        });
+        delegate = options[choice.tapIndex].id;
+      }
+      await apiDecideReLeave(row.id, approve, delegate);
+      const updated = await apiListReLeave();
+      setLeaveRequests(updated || []);
+    } catch (error: any) {
+      if (!/cancel/i.test(error?.errMsg || "")) {
+        void Taro.showToast({ title: error?.message || "办理失败", icon: "none" });
+      }
+    }
+  };
+
+  const requestLeaveDelegate = async () => {
+    if (!delegateUserId || !leaveReason.trim()) {
+      void Taro.showToast({ title: "请选择代班同事并填写请假原因", icon: "none" });
+      return;
+    }
+    try {
+      await apiSubmitReLeave(
+        delegateUserId,
+        leaveReason.trim(),
+        `${leaveRange.from}T${leaveRange.start}:00`,
+        `${leaveRange.to}T${leaveRange.end}:00`
+      );
+      setLeaveReason("");
+      void Taro.showToast({ title: "申请已提交，等待审批", icon: "success" });
+      await loadAll();
+    } catch (err: any) {
+      void Taro.showToast({ title: err?.message || "代班提交失败", icon: "none" });
+    }
+  };
+
+  const claim = async (opportunityId: number) => {
+    try {
+      await apiClaimRePoolOpportunity(opportunityId);
+      void Taro.showToast({ title: "已领取客户", icon: "success" });
+      await loadAll();
+    } catch (err: any) {
+      void Taro.showToast({ title: err?.message || "领取失败", icon: "none" });
+    }
+  };
+
+  const generateDraft = async () => {
+    if (!selectedOppId || !aiTranscript.trim()) {
+      void Taro.showToast({ title: "请选择客户并输入口述内容", icon: "none" });
+      return;
+    }
+    const created = await apiGenerateReAiDraft(selectedOppId, aiTranscript.trim());
+    setDraft(created);
+    setEditedSummary(created.rawTranscript || "");
+    setReviewedNeeds([]);
+    setRecapNextAction(readRecapFields(created?.extractedJson).nextAction);
+    setRecapDay("");
+    setRecapTime("");
+  };
+
+  const confirmDraft = async () => {
+    if (!draft) return;
+    if (recapDay && !recapTime) {
+      void Taro.showToast({ title: "请选择联系时间", icon: "none" });
+      return;
+    }
+    const dueAt = recapDay ? `${recapDay}T${recapTime}:00` : undefined;
+    const confirmed = await apiConfirmReAiDraft(
+      draft.id,
+      editedSummary.trim(),
+      `app-ai-${draft.id}`,
+      reviewedNeeds,
+      recapNextAction.trim(),
+      dueAt
+    );
+    setDraft(confirmed);
+    void Taro.showToast({ title: "已核对入档", icon: "success" });
+  };
+
+  const loadSituation = useCallback(async () => {
+    const oid = selectedOppIdRef.current;
+    if (!oid) {
+      void Taro.showToast({ title: "请先选择客户", icon: "none" });
+      return;
+    }
+    const res = await apiGetRePurchaseSituation(oid);
+    setSituation(res);
+  }, []);
+
+  if (estateAccess !== "allowed") {
+    return <ReAccessNotice state={estateAccess} onRetry={() => void retryAccess()} />;
+  }
 
   return (
-    <View className="m-page">
-      <MobileHeader title="房产全案销售工作台" subtitle="移动外勤 · 顾问 AI 赋能" showBack />
-      <View className="m-container">
-        <View className="m-kpi-grid">
-          <View className="m-kpi-item">
-            <Text className="m-kpi-label">今日待处理计划</Text>
-            <View className="m-kpi-val m-kpi-val-brand"><Text>{plans.length}</Text></View>
-          </View>
-          <View className="m-kpi-item">
-            <Text className="m-kpi-label">今日排期带看</Text>
-            <View className="m-kpi-val m-kpi-val-success"><Text>{visitsCount}</Text></View>
-          </View>
-        </View>
+    <View className="estate-page re-wb-page">
+      <ReMobileNav active="workbench" title="销售日程" />
 
-        <View className="m-card m-col" style={{ gap: "10px" }}>
-          <Text style={{ fontWeight: 600 }}>房产核心业务入口</Text>
-          <View className="m-grid-4">
-            {tiles.map((t) => (
-              <View key={t.url} className="m-action-tile" onClick={() => nav.to(t.url)}>
-                <View className="m-action-badge"><Text>{t.badge}</Text></View>
-                <Text className="m-action-label">{t.label}</Text>
-              </View>
-            ))}
+      <View className="re-wb-header">
+        <View style={{ minWidth: 0, flex: 1 }}>
+          <View style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <Text className="re-wb-title">{agendaTitle}</Text>
+            {agendaFilter ? (
+              <Text
+                style={{ fontSize: "12px", color: "#2563eb", fontWeight: 600 }}
+                onClick={() => {
+                  agendaFilterRef.current = "";
+                  setAgendaFilter("");
+                  void loadAll({ filter: "" });
+                }}
+              >
+                查看全部 ›
+              </Text>
+            ) : null}
           </View>
+          <Text className="re-wb-date">
+            {activeDate}
+            {!agendaState.ready || loadError ? "" : ` · 共 ${agendaItems.length} 项日程`}
+          </Text>
         </View>
-
-        <View className="m-card m-col" style={{ gap: "8px" }}>
-          <Text style={{ fontWeight: 600 }}>AI 谈单回复副驾驶</Text>
-          <View className="m-row">
-            <Input
-              className="m-input"
-              value={aiQuestion}
-              onInput={(e) => setAiQuestion(e.detail.value)}
-              placeholder="输入客户异议，秒出销冠回复..."
-            />
-            <View className="m-btn m-btn-primary" onClick={() => void handleAskAi()}>
-              <Text>{aiBusy ? "生成中" : "生成"}</Text>
+        <View className="re-date-pills">
+          <Button
+            className={`re-pill-btn ${activeDate === todayStr ? "active" : ""}`}
+            onClick={() => switchDate(todayStr)}
+          >
+            今天
+          </Button>
+          <Button
+            className={`re-pill-btn ${activeDate === tomorrowStr ? "active" : ""}`}
+            onClick={() => switchDate(tomorrowStr)}
+          >
+            明天
+          </Button>
+          <Picker mode="date" value={activeDate} onChange={(e) => switchDate(e.detail.value)}>
+            <View
+              className={`re-pill-btn ${activeDate !== todayStr && activeDate !== tomorrowStr ? "active" : ""}`}
+            >
+              选日期
             </View>
-          </View>
-          {aiAnswer ? <Text style={{ fontSize: "13px", whiteSpace: "pre-wrap", color: "#334155" }}>{aiAnswer}</Text> : null}
+          </Picker>
         </View>
+      </View>
 
-        <View className="m-card m-col" style={{ gap: "8px" }}>
-          <Text style={{ fontWeight: 600 }}>今日待办 ({plans.length})</Text>
-          {plans.length === 0 ? (
-            <View className="m-empty"><Text>今日待办已清零</Text></View>
-          ) : (
-            plans.map((p) => (
-              <View key={p.id} className="m-row" style={{ padding: "8px 0", borderBottom: "1px solid #f1f5f9" }}>
-                <View className="m-col" style={{ gap: "2px" }}>
-                  <Text style={{ fontWeight: 600 }}>{p.title}</Text>
-                  <Text className="m-subtitle">{p.planDate} · {p.priority || "NORMAL"}</Text>
-                </View>
-                <View className="m-btn m-btn-soft" onClick={() => void handleComplete(p.id)}>
-                  <Text>完成</Text>
-                </View>
-              </View>
-            ))
-          )}
-        </View>
-
-        {alerts.length > 0 && (
-          <View className="m-card m-col" style={{ gap: "8px" }}>
-            <Text style={{ fontWeight: 600 }}>业务预警提醒</Text>
-            {alerts.map((a, idx) => (
-              <View key={idx} className="m-row" style={{ padding: "6px 0", borderBottom: "1px solid #f1f5f9" }}>
-                <Text>{a.title}</Text>
-                <Text className="m-tag m-tag-warn">{a.category || "提醒"}</Text>
-              </View>
-            ))}
-          </View>
+      <View className="re-quick-bar">
+        {hasReAction("visit") && (
+          <Button className="re-btn re-btn-primary" onClick={() => openSheet("visit")}>
+            + 约带看
+          </Button>
+        )}
+        {hasReAction("create") && (
+          <Button className="re-btn re-btn-secondary" onClick={openQuickCreate}>
+            + 极速录客
+          </Button>
+        )}
+        {hasReAction("followup") && (
+          <Button className="re-btn re-btn-secondary" onClick={() => openSheet("followup")}>
+            记跟进
+          </Button>
+        )}
+        {hasReAction("query") && (
+          <Button className="re-btn re-btn-secondary" onClick={openProjectsCalc}>
+            查销控算价
+          </Button>
+        )}
+        {hasReAction("query") && (
+          <Button className="re-btn re-btn-secondary" onClick={openWorkphoneHub}>
+            通话与微信
+          </Button>
+        )}
+        {hasReAction("query") && (
+          <Button className="re-btn re-btn-secondary" onClick={openFeedAiHub}>
+            AI提转化
+          </Button>
+        )}
+        {hasReAction("followup") && (
+          <Button className="re-btn re-btn-secondary" onClick={() => openSheet("plan")}>
+            加计划
+          </Button>
+        )}
+        {(hasReAction("manage") || hasReAction("analytics")) && (
+          <Button className="re-btn re-btn-secondary" onClick={openTeamManage}>
+            团队指挥台
+          </Button>
         )}
       </View>
+
+      <View className="re-wb-tabs">
+        <Button className={`re-tab ${tab === "today" ? "active" : ""}`} onClick={() => setTab("today")}>
+          今日日程
+        </Button>
+        {hasReAction("pool") && (
+          <Button className={`re-tab ${tab === "pool" ? "active" : ""}`} onClick={() => setTab("pool")}>
+            待接需求
+          </Button>
+        )}
+        {(hasReAction("ai") || hasReAction("visit")) && (
+          <Button className={`re-tab ${tab === "ai" ? "active" : ""}`} onClick={() => setTab("ai")}>
+            带看复盘
+          </Button>
+        )}
+        {hasReAction("oa") && (
+          <Button className={`re-tab ${tab === "leave" ? "active" : ""}`} onClick={() => setTab("leave")}>
+            请假代班
+          </Button>
+        )}
+      </View>
+
+      {offlineNotice ? (
+        <View className="re-banner re-banner-warn">
+          <Text className="re-meta">{offlineNotice}</Text>
+          <Button className="re-mini-btn" onClick={() => void loadAll()}>
+            重新加载
+          </Button>
+        </View>
+      ) : null}
+      {loadError ? (
+        <View className="re-banner re-banner-err">
+          <Text className="re-meta">{loadError}</Text>
+          <Button className="re-mini-btn" onClick={() => void loadAll()}>
+            重新加载
+          </Button>
+        </View>
+      ) : null}
+
+      {tab === "today" && hasReAction("query") && <ReMobileDailyActionsCard />}
+      {tab === "today" && hasReAction("query") && <ReMobileVisitorRadar />}
+      {agendaBusy && !agendaState.ready && <View className="estate-load-hint re-card re-empty">正在读取日程…</View>}
+
+      {tab === "today" && agendaState.ready && !loadError && (
+        <View>
+          {agendaItems.length === 0 && (
+            <View className="re-card re-empty-box" style={{ textAlign: "center", padding: "28px 16px" }}>
+              <Text className="re-card-title" style={{ fontSize: "15px", color: "#334155" }}>
+                {activeDate === todayStr ? "今天" : activeDate}暂无日程安排
+              </Text>
+              <Text className="re-meta" style={{ display: "block", marginTop: "6px" }}>
+                可点击上方「+ 约带看」或「加计划」快速安排工作
+              </Text>
+            </View>
+          )}
+
+          {agendaItems.map((item) => (
+            <View key={item.key} className="re-card">
+              {item.kind === "VISIT" ? (
+                <>
+                  <View className="re-card-top">
+                    <Text className="re-time-badge">{item.timeLabel}</Text>
+                    <Text className="re-status-badge">{visitStatusLabel(item.visit.status)}</Text>
+                  </View>
+                  <Text className="re-card-title">{item.visit.opportunityTitle}</Text>
+                  <Text className="re-meta">
+                    {item.visit.projectCode || "待定楼盘"} ·{" "}
+                    {item.visit.visitMode === "ONLINE" ? "线上看房" : "现场带看"}
+                  </Text>
+                  <View className="re-row-actions">
+                    {item.visit.status === "SCHEDULED" ? (
+                      <>
+                        <Button className="re-btn re-btn-secondary" onClick={() => openReschedule(item.visit)}>
+                          改时间
+                        </Button>
+                        <Button className="re-btn re-btn-primary" onClick={() => openCompleteVisit(item.visit)}>
+                          登记带看结果
+                        </Button>
+                      </>
+                    ) : ["NO_SHOW", "CANCELLED", "CLIENT_CANCELLED"].includes(item.visit.status) ? (
+                      <Button
+                        className="re-btn re-btn-warn"
+                        onClick={() => openVisitWithOpp(item.visit.opportunityId)}
+                      >
+                        再约一次
+                      </Button>
+                    ) : null}
+                    <Button
+                      className="re-btn re-btn-secondary"
+                      onClick={() => openFollowUpWithOpp(item.visit.opportunityId)}
+                    >
+                      记跟进
+                    </Button>
+                    {hasReAction("phone") &&
+                      item.visit.delegateUserId &&
+                      item.visit.delegateUserId === resolveActiveReUserIdentity()?.userId &&
+                      item.visit.status === "SCHEDULED" && (
+                        <Button
+                          className="re-btn re-btn-secondary"
+                          onClick={() => void showDelegateContact(item.visit.id)}
+                        >
+                          查看本场联系电话
+                        </Button>
+                      )}
+                    {hasReAction("visit") &&
+                      ["SCHEDULED", "COMPLETED", "IN_PROGRESS"].includes(item.visit.status) && (
+                        <Button className="re-btn re-btn-secondary" onClick={() => openRecording(item.visit)}>
+                          本场录音与复盘
+                        </Button>
+                      )}
+                  </View>
+                </>
+              ) : (
+                <>
+                  <View className="re-card-top">
+                    <Text className="re-time-badge">{item.timeLabel}</Text>
+                    <Text className="re-status-badge">{item.plan.status === "DONE" ? "已完成" : "待办"}</Text>
+                  </View>
+                  <Text className="re-card-title">
+                    {workPlanTitle(item.plan, agendaCustomers.get(item.plan.opportunityId))}
+                  </Text>
+                  <Text className="re-meta">计划日期：{item.plan.planDate}</Text>
+                  {item.plan.status === "TODO" ? (
+                    <View className="re-row-actions">
+                      <Button className="re-btn re-btn-primary" onClick={() => void completePlan(item.plan.id)}>
+                        完成计划
+                      </Button>
+                    </View>
+                  ) : item.plan.status === "DONE" && !item.plan.relatedAppointmentId ? (
+                    <View className="re-row-actions">
+                      <Button className="re-btn re-btn-secondary" onClick={() => void reopenPlan(item.plan.id)}>
+                        撤销完成
+                      </Button>
+                    </View>
+                  ) : null}
+                </>
+              )}
+            </View>
+          ))}
+
+          {(displayedAssignments.length > 0 || requestedAssignment) && (
+            <View id="inbound-assignment" className="re-card" style={{ borderLeft: "3px solid #f59e0b" }}>
+              <Text className="re-card-title">
+                {requestedAssignment
+                  ? `派单交接 #${requestedAssignment}`
+                  : `待接收客户（${displayedAssignments.length}）`}
+              </Text>
+              {requestedAssignment && assignmentsReady && !displayedAssignments.length && (
+                <Text>此单已不在你的待接收列表。</Text>
+              )}
+              {displayedAssignments.map((pa) => (
+                <View key={pa.id} className="re-notif-row">
+                  <Text className="re-meta">
+                    机会 #{pa.opportunityId} · {pa.reason || "公司派单"}
+                  </Text>
+                  <View className="re-row-actions">
+                    <Button className="re-btn re-btn-primary" onClick={() => void acceptAssign(pa.id)}>
+                      接收客户
+                    </Button>
+                    <Button className="re-btn re-btn-secondary" onClick={() => void rejectAssign(pa.id)}>
+                      婉拒退回
+                    </Button>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {offlineConflicts.length > 0 && (
+            <View className="re-card" style={{ borderLeft: "3px solid #dc2626" }}>
+              <Text className="re-card-title">离线草稿版本冲突（{offlineConflicts.length}）</Text>
+              {offlineConflicts.map((cf) => (
+                <View key={cf.id} className="re-notif-row">
+                  <Text className="re-meta">{cf.conflictReason || "本地离线内容与服务端存在版本差"}</Text>
+                  <View className="re-row-actions">
+                    <Button className="re-btn re-btn-primary" onClick={() => void resolveConflict(cf.id, true)}>
+                      保留本地内容
+                    </Button>
+                    <Button className="re-btn re-btn-secondary" onClick={() => void resolveConflict(cf.id, false)}>
+                      采纳服务端
+                    </Button>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {(hasReAction("cashier") || hasReAction("cash_review") || hasReAction("service")) && <ReBuyerDocuments />}
+          <ReMobileInbox revision={inboxRevision} />
+
+          {poolCards.length > 0 && hasReAction("pool") && (
+            <View className="re-card" style={{ borderLeft: "3px solid #f59e0b", background: "#fffbeb" }}>
+              <View
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  marginBottom: "4px"
+                }}
+              >
+                <Text className="re-card-title" style={{ color: "#92400e" }}>
+                  公海新客可抢（{poolCards.length} 位）
+                </Text>
+                <Button
+                  className="re-btn re-btn-secondary"
+                  style={{ flex: "none", padding: "2px 10px", fontSize: "12px", minHeight: "28px" }}
+                  onClick={() => setTab("pool")}
+                >
+                  查看全部
+                </Button>
+              </View>
+              {poolCards.slice(0, 3).map((c) => (
+                <View key={`rem-${c.opportunityId}`} className="re-notif-row" style={{ marginTop: "4px" }}>
+                  <View>
+                    <Text className="re-card-title" style={{ fontSize: "14px" }}>
+                      {c.title || c.opportunityCode}
+                      {c.aiScore ? (
+                        <Text style={{ color: "#dc2626", fontSize: "12px", marginLeft: "4px" }}>
+                          🔥{c.aiTag || "AI高潜"} {c.aiScore}分
+                        </Text>
+                      ) : null}
+                    </Text>
+                    <Text className="re-meta" style={{ display: "block" }}>
+                      [
+                      {String(c.originChannel || "").toUpperCase().startsWith("COMPANY") ||
+                      String(c.originalSource || "").includes("公司")
+                        ? "公司资源"
+                        : "自拓资源"}
+                      ]
+                      {c.budgetBand ? ` · ${c.budgetBand}` : ""} · {c.dropReason || "主动释放公海"}
+                    </Text>
+                    {c.aiHook ? (
+                      <Text className="re-meta" style={{ display: "block", color: "#1d4ed8" }}>
+                        💡 {c.aiHook}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Button
+                    className="re-btn re-btn-primary"
+                    style={{ marginTop: "4px" }}
+                    onClick={() => void claim(c.opportunityId)}
+                  >
+                    立即抢入
+                  </Button>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {alerts.length > 0 && (
+            <View className="re-card" style={{ borderLeft: "3px solid #dc2626" }}>
+              <Text className="re-card-title">逾期待处理提醒（{alerts.length}）</Text>
+              {alerts.map((a, idx) => (
+                <Text key={idx} className="re-meta">
+                  [{a.severity}] {a.title}
+                </Text>
+              ))}
+            </View>
+          )}
+        </View>
+      )}
+
+      {tab === "pool" && agendaState.ready && !loadError && (
+        <View>
+          {poolCards.length === 0 && <View className="re-empty">公海暂无待抢购房需求</View>}
+          {poolCards.map((c) => (
+            <View key={c.opportunityId} className="re-card">
+              <View
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "6px",
+                  flexWrap: "wrap"
+                }}
+              >
+                <Text className="re-card-title">{c.title || c.opportunityCode}</Text>
+                <View style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                  {c.aiScore ? (
+                    <Text
+                      style={{
+                        fontSize: "11px",
+                        padding: "2px 6px",
+                        borderRadius: "999px",
+                        background: "#fef2f2",
+                        color: "#dc2626",
+                        fontWeight: 700
+                      }}
+                    >
+                      🔥 {c.aiTag || "AI潜力"} {c.aiScore}分
+                    </Text>
+                  ) : null}
+                  <Text className="re-meta" style={{ color: "#2563eb", fontWeight: 600, margin: 0 }}>
+                    {String(c.originChannel || "").toUpperCase().startsWith("COMPANY") ||
+                    String(c.originalSource || "").includes("公司")
+                      ? "公司资源"
+                      : "自拓资源"}
+                  </Text>
+                </View>
+              </View>
+              <Text className="re-meta">
+                阶段：{opportunityStageLabel(c.stage)} · 预算：{c.budgetBand || "面议"}
+              </Text>
+              <Text className="re-meta">
+                原负责：{c.prevOwnerUserName || "-"} · 原因：{c.dropReason || "主动释放至公海"}
+              </Text>
+              {c.aiHook ? (
+                <Text className="re-meta" style={{ color: "#1d4ed8" }}>
+                  💡 {c.aiHook}
+                </Text>
+              ) : null}
+              <Button className="re-btn re-btn-primary" onClick={() => void claim(c.opportunityId)}>
+                立即抢入
+              </Button>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {tab === "ai" && agendaState.ready && !loadError && (
+        <View>
+          <View className="re-card">
+            <Picker mode="selector" range={opportunityLabels} onChange={onSelectOppPicker}>
+              <View className="re-picker-box">
+                <Text>当前客户：{selectedOpportunityLabel || "点击选择客户"}</Text>
+              </View>
+            </Picker>
+            {hasReAction("ai") && (
+              <Textarea
+                value={aiTranscript}
+                className="re-textarea"
+                placeholder="语音转写或输入客户原话（如：母亲希望低楼层靠电梯）"
+                onInput={(e) => setAiTranscript(e.detail.value)}
+              />
+            )}
+            {selectedOppId && hasReAction("visit") && (
+              <ReVisitRecording
+                ref={recordingPanelRef}
+                key={`${selectedOppId}-${recordingVisitId || 0}`}
+                opportunityId={selectedOppId}
+                visitId={recordingVisitId}
+                onConfirmed={() => void loadSituation()}
+              />
+            )}
+            <View className="re-row-actions">
+              {hasReAction("ai") && (
+                <Button className="re-btn re-btn-primary" onClick={() => void generateDraft()}>
+                  生成复盘草稿
+                </Button>
+              )}
+              <Button className="re-btn re-btn-secondary" onClick={() => void loadSituation()}>
+                查看购房情况
+              </Button>
+            </View>
+
+            {draft && (
+              <View className="re-draft-box">
+                <Text className="re-card-title">
+                  {["rule-fallback", "manual-review"].includes(draft.modelId) ? "口述摘录" : "模型整理"} ·{" "}
+                  {draft.status === "CONFIRMED" ? "已入档" : "待核对"}
+                </Text>
+                <Text className="re-meta">本次跟进内容</Text>
+                <Textarea
+                  value={editedSummary}
+                  className="re-textarea"
+                  onInput={(e) => setEditedSummary(e.detail.value)}
+                />
+                {draft.status !== "CONFIRMED" && (
+                  <>
+                    {recapFields.preferences.length > 0 && <Text>勾选已核实的客户需求</Text>}
+                    <CheckboxGroup onChange={(e) => setReviewedNeeds(e.detail.value)}>
+                      {recapFields.preferences.map((q) => (
+                        <Label key={q} style={{ display: "block", padding: "6px 0" }}>
+                          <Checkbox value={q} checked={reviewedNeeds.includes(q)} />
+                          {q}
+                        </Label>
+                      ))}
+                    </CheckboxGroup>
+                    <Input
+                      value={recapNextAction}
+                      className="re-input"
+                      placeholder="已约定的下一步（选填）"
+                      onInput={(e) => setRecapNextAction(e.detail.value)}
+                    />
+                    <Picker mode="date" value={recapDay} onChange={(e) => setRecapDay(e.detail.value)}>
+                      <View className="re-picker-box">{recapDay || "下次联系日期（选填）"}</View>
+                    </Picker>
+                    {recapDay && (
+                      <>
+                        <Picker mode="time" value={recapTime} onChange={(e) => setRecapTime(e.detail.value)}>
+                          <View className="re-picker-box">{recapTime || "选择联系时间"}</View>
+                        </Picker>
+                        <Button
+                          className="re-btn re-btn-secondary"
+                          onClick={() => {
+                            setRecapDay("");
+                            setRecapTime("");
+                          }}
+                        >
+                          暂不约时间
+                        </Button>
+                      </>
+                    )}
+                    <Button className="re-btn re-btn-primary" onClick={() => void confirmDraft()}>
+                      核对写入跟进
+                    </Button>
+                  </>
+                )}
+              </View>
+            )}
+
+            {situation && (
+              <View className="re-draft-box">
+                <Text className="re-card-title">{situation.title}</Text>
+                {situation.summaryRestricted ? (
+                  <Text className="re-meta">仅摘要权限：已隐藏成员与原话细节</Text>
+                ) : (
+                  <>
+                    {(situation.recordingEvidence || []).map((e: any) => (
+                      <View key={`${e.recordingId}-${e.startSec}-${e.endSec}`}>
+                        <Text>
+                          {e.speaker} · {e.unitLabel || "本次带看"} · {e.value || e.quote}
+                        </Text>
+                        <Button
+                          className="re-btn re-btn-secondary"
+                          onClick={() => void recordingPanelRef.current?.listen(e.recordingId, e.startSec)}
+                        >
+                          回听 {e.startSec}–{e.endSec} 秒
+                        </Button>
+                      </View>
+                    ))}
+                    <Text className="re-meta">共同诉求：{(situation.jointGoals || []).join("；") || "无"}</Text>
+                    {(situation.statementConflicts || []).length > 0 && (
+                      <Text className="re-meta" style={{ color: "#dc2626" }}>
+                        说法冲突：
+                        {situation.statementConflicts
+                          .map((c: any) => `${c.priorStatement} -> ${c.latestStatement}`)
+                          .join("；")}
+                      </Text>
+                    )}
+                  </>
+                )}
+              </View>
+            )}
+          </View>
+        </View>
+      )}
+
+      {tab === "leave" && agendaState.ready && !loadError && (
+        <View>
+          <View className="re-card">
+            <Text className="re-card-title">临时请假与带看代班</Text>
+            {teamUsers.length > 0 ? (
+              <Picker mode="selector" range={teamUserLabels} onChange={onSelectDelegatePicker}>
+                <View className="re-picker-box">
+                  <Text>接手同事：{selectedDelegateLabel || "点击选择代班同事"}</Text>
+                </View>
+              </Picker>
+            ) : (
+              <View className="re-row-actions">
+                <Text className="re-meta">暂未读取到可接手同事列表</Text>
+                <Button className="re-btn re-btn-secondary" onClick={() => void loadAll()}>
+                  重新读取同事
+                </Button>
+              </View>
+            )}
+            <View className="re-row-actions">
+              <Picker
+                mode="date"
+                value={leaveRange.from}
+                onChange={(e) => setLeaveRange((r) => ({ ...r, from: e.detail.value }))}
+              >
+                <View className="re-picker-box">开始 {leaveRange.from}</View>
+              </Picker>
+              <Picker
+                mode="time"
+                value={leaveRange.start}
+                onChange={(e) => setLeaveRange((r) => ({ ...r, start: e.detail.value }))}
+              >
+                <View className="re-picker-box">{leaveRange.start}</View>
+              </Picker>
+            </View>
+            <View className="re-row-actions">
+              <Picker
+                mode="date"
+                value={leaveRange.to}
+                onChange={(e) => setLeaveRange((r) => ({ ...r, to: e.detail.value }))}
+              >
+                <View className="re-picker-box">结束 {leaveRange.to}</View>
+              </Picker>
+              <Picker
+                mode="time"
+                value={leaveRange.end}
+                onChange={(e) => setLeaveRange((r) => ({ ...r, end: e.detail.value }))}
+              >
+                <View className="re-picker-box">{leaveRange.end}</View>
+              </Picker>
+            </View>
+            <Input
+              value={leaveReason}
+              className="re-input"
+              placeholder="请假交接说明（必填）"
+              onInput={(e) => setLeaveReason(e.detail.value)}
+            />
+            <Button className="re-btn re-btn-primary" onClick={() => void requestLeaveDelegate()}>
+              提交请假申请
+            </Button>
+
+            {leaveRequests.map((row) => (
+              <View key={row.id} className="re-card">
+                <Text>
+                  {row.reason} · {LEAVE_STATUS_MAP[row.status] || row.status}
+                </Text>
+                {hasReAction("team") &&
+                  row.status === "PENDING" &&
+                  row.applicantUserId !== resolveActiveReUserIdentity()?.userId && (
+                    <View className="re-row-actions">
+                      <Button className="re-btn re-btn-primary" onClick={() => void reviewLeave(row, true)}>
+                        指定代班并批准
+                      </Button>
+                      <Button className="re-btn re-btn-secondary" onClick={() => void reviewLeave(row, false)}>
+                        驳回
+                      </Button>
+                    </View>
+                  )}
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
+
+      {activeSheet && (
+        <View className="re-sheet-mask" onClick={() => setActiveSheet("")}>
+          <View className="re-sheet-body" onClick={(e) => e.stopPropagation()}>
+            {activeSheet === "visit" && (
+              <>
+                <Text className="re-card-title">约带看</Text>
+                <Picker mode="selector" range={opportunityLabels} onChange={onSelectOppPicker}>
+                  <View className="re-picker-box">
+                    <Text>客户：{selectedOpportunityLabel || "点击选择客户"}</Text>
+                  </View>
+                </Picker>
+                <Picker mode="selector" range={projectLabels} onChange={onSelectProjectPicker}>
+                  <View className="re-picker-box">
+                    <Text>楼盘：{selectedProjectLabel || "可选：选择在售楼盘"}</Text>
+                  </View>
+                </Picker>
+                <View className="re-row-actions">
+                  <Picker
+                    mode="date"
+                    value={visitForm.date}
+                    onChange={(e) => setVisitForm((f) => ({ ...f, date: e.detail.value }))}
+                  >
+                    <View className="re-picker-box">日期 {visitForm.date || "请选择"} ⌄</View>
+                  </Picker>
+                  <Picker
+                    mode="time"
+                    value={visitForm.time || "10:00"}
+                    onChange={(e) => setVisitForm((f) => ({ ...f, time: e.detail.value }))}
+                  >
+                    <View className="re-picker-box">时间 {visitForm.time || "10:00"} ⌄</View>
+                  </Picker>
+                </View>
+                <View className="re-row-actions">
+                  <Button className="re-btn re-btn-secondary" onClick={() => setActiveSheet("")}>
+                    取消
+                  </Button>
+                  <Button className="re-btn re-btn-primary" onClick={() => void submitVisit()}>
+                    保存带看
+                  </Button>
+                </View>
+              </>
+            )}
+
+            {activeSheet === "reschedule" && (
+              <>
+                <Text className="re-card-title">修改带看时间</Text>
+                <Text className="re-meta">
+                  {rescheduleForm.opportunityTitle} · 原定 {rescheduleForm.originalTime}
+                </Text>
+                <View className="re-row-actions">
+                  <Picker
+                    mode="date"
+                    value={rescheduleForm.newDate}
+                    onChange={(e) => setRescheduleForm((f) => ({ ...f, newDate: e.detail.value }))}
+                  >
+                    <View className="re-picker-box">新日期 {rescheduleForm.newDate || "请选择"} ⌄</View>
+                  </Picker>
+                  <Picker
+                    mode="time"
+                    value={rescheduleForm.newTime || "14:00"}
+                    onChange={(e) => setRescheduleForm((f) => ({ ...f, newTime: e.detail.value }))}
+                  >
+                    <View className="re-picker-box">新时间 {rescheduleForm.newTime || "14:00"} ⌄</View>
+                  </Picker>
+                </View>
+                <Input
+                  value={rescheduleForm.reason}
+                  className="re-input"
+                  placeholder="改期原因（必填）"
+                  onInput={(e) => setRescheduleForm((f) => ({ ...f, reason: e.detail.value }))}
+                />
+                <View className="re-row-actions">
+                  <Button className="re-btn re-btn-secondary" onClick={() => setActiveSheet("")}>
+                    取消
+                  </Button>
+                  <Button className="re-btn re-btn-primary" onClick={() => void submitReschedule()}>
+                    确认改时间
+                  </Button>
+                </View>
+              </>
+            )}
+
+            {activeSheet === "complete" && (
+              <>
+                <Text className="re-card-title">登记带看结果</Text>
+                <Text className="re-meta">{completeForm.opportunityTitle}</Text>
+                <View className="re-row-actions" style={{ marginBottom: "10px" }}>
+                  {(
+                    [
+                      ["COMPLETED", "实际到场"],
+                      ["NO_SHOW", "未到"],
+                      ["CANCELLED", "双方同意取消"],
+                      ["CLIENT_CANCELLED", "客户单方取消"]
+                    ] as const
+                  ).map(([val, lbl]) => (
+                    <Button
+                      key={val}
+                      className={`re-pill-btn ${completeForm.outcome === val ? "active" : ""}`}
+                      onClick={() => setCompleteForm((f) => ({ ...f, outcome: val }))}
+                    >
+                      {lbl}
+                    </Button>
+                  ))}
+                </View>
+                <Input
+                  value={completeForm.feedbackText}
+                  className="re-input"
+                  placeholder="客户与成员意见（或取消原因）"
+                  onInput={(e) => setCompleteForm((f) => ({ ...f, feedbackText: e.detail.value }))}
+                />
+                <Input
+                  value={completeForm.nextPromise}
+                  className="re-input"
+                  placeholder="下一步跟进安排"
+                  onInput={(e) => setCompleteForm((f) => ({ ...f, nextPromise: e.detail.value }))}
+                />
+                <View className="re-row-actions">
+                  <Button className="re-btn re-btn-secondary" onClick={() => setActiveSheet("")}>
+                    取消
+                  </Button>
+                  <Button className="re-btn re-btn-primary" onClick={() => void submitCompleteVisit()}>
+                    保存结果
+                  </Button>
+                </View>
+              </>
+            )}
+
+            {activeSheet === "followup" && (
+              <>
+                <Text className="re-card-title">记跟进</Text>
+                <Picker mode="selector" range={opportunityLabels} onChange={onSelectOppPicker}>
+                  <View className="re-picker-box">
+                    <Text>客户：{selectedOpportunityLabel || "点击选择客户"}</Text>
+                  </View>
+                </Picker>
+                <Textarea
+                  value={followUpForm.quoteOrSummary}
+                  className="re-textarea"
+                  placeholder="记录本次沟通实际结果"
+                  onInput={(e) => setFollowUpForm((f) => ({ ...f, quoteOrSummary: e.detail.value }))}
+                />
+                <Input
+                  value={followUpForm.nextAction}
+                  className="re-input"
+                  placeholder="下次联系事项（选填）"
+                  onInput={(e) => setFollowUpForm((f) => ({ ...f, nextAction: e.detail.value }))}
+                />
+                <View className="re-row-actions">
+                  <Button className="re-btn re-btn-secondary" onClick={() => setActiveSheet("")}>
+                    取消
+                  </Button>
+                  <Button className="re-btn re-btn-primary" onClick={() => void submitFollowUp()}>
+                    保存跟进
+                  </Button>
+                </View>
+              </>
+            )}
+
+            {activeSheet === "plan" && (
+              <>
+                <Text className="re-card-title">加个人计划</Text>
+                <Input
+                  value={planForm.title}
+                  className="re-input"
+                  placeholder="计划内容（如：下午回访陈女士）"
+                  onInput={(e) => setPlanForm((f) => ({ ...f, title: e.detail.value }))}
+                />
+                <Picker
+                  mode="date"
+                  value={planForm.planDate}
+                  onChange={(e) => setPlanForm((f) => ({ ...f, planDate: e.detail.value }))}
+                >
+                  <View className="re-picker-box">计划日期　{planForm.planDate}　⌄</View>
+                </Picker>
+                <RadioGroup
+                  className="plan-time-modes"
+                  onChange={(e) => {
+                    setPlanForm((f) => ({ ...f, timed: e.detail.value === "timed" }));
+                    setPlanTimingIssue("");
+                  }}
+                >
+                  <Label>
+                    <Radio value="date" checked={!planForm.timed} />
+                    不指定时间
+                  </Label>
+                  <Label>
+                    <Radio value="timed" checked={planForm.timed} />
+                    指定时间
+                  </Label>
+                </RadioGroup>
+                {planForm.timed && (
+                  <>
+                    <Picker
+                      mode="time"
+                      value={planForm.startTime || "09:00"}
+                      onChange={(e) => {
+                        setPlanForm((f) => ({ ...f, startTime: e.detail.value }));
+                        setPlanTimingIssue("");
+                      }}
+                    >
+                      <View className="re-picker-box plan-start">
+                        开始时间（必填）　{planForm.startTime || "请选择"}　⌄
+                      </View>
+                    </Picker>
+                    <View className="plan-end-row">
+                      <Picker
+                        mode="time"
+                        value={planForm.endTime || planForm.startTime || "09:00"}
+                        onChange={(e) => {
+                          setPlanForm((f) => ({ ...f, endTime: e.detail.value }));
+                          setPlanTimingIssue("");
+                        }}
+                      >
+                        <View className="re-picker-box plan-end">
+                          结束时间　{planForm.endTime || "选填"}　⌄
+                        </View>
+                      </Picker>
+                      {planForm.endTime && (
+                        <Button
+                          className="clear-plan-end"
+                          onClick={() => {
+                            setPlanForm((f) => ({ ...f, endTime: "" }));
+                            setPlanTimingIssue("");
+                          }}
+                        >
+                          清除
+                        </Button>
+                      )}
+                    </View>
+                  </>
+                )}
+                {planTimingIssue ? <Text className="plan-time-error">{planTimingIssue}</Text> : null}
+                <View className="re-row-actions">
+                  <Button className="re-btn re-btn-secondary" onClick={() => setActiveSheet("")}>
+                    取消
+                  </Button>
+                  <Button
+                    className="re-btn re-btn-primary"
+                    disabled={planSaving}
+                    loading={planSaving}
+                    onClick={() => void submitPlan()}
+                  >
+                    添加计划
+                  </Button>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      )}
     </View>
   );
 }

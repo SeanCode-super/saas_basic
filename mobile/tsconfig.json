@@ -16,7 +16,9 @@
     "noEmit": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      "leaflet": ["./node_modules/@types/leaflet"],
+      "geojson": ["./node_modules/@types/geojson"]
     }
   },
   "include": ["src", "types", "config"],
