@@ -261,6 +261,7 @@ export function ReBuyerDocuments({ orderId }: ReBuyerDocumentsProps) {
             <Picker
               mode="selector"
               range={granted.map((g) => `${g.orderNo} · ${buyerPurposes[g.purpose] || g.purpose}`)}
+              value={Math.max(0, granted.findIndex((g) => g.orderId === selectedOrder))}
               onChange={(e) => {
                 const picked = granted[Number(e.detail.value)];
                 if (picked) {
@@ -284,6 +285,7 @@ export function ReBuyerDocuments({ orderId }: ReBuyerDocumentsProps) {
               <Picker
                 mode="selector"
                 range={panel.buyers.map((b) => `${b.name} · ${buyerRoles[b.role] || b.role}`)}
+                value={Math.max(0, panel.buyers.findIndex((b) => b.ref === buyer))}
                 onChange={(e) => {
                   const next = panel.buyers[Number(e.detail.value)]?.ref || "";
                   dispose();
@@ -304,6 +306,7 @@ export function ReBuyerDocuments({ orderId }: ReBuyerDocumentsProps) {
                     disabled={!mayReview}
                     mode="selector"
                     range={QUAL_KEYS.map((k) => buyerReviews[k])}
+                    value={Math.max(0, QUAL_KEYS.indexOf(review.qualification as (typeof QUAL_KEYS)[number]))}
                     onChange={(e) => setReview((r) => ({ ...r, qualification: QUAL_KEYS[Number(e.detail.value)] }))}
                   >
                     <View className="ev-control">购房资格　{buyerReviews[review.qualification]}　›</View>
@@ -312,6 +315,7 @@ export function ReBuyerDocuments({ orderId }: ReBuyerDocumentsProps) {
                     disabled={!mayReview}
                     mode="selector"
                     range={MORTGAGE_KEYS.map((k) => buyerReviews[k])}
+                    value={Math.max(0, MORTGAGE_KEYS.indexOf(review.mortgageReview))}
                     onChange={(e) => setReview((r) => ({ ...r, mortgageReview: MORTGAGE_KEYS[Number(e.detail.value)] }))}
                   >
                     <View className="ev-control">按揭预审　{buyerReviews[review.mortgageReview]}　›</View>
@@ -373,6 +377,7 @@ export function ReBuyerDocuments({ orderId }: ReBuyerDocumentsProps) {
                         mode="selector"
                         range={staff}
                         rangeKey="label"
+                        value={Math.max(0, staff.findIndex((u) => u.id === staffId))}
                         onChange={(e) => setStaffId(staff[Number(e.detail.value)]?.id)}
                       >
                         <View className="ev-control">
@@ -382,6 +387,7 @@ export function ReBuyerDocuments({ orderId }: ReBuyerDocumentsProps) {
                       <Picker
                         mode="selector"
                         range={PURPOSE_KEYS.map((k) => buyerPurposes[k])}
+                        value={Math.max(0, PURPOSE_KEYS.indexOf(purpose))}
                         onChange={(e) => setPurpose(PURPOSE_KEYS[Number(e.detail.value)] || "MORTGAGE")}
                       >
                         <View className="ev-control">{buyerPurposes[purpose] || purpose}　›</View>
@@ -389,6 +395,7 @@ export function ReBuyerDocuments({ orderId }: ReBuyerDocumentsProps) {
                       <Picker
                         mode="selector"
                         range={["1天", "7天", "30天", "90天"]}
+                        value={Math.max(0, DAY_OPTIONS.indexOf(days))}
                         onChange={(e) => setDays(DAY_OPTIONS[Number(e.detail.value)] || 7)}
                       >
                         <View className="ev-control">有效 {days} 天　›</View>
@@ -416,6 +423,7 @@ export function ReBuyerDocuments({ orderId }: ReBuyerDocumentsProps) {
                   <Picker
                     mode="selector"
                     range={KIND_KEYS.map((k) => buyerKinds[k])}
+                    value={Math.max(0, KIND_KEYS.indexOf(kind))}
                     onChange={(e) => setKind(KIND_KEYS[Number(e.detail.value)] || "IDENTITY")}
                   >
                     <View className="ev-control">{buyerKinds[kind] || kind}　›</View>

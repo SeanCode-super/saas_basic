@@ -8,9 +8,42 @@ const EVENT_LABEL: Record<string, string> = {
   OPEN_SHARE: "打开选房单",
   VIEW_FLOOR_PLAN: "细看户型图",
   FAVORITE_UNIT: "收藏房源",
-  DURATION_PING: "深度浏览",
+  DURATION_PING: "深度停留",
   ASK_AI: "咨询 AI"
 };
+
+function displayVisitorName(item: any): string {
+  const name = String(item.customerName || item.primaryCustomerName || "").trim();
+  if (name) return name;
+  const title = String(item.opportunityTitle || "").trim();
+  if (title && !/^REOPP[-_]/i.test(title)) return title;
+  return title || "意向客户";
+}
+
+function collapseVisitorItems(raw: any[]): Array<any & { repeatCount: number }> {
+  const grouped = new Map<string, any & { repeatCount: number }>();
+  for (const item of raw) {
+    const cust = item.opportunityId ?? displayVisitorName(item);
+    const rawDetail = String(item.detailText || "")
+      .split(/[（(]/)[0]
+      .replace(/\s*(?:已停留|停留|关注).*$/, "")
+      .trim();
+    const proj = item.projectId ?? item.projectName ?? rawDetail;
+    const act = item.eventType || "OTHER";
+    const key = `${cust}::${proj}::${act}`;
+    const existing = grouped.get(key);
+    if (existing) {
+      existing.repeatCount += 1;
+      if (item.createdAt && (!existing.createdAt || String(item.createdAt) > String(existing.createdAt))) {
+        existing.createdAt = item.createdAt;
+        existing.detailText = item.detailText || existing.detailText;
+      }
+    } else {
+      grouped.set(key, { ...item, repeatCount: 1 });
+    }
+  }
+  return Array.from(grouped.values());
+}
 
 export function ReMobileVisitorRadar() {
   const [loading, setLoading] = useState(false);
@@ -19,8 +52,8 @@ export function ReMobileVisitorRadar() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiListReVisitorRadar(undefined, 4);
-      setItems(Array.isArray(res) ? res : []);
+      const res = await apiListReVisitorRadar(undefined, 20);
+      setItems(collapseVisitorItems(Array.isArray(res) ? res : []).slice(0, 6));
     } catch {
       setItems([]);
     } finally {
@@ -55,8 +88,9 @@ export function ReMobileVisitorRadar() {
           <View className="mrad-row-top">
             <Text className={`mrad-badge${item.eventType === "FAVORITE_UNIT" ? " hot" : ""}`}>
               {EVENT_LABEL[item.eventType] || "访客动态"}
+              {item.repeatCount > 1 ? ` ×${item.repeatCount}` : ""}
             </Text>
-            <Text className="mrad-opp">{item.opportunityTitle}</Text>
+            <Text className="mrad-opp">{displayVisitorName(item)}</Text>
             <Text className="mrad-time">
               {item.createdAt ? String(item.createdAt).replace("T", " ").slice(5, 16) : ""}
             </Text>

@@ -5,6 +5,7 @@
     align-items: center;
     margin-bottom: 10px;
     gap: 8px;
+    flex-wrap: wrap;
   }
 
   .re-wb-title {
@@ -21,13 +22,18 @@
 
   .re-date-pills {
     display: flex;
-    gap: 6px;
+    gap: 4px;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
   }
 
   .re-pill-btn {
-    font-size: 14px;
-    min-height: 44px;
-    padding: 0 14px;
+    width: auto;
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-size: 13px;
+    min-height: 32px;
+    padding: 0 10px;
     border-radius: 8px;
     background: #e2e8f0;
     color: #334155;
@@ -50,18 +56,28 @@
 
   .re-wb-tabs {
     display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     gap: 6px;
     margin-bottom: 12px;
   }
 
   .re-tab {
-    flex: 1;
-    font-size: 14px;
-    min-height: 44px;
+    flex: 1 0 auto;
+    width: auto;
+    white-space: nowrap;
+    font-size: 13px;
+    min-height: 36px;
+    height: 36px;
+    padding: 0 10px;
     border-radius: 8px;
     background: #e2e8f0;
     color: #334155;
     margin: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 
     &.active {
       background: #2563eb;
@@ -232,16 +248,18 @@
     background: rgba(15, 23, 42, 0.45);
     display: flex;
     align-items: flex-end;
-    z-index: 999;
+    z-index: 1100;
   }
 
   .re-sheet-body {
     width: 100%;
     background: #fff;
     border-radius: 16px 16px 0 0;
-    padding: 18px 16px 24px;
+    padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
     max-height: 85vh;
+    min-height: 0;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .plan-time-modes,

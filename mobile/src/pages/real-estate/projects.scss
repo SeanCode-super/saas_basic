@@ -1,5 +1,14 @@
 .re-projects-page {
-  .proj-sections,
+  .proj-sections {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin: 8px 0 12px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
   .project-search {
     display: flex;
     gap: 6px;
@@ -8,10 +17,19 @@
     flex-wrap: wrap;
   }
 
-  .proj-sections button {
-    font-size: 14px;
-    min-height: 44px;
+  .proj-sections button,
+  .proj-sections taro-button-core {
+    flex: 1 0 auto;
+    width: auto;
+    white-space: nowrap;
+    font-size: 13px;
+    min-height: 36px;
+    height: 36px;
+    padding: 0 10px;
     margin: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .proj-sections .chosen {
@@ -344,10 +362,11 @@
 
   .proj-hero-head {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 10px;
     margin-bottom: 10px;
+    flex-wrap: nowrap;
   }
 
   .proj-hero-title-wrap {
@@ -364,6 +383,8 @@
     font-weight: 750;
     color: #0f172a;
     letter-spacing: -0.2px;
+    min-width: 0;
+    word-break: break-word;
   }
 
   .proj-status-pill {
@@ -373,12 +394,17 @@
     color: #047857;
     font-size: 11px;
     font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .proj-edit-btn {
     margin: 0;
-    padding: 0 11px;
+    width: auto;
+    white-space: nowrap;
+    padding: 0 12px;
     height: 30px;
+    line-height: 30px;
     border-radius: 999px;
     background: #f1f5f9;
     color: #334155;

@@ -132,6 +132,7 @@ export default function ReMobileProjectDossier({
                           mode="selector"
                           className="dos-ctrl"
                           range={f.options || []}
+                          value={Math.max(0, (f.options || []).indexOf(val))}
                           onChange={(e) => setFact(f.key, (f.options || [])[Number(e.detail.value)] || "")}
                         >
                           <View className="dos-picker-val">{val || "请选择"} ›</View>
@@ -260,6 +261,7 @@ export default function ReMobileProjectDossier({
                         mode="selector"
                         className="dos-ctrl"
                         range={STATES}
+                        value={Math.max(0, STATES.indexOf(b.status || ""))}
                         onChange={(e) => setBuilding(i, "status", STATES[Number(e.detail.value)])}
                       >
                         <View className="dos-picker-val">{b.status || "选择状态"} ›</View>
@@ -346,6 +348,7 @@ export default function ReMobileProjectDossier({
                       mode="selector"
                       className="dos-ctrl"
                       range={roomTypeLabels}
+                      value={Math.max(0, roomTypeKeys.indexOf(r.productType || "RESIDENTIAL"))}
                       onChange={(e) => setRoom(i, "productType", roomTypeKeys[Number(e.detail.value)])}
                     >
                       <View className="dos-picker-val">

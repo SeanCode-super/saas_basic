@@ -494,6 +494,7 @@ export const ReVisitRecording = forwardRef<ReVisitRecordingHandle, ReVisitRecord
               mode="selector"
               disabled={phase !== "idle"}
               range={visitNames}
+              value={Math.max(0, visitIndex)}
               onChange={(e) => selectVisitByIndex(Number(e.detail.value))}
             >
               <View className="field">{chosenVisit ? visitNames[visitIndex] : "选择本次带看"}</View>
@@ -579,6 +580,7 @@ export const ReVisitRecording = forwardRef<ReVisitRecordingHandle, ReVisitRecord
                         <Picker
                           mode="selector"
                           range={speakers}
+                          value={Math.max(0, edits[i].person)}
                           onChange={(e) => updateEdit(i, { person: Number(e.detail.value), action: 0 })}
                         >
                           <View className="field">说话人 · {speakers[edits[i].person]}</View>
@@ -586,6 +588,7 @@ export const ReVisitRecording = forwardRef<ReVisitRecordingHandle, ReVisitRecord
                         <Picker
                           mode="selector"
                           range={roomNames(r)}
+                          value={Math.max(0, edits[i].room)}
                           onChange={(e) => updateEdit(i, { room: Number(e.detail.value) })}
                         >
                           <View className="field">房号 · {roomNames(r)[edits[i].room]}</View>
@@ -593,6 +596,7 @@ export const ReVisitRecording = forwardRef<ReVisitRecordingHandle, ReVisitRecord
                         <Picker
                           mode="selector"
                           range={edits[i].person > 1 ? ACTION_NAMES : ["仅保存原句"]}
+                          value={Math.max(0, edits[i].person > 1 ? edits[i].action : 0)}
                           onChange={(e) => updateEdit(i, { action: Number(e.detail.value) })}
                         >
                           <View className="field">处理 · {ACTION_NAMES[edits[i].action]}</View>

@@ -1,7 +1,15 @@
 .trade-page {
-  padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
 
-  .trade-menu,
+  .trade-menu {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
   .trade-actions,
   .trade-header,
   .card-head {
@@ -23,8 +31,12 @@
     color: #0f172a;
   }
 
-  button {
+  button,
+  taro-button-core {
     margin: 0;
+    width: auto;
+    flex-shrink: 0;
+    white-space: nowrap;
     height: 38px;
     min-height: 38px;
     padding: 0 14px;
@@ -49,8 +61,13 @@
     }
   }
 
-  .trade-menu button {
+  .trade-menu button,
+  .trade-menu taro-button-core {
+    flex: 1 0 auto;
+    width: auto;
+    white-space: nowrap;
     height: 36px;
+    padding: 0 10px;
     border-radius: 9px;
     background: transparent;
     color: #64748b;

@@ -1,7 +1,8 @@
 .re-opps-page {
-  padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  padding-bottom: calc(28px + env(safe-area-inset-bottom));
 
-  button {
+  button,
+  taro-button-core {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -52,21 +53,28 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
     margin-bottom: 12px;
   }
 
   .re-mobile-title {
     font-size: 18px;
     font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .re-add-btn,
   .re-search-btn,
   .re-submit-btn,
   .re-toggle-btn {
-    font-size: 15px;
-    min-height: 44px;
-    padding: 8px 14px;
+    width: auto;
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-size: 14px;
+    min-height: 38px;
+    padding: 0 14px;
     border-radius: 8px;
     background: #2563eb;
     color: #ffffff;
@@ -232,10 +240,14 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-shrink: 0;
   }
 
   .re-dispatch-btn {
     margin: 0;
+    width: auto;
+    flex-shrink: 0;
+    white-space: nowrap;
     padding: 0 12px;
     height: 34px;
     border-radius: 999px;
@@ -247,11 +259,16 @@
 
   .re-source-pills {
     display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
     gap: 8px;
     margin: 0 0 12px;
   }
 
   .re-source-pill {
+    width: auto;
+    flex-shrink: 0;
+    white-space: nowrap;
     margin: 0;
     padding: 0 12px;
     height: 30px;

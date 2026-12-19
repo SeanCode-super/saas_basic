@@ -167,6 +167,7 @@ export function ReMobileOrderChange({ order, onSaved }: ReMobileOrderChangeProps
             <Picker
               mode="selector"
               range={paymentValues}
+              value={Math.max(0, paymentKeys.indexOf(method))}
               onChange={(e) => setMethod(paymentKeys[Number(e.detail.value)] || "")}
             >
               <View className="oc-pick">{PAYMENT_MAP[method] || "选择新付款方式"}　›</View>

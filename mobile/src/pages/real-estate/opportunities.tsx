@@ -47,13 +47,42 @@ import "./opportunities.scss";
 
 const PRODUCT_TYPES = ["不限", "住宅", "公寓", "商铺", "别墅", "写字楼", "车位", "储藏室"];
 
+const SOURCE_LABEL_MAP: Record<string, string> = {
+  ONLINE_AD: "线上推广",
+  ONLINE: "线上渠道",
+  MARKETING_LEAD: "营销线索",
+  REFERRAL: "客户转介绍",
+  EXHIBITION: "展会活动",
+  WALK_IN: "自然到访",
+  PHONE: "电话咨询",
+  WECHAT: "微信获客",
+  CHANNEL: "渠道合作",
+  SELF_DEVELOPED: "顾问自拓",
+  COMPANY_ASSIGNED: "公司资源",
+  POOL_CLAIMED: "公海抢入",
+  COLLEAGUE_TRANSFER: "同事转交",
+  UNKNOWN: "来源待确认",
+  OTHER: "其他渠道"
+};
+
+function localizeSource(value?: string) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const upper = raw.toUpperCase();
+  return SOURCE_LABEL_MAP[upper] || originLabel(raw) || raw;
+}
+
 function fmtBudget(min?: number, max?: number) {
   const toWan = (v?: number) => {
     if (!v) return "0";
     const w = v >= 10000 ? v / 10000 : v;
     return Number(w.toFixed(2)).toString();
   };
-  return `${toWan(min)}-${max ? toWan(max) : "不限"}万`;
+  const minStr = toWan(min);
+  const maxStr = max ? toWan(max) : "";
+  if (min && max && minStr === maxStr) return `${minStr}万`;
+  if (!min && max) return `${maxStr}万`;
+  return `${minStr}-${maxStr || "不限"}万`;
 }
 
 function isCompanyLead(item: MobileReOpportunitySummary) {
@@ -897,6 +926,7 @@ export default function RealEstateOpportunitiesPage() {
                   mode="selector"
                   range={familyOptions}
                   rangeKey="label"
+                  value={Math.max(0, familyChoice ?? 0)}
                   onChange={(e) => setFamilyChoice(Number(e.detail.value))}
                 >
                   <View className="re-input">
@@ -928,6 +958,7 @@ export default function RealEstateOpportunitiesPage() {
                 mode="selector"
                 range={[...originChannels]}
                 rangeKey="label"
+                value={Math.max(0, originChannels.findIndex((c) => c.value === form.sourceType))}
                 onChange={(e) =>
                   setForm((f) => ({ ...f, sourceType: originChannels[Number(e.detail.value)].value }))
                 }
@@ -993,6 +1024,7 @@ export default function RealEstateOpportunitiesPage() {
                   <Picker
                     mode="selector"
                     range={PRODUCT_TYPES}
+                    value={Math.max(0, PRODUCT_TYPES.indexOf(form.product || "不限"))}
                     onChange={(e) => setForm((f) => ({ ...f, product: PRODUCT_TYPES[Number(e.detail.value)] }))}
                   >
                     <View className="re-input">产品类型　{form.product || "不限"}　›</View>
@@ -1075,7 +1107,7 @@ export default function RealEstateOpportunitiesPage() {
                     查找楼盘
                   </Button>
                   {projectChoices.length > 0 && (
-                    <Picker mode="selector" range={projectChoices} rangeKey="projectName" onChange={pickProject}>
+                    <Picker mode="selector" range={projectChoices} rangeKey="projectName" value={0} onChange={pickProject}>
                       <View className="re-input">添加意向楼盘　›</View>
                     </Picker>
                   )}
@@ -1407,11 +1439,11 @@ export default function RealEstateOpportunitiesPage() {
           <View className="re-detail-origin-bar">
             <Text className="re-origin-label">获客来源</Text>
             <Text className="re-origin-val">
-              {originLabel(selectedDetail.originChannel)}
+              {localizeSource(selectedDetail.originChannel || selectedDetail.sourceType) || "来源待确认"}
               {selectedDetail.originalSource &&
               selectedDetail.originalSource !== selectedDetail.originChannel &&
               selectedDetail.originalSource !== "UNKNOWN"
-                ? ` · ${selectedDetail.originalSource}`
+                ? ` · ${localizeSource(selectedDetail.originalSource)}`
                 : ""}
             </Text>
           </View>
@@ -1491,6 +1523,7 @@ export default function RealEstateOpportunitiesPage() {
               mode="selector"
               range={poolChoices}
               rangeKey="poolName"
+              value={Math.max(0, poolIndex)}
               onChange={(e) => setPoolIndex(Number(e.detail.value))}
             >
               <View className="re-input">目标公海 · {poolChoices[poolIndex]?.poolName || "请选择"}</View>

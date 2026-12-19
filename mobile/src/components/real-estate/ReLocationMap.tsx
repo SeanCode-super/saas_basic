@@ -230,7 +230,7 @@ export function ReLocationMap({
       map.attributionControl.setPrefix(false);
       basemap.configure(
         () => [L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: OSM_CREDIT })],
-        "prefer-city",
+        "provider-only",
         propsRef.current.city
       );
       dotsRef.current = L.layerGroup().addTo(map);

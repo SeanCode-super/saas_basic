@@ -32,7 +32,7 @@ export default function ProfilePasswordPage() {
   };
 
   return (
-    <View className="m-page">
+    <View className="m-page m-page--inner">
       <MobileHeader title="修改安全密码" showBack />
       <View className="m-container">
         <View className="m-card m-col" style={{ gap: "12px" }}>

@@ -45,7 +45,7 @@ export default function ProfileEditPage() {
   };
 
   return (
-    <View className="m-page">
+    <View className="m-page m-page--inner">
       <MobileHeader title="编辑个人资料" showBack />
       <View className="m-container">
         <View className="m-card m-col" style={{ gap: "12px" }}>

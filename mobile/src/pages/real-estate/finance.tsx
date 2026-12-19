@@ -27,6 +27,36 @@ const SECTION_DEFS = [
   { key: "expenses" as FinanceTab, label: "项目费用", path: "funds/expenses" }
 ];
 
+const EXPENSE_CATEGORY_LABEL: Record<string, string> = {
+  MARKETING: "营销推广费",
+  ADVERTISING: "广告投放费",
+  AD: "广告投放费",
+  ONLINE_AD: "线上推广费",
+  CHANNEL: "渠道合作费",
+  CHANNEL_FEE: "渠道合作费",
+  TRANSPORT: "交通差旅费",
+  TRAVEL: "差旅费",
+  ENTERTAINMENT: "客户招待费",
+  HOSPITALITY: "客户招待费",
+  GIFT: "客户礼品费",
+  PRINTING: "物料印刷费",
+  PRINT: "物料印刷费",
+  MATERIAL: "物料制作费",
+  OFFICE: "办公杂费",
+  EVENT: "案场活动费",
+  ACTIVITY: "案场活动费",
+  OTHER: "其他直接费用"
+};
+
+function expenseCategoryLabel(cat?: string) {
+  const key = String(cat || "").trim().toUpperCase();
+  return EXPENSE_CATEGORY_LABEL[key] || cat || "直接费用";
+}
+
+function money(n?: number) {
+  return Number(n || 0).toLocaleString("zh-CN");
+}
+
 function readInitialParams(): Record<string, string | undefined> {
   try {
     return (Taro.getCurrentInstance()?.router?.params || {}) as Record<string, string | undefined>;
@@ -328,7 +358,7 @@ export default function RealEstateFinancePage() {
               <Text className="re-title">待抵扣欠款</Text>
               {deficits.map((d) => (
                 <Text key={d.id} className="re-meta">
-                  {d.settlementMonth} · 成交 #{d.orderId} · 待抵扣 {d.remainingDeficitAmount} 元 · {d.triggerReason}
+                  {d.settlementMonth} · 成交 #{d.orderId} · 待抵扣 {money(d.remainingDeficitAmount)} 元 · {d.triggerReason}
                 </Text>
               ))}
             </View>
@@ -344,7 +374,7 @@ export default function RealEstateFinancePage() {
               <Text className="re-title">项目费用预算</Text>
               {budgets.map((b) => (
                 <Text key={b.id} className="re-meta">
-                  {b.project} · {b.period}　预算 {b.budget} {b.currency}　余额 {b.remaining}
+                  {b.project} · {b.period}　预算 {money(b.budget)} {b.currency}　余额 {money(b.remaining)}
                 </Text>
               ))}
             </View>
@@ -354,7 +384,7 @@ export default function RealEstateFinancePage() {
             <View key={e.id} className="re-card">
               <View className="re-card-top">
                 <Text className="re-title">
-                  {e.expenseCategory} · ¥{Number(e.amount || 0).toLocaleString("zh-CN")}
+                  {expenseCategoryLabel(e.expenseCategory)} · ¥{money(e.amount)}
                 </Text>
                 <Text className="re-badge">{formatField(e.approvalStatus)}</Text>
               </View>

@@ -141,6 +141,7 @@ export function ReMobileCockpit({ mode }: ReMobileCockpitProps) {
           <Picker
             mode="selector"
             range={["全管辖范围", ...orgNodes.map((n) => n.deptName)]}
+            value={selectedDeptId == null ? 0 : Math.max(0, orgNodes.findIndex((n) => n.id === selectedDeptId) + 1)}
             onChange={(e) => {
               const idx = Number(e.detail.value);
               setSelectedDeptId(idx === 0 ? undefined : orgNodes[idx - 1]?.id);
@@ -165,6 +166,7 @@ export function ReMobileCockpit({ mode }: ReMobileCockpitProps) {
             <Picker
               mode="selector"
               range={PERIOD_OPTIONS.map((p) => p.label)}
+              value={Math.max(0, PERIOD_OPTIONS.findIndex((p) => p.key === periodType))}
               onChange={(e) => setPeriodType(PERIOD_OPTIONS[Number(e.detail.value)].key)}
             >
               <View className="mc-pick">{PERIOD_OPTIONS.find((p) => p.key === periodType)?.label} ⌄</View>
@@ -172,6 +174,7 @@ export function ReMobileCockpit({ mode }: ReMobileCockpitProps) {
             <Picker
               mode="selector"
               range={METRIC_OPTIONS.map((m) => m.label)}
+              value={Math.max(0, METRIC_OPTIONS.findIndex((m) => m.key === rankMetric))}
               onChange={(e) => setRankMetric(METRIC_OPTIONS[Number(e.detail.value)].key)}
             >
               <View className="mc-pick">按{METRIC_OPTIONS.find((m) => m.key === rankMetric)?.label} ⌄</View>

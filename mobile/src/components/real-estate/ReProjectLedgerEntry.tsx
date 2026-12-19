@@ -258,6 +258,7 @@ export function ReProjectLedgerEntry({ project, onSaved }: ReProjectLedgerEntryP
                 <Picker
                   mode="selector"
                   range={names}
+                  value={Math.max(0, names.indexOf(room.buildingCode))}
                   onChange={(e) => setRoom((p) => ({ ...p, buildingCode: names[Number(e.detail.value)] }))}
                 >
                   <View className="le-picker-bar">
@@ -321,6 +322,7 @@ export function ReProjectLedgerEntry({ project, onSaved }: ReProjectLedgerEntryP
               <Picker
                 mode="selector"
                 range={PRODUCTS.map((p) => roomTypes[p])}
+                value={Math.max(0, PRODUCTS.indexOf(room.productType))}
                 onChange={(e) => setRoom((p) => ({ ...p, productType: PRODUCTS[Number(e.detail.value)] }))}
               >
                 <View className="le-picker-bar">

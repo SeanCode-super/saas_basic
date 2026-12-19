@@ -188,6 +188,7 @@ export function ReMobileFilingCenter() {
             mode="selector"
             range={customers}
             rangeKey="title"
+            value={Math.max(0, customers.findIndex((c) => Number(c.id) === Number(pickedOppId)))}
             onChange={(e) => {
               const idx = Number(e.detail.value ?? 0);
               if (customers[idx]) setPickedOppId(Number(customers[idx].id));

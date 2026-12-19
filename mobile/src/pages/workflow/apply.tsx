@@ -1,24 +1,50 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Input, Text, Textarea, View } from "@tarojs/components";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi, type MobileWorkflowDefinition } from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
 
+function getDefinitionLabel(d: MobileWorkflowDefinition): string {
+  return d.processName || d.name || d.processCode || d.code || `流程 #${d.id}`;
+}
+
 export default function WorkflowApplyPage() {
   const [defs, setDefs] = useState<MobileWorkflowDefinition[]>([]);
   const [selectedDefId, setSelectedDefId] = useState<number>(0);
+  const [loadingDefs, setLoadingDefs] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    void mobileApi.definitions().then((list) => {
-      setDefs(list || []);
-      if (list && list.length > 0) setSelectedDefId(list[0].id);
-    });
+  const loadDefinitions = useCallback(async () => {
+    setLoadingDefs(true);
+    setLoadError(null);
+    try {
+      const list = await mobileApi.definitions();
+      const rows = Array.isArray(list) ? list : [];
+      setDefs(rows);
+      setSelectedDefId((prev) =>
+        rows.some((d) => d.id === prev) ? prev : rows.length > 0 ? rows[0].id : 0
+      );
+    } catch (err) {
+      setDefs([]);
+      setSelectedDefId(0);
+      setLoadError(err instanceof Error ? err.message : "加载流程模板失败，请稍后重试");
+    } finally {
+      setLoadingDefs(false);
+    }
   }, []);
 
+  useEffect(() => {
+    void loadDefinitions();
+  }, [loadDefinitions]);
+
   const handleSubmit = async () => {
+    if (!selectedDefId || !defs.some((d) => d.id === selectedDefId)) {
+      ui.toast("请先选择有效的流程模板");
+      return;
+    }
     if (!title.trim()) {
       ui.toast("请输入申请标题");
       return;
@@ -26,7 +52,7 @@ export default function WorkflowApplyPage() {
     setSubmitting(true);
     try {
       await mobileApi.startWorkflow(
-        selectedDefId || 1,
+        selectedDefId,
         title.trim(),
         JSON.stringify({ reason: reason.trim(), source: "mobile-taro" })
       );
@@ -40,22 +66,42 @@ export default function WorkflowApplyPage() {
   };
 
   return (
-    <View className="m-page">
+    <View className="m-page m-page--inner">
       <MobileHeader title="发起流程审批" showBack />
       <View className="m-container">
         <View className="m-card m-col" style={{ gap: "12px" }}>
           <Text style={{ fontWeight: 600 }}>选择流程模板</Text>
-          <View style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-            {defs.map((d) => (
-              <View
-                key={d.id}
-                className={`m-btn ${selectedDefId === d.id ? "m-btn-primary" : "m-btn-outline"}`}
-                onClick={() => setSelectedDefId(d.id)}
-              >
-                <Text>{d.name}</Text>
+          {loadingDefs ? (
+            <View className="m-empty" style={{ padding: "18px 0" }}>
+              <Text>正在加载流程模板...</Text>
+            </View>
+          ) : loadError ? (
+            <View className="m-col" style={{ alignItems: "center", gap: "8px", padding: "12px 0" }}>
+              <Text className="m-subtitle" style={{ color: "#dc2626", whiteSpace: "normal", textAlign: "center" }}>
+                {loadError}
+              </Text>
+              <View className="m-btn m-btn-soft" onClick={() => void loadDefinitions()}>
+                <Text>重新加载</Text>
               </View>
-            ))}
-          </View>
+            </View>
+          ) : defs.length === 0 ? (
+            <View className="m-empty" style={{ padding: "18px 0" }}>
+              <Text>暂无可用流程模板，请联系管理员配置</Text>
+            </View>
+          ) : (
+            <View style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+              {defs.map((d) => (
+                <View
+                  key={d.id}
+                  className={`m-btn ${selectedDefId === d.id ? "m-btn-primary" : "m-btn-outline"}`}
+                  style={{ maxWidth: "100%", whiteSpace: "normal", textAlign: "center" }}
+                  onClick={() => setSelectedDefId(d.id)}
+                >
+                  <Text>{getDefinitionLabel(d)}</Text>
+                </View>
+              ))}
+            </View>
+          )}
 
           <View className="m-col">
             <Text style={{ fontSize: "12px", color: "#475569" }}>申请标题</Text>
@@ -77,8 +123,9 @@ export default function WorkflowApplyPage() {
           </View>
           <View
             className="m-btn m-btn-primary m-btn-block"
+            style={{ opacity: submitting || loadingDefs || defs.length === 0 ? 0.6 : 1 }}
             onClick={() => {
-              if (!submitting) void handleSubmit();
+              if (!submitting && !loadingDefs && defs.length > 0) void handleSubmit();
             }}
           >
             <Text>{submitting ? "正在提交..." : "提交审批流程"}</Text>

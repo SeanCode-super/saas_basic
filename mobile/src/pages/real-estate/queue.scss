@@ -1,5 +1,5 @@
 .work-page {
-  padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  padding-bottom: calc(28px + env(safe-area-inset-bottom));
 
   .heading {
     display: block;
@@ -114,8 +114,13 @@
   }
 
   .buttons button,
-  .message button {
+  .buttons taro-button-core,
+  .message button,
+  .message taro-button-core {
     margin: 0;
+    width: auto;
+    flex-shrink: 0;
+    white-space: nowrap;
     height: 36px;
     min-height: 36px;
     padding: 0 12px;
@@ -131,7 +136,9 @@
   }
 
   .buttons button::after,
-  .message button::after {
+  .buttons taro-button-core::after,
+  .message button::after,
+  .message taro-button-core::after {
     border: none;
   }
 

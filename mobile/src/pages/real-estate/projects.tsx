@@ -180,10 +180,7 @@ function formatExactMoney(yuan?: number | null): string {
 function shareOrigin(): string {
   let origin = String(process.env.TARO_APP_PUBLIC_CONSOLE_ORIGIN || "").replace(/\/+$/, "");
   if (process.env.TARO_ENV === "h5" && typeof window !== "undefined" && !origin) {
-    origin =
-      process.env.NODE_ENV === "development"
-        ? `${window.location.protocol}//${window.location.hostname}:9529`
-        : window.location.origin;
+    origin = window.location.origin;
   }
   return origin;
 }
@@ -1538,6 +1535,7 @@ export default function RealEstateProjectsPage() {
               <Picker
                 mode="selector"
                 range={["自营项目", "代理项目"]}
+                value={newProj.saleMode === "AGENCY" ? 1 : 0}
                 onChange={(e) =>
                   setNewProj((p) => ({ ...p, saleMode: Number(e.detail.value) ? "AGENCY" : "SELF_MANAGED" }))
                 }
@@ -1551,6 +1549,7 @@ export default function RealEstateProjectsPage() {
               <Picker
                 mode="selector"
                 range={Object.values(PROJECT_STAGES)}
+                value={Math.max(0, Object.keys(PROJECT_STAGES).indexOf(newProj.saleStatus))}
                 onChange={(e) =>
                   setNewProj((p) => ({ ...p, saleStatus: Object.keys(PROJECT_STAGES)[Number(e.detail.value)] }))
                 }
@@ -1653,6 +1652,7 @@ export default function RealEstateProjectsPage() {
               <Picker
                 mode="selector"
                 range={opportunityLabels}
+                value={Math.max(0, opportunities.findIndex((o) => o.id === defaultOppId))}
                 onChange={(e) => {
                   const idx = Number(e?.detail?.value);
                   if (opportunities[idx]) setDefaultOppId(opportunities[idx].id);

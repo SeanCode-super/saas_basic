@@ -318,6 +318,7 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
         mode="selector"
         range={opportunities}
         rangeKey="title"
+        value={Math.max(0, opportunities.findIndex((o) => o.id === selectedOppId))}
         onChange={(e) => {
           const item = opportunities[Number(e.detail.value)];
           if (item) {
@@ -372,6 +373,7 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
               <Picker
                 mode="selector"
                 range={PREF_CAT_LABELS}
+                value={Math.max(0, PREF_CATS.indexOf(prefForm.category))}
                 onChange={(e) => setPrefForm((p) => ({ ...p, category: PREF_CATS[Number(e.detail.value)] }))}
               >
                 <View className="sm-picker-mini">
@@ -381,6 +383,7 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
               <Picker
                 mode="selector"
                 range={["硬性必需", "优先偏好"]}
+                value={prefForm.priority === "HARD" ? 0 : 1}
                 onChange={(e) =>
                   setPrefForm((p) => ({ ...p, priority: Number(e.detail.value) === 0 ? "HARD" : "SOFT" }))
                 }
@@ -446,6 +449,7 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
                   <Picker
                     mode="selector"
                     range={LOAN_LABELS}
+                    value={Math.max(0, LOAN_TYPES.indexOf(calc.loanType))}
                     onChange={(e) => setCalc((p) => ({ ...p, loanType: LOAN_TYPES[Number(e.detail.value)] }))}
                   >
                     <View className="sm-picker-mini">{LOAN_LABELS[LOAN_TYPES.indexOf(calc.loanType)]} ⌄</View>
@@ -453,6 +457,7 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
                   <Picker
                     mode="selector"
                     range={REPAY_LABELS}
+                    value={Math.max(0, REPAY_TYPES.indexOf(calc.repaymentMethod))}
                     onChange={(e) =>
                       setCalc((p) => ({ ...p, repaymentMethod: REPAY_TYPES[Number(e.detail.value)] }))
                     }
@@ -575,6 +580,7 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
                 mode="selector"
                 range={quotes}
                 rangeKey="unitLabel"
+                value={Math.max(0, quotes.findIndex((q) => q.id === quoteA))}
                 onChange={(e) => setQuoteA(quotes[Number(e.detail.value)]?.id)}
               >
                 <View className="sm-picker">方案 A：{quoteA ? `#${quoteA}` : "请选择"} ⌄</View>
@@ -583,6 +589,7 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
                 mode="selector"
                 range={quotes}
                 rangeKey="unitLabel"
+                value={Math.max(0, quotes.findIndex((q) => q.id === quoteB))}
                 onChange={(e) => setQuoteB(quotes[Number(e.detail.value)]?.id)}
               >
                 <View className="sm-picker">方案 B：{quoteB ? `#${quoteB}` : "请选择"} ⌄</View>
@@ -668,6 +675,7 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
                   <Picker
                     mode="selector"
                     range={CERTAINTY_LABELS}
+                    value={Math.max(0, CERTAINTY_CODES.indexOf(planForm.certainty))}
                     onChange={(e) =>
                       setPlanForm((p) => ({ ...p, certainty: CERTAINTY_CODES[Number(e.detail.value)] }))
                     }
@@ -688,6 +696,7 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
                       mode="selector"
                       range={holds}
                       rangeKey="label"
+                      value={Math.max(0, holds.findIndex((h) => h.id === planForm.holdRequestId))}
                       onChange={(e) =>
                         setPlanForm((p) => ({ ...p, holdRequestId: holds[Number(e.detail.value)]?.id }))
                       }

@@ -1237,7 +1237,12 @@ export default function RealEstateWorkbenchPage() {
       {tab === "ai" && agendaState.ready && !loadError && (
         <View>
           <View className="re-card">
-            <Picker mode="selector" range={opportunityLabels} onChange={onSelectOppPicker}>
+            <Picker
+              mode="selector"
+              range={opportunityLabels}
+              value={Math.max(0, opportunities.findIndex((o) => o.id === selectedOppId))}
+              onChange={onSelectOppPicker}
+            >
               <View className="re-picker-box">
                 <Text>当前客户：{selectedOpportunityLabel || "点击选择客户"}</Text>
               </View>
@@ -1368,7 +1373,12 @@ export default function RealEstateWorkbenchPage() {
           <View className="re-card">
             <Text className="re-card-title">临时请假与带看代班</Text>
             {teamUsers.length > 0 ? (
-              <Picker mode="selector" range={teamUserLabels} onChange={onSelectDelegatePicker}>
+              <Picker
+                mode="selector"
+                range={teamUserLabels}
+                value={Math.max(0, teamUsers.findIndex((u) => u.id === delegateUserId))}
+                onChange={onSelectDelegatePicker}
+              >
                 <View className="re-picker-box">
                   <Text>接手同事：{selectedDelegateLabel || "点击选择代班同事"}</Text>
                 </View>
@@ -1452,12 +1462,22 @@ export default function RealEstateWorkbenchPage() {
             {activeSheet === "visit" && (
               <>
                 <Text className="re-card-title">约带看</Text>
-                <Picker mode="selector" range={opportunityLabels} onChange={onSelectOppPicker}>
+                <Picker
+                  mode="selector"
+                  range={opportunityLabels}
+                  value={Math.max(0, opportunities.findIndex((o) => o.id === selectedOppId))}
+                  onChange={onSelectOppPicker}
+                >
                   <View className="re-picker-box">
                     <Text>客户：{selectedOpportunityLabel || "点击选择客户"}</Text>
                   </View>
                 </Picker>
-                <Picker mode="selector" range={projectLabels} onChange={onSelectProjectPicker}>
+                <Picker
+                  mode="selector"
+                  range={projectLabels}
+                  value={Math.max(0, projects.findIndex((p) => p.projectCode === selectedProjectCode))}
+                  onChange={onSelectProjectPicker}
+                >
                   <View className="re-picker-box">
                     <Text>楼盘：{selectedProjectLabel || "可选：选择在售楼盘"}</Text>
                   </View>
@@ -1576,7 +1596,12 @@ export default function RealEstateWorkbenchPage() {
             {activeSheet === "followup" && (
               <>
                 <Text className="re-card-title">记跟进</Text>
-                <Picker mode="selector" range={opportunityLabels} onChange={onSelectOppPicker}>
+                <Picker
+                  mode="selector"
+                  range={opportunityLabels}
+                  value={Math.max(0, opportunities.findIndex((o) => o.id === selectedOppId))}
+                  onChange={onSelectOppPicker}
+                >
                   <View className="re-picker-box">
                     <Text>客户：{selectedOpportunityLabel || "点击选择客户"}</Text>
                   </View>

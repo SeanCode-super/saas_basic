@@ -237,6 +237,7 @@ export function ReMobileReview({ kind }: ReMobileReviewProps) {
                       mode="selector"
                       range={people}
                       rangeKey="label"
+                      value={0}
                       onChange={(e) => void choosePerson(Number(e.detail.value))}
                     >
                       <View className="rep-pick">选择负责人 ›</View>
@@ -259,6 +260,7 @@ export function ReMobileReview({ kind }: ReMobileReviewProps) {
             mode="selector"
             range={LEVELS}
             rangeKey="text"
+            value={Math.max(0, level)}
             onChange={(e) => void changeLevel(Number(e.detail.value))}
           >
             <View className="rep-pick">范围 · {LEVELS[level].text} ›</View>
@@ -281,6 +283,7 @@ export function ReMobileReview({ kind }: ReMobileReviewProps) {
                 mode="selector"
                 range={nodes}
                 rangeKey="name"
+                value={Math.max(0, nodes.findIndex((n) => n.id === node))}
                 onChange={(e) => setNode(nodes[Number(e.detail.value)]?.id)}
               >
                 <View className="rep-pick">
@@ -334,6 +337,7 @@ export function ReMobileReview({ kind }: ReMobileReviewProps) {
                   mode="selector"
                   range={parents}
                   rangeKey="id"
+                  value={Math.max(0, parents.findIndex((p) => p.id === basis))}
                   onChange={(e) => setBasis(parents[Number(e.detail.value)]?.id)}
                 >
                   <View className="rep-pick">上级依据 {basis ? `#${basis}` : "选择政策版本"}</View>

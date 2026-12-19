@@ -6,6 +6,7 @@ import { mobileApi, type MobilePortalEntry } from "@/services/api";
 import { useAuthStore } from "@/stores/auth";
 import { getMobileTenantCode } from "@/services/request";
 import { nav, ui } from "@/platform/bridge";
+import { safeDecodeURIComponent } from "@/utils/mobileFormat";
 import "./login.scss";
 
 const isWeapp = process.env.TARO_ENV === "weapp";
@@ -105,7 +106,7 @@ export default function LoginPage() {
   }, []);
 
   useLoad((query) => {
-    if (query?.returnTo) returnToRef.current = decodeURIComponent(query.returnTo);
+    if (query?.returnTo) returnToRef.current = safeDecodeURIComponent(query.returnTo);
     const initialTenant = extractTenantCodeFromUrl(query) || getMobileTenantCode() || "";
     selectPortal(initialTenant);
   });

@@ -1,12 +1,12 @@
 /* Mobile Batch C styles: CommPanel, VisitRecording, ProjectNearby, LedgerEntry, Maps */
 .m-comm-box { margin-top: 8px; display: flex; flex-direction: column; gap: 10px; }
-.m-comm-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px; }
+.m-comm-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; }
 .m-kpi { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .m-kpi .k-label { font-size: 11px; color: #64748b; }
 .m-kpi .k-val { font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px; }
 .m-kpi .k-val.danger { color: #dc2626; }
 .m-comm-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-.m-btn { margin: 0; border-radius: 8px; font-size: 12px; padding: 0 10px; height: 32px; line-height: 32px; }
+.m-btn { margin: 0; width: auto; flex-shrink: 0; white-space: nowrap; border-radius: 8px; font-size: 12px; padding: 0 10px; height: 32px; line-height: 32px; }
 .m-btn.primary { background: #2563eb; color: #fff; }
 .m-btn.soft { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
 .m-inline-form { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
@@ -54,7 +54,7 @@
 /* Project Nearby */
 .nb-root { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; color: #0f172a; }
 .nb-top-bar { display: flex; flex-wrap: wrap; gap: 8px; }
-.nb-nav-btn { margin: 0; height: 34px; padding: 0 12px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.nb-nav-btn { margin: 0; width: auto; flex-shrink: 0; white-space: nowrap; height: 34px; padding: 0 12px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
 .nb-nav-btn.primary { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; }
 .nb-nav-btn::after, .nb-close::after, .nb-btn::after, .nb-act::after { border: none; }
 .nb-editor { background: #f8fbff; border: 1px solid #bfdbfe; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -85,7 +85,7 @@
 .nb-dist { font-size: 12.5px; font-weight: 700; color: #2563eb; flex-shrink: 0; }
 .nb-note { display: block; margin-top: 6px; font-size: 12px; color: #64748b; line-height: 1.5; }
 .nb-card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #f1f5f9; }
-.nb-act { margin: 0; height: 28px; padding: 0 10px; border-radius: 8px; background: #f1f5f9; color: #334155; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.nb-act { margin: 0; width: auto; flex-shrink: 0; white-space: nowrap; height: 28px; padding: 0 10px; border-radius: 8px; background: #f1f5f9; color: #334155; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
 .nb-act.soft { background: #eff6ff; color: #1d4ed8; }
 .nb-act.danger { background: #fef2f2; color: #dc2626; }
 

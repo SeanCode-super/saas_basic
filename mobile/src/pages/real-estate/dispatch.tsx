@@ -401,7 +401,7 @@ export default function RealEstateDispatchPage() {
               {row.ownerDeptName ? ` · ${row.ownerDeptName}` : ""}
             </Text>
             <Text className="dp-meta">
-              派单人：{row.dispatcherUserName || "-"} · {row.dispatchedAt || "-"}
+              派单人：{row.dispatcherUserName || "-"} · {row.dispatchedAt ? String(row.dispatchedAt).replace("T", " ").slice(0, 16) : "-"}
             </Text>
             <Text className="dp-meta">
               来源：{row.sourceChannel || "公司资源下发"} · 跟进 {row.followUpCount} 次 · 带看 {row.visitCount} 次

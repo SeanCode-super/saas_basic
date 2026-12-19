@@ -33,6 +33,69 @@ const PERIODS: Array<{ label: string; value: MobileSubtreePeriod }> = [
   { label: "本年", value: "YEAR" }
 ];
 
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  UPDATE_OPPORTUNITY: "更新商机资料",
+  UPDATE_OPPORTUNITY_VISIBILITY: "调整商机可见范围",
+  LEAD_DISPATCH: "公司客资派单",
+  LEAD_DISPATCHED: "收到公司派单",
+  OPPORTUNITY_DROP_TO_POOL: "商机退回公海",
+  SUBTREE_DROP_POOL: "团队退回公海",
+  SUBTREE_REASSIGN_OPPS: "团队改派商机",
+  SUBTREE_OFFBOARD_HANDOVER: "离职交接",
+  SUBTREE_SET_PERSONAL_TARGET: "设置个人目标",
+  SUBTREE_CREATE_DEPT: "新建部门",
+  SUBTREE_TRANSFER_DEPT: "部门划转",
+  PLAIN_PHONE_RATE_ALERT: "高频查号预警",
+  PHONE_STEPUP_CONFIRMED: "核验明文号码",
+  PHONE_STEPUP_FAILURE: "明文查号核验失败",
+  EXPORT_COMMISSION_LEDGER: "导出佣金台账",
+  EXPORT_LEGAL_VOUCHER: "导出法务凭证",
+  COMMISSION_CLAWBACK: "佣金冲回",
+  UNIT_STATUS_CHANGE: "房源状态变更",
+  PRICE_CHANGE: "调价折扣变更",
+  DECIDE_SWAP: "审批换房",
+  REVIEW_ORDER_AMENDMENT: "复核成交变更",
+  FINANCE_REVIEW: "财务审批",
+  FILING_ADJUDICATE: "报备裁定",
+  RESOLVE_INVENTORY_CONFLICT: "处理销控冲突",
+  PROJECT_UPSERT: "更新楼盘资料",
+  MERGE_CUSTOMERS: "合并客户档案",
+  UNMERGE_CUSTOMERS: "拆分客户档案",
+  PIPL_ANONYMIZE_MEMBER: "客户隐私匿名化",
+  AI_DEAL_COPILOT: "AI 成交副驾驶",
+  AI_ADVISOR_COPILOT: "AI 顾问副驾驶",
+  AI_SMART_MATCH: "AI 智能配房"
+};
+
+const QUADRANT_LABELS: Record<string, string> = {
+  STAR: "明星标杆",
+  COACH: "高带看低转化·需陪访",
+  DISPATCH: "低带看缺客源·需派单",
+  STEADY: "稳步跟进"
+};
+
+function fmtPct(v?: number | null) {
+  if (v === null || v === undefined || Number.isNaN(Number(v))) return "--";
+  return `${Number(v)}%`;
+}
+
+function fmtIsoDate(v?: string | null) {
+  if (!v) return "-";
+  return String(v).replace("T", " ").slice(0, 19);
+}
+
+function formatAuditAction(label?: string | null) {
+  const raw = String(label || "").trim();
+  if (!raw) return "敏感操作";
+  return AUDIT_ACTION_LABELS[raw.toUpperCase()] || raw;
+}
+
+function formatQuadrant(tag?: string | null) {
+  const raw = String(tag || "").trim();
+  if (!raw) return "稳步跟进";
+  return QUADRANT_LABELS[raw.toUpperCase()] || raw;
+}
+
 function money(v?: number | null) {
   const n = Number(v || 0);
   if (Math.abs(n) >= 10000) return `¥${(n / 10000).toFixed(2)}万`;
@@ -186,6 +249,13 @@ export default function RealEstateTeamPage() {
   const switchTab = (next: TeamTab) => {
     tabRef.current = next;
     setTab(next);
+    if (next === "approvals") {
+      void apiListReSubtreeApprovals(
+        userRef.current ? { userId: userRef.current } : { deptId: deptRef.current }
+      )
+        .then((aps) => setApprovals(aps || []))
+        .catch(() => undefined);
+    }
     if (next === "opportunities") void loadOpportunities();
     if (next === "finance") void loadFinance();
     if (next === "risk") void loadRisk();
@@ -319,8 +389,8 @@ export default function RealEstateTeamPage() {
           </View>
           <View className="re-kpi-item">
             <Text className="re-kpi-label">目标达成</Text>
-            <Text className="re-kpi-val success">{dossier.kpis?.achievementPct}%</Text>
-            <Text className="re-kpi-sub">签约 {dossier.kpis?.signedOrders} 套</Text>
+            <Text className="re-kpi-val success">{fmtPct(dossier.kpis?.achievementPct)}</Text>
+            <Text className="re-kpi-sub">签约 {dossier.kpis?.signedOrders ?? 0} 套</Text>
           </View>
           <View className="re-kpi-item">
             <Text className="re-kpi-label">实收回款</Text>
@@ -329,8 +399,8 @@ export default function RealEstateTeamPage() {
           </View>
           <View className="re-kpi-item">
             <Text className="re-kpi-label">带看量</Text>
-            <Text className="re-kpi-val">{dossier.kpis?.periodVisits}</Text>
-            <Text className="re-kpi-sub">转化 {dossier.kpis?.conversionPct}%</Text>
+            <Text className="re-kpi-val">{dossier.kpis?.periodVisits ?? 0}</Text>
+            <Text className="re-kpi-sub">转化 {fmtPct(dossier.kpis?.conversionPct)}</Text>
           </View>
           <View className="re-kpi-item">
             <Text className="re-kpi-label">跟进勤奋度</Text>
@@ -387,7 +457,7 @@ export default function RealEstateTeamPage() {
                   </View>
                   <View className="re-row-right">
                     <Text className="re-money">{money(node.signedGmv)}</Text>
-                    <Text className="re-meta">达成 {node.achievementPct}%</Text>
+                    <Text className="re-meta">达成 {fmtPct(node.achievementPct)}</Text>
                   </View>
                 </View>
               ))}
@@ -403,7 +473,7 @@ export default function RealEstateTeamPage() {
                     {m.userName} · {m.deptName}
                   </Text>
                   <Text className="re-meta">
-                    活跃 {m.activeOpportunities} · 逾期 {m.overdueOpportunities} · {m.quadrantTag}
+                    活跃 {m.activeOpportunities ?? 0} · 逾期 {m.overdueOpportunities ?? 0} · {formatQuadrant(m.quadrantTag)}
                   </Text>
                 </View>
                 <View className="re-row-right">
@@ -567,10 +637,11 @@ export default function RealEstateTeamPage() {
           {(riskAudit?.events || []).map((ev: any) => (
             <View key={ev.id} className="re-item-card">
               <Text className="re-row-main">
-                [{ev.riskLevel === "HIGH" ? "高危" : ev.riskLevel === "MEDIUM" ? "中危" : "常规"}] {ev.actionLabel}
+                [{ev.riskLevel === "HIGH" ? "高危" : ev.riskLevel === "MEDIUM" ? "中危" : "常规"}]{" "}
+                {formatAuditAction(ev.actionLabel || ev.actionType)}
               </Text>
               <Text className="re-meta">
-                操作人：{ev.actorUserName} · {ev.createdAt}
+                操作人：{ev.actorUserName} · {fmtIsoDate(ev.createdAt)}
               </Text>
             </View>
           ))}

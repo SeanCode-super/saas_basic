@@ -304,8 +304,11 @@
   overflow-wrap: anywhere;
 }
 
-.estate-navbar button {
+.estate-navbar button,
+.estate-navbar taro-button-core {
   margin: 0;
+  width: auto;
+  flex-shrink: 0;
   line-height: 1.4;
   font-size: 13px;
   font-weight: 550;
@@ -313,7 +316,12 @@
 }
 
 .estate-navbar .estate-back {
+  display: inline-flex;
+  align-items: center;
   justify-self: start;
+  width: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
   min-height: 36px;
   height: auto;
   padding: 4px 10px 4px 6px;
@@ -326,6 +334,9 @@
   align-items: center;
   justify-content: flex-end;
   justify-self: end;
+  width: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 0 3px;
   min-height: 42px;
   color: var(--ios-primary-dark);

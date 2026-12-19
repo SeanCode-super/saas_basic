@@ -221,6 +221,7 @@ export function ReMobileSubscribeForm({ quote, onSaved, onCancel }: ReMobileSubs
             mode="selector"
             range={ROLES}
             rangeKey="label"
+            value={Math.max(0, ROLES.findIndex((r) => r.id === buyer.role))}
             onChange={(e) => updateBuyer(index, { role: ROLES[Number(e.detail.value)]?.id || "CO_BUYER" })}
           >
             <View className="qf-picker-row">
@@ -271,6 +272,7 @@ export function ReMobileSubscribeForm({ quote, onSaved, onCancel }: ReMobileSubs
         mode="selector"
         range={METHODS}
         rangeKey="label"
+        value={Math.max(0, METHODS.findIndex((m) => m.id === method))}
         onChange={(e) => setMethod(METHODS[Number(e.detail.value)]?.id || "COMMERCIAL_LOAN")}
       >
         <View className="qf-picker-row">

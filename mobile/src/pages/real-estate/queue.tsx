@@ -75,6 +75,32 @@ const DEPENDENCIES: Record<string, [string, string, string, string]> = {
   "contracts/changes": ["contracts", "orders", "查看认购与签约", "可在有效认购或合同上申请变更。"]
 };
 
+const EXPENSE_CATEGORY_LABEL: Record<string, string> = {
+  MARKETING: "营销推广费",
+  ADVERTISING: "广告投放费",
+  AD: "广告投放费",
+  ONLINE_AD: "线上推广费",
+  CHANNEL: "渠道合作费",
+  CHANNEL_FEE: "渠道合作费",
+  TRANSPORT: "交通差旅费",
+  TRAVEL: "差旅费",
+  ENTERTAINMENT: "客户招待费",
+  HOSPITALITY: "客户招待费",
+  GIFT: "客户礼品费",
+  PRINTING: "物料印刷费",
+  PRINT: "物料印刷费",
+  MATERIAL: "物料制作费",
+  OFFICE: "办公杂费",
+  EVENT: "案场活动费",
+  ACTIVITY: "案场活动费",
+  OTHER: "其他直接费用"
+};
+
+function expenseCategoryLabel(cat?: string) {
+  const key = String(cat || "").trim().toUpperCase();
+  return EXPENSE_CATEGORY_LABEL[key] || cat || "直接费用";
+}
+
 function readInitialParams(): Record<string, string | undefined> {
   try {
     return (Taro.getCurrentInstance()?.router?.params || {}) as Record<string, string | undefined>;
@@ -245,7 +271,13 @@ export default function RealEstateQueuePage() {
     const d = domainRef.current;
     const l = leafRef.current;
     const rec = recordRef.current;
-    if (!d) return;
+    if (!d) {
+      void Taro.setNavigationBarTitle({ title: "房产业务工作台" }).catch(() => undefined);
+      if (process.env.TARO_ENV === "h5" && typeof document !== "undefined") {
+        document.title = "房产业务工作台";
+      }
+      return;
+    }
     const curKey = `${d}/${l}`;
     const isSpecial = SPECIAL_KEYS.has(curKey);
     const isFollowUp = curKey === "visits/followups";
@@ -275,6 +307,9 @@ export default function RealEstateQueuePage() {
       setDirectoryPaths(directory.flatMap((dom) => dom.pages.map((p) => `${dom.key}/${p.key}`)));
       setPermitted(true);
       void Taro.setNavigationBarTitle({ title: curLabel }).catch(() => undefined);
+      if (process.env.TARO_ENV === "h5" && typeof document !== "undefined") {
+        document.title = curLabel;
+      }
       if (isSpecial) return;
       if (isFollowUp) await searchHistoryCustomers();
       else if (isNeedsOpp) {
@@ -306,6 +341,12 @@ export default function RealEstateQueuePage() {
     setDomain(nextD);
     setLeaf(nextL);
     setRecord(nextR);
+    if (!nextD || !nextL) {
+      void Taro.setNavigationBarTitle({ title: "房产业务工作台" }).catch(() => undefined);
+      if (process.env.TARO_ENV === "h5" && typeof document !== "undefined") {
+        document.title = "房产业务工作台";
+      }
+    }
     if (`${nextD}/${nextL}` === "visits/followups") {
       const nextOpp = Number(params?.opportunityId) || nextR;
       oppRef.current = nextOpp;
@@ -465,7 +506,16 @@ export default function RealEstateQueuePage() {
 
   return (
     <View className="estate-page work-page">
-      <ReMobileNav active="queue" title={label} />
+      <ReMobileNav active="queue" title={!domain || !leaf ? "房产业务工作台" : label} />
+
+      {!domain || !leaf ? (
+        <View className="message">
+          <Text>请从全部业务中选择要进入的功能模块</Text>
+          <Button onClick={() => void Taro.navigateTo({ url: "/pages/real-estate/directory" })}>
+            前往全部业务
+          </Button>
+        </View>
+      ) : null}
 
       {permitted && key === "onsite/filings" ? (
         <ReMobileFilingCenter />
@@ -517,7 +567,13 @@ export default function RealEstateQueuePage() {
               onSearch={(kw) => void searchHistoryCustomers(kw)}
             />
           ) : needsOpportunity ? (
-            <Picker mode="selector" range={opportunities} rangeKey="title" onChange={selectOpportunity}>
+            <Picker
+              mode="selector"
+              range={opportunities}
+              rangeKey="title"
+              value={Math.max(0, opportunities.findIndex((r) => r.id === opp))}
+              onChange={selectOpportunity}
+            >
               <View className="choice">{selectedTitle}　›</View>
             </Picker>
           ) : null}
@@ -526,10 +582,22 @@ export default function RealEstateQueuePage() {
 
           {compare && (
             <View className="quotes">
-              <Picker mode="selector" range={quoteOptions} rangeKey="label" onChange={(e) => selectQuote(e, true)}>
+              <Picker
+                mode="selector"
+                range={quoteOptions}
+                rangeKey="label"
+                value={Math.max(0, quoteOptions.findIndex((r) => r.id === left))}
+                onChange={(e) => selectQuote(e, true)}
+              >
                 <View className="choice">方案一　{quoteName(left)}</View>
               </Picker>
-              <Picker mode="selector" range={quoteOptions} rangeKey="label" onChange={(e) => selectQuote(e, false)}>
+              <Picker
+                mode="selector"
+                range={quoteOptions}
+                rangeKey="label"
+                value={Math.max(0, quoteOptions.findIndex((r) => r.id === right))}
+                onChange={(e) => selectQuote(e, false)}
+              >
                 <View className="choice">方案二　{quoteName(right)}</View>
               </Picker>
             </View>
@@ -572,7 +640,8 @@ export default function RealEstateQueuePage() {
                 <View key={d.id} className="expense-row">
                   <View className="row-title">
                     <Text>
-                      {d.expenseCategory} · {d.amount} {d.currency}
+                      {expenseCategoryLabel(d.expenseCategory)} · {Number(d.amount || 0).toLocaleString("zh-CN")}{" "}
+                      {d.currency}
                     </Text>
                     <Text className="state">{formatField(d.approvalStatus)}</Text>
                   </View>

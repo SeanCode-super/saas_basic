@@ -112,15 +112,22 @@
 
   .re-tabs-row {
     display: flex;
+    flex-wrap: nowrap;
     gap: 6px;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     margin-bottom: 10px;
+    padding-bottom: 2px;
   }
 
   .re-tab-btn {
+    flex: 0 0 auto;
+    width: auto;
     flex-shrink: 0;
+    white-space: nowrap;
     font-size: 12px;
     height: 32px;
+    line-height: 32px;
     padding: 0 12px;
     border-radius: 16px;
     background: #f1f5f9;
@@ -129,7 +136,6 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    line-height: 1;
     margin: 0;
 
     &.active {
@@ -138,7 +144,8 @@
     }
   }
 
-  button {
+  button,
+  taro-button-core {
     display: inline-flex;
     align-items: center;
     justify-content: center;

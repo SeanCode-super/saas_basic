@@ -3,7 +3,6 @@ import { defineConfig } from "@tarojs/cli";
 
 export default defineConfig(async (merge) => {
   const taroEnv = process.env.TARO_ENV || "h5";
-  const isH5 = taroEnv === "h5";
 
   const baseConfig = {
     projectName: "saas-basics-mobile-react",
@@ -21,8 +20,8 @@ export default defineConfig(async (merge) => {
     defineConstants: {},
     copy: {
       patterns: [
-        { from: isH5 ? "static" : "src/static/", to: `dist/${taroEnv}/static/` },
-        { from: isH5 ? "static/floor-plans" : "src/static/floor-plans/", to: `dist/${taroEnv}/floor-plans/` }
+        { from: "src/static/", to: `dist/${taroEnv}/static/` },
+        { from: "src/static/floor-plans/", to: `dist/${taroEnv}/floor-plans/` }
       ],
       options: {}
     },

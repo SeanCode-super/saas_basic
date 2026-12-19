@@ -89,8 +89,8 @@ export default function ReMobileFloorPlans({ projectId, onFilterLayout }: ReMobi
 
   function copyPublicLink(plan: any) {
     const uid = resolveActiveReUserIdentity()?.userId;
-    const origin =
-      typeof window !== "undefined" ? window.location.origin.replace(":5174", ":9528").replace(":5175", ":9528") : "";
+    const configured = String(process.env.TARO_APP_PUBLIC_CONSOLE_ORIGIN || "").replace(/\/+$/, "");
+    const origin = configured || (typeof window !== "undefined" ? window.location.origin : "");
     const link = `${origin}/public/re-floor-plan/${plan.id}${uid ? `?advisor=${uid}` : ""}`;
     void Taro.setClipboardData({
       data: link,

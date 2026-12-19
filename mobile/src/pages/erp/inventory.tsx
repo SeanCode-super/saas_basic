@@ -3,15 +3,31 @@ import { Input, Text, View } from "@tarojs/components";
 import { useDidShow } from "@tarojs/taro";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi, type MobileInventory } from "@/services/api";
+import {
+  formatMobileTime,
+  inventoryRecordTagClass,
+  isInboundInventoryType,
+  isOutboundInventoryType,
+  localizeInventoryRecordType
+} from "@/utils/mobileFormat";
 
 interface StockMovementRow {
   id: number;
   productName?: string;
   warehouseName?: string;
   recordType?: string;
+  changeQuantity?: number;
   quantity?: number;
   remark?: string;
   createdAt?: string;
+}
+
+function formatMovementQty(recordType?: string, rawQty?: number): string {
+  const qty = Number(rawQty ?? 0);
+  if (qty <= 0) return String(qty);
+  if (isInboundInventoryType(recordType)) return `+${qty}`;
+  if (isOutboundInventoryType(recordType)) return `-${qty}`;
+  return String(qty);
 }
 
 export default function ErpInventoryPage() {
@@ -59,18 +75,18 @@ export default function ErpInventoryPage() {
   const hasData = rows.length > 0 || movements.length > 0;
 
   return (
-    <View className="m-page">
+    <View className="m-page m-page--inner">
       <MobileHeader title="ERP 实时库存" subtitle={`共 ${rows.length} 项库存 · ${movements.length} 条流水`} showBack />
       <View className="m-container">
         <View className="m-seg">
-          <View className={`m-seg-item ${tab === "all" ? "m-seg-active" : ""}`} onClick={() => setTab("all")}>
+          <View className={`m-seg-item ${tab === "all" ? "m-seg-active" : ""}`} style={{ whiteSpace: "nowrap" }} onClick={() => setTab("all")}>
             <Text>全部 ({rows.length})</Text>
           </View>
-          <View className={`m-seg-item ${tab === "low" ? "m-seg-active" : ""}`} onClick={() => setTab("low")}>
+          <View className={`m-seg-item ${tab === "low" ? "m-seg-active" : ""}`} style={{ whiteSpace: "nowrap" }} onClick={() => setTab("low")}>
             <Text>预警 ({rows.filter((r) => r.isLowStock).length})</Text>
           </View>
-          <View className={`m-seg-item ${tab === "movements" ? "m-seg-active" : ""}`} onClick={() => setTab("movements")}>
-            <Text>出入库流水 ({movements.length})</Text>
+          <View className={`m-seg-item ${tab === "movements" ? "m-seg-active" : ""}`} style={{ whiteSpace: "nowrap" }} onClick={() => setTab("movements")}>
+            <Text>流水 ({movements.length})</Text>
           </View>
         </View>
 
@@ -89,7 +105,7 @@ export default function ErpInventoryPage() {
           <>
             {loadError && (
               <View className="m-card m-row">
-                <Text className="m-subtitle" style={{ color: "#dc2626" }}>
+                <Text className="m-subtitle" style={{ color: "#dc2626", flex: 1, minWidth: 0 }}>
                   {loadError}
                 </Text>
                 <View className="m-btn m-btn-soft" onClick={() => void loadData()}>
@@ -112,17 +128,19 @@ export default function ErpInventoryPage() {
                 ) : (
                   filtered.map((item) => (
                     <View key={item.id} className="m-card m-col" style={{ gap: "6px" }}>
-                      <View className="m-row">
-                        <Text style={{ fontWeight: 600 }}>{item.productName}</Text>
+                      <View className="m-row" style={{ alignItems: "flex-start" }}>
+                        <Text style={{ fontWeight: 600, flex: 1, minWidth: 0, wordBreak: "break-word" }}>
+                          {item.productName}
+                        </Text>
                         <Text className={`m-tag ${item.isLowStock ? "m-tag-danger" : "m-tag-success"}`}>
                           {item.isLowStock ? "低库存预警" : "库存充足"}
                         </Text>
                       </View>
-                      <View className="m-row">
-                        <Text className="m-subtitle">
+                      <View className="m-row" style={{ flexWrap: "wrap", rowGap: "4px" }}>
+                        <Text className="m-subtitle" style={{ flex: 1, minWidth: "140px", whiteSpace: "normal", wordBreak: "break-word" }}>
                           {item.warehouseName || "默认仓"} · {item.productCode || "-"}
                         </Text>
-                        <Text style={{ fontWeight: 700, color: "#1677ff" }}>
+                        <Text style={{ fontWeight: 700, color: "#1677ff", flexShrink: 0, whiteSpace: "nowrap" }}>
                           可用 {item.availableQuantity} / {item.stockQuantity} {item.unit || ""}
                         </Text>
                       </View>
@@ -137,16 +155,18 @@ export default function ErpInventoryPage() {
             ) : (
               movements.slice(0, 40).map((m) => (
                 <View key={m.id} className="m-card m-col" style={{ gap: "4px" }}>
-                  <View className="m-row">
-                    <Text style={{ fontWeight: 600 }}>{m.productName || "库存调整"}</Text>
-                    <Text className={`m-tag ${m.recordType === "IN" ? "m-tag-success" : "m-tag-brand"}`}>
-                      {m.recordType === "IN" ? "入库" : "出库"} {m.quantity ?? 0}
+                  <View className="m-row" style={{ alignItems: "flex-start" }}>
+                    <Text style={{ fontWeight: 600, flex: 1, minWidth: 0, wordBreak: "break-word" }}>
+                      {m.productName || "库存调整"}
+                    </Text>
+                    <Text className={`m-tag ${inventoryRecordTagClass(m.recordType)}`}>
+                      {localizeInventoryRecordType(m.recordType)} {formatMovementQty(m.recordType, m.changeQuantity ?? m.quantity)}
                     </Text>
                   </View>
-                  <Text className="m-subtitle">
+                  <Text className="m-subtitle" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>
                     {m.warehouseName || "默认仓"} · {m.remark || "-"}
                   </Text>
-                  <Text className="m-subtitle">{(m.createdAt || "").slice(0, 16)}</Text>
+                  <Text className="m-subtitle">{formatMobileTime(m.createdAt)}</Text>
                 </View>
               ))
             )}

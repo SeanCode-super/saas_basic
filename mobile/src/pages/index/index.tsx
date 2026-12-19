@@ -388,7 +388,7 @@ export default function IndexPage() {
 
       {groups.length > 0 ? (
         <ReHomeMetrics
-          key={selectedRole}
+          key={`metrics-${selectedRole}`}
           paths={estatePaths}
           revision={homeRevision}
           crm={hasFeatureFlag(enabledFeatures, "crm") && canReadCustomers}
@@ -450,7 +450,7 @@ export default function IndexPage() {
       </View>
 
       {integrated && groups.length > 0 && (
-        <EstateHomeTasks key={selectedRole} revision={homeRevision} paths={estatePaths} />
+        <EstateHomeTasks key={`tasks-${selectedRole}`} revision={homeRevision} paths={estatePaths} />
       )}
 
       {/* 最新待办速览卡片 */}

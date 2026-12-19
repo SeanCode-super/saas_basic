@@ -22,7 +22,8 @@
 .re-location-map.full { position: relative; }
 .re-location-map .map-issue { display: flex; align-items: center; gap: 8px; color: #92400e; font-size: 14px; }
 .re-location-map.full .map-issue { position: absolute; z-index: 1; bottom: 26px; left: 10px; right: 10px; padding: 6px 10px; border: 1px solid #f0dfb9; border-radius: var(--ios-radius-sm); background: #fff9ed; box-shadow: var(--ios-glass-shadow-sm); font-size: 13px; line-height: 1.45; }
-.re-location-map .map-issue button { min-height: 36px; margin: 0; color: var(--ios-primary-dark); }
+.re-location-map .map-issue button,
+.re-location-map .map-issue taro-button-core { width: auto; flex-shrink: 0; white-space: nowrap; min-height: 36px; margin: 0; color: var(--ios-primary-dark); }
 
 /* City Project Atlas */
 .city-editor { box-sizing: border-box; width: 100%; height: 128px; margin: 12px 0; padding: 10px; border: 1px solid var(--ios-glass-border); border-radius: var(--ios-radius-sm); background: var(--ios-bg-secondary, #f5f7fa); font-size: 15px; }
@@ -34,15 +35,18 @@
 .atlas-canvas { position: relative; isolation: isolate; flex: 1; min-height: 0; background: #e7eef3; }
 .platform-map { width: 100%; height: 100%; }
 .atlas-search { display: flex; align-items: center; gap: 6px; padding: 8px; }
-.atlas-map-card button, .project-sheet button, .city-dialog button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none; margin: 0; padding: 0 10px; min-height: 40px; border: 0; border-radius: var(--ios-radius-sm); background: transparent; color: var(--ios-text-primary); font: inherit; font-size: 14px; line-height: 1.35; }
-.atlas-map-card button::after, .project-sheet button::after, .city-dialog button::after { border: none; }
+.atlas-map-card button, .project-sheet button, .city-dialog button,
+.atlas-map-card taro-button-core, .project-sheet taro-button-core, .city-dialog taro-button-core { display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none; width: auto; white-space: nowrap; margin: 0; padding: 0 10px; min-height: 40px; border: 0; border-radius: var(--ios-radius-sm); background: transparent; color: var(--ios-text-primary); font: inherit; font-size: 14px; line-height: 1.35; }
+.atlas-map-card button::after, .project-sheet button::after, .city-dialog button::after,
+.atlas-map-card taro-button-core::after, .project-sheet taro-button-core::after, .city-dialog taro-button-core::after { border: none; }
 .atlas-search .city-control { max-width: 34%; padding: 0 9px; background: #edf4ff; color: var(--ios-primary-dark); font-weight: 600; }
 .city-control text, .sheet-title, .project-location { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-field { display: flex; align-items: center; flex: 1; min-width: 0; }
-.search-field input, .city-dialog input { flex: 1; min-width: 0; height: 40px; font-size: 14px; }
+.search-field input, .city-dialog input,
+.search-field taro-input-core, .city-dialog taro-input-core { flex: 1; min-width: 0; height: 40px; font-size: 14px; }
 .atlas-search .atlas-clear { min-width: 32px; padding: 0; color: var(--ios-text-secondary); }
-.atlas-search .search-submit, .sheet-heading .create-project, .city-edit-actions .create-project { background: var(--ios-primary); color: #fff; font-weight: 600; padding-inline: 13px; }
-.atlas-canvas .city-reset { position: absolute; top: 12px; right: 12px; z-index: 400; gap: 6px; min-height: 36px; border-radius: var(--ios-radius-full); background: var(--ios-glass-bg-elevated); box-shadow: 0 2px 10px #17253d22; font-size: 13px; font-weight: 600; }
+.atlas-search .search-submit, .sheet-heading .create-project, .city-edit-actions .create-project { width: auto; flex-shrink: 0; white-space: nowrap; background: var(--ios-primary, #2563eb); color: #fff; font-weight: 600; padding: 0 13px; height: 38px; border-radius: var(--ios-radius-sm); }
+.atlas-canvas .city-reset { position: absolute; top: 12px; right: 12px; left: auto; z-index: 400; width: auto !important; flex-shrink: 0; white-space: nowrap; gap: 5px; min-height: 36px; height: 36px; padding: 0 12px; border-radius: var(--ios-radius-full); background: rgba(255, 255, 255, 0.94); color: #0f172a; box-shadow: 0 2px 10px #17253d22; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
 .viewport-note { position: absolute; z-index: 400; left: 10px; right: 10px; bottom: 32px; width: fit-content; padding: 5px 9px; border-radius: var(--ios-radius-sm); background: var(--ios-glass-bg-elevated); color: var(--ios-text-secondary); font-size: 12px; }
 .project-sheet { flex: 0 1 auto; min-height: 0; max-height: 48%; padding: 4px 12px; }
 .project-sheet.viewing { max-height: 56%; }
@@ -52,9 +56,9 @@
 .sheet-count { font-size: 12px; font-weight: 550; padding: 1px 6px; background: #eff3f9; color: var(--ios-text-secondary); border-radius: var(--ios-radius-full); }
 .sheet-chevron, .row-chevron { flex: none; display: flex; color: var(--ios-text-secondary); }
 .sheet-chevron.expanded { transform: rotate(180deg); }
-.sheet-heading .archive-link, .project-sheet .back-list, .sheet-heading .open-project-details, .project-sheet .atlas-link { color: var(--ios-primary-dark); font-weight: 550; }
+.sheet-heading .archive-link, .project-sheet .back-list, .sheet-heading .open-project-details, .project-sheet .atlas-link { width: auto; flex-shrink: 0; white-space: nowrap; color: #1d4ed8; font-weight: 600; }
 .sheet-heading .back-list { padding: 0 4px 0 0; }
-.sheet-heading .open-project-details { background: #edf4ff; }
+.sheet-heading .open-project-details { background: #edf4ff; color: #1d4ed8 !important; border: 1px solid #bfdbfe; border-radius: var(--ios-radius-sm); padding: 0 10px; min-height: 34px; height: 34px; font-size: 13px; }
 .sheet-scroll { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; border-top: 1px solid var(--ios-glass-border-subtle); }
 .project-sheet.viewing:not(.closed) .sheet-heading { border-bottom: 1px solid var(--ios-glass-border-subtle); }
 .project-sheet .project-choice { width: 100%; gap: 10px; min-height: 68px; padding: 10px 0; text-align: left; border-radius: 0; }
@@ -68,7 +72,7 @@
 .sheet-message, .atlas-note { display: block; margin: 0; padding: 12px 2px; font-size: 14px; line-height: 1.5; color: var(--ios-text-secondary); }
 .atlas-note { padding: 5px 2px; font-size: 13px; }
 .project-sheet .more { width: 100%; }
-.city-overlay { position: absolute; inset: 0; z-index: 500; display: grid; align-items: end; background: #101c354d; }
+.city-overlay { position: fixed; inset: 0; z-index: 1100; display: grid; align-items: end; background: #101c354d; }
 .city-dialog { display: flex; flex-direction: column; gap: 6px; max-height: 75%; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-radius: var(--ios-radius-lg) var(--ios-radius-lg) 0 0; background: var(--ios-glass-bg-elevated); box-shadow: var(--ios-glass-shadow); }
 .dialog-heading { justify-content: space-between; font-size: 18px; font-weight: 650; }
 .dialog-heading .atlas-link { color: var(--ios-primary-dark); }
@@ -90,14 +94,17 @@
 .summary-numbers { flex-wrap: wrap; font-size: 14px; font-weight: 650; }
 .summary-numbers text + text { padding-left: 8px; border-left: 1px solid var(--ios-glass-border-subtle); }
 .preview-tabs { flex: none; gap: 2px; padding: 3px; border-radius: var(--ios-radius-md); background: #edf1f7; }
-.preview-tabs button { flex: 1; min-width: 0; min-height: 36px; padding: 4px 1px; margin: 0; border: 0; border-radius: var(--ios-radius-sm); background: transparent; color: var(--ios-text-secondary); font-size: 13px; font-weight: 550; line-height: 1.35; }
-.preview-tabs button.current { color: var(--ios-primary-dark); background: var(--ios-glass-bg-elevated); box-shadow: var(--ios-glass-shadow-sm); }
+.preview-tabs button,
+.preview-tabs taro-button-core { flex: 1; min-width: 0; min-height: 36px; padding: 4px 2px; margin: 0; border: 0; border-radius: var(--ios-radius-sm); background: transparent; color: var(--ios-text-secondary); font-size: 13px; font-weight: 550; line-height: 1.35; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
+.preview-tabs button.current,
+.preview-tabs taro-button-core.current { color: var(--ios-primary-dark); background: var(--ios-glass-bg-elevated); box-shadow: var(--ios-glass-shadow-sm); }
 .tab-content { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 6px 0; }
 .profile-row { justify-content: space-between; align-items: baseline; padding: 10px 2px; border-bottom: 1px solid var(--ios-glass-border-subtle); font-size: 14px; line-height: 1.45; }
 .profile-row > text:first-child, .field-name { flex: none; color: var(--ios-text-secondary); }
 .profile-row > text:last-child { min-width: 0; text-align: right; overflow-wrap: anywhere; }
 .preview-message { display: block; padding: 14px 2px; color: var(--ios-text-secondary); font-size: 14px; line-height: 1.5; }
-.reveal-fields, .registered-buildings button, .preview-message button { display: inline-flex; align-items: center; gap: 4px; min-height: 38px; padding: 4px 10px; margin: 4px 4px 0 0; border: 0; border-radius: var(--ios-radius-sm); background: #edf4ff; color: var(--ios-primary-dark); font-size: 13px; line-height: 1.4; }
+.reveal-fields, .registered-buildings button, .preview-message button,
+.registered-buildings taro-button-core, .preview-message taro-button-core { display: inline-flex; align-items: center; gap: 4px; width: auto; white-space: nowrap; min-height: 38px; padding: 4px 10px; margin: 4px 4px 0 0; border: 0; border-radius: var(--ios-radius-sm); background: #edf4ff; color: var(--ios-primary-dark); font-size: 13px; line-height: 1.4; }
 .registered-buildings { padding: 8px 0; }
 .field-name { display: block; font-size: 13px; }
 
@@ -105,13 +112,16 @@
 .map-room-panel { padding: 2px 0 10px; color: var(--ios-text-primary); }
 .room-filters, .room-keyword, .room-caption, .room-fact { display: flex; align-items: center; gap: 8px; }
 .room-filters { justify-content: space-between; flex-wrap: wrap; }
-.building-filter, .stock-filter, .room-keyword button, .more-rooms, .room-message button { box-sizing: border-box; min-height: 40px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--ios-glass-border-subtle); border-radius: var(--ios-radius-sm); background: var(--ios-glass-bg-elevated); color: var(--ios-text-secondary); font-size: 14px; line-height: 1.35; margin: 0; padding: 5px 10px; }
+.building-filter, .stock-filter, .room-keyword button, .room-keyword taro-button-core, .more-rooms, .room-message button, .room-message taro-button-core { box-sizing: border-box; min-height: 40px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--ios-glass-border-subtle); border-radius: var(--ios-radius-sm); background: var(--ios-glass-bg-elevated); color: var(--ios-text-secondary); font-size: 14px; line-height: 1.35; margin: 0; padding: 5px 10px; width: auto; white-space: nowrap; }
 .building-filter { justify-content: space-between; }
 .stock-filter.active { color: var(--ios-primary-dark); background: #edf4ff; border-color: #ccdefa; }
-.map-room-panel button::after { border: 0; }
+.map-room-panel button::after,
+.map-room-panel taro-button-core::after { border: 0; }
 .room-keyword { margin: 8px 0; border: 1px solid var(--ios-glass-border-subtle); border-radius: var(--ios-radius-sm); background: #f8fafc; gap: 0; }
-.room-keyword input { flex: 1; min-width: 0; height: 40px; padding: 0 8px; font-size: 14px; }
-.room-keyword button { border: 0; background: transparent; color: var(--ios-primary-dark); }
+.room-keyword input,
+.room-keyword taro-input-core { flex: 1; min-width: 0; height: 40px; padding: 0 8px; font-size: 14px; }
+.room-keyword button,
+.room-keyword taro-button-core { border: 0; background: transparent; color: var(--ios-primary-dark); }
 .map-room-row { border-bottom: 1px solid var(--ios-glass-border-subtle); }
 .map-room-row.selected { border-radius: var(--ios-radius-sm); background: #edf4ff; }
 .room-choice { width: 100%; text-align: left; border: 0; border-radius: 0; background: transparent; margin: 0; padding: 10px 6px; min-height: 44px; line-height: 1.45; display: block !important; }

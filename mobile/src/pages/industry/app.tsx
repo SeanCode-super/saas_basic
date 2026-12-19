@@ -3,13 +3,15 @@ import { Text, View } from "@tarojs/components";
 import { useRouter } from "@tarojs/taro";
 import { MobileHeader } from "@/components/MobileHeader";
 import { request } from "@/services/request";
+import { nav } from "@/platform/bridge";
+import { safeDecodeURIComponent } from "@/utils/mobileFormat";
 
 export default function IndustryAppPage() {
   const router = useRouter();
-  const code = router.params.code ? decodeURIComponent(router.params.code) : "";
-  const name = router.params.name ? decodeURIComponent(router.params.name) : "行业扩展应用";
+  const code = safeDecodeURIComponent(router.params.code).trim();
+  const name = safeDecodeURIComponent(router.params.name, "行业扩展应用");
   const [records, setRecords] = useState<Array<Record<string, unknown>>>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(code));
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadRecords = useCallback(async () => {
@@ -38,10 +40,17 @@ export default function IndustryAppPage() {
   }, [loadRecords]);
 
   return (
-    <View className="m-page">
-      <MobileHeader title={name} subtitle={code || "行业应用"} showBack />
+    <View className="m-page m-page--inner">
+      <MobileHeader title={name} subtitle={code || "参数无效"} showBack />
       <View className="m-container">
-        {loading && records.length === 0 ? (
+        {!code ? (
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+            <Text>缺少行业应用编码参数（code），请返回上一页重新进入</Text>
+            <View className="m-btn m-btn-soft" onClick={() => nav.back()}>
+              <Text>返回上一页</Text>
+            </View>
+          </View>
+        ) : loading && records.length === 0 ? (
           <View className="m-card m-empty">
             <Text>正在加载应用数据...</Text>
           </View>
@@ -56,7 +65,7 @@ export default function IndustryAppPage() {
           <>
             {loadError && (
               <View className="m-card m-row">
-                <Text className="m-subtitle" style={{ color: "#dc2626" }}>
+                <Text className="m-subtitle" style={{ color: "#dc2626", flex: 1, minWidth: 0 }}>
                   {loadError}
                 </Text>
                 <View className="m-btn m-btn-soft" onClick={() => void loadRecords()}>
@@ -72,9 +81,11 @@ export default function IndustryAppPage() {
                   {Object.entries(r)
                     .slice(0, 4)
                     .map(([k, v]) => (
-                      <View key={k} className="m-row">
-                        <Text className="m-subtitle">{k}</Text>
-                        <Text>{String(v ?? "-")}</Text>
+                      <View key={k} className="m-row" style={{ alignItems: "flex-start", gap: "12px" }}>
+                        <Text className="m-subtitle" style={{ flexShrink: 0, maxWidth: "40%" }}>{k}</Text>
+                        <Text style={{ flex: 1, minWidth: 0, textAlign: "right", wordBreak: "break-word" }}>
+                          {v == null || v === "" ? "-" : String(v)}
+                        </Text>
                       </View>
                     ))}
                 </View>

@@ -11,6 +11,7 @@ export const INDUSTRY_DICT: Record<string, string> = {
   GOVERNMENT: "政务与数字央国企",
   ENERGY: "能源电力与电网",
   AUTOMOTIVE: "智能汽车与车联网",
+  REAL_ESTATE: "房地产与建筑",
   HARDWARE: "智能硬件设备",
   SOFTWARE: "软件与信息技术",
   DEFAULT: "软件与信息技术",

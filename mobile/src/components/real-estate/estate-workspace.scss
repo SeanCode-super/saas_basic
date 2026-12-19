@@ -109,7 +109,9 @@
 .estate-page .proj-sections {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   gap: 5px;
   padding: 5px;
   margin: 8px 0 14px;
@@ -121,19 +123,29 @@
 .estate-page .re-wb-tabs button,
 .estate-page .re-tabs button,
 .estate-page .trade-menu button,
-.estate-page .proj-sections button {
-  flex: 1 1 auto;
+.estate-page .proj-sections button,
+.estate-page .re-wb-tabs taro-button-core,
+.estate-page .re-tabs taro-button-core,
+.estate-page .trade-menu taro-button-core,
+.estate-page .proj-sections taro-button-core {
+  flex: 1 0 auto;
+  width: auto;
   min-width: 0;
-  min-height: 40px;
+  white-space: nowrap;
+  min-height: 36px;
+  height: 36px;
   margin: 0;
-  padding: 8px 7px;
-  line-height: 1.4;
+  padding: 0 10px;
+  line-height: 36px;
   font-size: 13px;
   font-weight: 550;
   border-radius: var(--ios-radius-sm);
   border: 0;
   background: transparent;
   color: var(--ios-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   box-sizing: border-box;
 }
 
@@ -160,14 +172,13 @@
   flex-wrap: wrap;
 }
 
-.estate-page button {
+.estate-page button,
+.estate-page taro-button-core {
   max-width: 100%;
   box-sizing: border-box;
   line-height: 1.25;
   margin-left: 0;
   margin-right: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .estate-page .re-btn,
@@ -177,8 +188,11 @@
 .estate-page .re-mini-btn,
 .estate-page .re-drop-btn,
 .estate-page .trade-actions button,
+.estate-page .trade-actions taro-button-core,
 .estate-page .buttons button,
+.estate-page .buttons taro-button-core,
 .estate-page .trade-header button,
+.estate-page .trade-header taro-button-core,
 .estate-page .agenda-reset,
 .estate-page .evidence > button {
   display: inline-flex;
@@ -200,7 +214,8 @@
 .estate-page .re-search-btn,
 .estate-page .re-submit-btn,
 .estate-page .re-pill-btn.active,
-.estate-page button[type="primary"] {
+.estate-page button[type="primary"],
+.estate-page taro-button-core[type="primary"] {
   background: linear-gradient(135deg, #1677ff 0%, #2563eb 55%, #4f46e5 100%);
   color: #fff;
   border-color: transparent;
@@ -233,7 +248,7 @@
 .estate-page .re-search-input,
 .estate-page .trade-form input,
 .estate-page .work-forms input,
-.estate-page .work-forms textarea,
+.estate-page .work-forms taro-textarea-core,
 .estate-page .choice,
 .estate-page .re-picker-box,
 .estate-page .choice-value {
@@ -244,6 +259,22 @@
   background: var(--ios-glass-bg-elevated);
   color: var(--ios-text-primary);
   box-sizing: border-box;
+}
+
+.estate-page .work-forms taro-textarea-core textarea,
+.estate-page .work-forms taro-textarea-core .weui-textarea {
+  width: 100%;
+  min-height: 64px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  color: inherit;
+  font-size: inherit;
+  line-height: 1.5;
 }
 
 .estate-page button::after {
@@ -263,7 +294,7 @@
   inset: 0;
   background: rgba(15, 23, 42, 0.45);
   display: flex;
-  z-index: 1000;
+  z-index: 1100;
   align-items: flex-end;
   justify-content: center;
 }
@@ -294,12 +325,16 @@
   border-radius: 11px;
   background: #eaf0f7;
   flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .estate-page .re-date-pills .re-pill-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
   height: 30px;
   min-height: 30px;
   padding: 0 10px;
@@ -321,9 +356,11 @@
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
 }
 
-.estate-page .re-date-pills picker {
+.estate-page .re-date-pills picker,
+.estate-page .re-date-pills taro-picker-core {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
 }
 
 .estate-page .re-quick-bar {

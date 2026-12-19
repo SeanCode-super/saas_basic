@@ -548,7 +548,7 @@ export function ReMobileWorkForm({ pageKey, selected, directoryPaths, onSaved }:
                   <>
                     <Button
                       className="choice"
-                      disabled={reading || (!choices.length && f.source !== "projects")}
+                      disabled={reading || (!choices.length && f.source !== "projects") ? true : undefined}
                       onClick={() => {
                         if (opened === f.key) {
                           setOpened("");
@@ -641,7 +641,7 @@ export function ReMobileWorkForm({ pageKey, selected, directoryPaths, onSaved }:
                   <Textarea
                     value={values[f.key] || ""}
                     maxlength={4000}
-                    autoHeight
+                    style={{ width: "100%", height: "96px", minHeight: "96px" }}
                     onInput={(e) => setValues((prev) => ({ ...prev, [f.key]: e.detail.value }))}
                   />
                 ) : (
@@ -674,9 +674,10 @@ export function ReMobileWorkForm({ pageKey, selected, directoryPaths, onSaved }:
           })}
 
           {issue ? <Text className="wf-error">{issue}</Text> : null}
-          <View className="trade-actions">
+          <View className="trade-actions wf-actions">
             <Button
-              disabled={busy}
+              className="wf-cancel-btn"
+              disabled={busy ? true : undefined}
               onClick={() => {
                 setActive(undefined);
                 editorVersionRef.current++;
@@ -684,7 +685,7 @@ export function ReMobileWorkForm({ pageKey, selected, directoryPaths, onSaved }:
             >
               取消
             </Button>
-            <Button type="primary" loading={busy} disabled={busy} onClick={() => void save()}>
+            <Button className="wf-submit-btn" type="primary" loading={busy} disabled={busy ? true : undefined} onClick={() => void save()}>
               确认保存
             </Button>
           </View>

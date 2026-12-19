@@ -30,8 +30,11 @@
 }
 
 .trade-form input,
+.trade-form taro-input-core,
 .trade-form textarea,
-.trade-form picker {
+.trade-form taro-textarea-core,
+.trade-form picker,
+.trade-form taro-picker-core {
   box-sizing: border-box;
   width: 100%;
   min-height: 40px;
@@ -43,12 +46,14 @@
   font-size: 14px;
 }
 
-.trade-form input {
+.trade-form input,
+.trade-form taro-input-core {
   height: 40px;
   line-height: 40px;
 }
 
-.trade-form textarea {
+.trade-form textarea,
+.trade-form taro-textarea-core {
   padding: 10px 12px;
   min-height: 76px;
 }
@@ -78,8 +83,11 @@
 }
 
 .trade-actions button,
-.buyer-block button {
+.trade-actions taro-button-core,
+.buyer-block button,
+.buyer-block taro-button-core {
   margin: 0;
+  width: 100%;
   height: 42px;
   border-radius: 12px;
   font-size: 14px;
@@ -90,18 +98,24 @@
   line-height: 1;
   background: #f1f5f9;
   color: #334155;
+  border: 1px solid #cbd5e1;
   box-sizing: border-box;
 }
 
 .trade-actions button[type="primary"],
-.trade-actions button.primary {
+.trade-actions taro-button-core[type="primary"],
+.trade-actions button.primary,
+.trade-actions taro-button-core.primary {
   background: linear-gradient(135deg, #2563eb, #1d4ed8);
   color: #fff;
+  border: 0;
   box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24);
 }
 
 .trade-actions button::after,
-.buyer-block button::after {
+.trade-actions taro-button-core::after,
+.buyer-block button::after,
+.buyer-block taro-button-core::after {
   border: none;
 }
 
