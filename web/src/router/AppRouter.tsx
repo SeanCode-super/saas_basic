@@ -185,6 +185,7 @@ export function AppRouter() {
         <Route path="system" element={<SystemView />} />
         <Route path="file" element={<FileCenterView />} />
         <Route path="file/download-center" element={<DownloadCenterView />} />
+        <Route path="file/*" element={<FileCenterView />} />
         <Route path="export" element={<DownloadCenterView />} />
         <Route path="audit" element={<AuditView />} />
         <Route path="audit/trail" element={<AuditView initialTab="trail" />} />

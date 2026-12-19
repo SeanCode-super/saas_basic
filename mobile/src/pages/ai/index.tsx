@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { Input, Text, View } from "@tarojs/components";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button, Input, Text, View } from "@tarojs/components";
 import { useRouter } from "@tarojs/taro";
 import { AppIcon } from "@/components/AppIcon";
 import { MobileHeader } from "@/components/MobileHeader";
@@ -29,6 +29,8 @@ export default function AiAssistantPage() {
   const canQueryExports = hasMobilePermission(user, "file:object:query");
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
+  const chatScrollRef = useRef<any>(null);
   const [subTab, setSubTab] = useState<"chat" | "exports">(
     router.params?.tab === "exports" ? "exports" : "chat"
   );
@@ -68,29 +70,46 @@ export default function AiAssistantPage() {
     void loadExports();
   }, [canQueryExports, loadExports]);
 
-  const handleSend = async (raw?: string) => {
-    const q = (raw ?? question).trim();
-    if (!q || sending) return;
-    setQuestion("");
-    setMessages((prev) => [...prev, { role: "user", content: q }]);
-    setSending(true);
-    try {
-      const res = await mobileApi.askKnowledge(q);
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: (res.answer || "已完成检索，但未匹配到相关知识片段。").replace(/\*\*/g, ""),
-          citations: res.citations
-        }
-      ]);
-    } catch (err) {
-      ui.toast(err instanceof Error ? err.message : "AI 响应失败");
-      setMessages((prev) => [...prev, { role: "assistant", content: "当前 AI 服务暂不可用，请稍后再试。" }]);
-    } finally {
-      setSending(false);
-    }
-  };
+  const scrollChatToBottom = useCallback(() => {
+    if (process.env.TARO_ENV !== "h5") return;
+    setTimeout(() => {
+      const el = chatScrollRef.current;
+      if (el && typeof el.scrollTop === "number") {
+        el.scrollTop = el.scrollHeight;
+      }
+    }, 30);
+  }, []);
+
+  const handleSend = useCallback(
+    async (raw?: string) => {
+      const q = (typeof raw === "string" ? raw : question).trim();
+      if (!q || sendingRef.current) return;
+      sendingRef.current = true;
+      setQuestion("");
+      setMessages((prev) => [...prev, { role: "user", content: q }]);
+      setSending(true);
+      scrollChatToBottom();
+      try {
+        const res = await mobileApi.askKnowledge(q);
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: "assistant",
+            content: (res?.answer || "已完成检索，但未匹配到相关知识片段。").replace(/\*\*/g, ""),
+            citations: Array.isArray(res?.citations) ? res.citations : undefined
+          }
+        ]);
+      } catch (err) {
+        ui.toast(err instanceof Error ? err.message : "AI 响应失败");
+        setMessages((prev) => [...prev, { role: "assistant", content: "当前 AI 服务暂不可用，请稍后再试。" }]);
+      } finally {
+        sendingRef.current = false;
+        setSending(false);
+        scrollChatToBottom();
+      }
+    },
+    [question, scrollChatToBottom]
+  );
 
   const queueExportReport = async () => {
     if (!canQueryExports) return;
@@ -156,6 +175,7 @@ export default function AiAssistantPage() {
       {subTab === "chat" ? (
         <>
           <View
+            ref={chatScrollRef}
             className="m-container"
             style={{
               flex: 1,
@@ -165,10 +185,11 @@ export default function AiAssistantPage() {
               paddingBottom: "14px"
             }}
           >
-            <View style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+            <View style={{ display: "flex", flexWrap: "wrap", gap: "8px", flexShrink: 0 }}>
               {["平台多租户隔离架构是什么？", "如何申请费用报销流程？", "企业数据导出脱敏规范"].map((q) => (
-                <View
+                <Button
                   key={q}
+                  disabled={sending}
                   style={{
                     padding: "7px 12px",
                     borderRadius: "999px",
@@ -176,20 +197,22 @@ export default function AiAssistantPage() {
                     color: "#3370ff",
                     fontSize: "12.5px",
                     fontWeight: 500,
+                    lineHeight: 1.35,
                     boxShadow: "var(--ds-shadow-card)",
-                    cursor: "pointer"
+                    cursor: sending ? "not-allowed" : "pointer",
+                    opacity: sending ? 0.65 : 1
                   }}
                   onClick={() => void handleSend(q)}
                 >
-                  <Text>{q}</Text>
-                </View>
+                  {q}
+                </Button>
               ))}
             </View>
 
             <View className="m-col" style={{ gap: "10px" }}>
               {messages.map((m, idx) => (
                 <View
-                  key={idx}
+                  key={`msg-${idx}`}
                   className="m-card m-col"
                   style={{
                     backgroundColor: m.role === "user" ? "#3370ff" : "#ffffff",
@@ -219,9 +242,9 @@ export default function AiAssistantPage() {
                         gap: "4px"
                       }}
                     >
-                      {m.citations.map((c) => (
+                      {m.citations.map((c, cIdx) => (
                         <Text
-                          key={c.citationNo}
+                          key={`cite-${c.citationNo ?? cIdx}-${cIdx}`}
                           style={{
                             display: "block",
                             fontSize: "12px",
@@ -237,6 +260,19 @@ export default function AiAssistantPage() {
                   )}
                 </View>
               ))}
+              {sending && (
+                <View
+                  className="m-card m-col"
+                  style={{
+                    backgroundColor: "#ffffff",
+                    color: "#646a73",
+                    borderRadius: "16px 16px 16px 4px",
+                    padding: "13px 15px"
+                  }}
+                >
+                  <Text style={{ fontSize: "13.5px" }}>正在检索企业知识库并生成回答…</Text>
+                </View>
+              )}
             </View>
           </View>
 
@@ -279,7 +315,8 @@ export default function AiAssistantPage() {
                 placeholder="输入您的问题..."
               />
             </View>
-            <View
+            <Button
+              disabled={sending}
               style={{
                 height: "38px",
                 padding: "0 16px",
@@ -298,8 +335,8 @@ export default function AiAssistantPage() {
                 if (!sending) void handleSend();
               }}
             >
-              <Text>{sending ? "思考中" : "发送"}</Text>
-            </View>
+              {sending ? "思考中" : "发送"}
+            </Button>
           </View>
         </>
       ) : (

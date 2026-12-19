@@ -44,6 +44,7 @@ import { SecurityWatermark } from "@/components/platform/SecurityWatermark";
 import { TagsView } from "@/components/platform/TagsView";
 import { APP_CLUSTER_ICONS, resolveAppMeta, resolveClusterLabel } from "@/config/appTaxonomy";
 import { useAuthStore } from "@/stores/auth";
+import { useAuthImageUrl } from "@/hooks/useAuthImageUrl";
 import { useMenuStore, type MenuNavItem } from "@/stores/menu";
 import { useTabsStore } from "@/stores/tabs";
 import { useTenantStore } from "@/stores/tenant";
@@ -116,11 +117,25 @@ function readInitialExpandedClusters(): string[] {
   return [];
 }
 
+function formatTenantDisplayName(name?: string | null, code?: string | null): string {
+  const cleanName = (name || "").trim();
+  const cleanCode = (code || "").trim();
+  if (cleanName && cleanName.toUpperCase() !== "PLATFORM") return cleanName;
+  if (!cleanCode || cleanCode.toUpperCase() === "PLATFORM") return "平台空间";
+  return cleanCode;
+}
+
 export function ConsoleLayout() {
   const location = useLocation();
   const navigate = useNavigate();
 
   const { currentUser, logout, isSuperAdmin, hasPermission, hasFeature, updateUserSnapshot } = useAuthStore();
+  const resolvedUserAvatarUrl = useAuthImageUrl(currentUser?.avatarUrl);
+  const [headerAvatarBroken, setHeaderAvatarBroken] = useState(false);
+
+  useEffect(() => {
+    setHeaderAvatarBroken(false);
+  }, [resolvedUserAvatarUrl]);
   const { navigation, loading: menusLoading, error: menusError, bootstrap: bootstrapMenus } = useMenuStore();
   const { currentTenant, tenantOptions, switchTenant } = useTenantStore();
   const { tabs, addTab } = useTabsStore();
@@ -822,7 +837,7 @@ export function ConsoleLayout() {
               </div>
 
               {sidebarSearch.trim() && (
-                <div className="absolute left-2.5 right-2.5 top-[44px] z-40 max-h-72 overflow-y-auto rounded-xl border border-line bg-surface-elevated p-1.5 shadow-xl">
+                <div className="absolute left-2.5 right-2.5 top-full mt-0.5 z-40 max-h-72 overflow-y-auto rounded-xl border border-line bg-surface-elevated p-1.5 shadow-xl">
                   {quickFoundMenus.length === 0 ? (
                     <div className="px-2.5 py-4 text-center text-xs text-fg-muted">
                       未找到匹配功能，可尝试输入“客户 / 审批 / 员工 / AI”
@@ -1001,14 +1016,14 @@ export function ConsoleLayout() {
 
             {/* Mode B: Side Breadcrumbs */}
             {layoutMode === "side" && showBreadcrumbs && (
-              <div className="flex min-w-0 items-center gap-1.5 text-xs">
+              <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] text-xs">
                 {activeTrail.length > 0 ? (
                   activeTrail.map((node, idx) => (
-                    <span key={node.id} className="flex min-w-0 items-center gap-1.5">
+                    <span key={node.id} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
                       {idx > 0 && <span className="text-fg-muted">/</span>}
                       <span
                         className={cn(
-                          "truncate",
+                          "whitespace-nowrap",
                           idx === activeTrail.length - 1 ? "font-semibold text-fg" : "text-fg-muted"
                         )}
                       >
@@ -1017,13 +1032,13 @@ export function ConsoleLayout() {
                     </span>
                   ))
                 ) : (
-                  <span className="truncate font-semibold text-fg">{currentTabTitle}</span>
+                  <span className="whitespace-nowrap font-semibold text-fg">{currentTabTitle}</span>
                 )}
               </div>
             )}
 
             {layoutMode === "side" && !showBreadcrumbs && (
-              <span className="truncate font-semibold text-fg">{currentTabTitle}</span>
+              <span className="whitespace-nowrap font-semibold text-fg">{currentTabTitle}</span>
             )}
 
             {/* Mode C: Full Horizontal Top Menu */}
@@ -1083,18 +1098,18 @@ export function ConsoleLayout() {
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             {/* Global Cmd+K Trigger */}
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="hidden lg:flex h-8 w-44 items-center justify-between gap-2 rounded-lg border border-line bg-surface-subtle px-2.5 text-xs text-fg-muted transition-colors hover:border-line-strong hover:text-fg cursor-pointer"
+              className="hidden lg:flex h-8 w-36 xl:w-40 items-center justify-between gap-2 rounded-lg border border-line bg-surface-subtle px-2.5 text-xs text-fg-muted transition-colors hover:border-line-strong hover:text-fg cursor-pointer"
             >
               <span className="flex items-center gap-1.5 truncate">
                 <Search className="h-3.5 w-3.5" />
                 搜索功能...
               </span>
-              <kbd className="inline-flex items-center gap-0.5 rounded border border-line bg-surface px-1 py-0.2 text-[10px] font-medium">
+              <kbd className="inline-flex items-center gap-0.5 rounded border border-line bg-surface px-1 py-0.5 text-[10px] leading-none font-medium">
                 <CommandIcon className="h-2.5 w-2.5" />K
               </kbd>
             </button>
@@ -1152,7 +1167,7 @@ export function ConsoleLayout() {
               </Fragment>
             ))}
 
-            <span className="hidden xl:inline-flex h-7 items-center rounded-full border border-brand-border bg-brand-soft px-2.5 text-[11px] font-medium text-brand-text">
+            <span className="hidden 2xl:inline-flex h-7 items-center rounded-full border border-brand-border bg-brand-soft px-2.5 text-[11px] font-medium text-brand-text">
               {workspaceScopeLabel}
             </span>
 
@@ -1175,7 +1190,9 @@ export function ConsoleLayout() {
                   className="hidden md:flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface-subtle px-2.5 text-xs font-medium text-fg transition-colors hover:border-line-strong cursor-pointer"
                 >
                   <Building2 className="h-3.5 w-3.5 text-brand" />
-                  <span className="max-w-[110px] truncate">{currentTenant.name}</span>
+                  <span className="max-w-[128px] truncate">
+                    {formatTenantDisplayName(currentTenant.name, currentTenant.code)}
+                  </span>
                   {tenantOptions.length > 1 && <ChevronDown className="h-3 w-3 text-fg-muted" />}
                 </button>
               </DropdownMenuTrigger>
@@ -1189,7 +1206,7 @@ export function ConsoleLayout() {
                       className={item.code === currentTenant.code ? "text-brand-text font-medium" : ""}
                     >
                       <Building2 className="h-3.5 w-3.5" />
-                      <span className="truncate">{item.name}</span>
+                      <span className="truncate">{formatTenantDisplayName(item.name, item.code)}</span>
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
@@ -1203,22 +1220,37 @@ export function ConsoleLayout() {
                   type="button"
                   className="flex h-8 items-center gap-2 rounded-lg border border-transparent px-1.5 text-left transition-colors hover:border-line hover:bg-surface-hover cursor-pointer"
                 >
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand-text">
-                    {(currentUser?.nickname || currentUser?.username || "U").slice(0, 1).toUpperCase()}
+                  <span className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full bg-brand-soft text-xs font-semibold text-brand-text">
+                    {resolvedUserAvatarUrl && !headerAvatarBroken ? (
+                      <img
+                        src={resolvedUserAvatarUrl}
+                        alt={currentUser?.nickname || currentUser?.username || "avatar"}
+                        className="h-full w-full object-cover"
+                        onError={() => setHeaderAvatarBroken(true)}
+                      />
+                    ) : (
+                      (currentUser?.nickname || currentUser?.username || "U").slice(0, 1).toUpperCase()
+                    )}
                   </span>
                   <span className="hidden lg:flex flex-col leading-tight">
-                    <span className="text-xs font-medium text-fg max-w-[104px] truncate">
+                    <span className="text-xs font-medium text-fg max-w-[128px] truncate">
                       {currentUser?.nickname || currentUser?.username || "管理员"}
                     </span>
-                    <span className="text-[10px] text-fg-muted max-w-[104px] truncate">
-                      {isSuperAdmin() ? "超级管理员" : currentUser?.tenantName || "企业成员"}
+                    <span className="text-[10px] text-fg-muted max-w-[128px] truncate">
+                      {isSuperAdmin()
+                        ? "超级管理员"
+                        : formatTenantDisplayName(currentUser?.tenantName, currentUser?.tenantCode)}
                     </span>
                   </span>
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuLabel>
-                  {currentUser?.nickname || currentUser?.username} ({currentUser?.tenantCode || "platform"})
+                  {currentUser?.nickname || currentUser?.username} ·{" "}
+                  {formatTenantDisplayName(
+                    currentUser?.tenantName || currentTenant.name,
+                    currentUser?.tenantCode || currentTenant.code
+                  )}
                 </DropdownMenuLabel>
                 <DropdownMenuItem onClick={() => startTransition(() => navigate("/profile"))}>
                   <UserIcon className="h-3.5 w-3.5" />

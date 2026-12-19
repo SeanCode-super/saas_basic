@@ -65,7 +65,9 @@ import {
   CATEGORY_OPTIONS,
   getCategoryMeta,
   getStatusMeta,
-  INSTANCE_STATUS_OPTIONS
+  INSTANCE_STATUS_OPTIONS,
+  localizeWorkflowCode,
+  localizeWorkflowNodeName
 } from "./workflowGraph";
 
 type MainTab = "pending" | "instances" | "cc" | "definitions";
@@ -489,7 +491,9 @@ export default function WorkflowView() {
               </span>
               <div className="flex items-center gap-1.5">
                 <StatusBadge tone={cat.tone}>{cat.label}</StatusBadge>
-                <span className="truncate text-[11px] text-fg-muted">{repairMojibake(row.original.processName)}</span>
+                <span className="truncate text-[11px] text-fg-muted">
+                  {localizeWorkflowCode(repairMojibake(row.original.processName))}
+                </span>
               </div>
             </div>
           );
@@ -507,7 +511,7 @@ export default function WorkflowView() {
         size: 132,
         cell: ({ row }) => (
           <StatusBadge tone="warning" dot>
-            {row.original.nodeName}
+            {localizeWorkflowNodeName(row.original.nodeName)}
           </StatusBadge>
         )
       },
@@ -591,7 +595,9 @@ export default function WorkflowView() {
               </span>
               <div className="flex items-center gap-1.5">
                 <StatusBadge tone={cat.tone}>{cat.label}</StatusBadge>
-                <span className="truncate text-[11px] text-fg-muted">{repairMojibake(row.original.processName)}</span>
+                <span className="truncate text-[11px] text-fg-muted">
+                  {localizeWorkflowCode(repairMojibake(row.original.processName))}
+                </span>
               </div>
             </div>
           );
@@ -611,7 +617,11 @@ export default function WorkflowView() {
         size: 126,
         cell: ({ row }) => (
           <span className="block max-w-[120px] truncate text-xs text-fg-secondary">
-            {row.original.currentNodeName || (row.original.status === "APPROVED" ? "已办结" : "-")}
+            {row.original.currentNodeName
+              ? localizeWorkflowNodeName(row.original.currentNodeName)
+              : row.original.status === "APPROVED"
+                ? "已办结"
+                : "-"}
           </span>
         )
       },
@@ -706,7 +716,9 @@ export default function WorkflowView() {
             <span className="truncate font-medium text-fg" title={row.original.instanceTitle}>
               {row.original.instanceTitle}
             </span>
-            <span className="truncate text-[11px] text-fg-muted">{row.original.processName}</span>
+            <span className="truncate text-[11px] text-fg-muted">
+              {localizeWorkflowCode(repairMojibake(row.original.processName))}
+            </span>
           </div>
         )
       },
@@ -805,7 +817,7 @@ export default function WorkflowView() {
               {row.original.instanceTitle}
             </span>
             <span className="truncate text-[11px] text-fg-muted">
-              {row.original.nodeName} · 发起人：{row.original.initiatorName}
+              {localizeWorkflowNodeName(row.original.nodeName)} · 发起人：{row.original.initiatorName}
             </span>
           </div>
         )
@@ -881,13 +893,15 @@ export default function WorkflowView() {
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className="truncate font-medium text-fg" title={def.processName}>
-                    {def.processName}
+                    {localizeWorkflowCode(repairMojibake(def.processName))}
                   </span>
                   <span className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[10.5px] text-fg-muted">
                     v{def.version}.0
                   </span>
                 </div>
-                <div className="truncate font-mono text-[11px] text-fg-muted">{def.processCode}</div>
+                <div className="truncate text-[11px] text-fg-muted" title={def.processCode}>
+                  {localizeWorkflowCode(def.processCode)}
+                </div>
               </div>
             </div>
           );

@@ -45,6 +45,72 @@ function fmtGb(bytes?: number | null): string {
   return `${(Number(bytes ?? 0) / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
+const MONITOR_METRIC_LABEL: Record<string, string> = {
+  API_P99_MS: "接口 P99 耗时",
+  API_P95_MS: "接口 P95 耗时",
+  TRANSPORT_REJECTED: "传输安全拦截",
+  JVM_HEAP_PERCENT: "JVM 堆内存占比",
+  JVM_HEAP_USAGE: "JVM 堆内存占比",
+  CPU_PERCENT: "CPU 占比",
+  CPU_USAGE: "CPU 占比",
+  DB_POOL_ACTIVE: "数据库连接池",
+  DB_POOL_USAGE: "数据库连接池",
+  MEMORY_PERCENT: "物理内存占比",
+  MEMORY_USAGE: "物理内存占比",
+  ERROR_RATE: "HTTP 错误率",
+  HTTP_ERROR_RATE: "HTTP 错误率",
+  RATE_LIMIT_REJECTED: "限流拦截数",
+  THREAD_COUNT: "活跃线程数"
+};
+
+const MONITOR_OP_SYMBOL: Record<string, string> = {
+  GTE: "≥",
+  GT: ">",
+  LTE: "≤",
+  LT: "<",
+  EQ: "=",
+  NEQ: "≠"
+};
+
+const MONITOR_SEVERITY_META: Record<string, { label: string; tone: "danger" | "warning" | "primary" | "neutral" }> = {
+  CRITICAL: { label: "严重", tone: "danger" },
+  HIGH: { label: "高危", tone: "danger" },
+  WARNING: { label: "警告", tone: "warning" },
+  WARN: { label: "警告", tone: "warning" },
+  MEDIUM: { label: "中危", tone: "warning" },
+  LOW: { label: "提示", tone: "primary" },
+  INFO: { label: "提示", tone: "primary" }
+};
+
+const THREAD_STATE_LABEL: Record<string, string> = {
+  RUNNABLE: "运行中",
+  WAITING: "等待中",
+  TIMED_WAITING: "限时等待",
+  BLOCKED: "阻塞",
+  NEW: "新建",
+  TERMINATED: "已终止"
+};
+
+function localizeMetricType(metric?: string | null): string {
+  if (!metric) return "-";
+  return MONITOR_METRIC_LABEL[metric.trim().toUpperCase()] ?? metric;
+}
+
+function localizeComparisonOp(op?: string | null): string {
+  if (!op) return "";
+  return MONITOR_OP_SYMBOL[op.trim().toUpperCase()] ?? op;
+}
+
+function getAlertSeverityMeta(severity?: string | null) {
+  const key = (severity || "").trim().toUpperCase();
+  return MONITOR_SEVERITY_META[key] ?? { label: severity || "警告", tone: "warning" as const };
+}
+
+function localizeThreadState(state?: string | null): string {
+  if (!state) return "-";
+  return THREAD_STATE_LABEL[state.trim().toUpperCase()] ?? state;
+}
+
 function localizeMonitorStatus(status?: string | null): string {
   switch ((status || "").trim().toUpperCase()) {
     case "DATA_AVAILABLE":
@@ -217,7 +283,7 @@ export default function ServerMonitorView() {
       meta: { align: "center" },
       cell: ({ row }) => (
         <StatusBadge tone={row.original.state === "RUNNABLE" ? "success" : row.original.state === "BLOCKED" ? "danger" : "neutral"}>
-          {row.original.state}
+          {localizeThreadState(row.original.state)}
         </StatusBadge>
       )
     },
@@ -227,14 +293,34 @@ export default function ServerMonitorView() {
 
   const ruleCols: ColumnDef<AlertRuleItem, unknown>[] = [
     { accessorKey: "ruleName", header: "告警规则" },
-    { accessorKey: "metricType", header: "指标", size: 130, cell: ({ row }) => <StatusBadge tone="neutral">{row.original.metricType}</StatusBadge> },
+    {
+      accessorKey: "metricType",
+      header: "指标",
+      size: 146,
+      cell: ({ row }) => (
+        <StatusBadge tone="neutral">{localizeMetricType(row.original.metricType)}</StatusBadge>
+      )
+    },
     {
       id: "cond",
       header: "阈值条件",
       size: 110,
-      cell: ({ row }) => <span className="font-mono text-xs">{row.original.comparisonOp} {row.original.thresholdValue}</span>
+      cell: ({ row }) => (
+        <span className="font-mono text-xs">
+          {localizeComparisonOp(row.original.comparisonOp)} {row.original.thresholdValue}
+        </span>
+      )
     },
-    { accessorKey: "severity", header: "等级", size: 90, meta: { align: "center" }, cell: ({ row }) => <StatusBadge tone="warning">{row.original.severity}</StatusBadge> },
+    {
+      accessorKey: "severity",
+      header: "等级",
+      size: 90,
+      meta: { align: "center" },
+      cell: ({ row }) => {
+        const meta = getAlertSeverityMeta(row.original.severity);
+        return <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>;
+      }
+    },
     {
       id: "ops",
       header: "操作",
@@ -284,7 +370,19 @@ export default function ServerMonitorView() {
 
   const eventCols: ColumnDef<AlertEventItem, unknown>[] = [
     { accessorKey: "ruleName", header: "告警事件" },
-    { accessorKey: "message", header: "详情" },
+    {
+      accessorKey: "message",
+      header: "详情",
+      cell: ({ row }) => {
+        const msg = String(row.original.message || "")
+          .replace(/^\[CRITICAL\]\s*/i, "[严重] ")
+          .replace(/^\[ERROR\]\s*/i, "[错误] ")
+          .replace(/^\[WARNING\]\s*/i, "[警告] ")
+          .replace(/^\[WARN\]\s*/i, "[警告] ")
+          .replace(/^\[INFO\]\s*/i, "[提示] ");
+        return <span className="text-xs text-fg-secondary">{msg || "-"}</span>;
+      }
+    },
     { accessorKey: "triggeredAt", header: "触发时间", size: 155, cell: ({ row }) => <span className="tabular-nums text-xs text-fg-muted">{formatDateTime(row.original.triggeredAt)}</span> },
     {
       id: "ops",

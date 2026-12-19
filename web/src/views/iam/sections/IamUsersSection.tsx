@@ -470,21 +470,22 @@ export function IamUsersSection() {
       {
         accessorKey: "username",
         header: "用户账号",
-        size: 184,
+        size: 152,
+        meta: { className: "px-2" },
         cell: ({ row }) => {
           const u = row.original;
           const initial = (u.nickname || u.username || "U").slice(0, 1).toUpperCase();
           return (
-            <div className="flex items-center gap-2 min-w-0 max-w-[176px]">
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-xs font-semibold text-brand-text">
+            <div className="flex items-center gap-1.5 min-w-0 max-w-[144px]">
+              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-brand-soft text-[11px] font-semibold text-brand-text">
                 {initial}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1 min-w-0">
-                  <span className="truncate font-medium text-fg" title={u.nickname || u.username}>{u.nickname || u.username}</span>
-                  <span className="truncate text-[11px] text-fg-muted" title={`@${u.username}`}>@{u.username}</span>
+                  <span className="truncate text-xs font-medium text-fg" title={u.nickname || u.username}>{u.nickname || u.username}</span>
+                  <span className="truncate text-[10.5px] text-fg-muted" title={`@${u.username}`}>@{u.username}</span>
                 </div>
-                <div className="truncate font-mono text-[11px] text-fg-muted" title={u.userCode || u.publicId}>{u.userCode || u.publicId}</div>
+                <div className="truncate font-mono text-[10.5px] text-fg-muted" title={u.userCode || u.publicId}>{u.userCode || u.publicId}</div>
               </div>
             </div>
           );
@@ -493,9 +494,10 @@ export function IamUsersSection() {
       {
         accessorKey: "userType",
         header: "身份类型",
-        size: 84,
+        size: 76,
+        meta: { className: "px-1.5" },
         cell: ({ row }) => (
-          <StatusBadge tone={userTypeTone(row.original.userType)} className="whitespace-nowrap">
+          <StatusBadge tone={userTypeTone(row.original.userType)} className="whitespace-nowrap px-1.5 text-[11px]">
             {localizeUserType(row.original.userType)}
           </StatusBadge>
         )
@@ -503,7 +505,8 @@ export function IamUsersSection() {
       {
         accessorKey: "employeeId",
         header: "实名员工 / 组织",
-        size: 144,
+        size: 118,
+        meta: { className: "px-2" },
         cell: ({ row }) => {
           const emp = row.original.employeeId > 0 ? employeeMap.get(row.original.employeeId) : undefined;
           if (!emp && row.original.employeeId <= 0) {
@@ -511,13 +514,13 @@ export function IamUsersSection() {
           }
           const deptDisplay = emp?.deptFullName || emp?.deptName || "";
           return (
-            <div className="min-w-0 max-w-[136px]">
+            <div className="min-w-0 max-w-[108px]">
               <div className="flex items-center gap-1 truncate text-xs font-medium text-fg">
-                <UserCheck className="h-3.5 w-3.5 shrink-0 text-success" />
+                <UserCheck className="h-3 w-3 shrink-0 text-success" />
                 <span className="truncate">{emp?.employeeName ?? `员工 #${row.original.employeeId}`}</span>
               </div>
               {deptDisplay && (
-                <div className="truncate text-[11px] text-fg-muted" title={deptDisplay}>
+                <div className="truncate text-[10.5px] text-fg-muted" title={deptDisplay}>
                   {deptDisplay}
                 </div>
               )}
@@ -528,15 +531,16 @@ export function IamUsersSection() {
       {
         id: "contact",
         header: "联系方式",
-        size: 132,
+        size: 110,
         enableSorting: false,
+        meta: { className: "px-2" },
         cell: ({ row }) => {
           const { mobile, email } = row.original;
           if (!mobile && !email) return <span className="text-xs text-fg-muted">-</span>;
           return (
-            <div className="min-w-0 max-w-[124px] text-xs">
-              {mobile && <div className="truncate tabular-nums text-fg">{mobile}</div>}
-              {email && <div className="truncate text-[11px] text-fg-muted" title={email}>{email}</div>}
+            <div className="min-w-0 max-w-[100px] text-xs">
+              {mobile && <div className="truncate tabular-nums text-[11.5px] text-fg" title={mobile}>{mobile}</div>}
+              {email && <div className="truncate text-[10.5px] text-fg-muted" title={email}>{email}</div>}
             </div>
           );
         }
@@ -544,12 +548,12 @@ export function IamUsersSection() {
       {
         accessorKey: "status",
         header: "状态",
-        size: 96,
-        meta: { align: "center" },
+        size: 86,
+        meta: { align: "center", className: "px-1.5" },
         cell: ({ row }) => {
           const isEnabled = row.original.status === "ENABLED";
           return (
-            <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <div className="inline-flex items-center gap-1 whitespace-nowrap">
               <Switch
                 checked={isEnabled}
                 disabled={!canWrite || toggleStatusMut.isPending}
@@ -558,7 +562,7 @@ export function IamUsersSection() {
                   toggleStatusMut.mutate({ id: row.original.id, status: checked ? "ENABLED" : "DISABLED" })
                 }
               />
-              <StatusBadge tone={isEnabled ? "success" : "neutral"} dot className="whitespace-nowrap">
+              <StatusBadge tone={isEnabled ? "success" : "neutral"} dot className="whitespace-nowrap px-1.5 text-[11px]">
                 {isEnabled ? "启用" : "停用"}
               </StatusBadge>
             </div>
@@ -568,19 +572,19 @@ export function IamUsersSection() {
       {
         id: "actions",
         header: "操作",
-        size: 184,
+        size: 164,
         enableSorting: false,
         enableHiding: false,
-        meta: { align: "right" },
+        meta: { align: "right", className: "px-1.5" },
         cell: ({ row }) => {
           const u = row.original;
           return (
-            <div className="inline-flex items-center justify-end gap-0.5 whitespace-nowrap">
+            <div className="inline-flex items-center justify-end gap-0 whitespace-nowrap">
               {canAssignRole && (
                 <Button
                   variant="ghost"
                   size="xs"
-                  className="px-1.5 gap-1"
+                  className="px-1 gap-0.5 text-[11.5px]"
                   title="分配角色"
                   onMouseEnter={() => {
                     const tid = u.tenantId || tenantId;
@@ -609,24 +613,24 @@ export function IamUsersSection() {
                     );
                   }}
                 >
-                  <ShieldCheck className="h-3.5 w-3.5 text-brand" />
+                  <ShieldCheck className="h-3 w-3 text-brand" />
                   角色
                 </Button>
               )}
               {canWrite && (
                 <>
-                  <Button variant="ghost" size="xs" className="px-1.5 gap-1" title="编辑用户" onClick={() => openEditModal(u)}>
-                    <Pencil className="h-3.5 w-3.5" />
+                  <Button variant="ghost" size="xs" className="px-1 gap-0.5 text-[11.5px]" title="编辑用户" onClick={() => openEditModal(u)}>
+                    <Pencil className="h-3 w-3" />
                     编辑
                   </Button>
                   <Button
                     variant="ghost"
                     size="xs"
-                    className="px-1.5 gap-1"
+                    className="px-1 gap-0.5 text-[11.5px]"
                     title="重置登录密码"
                     onClick={() => openResetPwdModal(u)}
                   >
-                    <KeyRound className="h-3.5 w-3.5" />
+                    <KeyRound className="h-3 w-3" />
                     改密
                   </Button>
                   <Button
@@ -634,10 +638,10 @@ export function IamUsersSection() {
                     size="xs"
                     disabled={u.status === "DISABLED"}
                     title={u.status === "DISABLED" ? "账号已停用" : "停用移除账号"}
-                    className="px-1.5 text-danger hover:bg-danger-soft hover:text-danger"
+                    className="px-1 text-danger hover:bg-danger-soft hover:text-danger"
                     onClick={() => setDeleteTarget(u)}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3 w-3" />
                   </Button>
                 </>
               )}
@@ -757,7 +761,7 @@ export function IamUsersSection() {
         ]}
       />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[256px_minmax(0,1fr)] items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[236px_minmax(0,1fr)] items-start">
         {/* Left Organization Architecture Tree */}
         <SurfaceCard padding="none" className="flex flex-col lg:sticky lg:top-0 lg:min-h-[calc(100vh-300px)] lg:max-h-[calc(100vh-140px)]">
           <div className="flex items-center justify-between gap-2 border-b border-line-subtle px-3.5 py-3">

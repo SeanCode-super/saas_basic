@@ -247,7 +247,7 @@ export const mobileApi = {
     request<MobileFollowUp[]>({ url: "/api/crm/follow-up-records", params: { bizType: "CUSTOMER", bizId: customerId }, silent: true }),
   addFollowUp: (bizId: number, followType: string, content: string) =>
     request<unknown>({ url: "/api/crm/follow-up-records", method: "POST", data: { bizType: "CUSTOMER", bizId, followType, content } }),
-  crmQuickPhrases: () => request<string[]>({ url: "/api/crm/follow-up-records/quick-phrases", silent: true }),
+  crmQuickPhrases: () => request<string[]>({ url: "/api/crm/quick-phrases", silent: true }),
 
   // Contacts
   contacts: () => request<MobileContactUser[]>({ url: "/api/system/users", silent: true }),
@@ -284,7 +284,7 @@ export const mobileApi = {
 
   // AI
   askKnowledge: (question: string) =>
-    request<MobileRagAnswer>({ url: "/api/ai/knowledge/ask", method: "POST", data: { question, topK: 3 } }),
+    request<MobileRagAnswer>({ url: "/api/ai/knowledge/ask", method: "POST", data: { question, topK: 3 }, timeout: 30000 }),
   exportTasks: () =>
     request<Array<{ id: number; taskName: string; exportFormat: string; status: string; traceCode?: string; createdAt?: string }>>({
       url: "/api/exports/tasks",

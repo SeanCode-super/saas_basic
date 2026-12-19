@@ -355,9 +355,9 @@ export default function WorkflowListPage() {
             <Text>暂无相关流程单据</Text>
           </View>
         ) : (
-          items.map((item) => (
+          items.map((item, idx) => (
             <View
-              key={item.id}
+              key={`wf-${item.id}-${item.taskId ?? ""}-${idx}`}
               className="m-card m-col ds-card-clickable"
               style={{ gap: "7px" }}
               onClick={() => void openDetail(item)}
@@ -587,8 +587,8 @@ export default function WorkflowListPage() {
               </View>
               {detailLogs.length > 0 ? (
                 <View className="ds-timeline">
-                  {detailLogs.map((log) => (
-                    <View key={log.id} className="ds-timeline-item">
+                  {detailLogs.map((log, idx) => (
+                    <View key={`log-${log.id}-${idx}`} className="ds-timeline-item">
                       <View className="ds-timeline-dot-col">
                         <View className={`ds-timeline-dot ${logDotTone(log.action)}`} />
                       </View>
@@ -626,8 +626,8 @@ export default function WorkflowListPage() {
                 </View>
               ) : detailTasks.length > 0 ? (
                 <View className="ds-timeline">
-                  {detailTasks.map((t) => (
-                    <View key={t.id} className="ds-timeline-item">
+                  {detailTasks.map((t, idx) => (
+                    <View key={`task-${t.id}-${idx}`} className="ds-timeline-item">
                       <View className="ds-timeline-dot-col">
                         <View className={`ds-timeline-dot ${logDotTone(t.action || t.status)}`} />
                       </View>

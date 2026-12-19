@@ -37,24 +37,73 @@ export type WorkflowFlowNode = Node<WorkflowNodeData, WorkflowNodeKind>;
 export type WorkflowFlowEdge = Edge<WorkflowEdgeData>;
 
 export const CATEGORY_OPTIONS = [
-  { value: "HR", label: "人事考勤 (HR)" },
-  { value: "FINANCE", label: "财务报销 (FINANCE)" },
-  { value: "GENERAL", label: "综合行政 (GENERAL)" },
-  { value: "IT", label: "IT与权限 (IT)" },
-  { value: "LEGAL", label: "法务合同 (LEGAL)" }
+  { value: "HR", label: "人事考勤" },
+  { value: "FINANCE", label: "财务报销" },
+  { value: "GENERAL", label: "通用审批" },
+  { value: "IT", label: "IT与权限" },
+  { value: "LEGAL", label: "法务合同" }
 ] as const;
 
 export const CATEGORY_META: Record<string, { label: string; tone: BadgeTone }> = {
   HR: { label: "人事考勤", tone: "primary" },
   FINANCE: { label: "财务报销", tone: "success" },
-  GENERAL: { label: "综合行政", tone: "neutral" },
+  GENERAL: { label: "通用审批", tone: "neutral" },
   IT: { label: "IT与权限", tone: "warning" },
-  LEGAL: { label: "法务合同", tone: "danger" }
+  LEGAL: { label: "法务合同", tone: "danger" },
+  LEAVE_REQUEST: { label: "请假申请", tone: "primary" },
+  EXPENSE_REIMBURSE: { label: "费用报销", tone: "success" }
 };
+
+const WORKFLOW_CODE_LABELS: Record<string, string> = {
+  LEAVE_REQUEST: "请假申请",
+  EXPENSE_REIMBURSE: "费用报销",
+  GENERAL_APPROVAL: "通用审批",
+  DATA_PERMISSION_APPLY: "数据权限申请",
+  PROCUREMENT_APPLY: "采购申请",
+  CONTRACT_REVIEW: "合同评审",
+  REIMBURSEMENT: "费用报销",
+  GENERAL: "通用审批",
+  HR: "人事考勤",
+  FINANCE: "财务报销",
+  IT: "IT与权限",
+  LEGAL: "法务合同"
+};
+
+const WORKFLOW_NODE_LABELS: Record<string, string> = {
+  START: "开始节点",
+  STARTEVENT: "开始节点",
+  START_EVENT: "开始节点",
+  END: "结束节点",
+  ENDEVENT: "结束节点",
+  END_EVENT: "结束节点",
+  APPROVER: "审批节点",
+  USERTASK: "审批节点",
+  USER_TASK: "审批节点",
+  CONDITION: "条件网关",
+  CONDITION_BRANCH: "条件网关",
+  EXCLUSIVEGATEWAY: "条件网关",
+  EXCLUSIVE_GATEWAY: "条件网关",
+  CC: "抄送节点",
+  SEQUENCEFLOW: "流转连线",
+  SEQUENCE_FLOW: "流转连线"
+};
+
+export function localizeWorkflowCode(code?: string | null): string {
+  if (!code) return "-";
+  const key = code.trim().toUpperCase();
+  return WORKFLOW_CODE_LABELS[key] ?? code;
+}
+
+export function localizeWorkflowNodeName(name?: string | null): string {
+  if (!name) return "-";
+  const key = name.trim().toUpperCase();
+  return WORKFLOW_NODE_LABELS[key] ?? name;
+}
 
 export function getCategoryMeta(category?: string): { label: string; tone: BadgeTone } {
   if (!category) return { label: "常规业务", tone: "neutral" };
-  return CATEGORY_META[category] ?? { label: category, tone: "neutral" };
+  const key = category.trim().toUpperCase();
+  return CATEGORY_META[key] ?? { label: localizeWorkflowCode(category), tone: "neutral" };
 }
 
 export const INSTANCE_STATUS_OPTIONS = [

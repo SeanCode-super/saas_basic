@@ -89,6 +89,7 @@ export default function TenantView({ section }: TenantViewProps) {
       {routeState.tab === "ledger" && (
         <TenantLedgerSection
           isOnboarding={routeState.isOnboarding}
+          isAppsRoute={routeState.isAppsRoute}
           initialOpenCreate={routeState.openCreateOnMount}
           initialAppsTenantId={routeState.initialAppsTenantId}
           onClearCreateIntent={handleClearCreateIntent}
