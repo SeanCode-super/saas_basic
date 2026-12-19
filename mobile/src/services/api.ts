@@ -25,12 +25,52 @@ export interface MobileWorkflowTask {
   instanceNo?: string;
   instanceTitle?: string;
   title?: string;
+  processName?: string;
   processTitle?: string;
+  category?: string;
   nodeName?: string;
+  nodeType?: string;
+  assigneeName?: string;
   applicantName?: string;
   initiatorName?: string;
   status?: string;
+  action?: string;
+  comment?: string;
+  finishTime?: string;
   createdAt?: string;
+}
+
+export interface MobileWorkflowTaskLog {
+  id: number;
+  instanceId?: number;
+  taskId?: number;
+  nodeName?: string;
+  operatorId?: number;
+  operatorName?: string;
+  action?: string;
+  actionLabel?: string;
+  comment?: string;
+  createdAt?: string;
+}
+
+export interface MobileWorkflowInstanceDetail {
+  instance?: {
+    id: number;
+    instanceNo?: string;
+    processCode?: string;
+    processName?: string;
+    title?: string;
+    category?: string;
+    initiatorId?: number;
+    initiatorName?: string;
+    status?: string;
+    currentNodeName?: string;
+    finishTime?: string;
+    createdAt?: string;
+  };
+  formDataJson?: string;
+  tasks?: MobileWorkflowTask[];
+  logs?: MobileWorkflowTaskLog[];
 }
 
 export interface MobileWorkflowDefinition {
@@ -48,9 +88,19 @@ export interface MobileCustomer {
   name: string;
   industry?: string;
   level?: string;
+  source?: string;
   mobile?: string;
+  telephone?: string;
+  email?: string;
+  address?: string;
+  dealStatus?: number;
+  lockStatus?: number;
   ownerUserName?: string;
   isPool?: number;
+  lastContactTime?: string;
+  nextContactTime?: string;
+  remark?: string;
+  createdAt?: string;
 }
 
 export interface MobileFollowUp {
@@ -94,13 +144,20 @@ export interface MobileNotificationPage {
 
 export interface MobileInventory {
   id: number;
+  productId?: number;
   productCode?: string;
   productName: string;
+  specification?: string;
+  warehouseId?: number;
   warehouseName?: string;
   stockQuantity: number;
+  lockedQuantity?: number;
   availableQuantity: number;
+  minStock?: number;
   unit?: string;
   isLowStock?: boolean;
+  totalValue?: number;
+  updatedAt?: string;
 }
 
 export interface MobileSession {
@@ -163,6 +220,12 @@ export const mobileApi = {
   pendingTasks: () => request<MobileWorkflowTask[]>({ url: "/api/workflow/tasks/pending", silent: true }),
   completedTasks: () => request<MobileWorkflowTask[]>({ url: "/api/workflow/tasks/completed", silent: true }),
   myInstances: () => request<MobileWorkflowTask[]>({ url: "/api/workflow/instances", params: { onlyMine: true }, silent: true }),
+  workflowInstanceDetail: (id: number) =>
+    request<MobileWorkflowInstanceDetail>({ url: `/api/workflow/instances/${id}`, silent: true }),
+  cancelWorkflowInstance: (id: number, reason?: string) =>
+    request<void>({ url: `/api/workflow/instances/${id}/cancel`, method: "POST", data: { reason: reason || "移动端申请人撤销" } }),
+  urgeWorkflowInstance: (id: number) =>
+    request<void>({ url: `/api/workflow/instances/${id}/urge`, method: "POST" }),
   definitions: () => request<MobileWorkflowDefinition[]>({ url: "/api/workflow/definitions", silent: true }),
   handleTask: (taskId: number, action: "AGREE" | "REJECT", comment: string) =>
     request<void>({ url: `/api/workflow/tasks/${taskId}/handle`, method: "POST", data: { action, comment } }),
@@ -174,6 +237,12 @@ export const mobileApi = {
   customers: (isPool: number, keyword?: string) =>
     request<MobileCustomer[]>({ url: "/api/crm/customers", params: { isPool, keyword }, silent: true }),
   claimCustomer: (id: number) => request<void>({ url: `/api/crm/customers/${id}/claim`, method: "POST" }),
+  returnCustomerToPool: (id: number, reason?: string) =>
+    request<void>({
+      url: `/api/crm/customers/${id}/return-to-pool`,
+      method: "POST",
+      data: reason ? { reason } : {}
+    }),
   followUps: (customerId: number) =>
     request<MobileFollowUp[]>({ url: "/api/crm/follow-up-records", params: { bizType: "CUSTOMER", bizId: customerId }, silent: true }),
   addFollowUp: (bizId: number, followType: string, content: string) =>

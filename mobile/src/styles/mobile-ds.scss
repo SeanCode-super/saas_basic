@@ -1302,3 +1302,134 @@ taro-button-core.ds-as-cancel {
   align-items: center;
   justify-content: center;
 }
+
+/* ---------------------------------------------------------------------------
+   可点击业务卡片与详情抽屉通用样式（审批 / 客户 / 通讯录 / 仓储）
+   --------------------------------------------------------------------------- */
+.ds-card-clickable {
+  cursor: pointer;
+  transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.14s ease;
+
+  &:active {
+    transform: scale(0.988);
+    background-color: #fafbfc;
+  }
+}
+
+.ds-detail-summary {
+  background: #ffffff;
+  border-radius: var(--ds-radius-lg);
+  padding: 15px 16px;
+  margin-bottom: 14px;
+  box-shadow: var(--ds-shadow-card);
+}
+
+.ds-detail-val {
+  font-size: 14px;
+  color: var(--ds-text);
+  text-align: right;
+  word-break: break-word;
+  white-space: normal;
+  flex: 1;
+  min-width: 0;
+}
+
+.ds-detail-val.is-muted {
+  color: var(--ds-text-3);
+}
+
+.ds-timeline {
+  background: #ffffff;
+  border-radius: var(--ds-radius-lg);
+  padding: 14px 16px;
+  box-shadow: var(--ds-shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ds-timeline-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.ds-timeline-dot-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  padding-top: 4px;
+}
+
+.ds-timeline-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ds-brand);
+  box-shadow: 0 0 0 3px rgba(51, 112, 255, 0.14);
+
+  &.is-success {
+    background: var(--ds-success);
+    box-shadow: 0 0 0 3px rgba(0, 168, 93, 0.14);
+  }
+
+  &.is-danger {
+    background: var(--ds-danger);
+    box-shadow: 0 0 0 3px rgba(245, 74, 69, 0.14);
+  }
+
+  &.is-warn {
+    background: var(--ds-warn);
+    box-shadow: 0 0 0 3px rgba(230, 119, 0, 0.14);
+  }
+}
+
+.ds-timeline-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ds-sheet-action-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ds-sheet-btn {
+  flex: 1;
+  height: 44px;
+  border-radius: 12px;
+  font-size: 14.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+
+  &.is-primary {
+    background: var(--ds-brand);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(51, 112, 255, 0.24);
+  }
+
+  &.is-soft {
+    background: var(--ds-brand-soft);
+    color: var(--ds-brand);
+  }
+
+  &.is-danger-soft {
+    background: rgba(245, 74, 69, 0.1);
+    color: var(--ds-danger);
+  }
+
+  &.is-ghost {
+    background: #f2f3f5;
+    color: var(--ds-text);
+  }
+}
