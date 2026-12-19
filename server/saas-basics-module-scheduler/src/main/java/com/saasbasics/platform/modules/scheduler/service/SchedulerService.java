@@ -3,6 +3,7 @@ package com.saasbasics.platform.modules.scheduler.service;
 import com.saasbasics.platform.common.exception.BizException;
 import com.saasbasics.platform.modules.scheduler.dto.JobAlarmResponse;
 import com.saasbasics.platform.modules.scheduler.dto.JobAlarmSaveRequest;
+import com.saasbasics.platform.modules.scheduler.dto.JobLogPageResponse;
 import com.saasbasics.platform.modules.scheduler.dto.JobLogResponse;
 import com.saasbasics.platform.modules.scheduler.dto.JobRetryRequest;
 import com.saasbasics.platform.modules.scheduler.dto.JobResponse;
@@ -110,7 +111,23 @@ public class SchedulerService {
     }
 
     public List<JobLogResponse> listLogs() {
-        return requiredLogMapper().selectLogList();
+        return listLogs(50);
+    }
+
+    public List<JobLogResponse> listLogs(int limit) {
+        int safeLimit = Math.min(Math.max(limit, 1), 200);
+        return requiredLogMapper().selectLogList(safeLimit);
+    }
+
+    public JobLogPageResponse listLogsPage(Long jobId, int page, int size) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        long offset = (long) (safePage - 1) * safeSize;
+        JobLogMapper mapper = requiredLogMapper();
+        long total = mapper.countLogs(jobId);
+        List<JobLogResponse> records = total == 0 ? List.of() : mapper.selectLogPage(jobId, offset, safeSize);
+        boolean hasMore = ((long) safePage * safeSize) < total;
+        return new JobLogPageResponse(records, total, safePage, safeSize, hasMore);
     }
 
     public JobLogResponse triggerJob(Long id, JobTriggerRequest request) {
@@ -123,23 +140,8 @@ public class SchedulerService {
         String executionNo = "MANUAL-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
         JobLogEntity logEntity = jobExecutionEngine.executeJobSynchronously(job, "MANUAL", executionNo, 0, request.remark());
 
-        return listLogs().stream()
-                .filter(item -> item.id().equals(logEntity.getId()))
-                .findFirst()
-                .orElse(new JobLogResponse(
-                        logEntity.getId(),
-                        logEntity.getTenantId(),
-                        logEntity.getJobId(),
-                        logEntity.getExecutionNo(),
-                        logEntity.getExecutorId(),
-                        logEntity.getStartedAt(),
-                        logEntity.getFinishedAt(),
-                        logEntity.getRunStatus(),
-                        logEntity.getSuccess(),
-                        logEntity.getRetryCount(),
-                        logEntity.getErrorMessage(),
-                        logEntity.getTraceId()
-                ));
+        JobLogResponse found = logEntity.getId() != null ? requiredLogMapper().selectLogById(logEntity.getId()) : null;
+        return found != null ? found : toLogResponse(logEntity, job.getJobName());
     }
 
     public JobLogResponse retryJob(Long id, JobRetryRequest request) {
@@ -149,33 +151,32 @@ public class SchedulerService {
             throw new BizException("SCHED_JOB_NOT_FOUND", "Scheduler job not found");
         }
 
-        int retryCount = (int) listLogs().stream()
-                .filter(item -> item.jobId().equals(id))
-                .mapToInt(item -> item.retryCount() == null ? 0 : item.retryCount())
-                .max()
-                .orElse(0) + 1;
+        Integer maxRetry = requiredLogMapper().selectMaxRetryCountByJobId(id);
+        int retryCount = (maxRetry == null ? 0 : maxRetry) + 1;
 
         String executionNo = "RETRY-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
         JobLogEntity logEntity = jobExecutionEngine.executeJobSynchronously(job, "RETRY", executionNo, retryCount,
                 request.remark() == null || request.remark().isBlank() ? "手动补偿触发重试" : request.remark());
 
-        return listLogs().stream()
-                .filter(item -> item.id().equals(logEntity.getId()))
-                .findFirst()
-                .orElse(new JobLogResponse(
-                        logEntity.getId(),
-                        logEntity.getTenantId(),
-                        logEntity.getJobId(),
-                        logEntity.getExecutionNo(),
-                        logEntity.getExecutorId(),
-                        logEntity.getStartedAt(),
-                        logEntity.getFinishedAt(),
-                        logEntity.getRunStatus(),
-                        logEntity.getSuccess(),
-                        logEntity.getRetryCount(),
-                        logEntity.getErrorMessage(),
-                        logEntity.getTraceId()
-                ));
+        JobLogResponse found = logEntity.getId() != null ? requiredLogMapper().selectLogById(logEntity.getId()) : null;
+        return found != null ? found : toLogResponse(logEntity, job.getJobName());
+    }
+
+    private JobLogResponse toLogResponse(JobLogEntity logEntity, String jobName) {
+        return new JobLogResponse(
+                logEntity.getId(),
+                logEntity.getTenantId(),
+                logEntity.getJobId(),
+                logEntity.getExecutionNo(),
+                logEntity.getExecutorId(),
+                logEntity.getStartedAt(),
+                logEntity.getFinishedAt(),
+                logEntity.getRunStatus(),
+                logEntity.getSuccess(),
+                logEntity.getRetryCount(),
+                logEntity.getErrorMessage(),
+                logEntity.getTraceId()
+        );
     }
 
     public List<JobAlarmResponse> listAlarms() {

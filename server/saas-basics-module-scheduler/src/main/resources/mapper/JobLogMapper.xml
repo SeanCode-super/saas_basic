@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.saasbasics.platform.modules.scheduler.mapper.JobLogMapper">
-    <select id="selectLogList" resultType="com.saasbasics.platform.modules.scheduler.dto.JobLogResponse">
-        SELECT
+    <sql id="logColumns">
           id,
           tenant_id AS tenantId,
           job_id AS jobId,
@@ -15,7 +14,50 @@
           retry_count AS retryCount,
           error_message AS errorMessage,
           trace_id AS traceId
+    </sql>
+
+    <select id="selectLogList" resultType="com.saasbasics.platform.modules.scheduler.dto.JobLogResponse">
+        SELECT
+          <include refid="logColumns" />
         FROM sched_job_log
         ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectLogPage" resultType="com.saasbasics.platform.modules.scheduler.dto.JobLogResponse">
+        SELECT
+          <include refid="logColumns" />
+        FROM sched_job_log
+        <where>
+            <if test="jobId != null">
+                AND job_id = #{jobId}
+            </if>
+        </where>
+        ORDER BY id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countLogs" resultType="long">
+        SELECT COUNT(*)
+        FROM sched_job_log
+        <where>
+            <if test="jobId != null">
+                AND job_id = #{jobId}
+            </if>
+        </where>
+    </select>
+
+    <select id="selectLogById" resultType="com.saasbasics.platform.modules.scheduler.dto.JobLogResponse">
+        SELECT
+          <include refid="logColumns" />
+        FROM sched_job_log
+        WHERE id = #{id}
+        LIMIT 1
+    </select>
+
+    <select id="selectMaxRetryCountByJobId" resultType="java.lang.Integer">
+        SELECT COALESCE(MAX(retry_count), 0)
+        FROM sched_job_log
+        WHERE job_id = #{jobId}
     </select>
 </mapper>

@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { Pencil, Play, Plus, RefreshCw, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pencil, Play, Plus, RefreshCw, RotateCcw } from "lucide-react";
 import {
   createSchedulerAlarm,
   createSchedulerJob,
   fetchSchedulerAlarms,
   fetchSchedulerJobs,
-  fetchSchedulerLogs,
+  fetchSchedulerLogsPage,
   retrySchedulerJob,
   triggerSchedulerJob,
   updateSchedulerAlarm,
@@ -41,6 +41,8 @@ export function SchedulerView({ initialTab = "overview" }: { initialTab?: Schedu
   const qc = useQueryClient();
   const tenantId = useAuthStore((s) => s.currentUser?.tenantId ?? 1);
   const [tab, setTab] = useState<SchedulerTabKey>(initialTab);
+  const [logPage, setLogPage] = useState(1);
+  const LOG_PAGE_SIZE = 20;
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
@@ -71,7 +73,11 @@ export function SchedulerView({ initialTab = "overview" }: { initialTab?: Schedu
   });
 
   const jobsQ = useQuery({ queryKey: ["scheduler", "jobs"], queryFn: fetchSchedulerJobs });
-  const logsQ = useQuery({ queryKey: ["scheduler", "logs"], queryFn: fetchSchedulerLogs });
+  const logsQ = useQuery({
+    queryKey: ["scheduler", "logs", "page", logPage, LOG_PAGE_SIZE],
+    queryFn: () => fetchSchedulerLogsPage({ page: logPage, size: LOG_PAGE_SIZE }),
+    enabled: tab === "log"
+  });
   const alarmsQ = useQuery({ queryKey: ["scheduler", "alarms"], queryFn: fetchSchedulerAlarms });
 
   const saveJobMut = useMutation({
@@ -135,7 +141,10 @@ export function SchedulerView({ initialTab = "overview" }: { initialTab?: Schedu
   });
 
   const jobs = jobsQ.data ?? [];
-  const logs = logsQ.data ?? [];
+  const logPageData = logsQ.data;
+  const logs = logPageData?.records ?? [];
+  const logTotal = logPageData?.total ?? 0;
+  const hasMoreLogs = Boolean(logPageData?.hasMore);
   const alarms = alarmsQ.data ?? [];
 
   const jobCols: ColumnDef<SchedulerJobRow, unknown>[] = [
@@ -283,7 +292,7 @@ export function SchedulerView({ initialTab = "overview" }: { initialTab?: Schedu
           options={[
             { value: "overview", label: "总览" },
             { value: "pipeline", label: "调度任务", badge: jobs.length },
-            { value: "log", label: "执行日志", badge: logs.length },
+            { value: "log", label: "执行日志", badge: logPageData ? logTotal : undefined },
             { value: "alarm", label: "告警策略", badge: alarms.length }
           ]}
         />
@@ -295,7 +304,15 @@ export function SchedulerView({ initialTab = "overview" }: { initialTab?: Schedu
           items={[
             { label: "托管调度任务", value: jobs.length, tone: "brand" },
             { label: "运行中任务", value: jobs.filter((j) => j.status === "ENABLED").length, tone: "success" },
-            { label: "近期执行成功率", value: logs.length > 0 ? `${Math.round((successLogs / logs.length) * 100)}%` : "100%" },
+            {
+              label: "近期执行成功率",
+              value: logPageData
+                ? logs.length > 0
+                  ? `${Math.round((successLogs / logs.length) * 100)}%`
+                  : "100%"
+                : "--",
+              hint: logPageData ? `当前页 ${logs.length} / 共 ${logTotal.toLocaleString()} 条` : "切换至执行日志按页加载"
+            },
             { label: "配置告警规则", value: alarms.length, tone: "warning" }
           ]}
         />
@@ -338,6 +355,7 @@ export function SchedulerView({ initialTab = "overview" }: { initialTab?: Schedu
               tableId="scheduler-logs"
               data={logs}
               columns={logCols}
+              pageSize={LOG_PAGE_SIZE}
               loading={logsQ.isLoading}
               searchPlaceholder="搜索执行批次号或异常信息..."
               toolbarRight={
@@ -347,6 +365,32 @@ export function SchedulerView({ initialTab = "overview" }: { initialTab?: Schedu
                 </Button>
               }
             />
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-3 text-xs text-fg-muted">
+              <span className="tabular-nums">
+                第 <strong className="font-medium text-fg">{logPage}</strong> 页 · 共{" "}
+                <strong className="font-medium text-fg">{logTotal.toLocaleString()}</strong> 条
+              </span>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={logPage <= 1 || logsQ.isFetching}
+                  onClick={() => setLogPage((p) => Math.max(1, p - 1))}
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  上一页
+                </Button>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={!hasMoreLogs || logsQ.isFetching}
+                  onClick={() => setLogPage((p) => p + 1)}
+                >
+                  下一页
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
           </SurfaceCard>
         )}
 

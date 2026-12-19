@@ -45,6 +45,26 @@ function fmtGb(bytes?: number | null): string {
   return `${(Number(bytes ?? 0) / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
+function localizeMonitorStatus(status?: string | null): string {
+  switch ((status || "").trim().toUpperCase()) {
+    case "DATA_AVAILABLE":
+    case "UP":
+    case "RESPONDING":
+      return "运行正常";
+    case "HEALTHY":
+      return "健康";
+    case "DEGRADED":
+    case "WARNING":
+      return "性能降级";
+    case "DOWN":
+    case "OFFLINE":
+    case "UNHEALTHY":
+      return "异常离线";
+    default:
+      return status || "运行正常";
+  }
+}
+
 const createDefaultRuleForm = () => ({
   ruleCode: "",
   ruleName: "",
@@ -138,7 +158,11 @@ export default function ServerMonitorView() {
     return {
       tooltip: { trigger: "axis" },
       grid: { top: 20, left: 48, right: 20, bottom: 28 },
-      xAxis: { type: "category", data: ["CPU 占用", "物理内存", "JVM 堆内存", "HikariCP 连接池"] },
+      xAxis: {
+        type: "category",
+        data: ["CPU 占用", "物理内存", "JVM 堆内存", "HikariCP 连接池"],
+        axisLabel: { interval: 0 }
+      },
       yAxis: { type: "value", max: 100, axisLabel: { formatter: "{value}%" } },
       series: [
         {
@@ -337,7 +361,7 @@ export default function ServerMonitorView() {
                   <div className="rounded-lg bg-surface-subtle p-2.5"><div className="text-fg-muted">物理内存</div><div className="mt-0.5 font-medium">{fmtGb(d?.memory?.usedBytes)} / {fmtGb(d?.memory?.totalBytes)}</div></div>
                   <div className="rounded-lg bg-surface-subtle p-2.5"><div className="text-fg-muted">JDK 运行时</div><div className="mt-0.5 font-medium">{d?.jvm?.version} ({d?.jvm?.vendor})</div></div>
                   <div className="rounded-lg bg-surface-subtle p-2.5"><div className="text-fg-muted">Redis 缓存</div><div className="mt-0.5 font-medium">{d?.redis?.available ? `v${d.redis.version} · ${d.redis.usedMemory}` : "离线"}</div></div>
-                  <div className="rounded-lg bg-surface-subtle p-2.5"><div className="text-fg-muted">工作流引擎</div><div className="mt-0.5 font-medium">{d?.appStatus?.workflow?.status || "UP"} · 待办 {d?.appStatus?.workflow?.pendingTaskCount ?? 0}</div></div>
+                  <div className="rounded-lg bg-surface-subtle p-2.5"><div className="text-fg-muted">工作流引擎</div><div className="mt-0.5 font-medium">{localizeMonitorStatus(d?.appStatus?.workflow?.status)} · 待办 {d?.appStatus?.workflow?.pendingTaskCount ?? 0}</div></div>
                 </div>
               </SurfaceCard>
             </div>
@@ -347,8 +371,8 @@ export default function ServerMonitorView() {
                 {(d?.appStatus?.modules ?? []).map((m) => (
                   <div key={m.moduleCode} className="flex items-center justify-between rounded-lg border border-line-subtle bg-surface-subtle px-3 py-2 text-xs">
                     <span className="font-medium text-fg">{m.moduleName}</span>
-                    <StatusBadge tone={m.status === "UP" || m.status === "HEALTHY" ? "success" : "warning"} dot>
-                      {m.status}
+                    <StatusBadge tone={m.status === "UP" || m.status === "HEALTHY" || m.status === "DATA_AVAILABLE" ? "success" : "warning"} dot>
+                      {localizeMonitorStatus(m.status)}
                     </StatusBadge>
                   </div>
                 ))}

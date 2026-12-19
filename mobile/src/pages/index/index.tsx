@@ -120,7 +120,7 @@ export default function WorkbenchPage() {
   const loadData = useCallback(
     async (isRefresh = false) => {
       if (!getMobileToken()) {
-        Taro.stopPullDownRefresh();
+        void Promise.resolve(Taro.stopPullDownRefresh()).catch(() => {});
         return;
       }
       if (!isRefresh && tasks.length === 0) setLoading(true);
@@ -179,7 +179,7 @@ export default function WorkbenchPage() {
         });
       } finally {
         setLoading(false);
-        Taro.stopPullDownRefresh();
+        void Promise.resolve(Taro.stopPullDownRefresh()).catch(() => {});
       }
     },
     [hasFeature, lowStockCount, memberCount, pendingCount, poolCustomerCount, syncUserProfile, tasks.length, unreadCount]

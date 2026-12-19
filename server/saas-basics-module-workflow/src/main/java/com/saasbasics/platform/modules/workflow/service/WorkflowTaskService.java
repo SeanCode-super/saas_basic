@@ -62,7 +62,8 @@ public class WorkflowTaskService {
                 .eq(WorkflowTaskEntity::getStatus, "PENDING")
                 .eq(WorkflowTaskEntity::getNodeType, "APPROVER")
                 .eq(WorkflowTaskEntity::getDeleted, 0)
-                .orderByDesc(WorkflowTaskEntity::getId));
+                .orderByDesc(WorkflowTaskEntity::getId)
+                .last("LIMIT 200"));
 
         return enrichTasks(tasks);
     }
@@ -77,7 +78,8 @@ public class WorkflowTaskService {
                 .in(WorkflowTaskEntity::getStatus, "COMPLETED", "REJECTED", "TRANSFERRED")
                 .eq(WorkflowTaskEntity::getNodeType, "APPROVER")
                 .eq(WorkflowTaskEntity::getDeleted, 0)
-                .orderByDesc(WorkflowTaskEntity::getFinishTime));
+                .orderByDesc(WorkflowTaskEntity::getFinishTime)
+                .last("LIMIT 200"));
 
         return enrichTasks(tasks);
     }
@@ -91,7 +93,8 @@ public class WorkflowTaskService {
                 .eq(WorkflowTaskEntity::getAssigneeId, userId)
                 .eq(WorkflowTaskEntity::getNodeType, "CC")
                 .eq(WorkflowTaskEntity::getDeleted, 0)
-                .orderByDesc(WorkflowTaskEntity::getId));
+                .orderByDesc(WorkflowTaskEntity::getId)
+                .last("LIMIT 200"));
 
         return enrichTasks(tasks);
     }
@@ -574,6 +577,18 @@ public class WorkflowTaskService {
         ProcessInstanceEntity instance = instanceMapper.selectById(instanceId);
         if (instance == null || !instance.getTenantId().equals(tenantId)) {
             throw new BizException("NOT_FOUND", "审批实例不存在");
+        }
+
+        AuthPrincipal actor = AuthContext.get();
+        boolean readsAllInstances = actor.isSuperAdmin() || actor.permissions() != null
+                && actor.permissions().contains("workflow:instance:query");
+        if (!readsAllInstances && !actor.userId().equals(instance.getInitiatorId())
+                && !taskMapper.exists(new LambdaQueryWrapper<WorkflowTaskEntity>()
+                        .eq(WorkflowTaskEntity::getTenantId, tenantId)
+                        .eq(WorkflowTaskEntity::getInstanceId, instanceId)
+                        .eq(WorkflowTaskEntity::getAssigneeId, actor.userId())
+                        .eq(WorkflowTaskEntity::getDeleted, 0))) {
+            throw new BizException("AUTH_FORBIDDEN", "仅流程参与人可查看退回节点");
         }
 
         List<Map<String, Object>> result = new ArrayList<>();

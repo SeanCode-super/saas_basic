@@ -78,7 +78,8 @@ public class ErpService {
         List<ErpProductEntity> list = productMapper.selectList(new LambdaQueryWrapper<ErpProductEntity>()
                 .eq(ErpProductEntity::getTenantId, tenantId)
                 .eq(ErpProductEntity::getDeleted, 0)
-                .orderByDesc(ErpProductEntity::getId));
+                .orderByDesc(ErpProductEntity::getId)
+                .last("LIMIT 200"));
 
         return list.stream().map(p -> new ErpProductResponse(
                 p.getId(),
@@ -161,11 +162,16 @@ public class ErpService {
         Long tenantId = getTenantId();
         List<ErpInventoryEntity> invList = inventoryMapper.selectList(new LambdaQueryWrapper<ErpInventoryEntity>()
                 .eq(ErpInventoryEntity::getTenantId, tenantId)
-                .orderByDesc(ErpInventoryEntity::getId));
-
+                .orderByDesc(ErpInventoryEntity::getId)
+                .last("LIMIT 200"));
+        if (invList.isEmpty()) {
+            return List.of();
+        }
+        List<Long> productIds = invList.stream().map(ErpInventoryEntity::getProductId).distinct().toList();
         Map<Long, ErpProductEntity> prodMap = productMapper.selectList(new LambdaQueryWrapper<ErpProductEntity>()
                 .eq(ErpProductEntity::getTenantId, tenantId)
-                .eq(ErpProductEntity::getDeleted, 0))
+                .eq(ErpProductEntity::getDeleted, 0)
+                .in(ErpProductEntity::getId, productIds))
                 .stream().collect(Collectors.toMap(ErpProductEntity::getId, Function.identity()));
 
         Map<Long, String> warehouses = warehouseNames(tenantId);
@@ -293,7 +299,8 @@ public class ErpService {
         Long tenantId = getTenantId();
         var orders = purchaseOrderMapper.selectList(new LambdaQueryWrapper<ErpPurchaseOrderEntity>()
                 .eq(ErpPurchaseOrderEntity::getTenantId, tenantId).eq(ErpPurchaseOrderEntity::getDeleted, 0)
-                .orderByDesc(ErpPurchaseOrderEntity::getId));
+                .orderByDesc(ErpPurchaseOrderEntity::getId)
+                .last("LIMIT 200"));
         if (orders.isEmpty()) return List.of();
         var items = purchaseItemMapper.selectList(new LambdaQueryWrapper<ErpPurchaseItemEntity>()
                 .eq(ErpPurchaseItemEntity::getTenantId, tenantId)

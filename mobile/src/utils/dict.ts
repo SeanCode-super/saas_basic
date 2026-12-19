@@ -11,6 +11,7 @@ export const INDUSTRY_DICT: Record<string, string> = {
   GOVERNMENT: "政务与数字央国企",
   ENERGY: "能源电力与电网",
   AUTOMOTIVE: "智能汽车与车联网",
+  REAL_ESTATE: "房地产与建筑",
   HARDWARE: "智能硬件设备",
   SOFTWARE: "软件与信息技术",
   DEFAULT: "软件与信息技术",
@@ -47,8 +48,21 @@ export const USER_DISPLAY_MAP: Record<string, string> = {
   zhidan: "沈志丹",
   sales_lead: "王敏",
   crm_support: "李欣",
-  dev_ops: "赵强"
+  dev_ops: "赵强",
+  qr_poster_lead: "扫码获客",
+  lead_gateway: "线索网关"
 };
+
+function resolveUserDisplayName(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const lower = trimmed.toLowerCase();
+  if (USER_DISPLAY_MAP[trimmed]) return USER_DISPLAY_MAP[trimmed];
+  if (USER_DISPLAY_MAP[lower]) return USER_DISPLAY_MAP[lower];
+  if (lower.startsWith("advisor_")) return "置业顾问";
+  if (lower.startsWith("site_agent_")) return "案场顾问";
+  return trimmed;
+}
 
 export const INVENTORY_CAT_DICT: Record<string, string> = {
   HARDWARE: "智能硬件设备",
@@ -78,14 +92,13 @@ export function formatCustomerSource(raw?: string): string {
 
 export function formatOwnerName(raw?: string, inPool?: boolean): string {
   if (inPool) return "公海共享 (待认领)";
-  if (!raw || raw.trim() === "" || raw.toLowerCase() === "admin") return "平台管理员";
-  if (raw.toLowerCase() === "user") return "业务专员";
-  return USER_DISPLAY_MAP[raw] || raw;
+  if (!raw || raw.trim() === "") return "平台管理员";
+  return resolveUserDisplayName(raw);
 }
 
 export function formatUserDisplayName(raw?: string, fallback = "经办人员"): string {
   if (!raw || raw.trim() === "") return fallback;
-  return USER_DISPLAY_MAP[raw] || raw;
+  return resolveUserDisplayName(raw);
 }
 
 export function formatInventoryCategory(raw?: string): string {

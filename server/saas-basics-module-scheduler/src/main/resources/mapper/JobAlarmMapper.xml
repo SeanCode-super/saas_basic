@@ -18,6 +18,7 @@
         FROM sched_job_alarm
         WHERE deleted = 0
         ORDER BY job_id ASC, id ASC
+        LIMIT 200
     </select>
 
     <select id="selectAlarmById" resultType="com.saasbasics.platform.modules.scheduler.dto.JobAlarmResponse">

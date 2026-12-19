@@ -46,6 +46,47 @@ import { useEChart } from "@/app/useEChart";
 
 export type AuditTabKey = "overview" | "trail" | "blacklist" | "risk" | "catalog";
 
+const AUDIT_OP_TYPE_LABEL: Record<string, string> = {
+  STATUS: "状态变更",
+  UPDATE: "修改",
+  CREATE: "新增",
+  DELETE: "删除",
+  NL2SQL_EXECUTE: "AI查数",
+  QUERY: "查询",
+  EXPORT: "导出",
+  IMPORT: "导入",
+  ASSIGN: "授权分配"
+};
+
+const AUDIT_BIZ_TYPE_LABEL: Record<string, string> = {
+  department: "部门",
+  position: "岗位",
+  employee: "员工",
+  nl2sql_query: "AI查数",
+  user: "用户",
+  role: "角色",
+  menu: "菜单",
+  tenant: "租户"
+};
+
+function localizeAuditOpType(op?: string | null): string {
+  if (!op) return "-";
+  return AUDIT_OP_TYPE_LABEL[op.trim().toUpperCase()] ?? op;
+}
+
+function localizeAuditBizType(bizType?: string | null): string {
+  if (!bizType) return "-";
+  const raw = bizType.trim();
+  const lower = raw.toLowerCase();
+  if (AUDIT_BIZ_TYPE_LABEL[lower]) return AUDIT_BIZ_TYPE_LABEL[lower];
+  for (const [prefix, label] of Object.entries(AUDIT_BIZ_TYPE_LABEL)) {
+    if (lower.startsWith(`${prefix}:`) || lower.startsWith(`${prefix}/`)) {
+      return `${label}${raw.slice(prefix.length)}`;
+    }
+  }
+  return raw;
+}
+
 export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKey }) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<AuditTabKey>(initialTab);
@@ -144,7 +185,7 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
       cell: ({ row }) => (
         <div className="flex items-center gap-1.5">
           <StatusBadge tone="primary">{row.original.bizModule}</StatusBadge>
-          <span className="font-medium text-fg">{row.original.operationType}</span>
+          <span className="font-medium text-fg">{localizeAuditOpType(row.original.operationType)}</span>
         </div>
       )
     },
@@ -154,7 +195,7 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
       header: "业务对象",
       cell: ({ row }) => (
         <span className="font-mono text-xs text-fg-secondary">
-          {row.original.bizType} #{row.original.bizId}
+          {localizeAuditBizType(row.original.bizType)} #{row.original.bizId}
         </span>
       )
     },
@@ -442,7 +483,7 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
           <div className="flex flex-col gap-3 text-xs">
             <div className="flex flex-wrap gap-2">
               <StatusBadge tone="primary">{diffQ.data.bizModule}</StatusBadge>
-              <StatusBadge tone="neutral">{diffQ.data.operationType}</StatusBadge>
+              <StatusBadge tone="neutral">{localizeAuditOpType(diffQ.data.operationType)}</StatusBadge>
               <span className="text-fg-muted">{diffQ.data.operatorName} · {formatDateTime(diffQ.data.occurredAt)}</span>
             </div>
             {(diffQ.data.changedFields ?? []).length > 0 ? (

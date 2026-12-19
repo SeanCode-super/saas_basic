@@ -22,7 +22,7 @@ import { fetchOrganizations, fetchOrgUnits } from "@saas-basics/core-sdk/api/org
 import { fetchDatasources, fetchWebhookSubscriptions } from "@saas-basics/core-sdk/api/integration";
 import { fetchKnowledgeBases } from "@saas-basics/core-sdk/api/ai";
 import { fetchServerMonitor } from "@saas-basics/core-sdk/api/server-monitor";
-import { fetchSchedulerAlarms, fetchSchedulerJobs, fetchSchedulerLogs } from "@saas-basics/core-sdk/api/scheduler";
+import { fetchSchedulerAlarms, fetchSchedulerJobs } from "@saas-basics/core-sdk/api/scheduler";
 import {
   fetchSequenceRules,
   fetchSystemConfigs,
@@ -267,7 +267,6 @@ function prefetchRouteData(cleanPath: string): Promise<void> {
   } else if (cleanPath === "/scheduler") {
     tasks.push(
       prefetchQuiet(["scheduler", "jobs"], fetchSchedulerJobs),
-      prefetchQuiet(["scheduler", "logs"], fetchSchedulerLogs),
       prefetchQuiet(["scheduler", "alarms"], fetchSchedulerAlarms)
     );
   } else if (cleanPath === "/monitor" || cleanPath === "/server-monitor") {
