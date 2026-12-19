@@ -44,23 +44,27 @@ export default function CrmCustomersPage() {
   return (
     <View className="ds-tab-page">
       <View className="ds-tab-top-zone">
-        <View className="ds-tab-hero">
-          <View className="ds-tab-hero-left">
-            <Text className="ds-tab-hero-title">客户外勤</Text>
-            <Text className="ds-tab-hero-sub">
-              {isPool === 0 ? `私海跟进 · 共 ${list.length} 位客户` : `公海待认领 · 共 ${list.length} 位客户`}
+        <View className="ds-list-bar">
+          <View className="ds-list-title-wrap">
+            <Text className="ds-list-title">客户外勤</Text>
+            <Text className="ds-list-badge is-green">
+              {isPool === 0 ? `私海 ${list.length}` : `公海 ${list.length}`}
             </Text>
           </View>
+          <Button className="ds-list-action-pill is-soft" onClick={() => nav.to("/pages/ai/index")}>
+            <AppIcon name="sparkles" size={13} color="#3370ff" />
+            <Text>AI 查客</Text>
+          </Button>
         </View>
 
-        <View className="ds-tab-top-search" style={{ paddingRight: "5px" }}>
-          <AppIcon name="search" size={16} color="#8f959e" />
+        <View className="ds-tab-top-search" style={{ paddingRight: "4px" }}>
+          <AppIcon name="search" size={15} color="#8f959e" />
           <Input
             style={{
               flex: 1,
               minWidth: 0,
-              height: "34px",
-              fontSize: "14px",
+              height: "32px",
+              fontSize: "13.5px",
               color: "#1f2329",
               backgroundColor: "transparent",
               border: "none"
@@ -74,10 +78,10 @@ export default function CrmCustomersPage() {
             style={{
               height: "28px",
               padding: "0 12px",
-              borderRadius: "8px",
+              borderRadius: "9999px",
               backgroundColor: "#3370ff",
               color: "#ffffff",
-              fontSize: "12.5px",
+              fontSize: "12px",
               fontWeight: 600,
               display: "inline-flex",
               alignItems: "center",

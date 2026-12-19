@@ -89,21 +89,7 @@ export default function WorkbenchPage() {
   const enabledFeaturesRef = useRef<string[] | undefined>(enabledFeatures);
   enabledFeaturesRef.current = enabledFeatures;
 
-  const greetingPrefix = useMemo(() => {
-    const h = new Date().getHours();
-    if (h < 6) return "夜深了";
-    if (h < 9) return "早上好";
-    if (h < 12) return "上午好";
-    if (h < 14) return "中午好";
-    if (h < 18) return "下午好";
-    return "晚上好";
-  }, []);
-
-  const currentDateStr = useMemo(() => {
-    const d = new Date();
-    const weeks = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-    return `${d.getMonth() + 1}月${d.getDate()}日 ${weeks[d.getDay()]}`;
-  }, []);
+  const avatarText = (userName || "用").slice(0, 1).toUpperCase();
 
   const hasFeature = useCallback((feature: string, list?: string[]) => {
     const flags = list ?? enabledFeaturesRef.current;
@@ -351,21 +337,26 @@ export default function WorkbenchPage() {
 
   return (
     <View className="mobile-workbench">
-      <View className="workbench-header">
-        <View className="header-left">
-          <View className="tenant-pill" onClick={() => navTo("/pages/profile/profile")}>
-            <Text className="tenant-dot" />
-            <Text className="tenant-name">{currentTenantName || "企业空间"}</Text>
+      <View className="ds-feishu-bar workbench-header">
+        <View className="ds-feishu-bar-left" onClick={() => navTo("/pages/profile/profile")}>
+          <View className="ds-feishu-avatar">
+            <Text>{avatarText}</Text>
+            <View className="ds-feishu-online-dot" />
           </View>
-          <Text className="greeting-text">
-            {greetingPrefix}，{userName || "工作台"}
-          </Text>
-          <Text className="greeting-sub">{currentDateStr}</Text>
+          <View className="ds-feishu-titles">
+            <Text className="ds-feishu-title">工作台</Text>
+            <Text className="ds-feishu-sub">{currentTenantName || "企业空间"}</Text>
+          </View>
         </View>
-        <View className="header-right" onClick={() => navTo("/pages/notify/index")}>
-          <View className="bell-btn">
-            <AppIcon name="bell" size={19} color="#1f2329" />
-            {unreadCount > 0 && <Text className="bell-badge">{unreadCount}</Text>}
+        <View className="ds-feishu-actions">
+          <View className="ds-feishu-icon-btn" onClick={() => navTo("/pages/contact/index")}>
+            <AppIcon name="search" size={16} color="#1f2329" />
+          </View>
+          <View className="ds-feishu-icon-btn" onClick={() => navTo("/pages/notify/index")}>
+            <AppIcon name="bell" size={16} color="#1f2329" />
+            {unreadCount > 0 ? (
+              <Text className="ds-feishu-badge">{unreadCount > 99 ? "99+" : unreadCount}</Text>
+            ) : null}
           </View>
         </View>
       </View>

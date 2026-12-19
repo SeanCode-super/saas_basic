@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { Text, View } from "@tarojs/components";
 import { useDidShow } from "@tarojs/taro";
 import { AppIcon } from "@/components/AppIcon";
+import { mobileApi } from "@/services/api";
 import { useAuthStore } from "@/stores/auth";
 import { nav, ui } from "@/platform/bridge";
 
@@ -24,10 +26,15 @@ function localizeUserType(userType?: string): string {
 
 export default function ProfilePage() {
   const { user, logout, refreshUser } = useAuthStore();
+  const [unreadCount, setUnreadCount] = useState(0);
 
   useDidShow(() => {
     if (useAuthStore.getState().token) {
       void refreshUser().catch(() => {});
+      void mobileApi
+        .unreadCount()
+        .then((res) => setUnreadCount(Number(res?.unreadCount ?? res?.count ?? 0)))
+        .catch(() => {});
     }
   });
 
@@ -78,11 +85,27 @@ export default function ProfilePage() {
 
   return (
     <View className="ds-tab-page">
-      <View className="ds-tab-top-zone">
-        <View className="ds-tab-hero">
-          <View className="ds-tab-hero-left">
-            <Text className="ds-tab-hero-title">个人中心</Text>
-            <Text className="ds-tab-hero-sub">{user?.tenantName || "平台管理中心"}</Text>
+      {/* 方案 1 · 飞书原生 56px 单行白底顶栏 */}
+      <View className="ds-feishu-bar">
+        <View className="ds-feishu-bar-left" onClick={() => nav.to("/pages/profile/edit")}>
+          <View className="ds-feishu-avatar">
+            <Text>{avatarText}</Text>
+            <View className="ds-feishu-online-dot" />
+          </View>
+          <View className="ds-feishu-titles">
+            <Text className="ds-feishu-title">我的</Text>
+            <Text className="ds-feishu-sub">{user?.tenantName || "平台管理中心"}</Text>
+          </View>
+        </View>
+        <View className="ds-feishu-actions">
+          <View className="ds-feishu-icon-btn" onClick={() => nav.to("/pages/notify/index")}>
+            <AppIcon name="bell" size={16} color="#1f2329" />
+            {unreadCount > 0 ? (
+              <Text className="ds-feishu-badge">{unreadCount > 99 ? "99+" : unreadCount}</Text>
+            ) : null}
+          </View>
+          <View className="ds-feishu-icon-btn" onClick={() => nav.to("/pages/profile/edit")}>
+            <AppIcon name="settings" size={16} color="#1f2329" />
           </View>
         </View>
       </View>
@@ -90,19 +113,21 @@ export default function ProfilePage() {
         <View
           className="m-card m-row"
           style={{ gap: "12px", padding: "16px" }}
+          onClick={() => nav.to("/pages/profile/edit")}
         >
           <View
             style={{
               width: "48px",
               height: "48px",
               borderRadius: "15px",
-              background: "#eef4ff",
-              color: "#3370ff",
+              background: "linear-gradient(135deg, #3370ff 0%, #5c8dff 100%)",
+              color: "#ffffff",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               fontSize: "19px",
               fontWeight: 700,
+              boxShadow: "0 4px 12px rgba(51, 112, 255, 0.24)",
               flexShrink: 0
             }}
           >

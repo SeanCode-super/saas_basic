@@ -61,16 +61,16 @@ export default function WorkflowListPage() {
   return (
     <View className="ds-tab-page">
       <View className="ds-tab-top-zone">
-        <View className="ds-tab-hero">
-          <View className="ds-tab-hero-left">
-            <Text className="ds-tab-hero-title">审批中心</Text>
-            <Text className="ds-tab-hero-sub">
-              {tab === "pending" ? `当前 ${items.length} 项待我审批` : tab === "completed" ? `已办理 ${items.length} 项` : `我发起 ${items.length} 项`}
+        <View className="ds-list-bar">
+          <View className="ds-list-title-wrap">
+            <Text className="ds-list-title">待办审批</Text>
+            <Text className="ds-list-badge is-blue">
+              {tab === "pending" ? `${items.length} 待办` : tab === "completed" ? `${items.length} 已办` : `${items.length} 发起`}
             </Text>
           </View>
-          <Button className="ds-tab-hero-btn is-primary" onClick={() => nav.to("/pages/workflow/apply")}>
-            <AppIcon name="plus" size={14} color="#ffffff" />
-            <Text>发起申请</Text>
+          <Button className="ds-list-action-pill is-primary" onClick={() => nav.to("/pages/workflow/apply")}>
+            <AppIcon name="plus" size={13} color="#ffffff" />
+            <Text>发起审批</Text>
           </Button>
         </View>
 
