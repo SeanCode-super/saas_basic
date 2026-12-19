@@ -48,7 +48,6 @@ export default function ProfilePage() {
   const links = [
     {
       label: "编辑个人资料",
-      desc: "修改昵称、手机号与联系邮箱",
       url: "/pages/profile/edit",
       icon: "edit",
       color: "#3370ff",
@@ -56,7 +55,6 @@ export default function ProfilePage() {
     },
     {
       label: "修改登录密码",
-      desc: "定期轮换账号安全密码",
       url: "/pages/profile/password",
       icon: "lock",
       color: "#5b5ce6",
@@ -64,7 +62,6 @@ export default function ProfilePage() {
     },
     {
       label: "在线登录设备",
-      desc: "查看并管理多端在线会话",
       url: "/pages/profile/sessions",
       icon: "shield-check",
       color: "#00a85d",
@@ -72,7 +69,6 @@ export default function ProfilePage() {
     },
     {
       label: "消息通知中心",
-      desc: "查看待办提醒与系统公告",
       url: "/pages/notify/index",
       icon: "bell",
       color: "#e67700",
@@ -181,7 +177,7 @@ export default function ProfilePage() {
               key={l.url}
               className="m-row"
               style={{
-                padding: "13px 16px",
+                padding: "14px 16px",
                 gap: "12px",
                 borderBottom: idx === links.length - 1 ? "none" : "0.5px solid rgba(60, 60, 67, 0.09)"
               }}
@@ -189,9 +185,9 @@ export default function ProfilePage() {
             >
               <View
                 style={{
-                  width: "34px",
-                  height: "34px",
-                  borderRadius: "10px",
+                  width: "32px",
+                  height: "32px",
+                  borderRadius: "9px",
                   backgroundColor: l.bg,
                   display: "flex",
                   alignItems: "center",
@@ -199,12 +195,11 @@ export default function ProfilePage() {
                   flexShrink: 0
                 }}
               >
-                <AppIcon name={l.icon} size={17} color={l.color} />
+                <AppIcon name={l.icon} size={16} color={l.color} />
               </View>
-              <View className="m-col" style={{ gap: "2px", flex: 1, minWidth: 0 }}>
-                <Text style={{ fontSize: "15px", fontWeight: 500, color: "#1f2329" }}>{l.label}</Text>
-                <Text style={{ fontSize: "12px", color: "#8f959e" }}>{l.desc}</Text>
-              </View>
+              <Text style={{ fontSize: "15px", fontWeight: 500, color: "#1f2329", flex: 1, minWidth: 0 }}>
+                {l.label}
+              </Text>
               <AppIcon name="chevron-right" size={16} color="#c7c7cc" />
             </View>
           ))}
