@@ -21,6 +21,7 @@ import ReMobileModel from "@/components/real-estate/ReMobileModel";
 import ReMobileModelEditor from "@/components/real-estate/ReMobileModelEditor";
 import ReMobileNav from "@/components/real-estate/ReMobileNav";
 import ReMobileProjectDossier from "@/components/real-estate/ReMobileProjectDossier";
+import { ReMobileProjectNearby } from "@/components/real-estate/ReMobileProjectNearby";
 import ReMobileQuoteSheet from "@/components/real-estate/ReMobileQuoteSheet";
 import ReProjectLedgerEntry from "@/components/real-estate/ReProjectLedgerEntry";
 import {
@@ -79,6 +80,7 @@ import {
   type Sandtable,
   type UnitEffectiveInfo
 } from "../../../../shared/real-estate/project";
+import type { ProjectDirectoryItem } from "../../../../shared/real-estate/project-directory";
 import "./projects.scss";
 
 const OSM_CREDIT = "https://www.openstreetmap.org/copyright";
@@ -212,7 +214,7 @@ export default function RealEstateProjectsPage() {
   const [mapEntry, setMapEntry] = useState(initMapEntry);
   const [mapVisible, setMapVisible] = useState(false);
   const [fromCityMap, setFromCityMap] = useState(initP?.fromMap === "1");
-  const [mapContext, setMapContext] = useState<MapReturnState>(() => readMapReturn(initP, false));
+  const [mapContext, setMapContext] = useState<MapReturnState>(() => readMapReturn(initP, true));
   const [routeIntent, setRouteIntent] = useState(String(initP?.intent || ""));
   const [selectedProjectId, setSelectedProjectId] = useState<number | undefined>(undefined);
   const [units, setUnits] = useState<any[]>([]);
@@ -267,7 +269,7 @@ export default function RealEstateProjectsPage() {
   const [savingProject, setSavingProject] = useState(false);
 
   const [onlySale, setOnlySale] = useState(initLeaf === "inventory" && initP?.saleable === "1");
-  const [building, setBuilding] = useState(initLeaf === "inventory" ? mapRouteText(initP?.building, false) : "");
+  const [building, setBuilding] = useState(initLeaf === "inventory" ? mapRouteText(initP?.building, true) : "");
   const [routeProject, setRouteProject] = useState<number | undefined>(initRouteProject);
   const [linkedRoom, setLinkedRoom] = useState<number | undefined>(initLinkedRoom);
   const [linkedRoomIssue, setLinkedRoomIssue] = useState("");
@@ -346,6 +348,26 @@ export default function RealEstateProjectsPage() {
     () => projects.find((p) => p.id === selectedProjectId),
     [projects, selectedProjectId]
   );
+  const nearbyProject = useMemo<ProjectDirectoryItem | undefined>(() => {
+    if (!activeProject) return undefined;
+    const raw = mapPoint(activeProject.longitude, activeProject.latitude);
+    const coordSystem = activeProject.coordSystem || "GCJ02";
+    return {
+      ...activeProject,
+      projectId: activeProject.projectId ?? activeProject.id,
+      wgs84Lng: activeProject.wgs84Lng ?? (coordSystem === "WGS84" || coordSystem === "CGCS2000" ? raw?.lng : undefined),
+      wgs84Lat: activeProject.wgs84Lat ?? (coordSystem === "WGS84" || coordSystem === "CGCS2000" ? raw?.lat : undefined),
+      gcj02Lng: activeProject.gcj02Lng ?? (coordSystem === "GCJ02" ? raw?.lng : undefined),
+      gcj02Lat: activeProject.gcj02Lat ?? (coordSystem === "GCJ02" ? raw?.lat : undefined),
+      bd09Lng: activeProject.bd09Lng ?? (coordSystem === "BD09" ? raw?.lng : undefined),
+      bd09Lat: activeProject.bd09Lat ?? (coordSystem === "BD09" ? raw?.lat : undefined),
+      hasModel: !!activeProject.sandtable,
+      availableUnitCount: activeProject.inventory?.availableUnits ?? 0,
+      totalUnitCount: activeProject.inventory?.totalUnits ?? 0,
+      minTotalPrice: activeProject.inventory?.minPrice,
+      maxTotalPrice: activeProject.inventory?.maxPrice
+    };
+  }, [activeProject]);
   const availableRooms = useMemo(
     () => units.filter((u) => saleableRoom(u, activeProject)),
     [units, activeProject]
@@ -636,7 +658,7 @@ export default function RealEstateProjectsPage() {
     const nextLegacy = params?.page === "map";
     const nextArchive = params?.view === "archive";
     const nextMapEntry = isCityMapEntry(params);
-    const nextCtx = readMapReturn(params, false);
+    const nextCtx = readMapReturn(params, true);
     const nextFromMap = params?.fromMap === "1";
     const nextIntent = String(params?.intent || "");
     const nextLeaf = nextMapEntry ? "list" : String(params?.page || "list");
@@ -669,7 +691,7 @@ export default function RealEstateProjectsPage() {
         setLinkedRoom(lr);
       }
       setOnlySale(params?.saleable === "1");
-      setBuilding(mapRouteText(params?.building, false));
+      setBuilding(mapRouteText(params?.building, true));
     }
   });
 
@@ -743,11 +765,11 @@ export default function RealEstateProjectsPage() {
   };
 
   const openFromCityMap = (leaf: string, id: number, state: MapReturnState) => {
-    const targetLeaf = leaf === "nearby" ? "list" : leaf;
+    const targetLeaf = ["list", "inventory", "materials", "nearby"].includes(leaf) ? leaf : "list";
     let url = mobileWorkUrl("projects", targetLeaf, id) + "&fromMap=1&" + mapReturnQuery(state);
     if (targetLeaf === "inventory" && state.preview) {
       if (state.preview.roomId) url += "&unitId=" + state.preview.roomId;
-      if (state.preview.building) url += "&building=" + encodeURIComponent(state.preview.building);
+      if (state.preview.building) url += "&building=" + encodeURIComponent(mapRouteText(state.preview.building, true));
       if (state.preview.saleableOnly) url += "&saleable=1";
     }
     openMapSubpage(url);
@@ -761,38 +783,43 @@ export default function RealEstateProjectsPage() {
     openMapSubpage(mobileWorkUrl("projects", "list") + "&intent=create&fromMap=1&" + mapReturnQuery(state));
   };
 
+  const readPageRouteParams = (page: any): Record<string, unknown> => {
+    if (page?.options && Object.keys(page.options).length > 0) return page.options;
+    if (page?.$taroParams && Object.keys(page.$taroParams).length > 0) return page.$taroParams;
+    if (page?.$page?.options && Object.keys(page.$page.options).length > 0) return page.$page.options;
+    const taroPath = String(page?.$taroPath || page?.path || "");
+    const qIdx = taroPath.indexOf("?");
+    if (qIdx >= 0) {
+      const out: Record<string, string> = {};
+      for (const pair of taroPath.slice(qIdx + 1).split("&")) {
+        const [k, v = ""] = pair.split("=");
+        if (k) out[k] = v;
+      }
+      return out;
+    }
+    return {};
+  };
+
   const backToCityMap = (state = mapContext) => {
     const pages = Taro.getCurrentPages();
     const previous = pages[pages.length - 2] as any;
-    if (previous?.route === "pages/real-estate/projects" && isCityMapEntry(previous.options || previous.$page?.options)) {
-      void Taro.navigateBack();
+    const prevRoute = String(previous?.route || previous?.path || previous?.$taroPath || "")
+      .split("?")[0]
+      .replace(/^\/+/, "");
+    if (prevRoute === "pages/real-estate/projects" && isCityMapEntry(readPageRouteParams(previous))) {
+      void Taro.navigateBack().catch(() => {
+        void Taro.redirectTo({ url: mobileWorkUrl("projects", "list") + "&" + mapReturnQuery(state) });
+      });
       return;
     }
     void Taro.redirectTo({ url: mobileWorkUrl("projects", "list") + "&" + mapReturnQuery(state) });
   };
 
   const openMode = (leaf: string) => {
-    if (leaf === "nearby") {
-      const state: MapReturnState = {
-        ...mapContext,
-        city: activeProject?.city || mapContext.city,
-        focusId: selectedProjectId,
-        view: undefined,
-        listOpen: true,
-        preview: { tab: "nearby", building: "", roomKeyword: "", saleableOnly: true }
-      };
-      void Taro.navigateTo({ url: mobileWorkUrl("projects", "list") + "&" + mapReturnQuery(state) });
-      return;
-    }
-    if (fromCityMap && routeProject) {
-      if (leaf !== projectLeaf) {
-        void Taro.redirectTo({
-          url: mobileWorkUrl("projects", leaf, routeProject) + "&fromMap=1&" + mapReturnQuery(mapContext)
-        });
-      }
-    } else {
-      projectLeafRef.current = leaf;
-      setProjectLeaf(leaf);
+    projectLeafRef.current = leaf;
+    setProjectLeaf(leaf);
+    if (leaf === "inventory" && selectedProjectIdRef.current && units.length === 0) {
+      void selectProject(selectedProjectIdRef.current);
     }
   };
 
@@ -1111,21 +1138,13 @@ export default function RealEstateProjectsPage() {
   };
 
   const showBuildingRooms = (code: string) => {
-    if (fromCityMap && routeProject) {
-      void Taro.redirectTo({
-        url:
-          mobileWorkUrl("projects", "inventory", routeProject) +
-          "&fromMap=1&saleable=1&building=" +
-          encodeURIComponent(code) +
-          "&" +
-          mapReturnQuery(mapContext)
-      });
-      return;
-    }
     projectLeafRef.current = "inventory";
     setProjectLeaf("inventory");
     setBuilding(code);
     setOnlySale(true);
+    if (selectedProjectIdRef.current && units.length === 0) {
+      void selectProject(selectedProjectIdRef.current);
+    }
   };
 
   const openAllProjectRooms = () => {
@@ -1810,6 +1829,15 @@ export default function RealEstateProjectsPage() {
                       本项目尚未发布 3D 沙盘
                     </Text>
                   ) : null}
+                  {nearbyProject && projectLeaf === "nearby" && (
+                    <View style={{ marginTop: "10px" }}>
+                      <ReMobileProjectNearby
+                        key={`nearby-${nearbyProject.projectId}`}
+                        project={nearbyProject}
+                        panorama={activeProject.panoramaUrl}
+                      />
+                    </View>
+                  )}
                   {building && (
                     <Button
                       className="proj-filter-chip"
@@ -1889,7 +1917,7 @@ export default function RealEstateProjectsPage() {
                 </View>
               )}
 
-              {activeProject && !matchMode && projectLeaf !== "materials" && !snapshotOnly && (
+              {activeProject && !matchMode && projectLeaf !== "materials" && projectLeaf !== "nearby" && !snapshotOnly && (
                 <ReMobileFloorPlans
                   projectId={activeProject.id}
                   projectName={activeProject.projectName}
@@ -1901,7 +1929,7 @@ export default function RealEstateProjectsPage() {
                 />
               )}
 
-              {!matchMode && projectLeaf !== "materials" && !(detailView && projectLeaf === "list") && (
+              {!matchMode && projectLeaf !== "materials" && projectLeaf !== "nearby" && !(detailView && projectLeaf === "list") && (
                 <View className="unit-list">
                   {fromCityMap && projectLeaf === "inventory" && projectListReady && !units.length && (
                     <Text className="unit-meta">本项目尚未登记房号。</Text>

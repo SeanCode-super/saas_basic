@@ -37,9 +37,18 @@ export const nav = {
     void Taro.reLaunch({ url });
   },
   back(): void {
-    void Taro.navigateBack().catch(() => {
+    try {
+      const pages = Taro.getCurrentPages();
+      if (!pages || pages.length <= 1) {
+        void Taro.switchTab({ url: "/pages/index/index" });
+        return;
+      }
+      void Taro.navigateBack().catch(() => {
+        void Taro.switchTab({ url: "/pages/index/index" });
+      });
+    } catch {
       void Taro.switchTab({ url: "/pages/index/index" });
-    });
+    }
   }
 };
 

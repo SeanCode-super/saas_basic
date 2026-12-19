@@ -563,9 +563,27 @@ export function ReCityProjectMap({
     }
   };
 
+  const handleExitMap = useCallback(() => {
+    const pages = Taro.getCurrentPages();
+    for (let i = pages.length - 2; i >= 0; i--) {
+      const p = pages[i] as any;
+      const route = String(p?.route || p?.path || p?.$taroPath || "")
+        .split("?")[0]
+        .replace(/^\/+/, "");
+      if (route && route !== "pages/real-estate/projects") {
+        const delta = pages.length - 1 - i;
+        void Taro.navigateBack({ delta }).catch(() => {
+          void Taro.switchTab({ url: "/pages/index/index" });
+        });
+        return;
+      }
+    }
+    void Taro.switchTab({ url: "/pages/index/index" });
+  }, []);
+
   return (
     <View className={`project-atlas${visible ? " atlas-visible" : ""}`}>
-      <ReMobileNav active="projects" title="在售项目" />
+      <ReMobileNav active="projects" title="在售项目" onReturn={handleExitMap} />
 
       <View className="atlas-map-card">
         <View className="atlas-search">

@@ -309,32 +309,46 @@
   box-sizing: border-box;
 }
 
+.re-sheet-mask,
 .estate-page .re-sheet-mask {
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.45);
   display: flex;
-  z-index: 1100;
-  align-items: flex-end;
-  justify-content: center;
+  flex-direction: column;
+  z-index: 1150;
+  align-items: center;
+  justify-content: flex-end;
+  box-sizing: border-box;
 }
 
+.re-sheet,
+.re-sheet-body,
+.estate-page .re-sheet,
 .estate-page .re-sheet-body {
+  position: relative;
+  z-index: 1151;
   box-sizing: border-box;
   width: 100%;
   max-width: 430px;
-  max-height: 86vh;
-  max-height: 86dvh;
+  max-height: 85vh;
+  max-height: 85dvh;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+  -webkit-overflow-scrolling: touch;
+  padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
   border-radius: 20px 20px 0 0;
-  background: var(--ios-glass-bg-elevated);
+  background: var(--ios-glass-bg-elevated, #ffffff);
+  box-shadow: var(--ds-shadow-float, 0 12px 36px rgba(15, 23, 42, 0.14));
 }
 
+.re-sheet-body .re-input,
+.re-sheet-body .re-textarea,
 .estate-page .re-sheet-body .re-input,
 .estate-page .re-sheet-body .re-textarea {
   width: 100%;
+  box-sizing: border-box;
 }
 
 .estate-page .re-date-pills {

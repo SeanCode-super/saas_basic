@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useParams, useSearchParams } from "react-router-dom";
 import { create } from "zustand";
 import { toast } from "sonner";
+import { getAuthBridge } from "@saas-basics/core-sdk";
 import type { AuthCurrentUser } from "@saas-basics/core-sdk/api/auth";
 import { isSuperAdminSubject, subjectHasPermission } from "@saas-basics/shared-domain";
 import { estateDomains, getEstatePage } from "../../navigation";
@@ -162,6 +163,7 @@ export function useReWorkPage() {
 }
 
 export async function dispatchReBadgesUpdate(): Promise<ReMenuBadgesResponse | null> {
+  if (!getAuthBridge().getAccessToken()) return null;
   try {
     const res = await getReMenuBadges();
     window.dispatchEvent(new CustomEvent("re-badges-updated", { detail: res?.badges || {} }));

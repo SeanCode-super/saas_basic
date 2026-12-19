@@ -26,17 +26,23 @@ export function freshProjectPreview(): MapProjectPreview {
   return { tab: "list", building: "", roomKeyword: "", saleableOnly: true };
 }
 
-export function mapRouteText(value: unknown, encoded = false): string {
-  const text = value == null ? "" : String(value);
-  if (!encoded) return text;
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
+export function mapRouteText(value: unknown, _encoded = true): string {
+  let text = value == null ? "" : String(value);
+  if (!text) return "";
+  for (let i = 0; i < 3; i++) {
+    if (!/%[0-9A-Fa-f]{2}/.test(text)) break;
+    try {
+      const decoded = decodeURIComponent(text);
+      if (decoded === text) break;
+      text = decoded;
+    } catch {
+      break;
+    }
   }
+  return text;
 }
 
-export function readMapReturn(params?: Record<string, unknown>, encoded = false): MapReturnState {
+export function readMapReturn(params?: Record<string, unknown>, encoded = true): MapReturnState {
   const city = mapRouteText(params?.mapCity ?? params?.city, encoded).trim().slice(0, 64) || DEFAULT_PROJECT_CITY;
   const legacyMap = params?.page === "map";
   const focus = Number(params?.mapFocus ?? params?.pin ?? (legacyMap ? params?.recordId : undefined));
@@ -67,17 +73,21 @@ export function readMapReturn(params?: Record<string, unknown>, encoded = false)
 }
 
 export function mapReturnQuery(state: MapReturnState): string {
+  const cleanCity = mapRouteText(state.city, true).trim() || DEFAULT_PROJECT_CITY;
+  const cleanKeyword = mapRouteText(state.keyword, true).trim();
   const values: Record<string, string | number> = {
-    mapCity: state.city,
+    mapCity: cleanCity,
     mapPanel: state.listOpen ? "open" : "closed"
   };
-  if (state.keyword) values.mapSearch = state.keyword;
+  if (cleanKeyword) values.mapSearch = cleanKeyword;
   if (state.focusId) values.mapFocus = state.focusId;
   if (state.preview) {
     const p = state.preview;
+    const cleanBuilding = mapRouteText(p.building, true).trim();
+    const cleanRoomKeyword = mapRouteText(p.roomKeyword, true).trim();
     values.mapTab = p.tab;
-    if (p.building) values.mapBuilding = p.building;
-    if (p.roomKeyword) values.mapRoomSearch = p.roomKeyword;
+    if (cleanBuilding) values.mapBuilding = cleanBuilding;
+    if (cleanRoomKeyword) values.mapRoomSearch = cleanRoomKeyword;
     if (!p.saleableOnly) values.mapSales = "all";
     if (p.roomId) values.mapRoom = p.roomId;
     if (p.poiId) values.mapPoi = p.poiId;

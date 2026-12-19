@@ -5,7 +5,13 @@ import { AppIcon } from "@/components/AppIcon";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi, type MobileFollowUp } from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
-import { formatMobileTime, localizeFollowType, safeDecodeURIComponent } from "@/utils/mobileFormat";
+import {
+  formatMobileTime,
+  localizeFollowContent,
+  localizeFollowType,
+  safeDecodeURIComponent
+} from "@/utils/mobileFormat";
+import { formatUserDisplayName } from "@/utils/dict";
 import { hasMobilePermission, useMobileUser } from "@/utils/permissions";
 
 const DEFAULT_PHRASES = [
@@ -200,7 +206,7 @@ export default function CrmFollowUpPage() {
                     <View className="m-card" style={{ padding: 0, overflow: "hidden" }}>
                       {records.map((r, idx) => (
                         <View
-                          key={r.id}
+                          key={`fu-${r.id}-${idx}`}
                           className="m-col"
                           style={{
                             gap: "7px",
@@ -231,7 +237,7 @@ export default function CrmFollowUpPage() {
                                 fontVariantNumeric: "tabular-nums"
                               }}
                             >
-                              {r.contactUserName || "-"} · {formatMobileTime(r.createdAt)}
+                              {formatUserDisplayName(r.contactUserName, "系统")} · {formatMobileTime(r.createdAt)}
                             </Text>
                           </View>
                           <Text
@@ -242,7 +248,7 @@ export default function CrmFollowUpPage() {
                               wordBreak: "break-word"
                             }}
                           >
-                            {r.content}
+                            {localizeFollowContent(r.content)}
                           </Text>
                         </View>
                       ))}

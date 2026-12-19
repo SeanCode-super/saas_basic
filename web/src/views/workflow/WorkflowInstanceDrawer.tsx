@@ -45,7 +45,14 @@ import {
   cn
 } from "@saas-basics/ui";
 import { useAuthStore } from "@/stores/auth";
-import { getActionMeta, getCategoryMeta, getStatusMeta, parseFormSchema } from "./workflowGraph";
+import {
+  getActionMeta,
+  getCategoryMeta,
+  getStatusMeta,
+  localizeWorkflowCode,
+  localizeWorkflowNodeName,
+  parseFormSchema
+} from "./workflowGraph";
 
 export interface WorkflowInstanceDrawerProps {
   open: boolean;
@@ -208,21 +215,49 @@ export function WorkflowInstanceDrawer({
 
   const parsedFormEntries = useMemo<Array<{ code: string; label: string; value: string }>>(() => {
     if (!detail?.formDataJson) return [];
+    const fallbackFieldLabels: Record<string, string> = {
+      type: "申请类型",
+      category: "申请分类",
+      priority: "紧急程度",
+      urgency: "紧急程度",
+      reason: "申请事由",
+      remark: "备注说明",
+      amount: "申请金额",
+      days: "天数",
+      startDate: "开始日期",
+      endDate: "结束日期",
+      title: "标题",
+      description: "详细说明",
+      department: "申请部门"
+    };
+    const fallbackValueLabels: Record<string, string> = {
+      EXPENSE: "费用报销",
+      REIMBURSE: "费用报销",
+      LEAVE: "请假申请",
+      GENERAL: "通用审批",
+      PURCHASE: "采购申请",
+      URGENT: "加急",
+      HIGH: "高",
+      MEDIUM: "中",
+      NORMAL: "普通",
+      LOW: "低"
+    };
     try {
       const parsed: unknown = JSON.parse(detail.formDataJson);
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [];
       const schema = parseFormSchema(detail.definition?.formSchemaJson);
       return Object.entries(parsed as Record<string, unknown>).map(([key, val]) => {
         const matched = schema.find((f) => f.fieldCode === key);
-        const value =
+        const rawValue =
           val === null || val === undefined || val === ""
             ? "-"
             : typeof val === "object"
               ? JSON.stringify(val)
               : String(val);
+        const value = fallbackValueLabels[rawValue.trim().toUpperCase()] || rawValue;
         return {
           code: key,
-          label: matched?.fieldName || key,
+          label: matched?.fieldName || fallbackFieldLabels[key] || key,
           value
         };
       });
@@ -273,7 +308,7 @@ export function WorkflowInstanceDrawer({
 
       steps.push({
         key: stepKey,
-        name: task.nodeName,
+        name: localizeWorkflowNodeName(task.nodeName),
         assignee: task.assigneeName,
         status,
         stateText,
@@ -285,7 +320,7 @@ export function WorkflowInstanceDrawer({
     if (steps.length === 1 && inst.currentNodeName) {
       steps.push({
         key: "current",
-        name: inst.currentNodeName,
+        name: localizeWorkflowNodeName(inst.currentNodeName),
         assignee: "系统路由",
         status: inst.status === "RUNNING" ? "RUNNING" : "COMPLETED",
         stateText: inst.status === "RUNNING" ? "审批中" : "已流转"
@@ -498,7 +533,7 @@ export function WorkflowInstanceDrawer({
         }
         subtitle={
           detail
-            ? `${detail.instance.instanceNo} · ${detail.instance.processName} · 发起人：${detail.instance.initiatorName}`
+            ? `${detail.instance.instanceNo} · ${localizeWorkflowCode(detail.instance.processName)} · 发起人：${detail.instance.initiatorName}`
             : undefined
         }
       >
@@ -568,7 +603,11 @@ export function WorkflowInstanceDrawer({
                 <div>
                   <div className="text-fg-muted">当前办理环节</div>
                   <div className="mt-0.5 font-medium text-fg">
-                    {detail.instance.currentNodeName || (detail.instance.status === "APPROVED" ? "已办结" : "-")}
+                    {detail.instance.currentNodeName
+                      ? localizeWorkflowNodeName(detail.instance.currentNodeName)
+                      : detail.instance.status === "APPROVED"
+                        ? "已办结"
+                        : "-"}
                   </div>
                 </div>
                 <div>
@@ -927,7 +966,9 @@ export function WorkflowInstanceDrawer({
                               <StatusBadge tone={actionMeta.tone}>
                                 {log.actionLabel || actionMeta.label}
                               </StatusBadge>
-                              <span className="text-[13px] font-medium text-fg">{log.nodeName}</span>
+                              <span className="text-[13px] font-medium text-fg">
+                                {localizeWorkflowNodeName(log.nodeName)}
+                              </span>
                               <span className="text-xs text-fg-muted">经办人：{log.operatorName}</span>
                             </div>
                             {log.comment && (
@@ -965,10 +1006,10 @@ export function WorkflowInstanceDrawer({
                             {item.completed ? "已完成" : "执行中"}
                           </StatusBadge>
                           <span className="font-medium text-fg">
-                            {item.activityName || item.activityId}
+                            {localizeWorkflowNodeName(item.activityName || item.activityId)}
                           </span>
-                          <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-[10.5px] text-fg-muted">
-                            {item.activityType}
+                          <span className="rounded bg-surface px-1.5 py-0.5 text-[10.5px] text-fg-muted">
+                            {localizeWorkflowNodeName(item.activityType)}
                           </span>
                           {item.assignee && (
                             <span className="text-fg-muted">办理人：{item.assignee}</span>

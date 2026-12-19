@@ -921,7 +921,8 @@ export function apiCreateReFollowUp(payload: {
 }
 
 export interface ReMobileTimelineEvent {
-  id: string;
+  id?: string;
+  eventId?: string;
   eventType: "CREATE" | "DISPATCH" | "REASSIGN" | "VISIT" | "FOLLOWUP" | "ORDER" | string;
   statusCode: string;
   statusLabel: string;

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
@@ -67,6 +67,7 @@ import {
 
 export interface TenantLedgerSectionProps {
   isOnboarding?: boolean;
+  isAppsRoute?: boolean;
   initialOpenCreate?: boolean;
   initialAppsTenantId?: number;
   onClearCreateIntent?: () => void;
@@ -102,6 +103,7 @@ function buildEmptyTenantForm(defaultPackageId?: number): TenantFormState {
 
 export function TenantLedgerSection({
   isOnboarding = false,
+  isAppsRoute = false,
   initialOpenCreate = false,
   initialAppsTenantId,
   onClearCreateIntent
@@ -161,13 +163,24 @@ export function TenantLedgerSection({
   const tenants = useMemo(() => tenantsQuery.data ?? [], [tenantsQuery.data]);
   const packages = useMemo(() => packagesQuery.data ?? [], [packagesQuery.data]);
 
+  useEffect(() => {
+    if (isAppsRoute || initialAppsTenantId) {
+      setDismissedInitialAppDrawer(false);
+    }
+  }, [isAppsRoute, initialAppsTenantId]);
+
   const effectiveAppAuthTenant = useMemo(() => {
     if (appAuthTenant) return appAuthTenant;
-    if (initialAppsTenantId && !dismissedInitialAppDrawer) {
-      return tenants.find((t) => t.id === initialAppsTenantId) ?? null;
+    if (!dismissedInitialAppDrawer) {
+      if (initialAppsTenantId) {
+        return tenants.find((t) => t.id === initialAppsTenantId) ?? tenants[0] ?? null;
+      }
+      if (isAppsRoute) {
+        return tenants[0] ?? null;
+      }
     }
     return null;
-  }, [appAuthTenant, initialAppsTenantId, dismissedInitialAppDrawer, tenants]);
+  }, [appAuthTenant, dismissedInitialAppDrawer, initialAppsTenantId, isAppsRoute, tenants]);
 
   const packageSelectOptions = useMemo(
     () =>
@@ -575,6 +588,34 @@ export function TenantLedgerSection({
 
   return (
     <div className="flex flex-col gap-4">
+      {isAppsRoute && (
+        <InlineAlert tone="info" title="租户应用授权工作台">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <span>
+              点击下方任意租户行的「应用」按钮即可管理其应用商店模块授权与套餐基线，或立即打开默认租户的应用授权抽屉。
+            </span>
+            {tenants.length > 0 && (
+              <Button
+                variant="primary"
+                size="xs"
+                onClick={() => {
+                  const target =
+                    (initialAppsTenantId ? tenants.find((t) => t.id === initialAppsTenantId) : undefined) ??
+                    tenants[0];
+                  if (target) {
+                    setDismissedInitialAppDrawer(false);
+                    setAppAuthTenant(target);
+                  }
+                }}
+              >
+                <Blocks className="h-3.5 w-3.5" />
+                打开应用授权
+              </Button>
+            )}
+          </div>
+        </InlineAlert>
+      )}
+
       {isOnboarding && (
         <InlineAlert tone="info" title="租户开通交付工作台">
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">

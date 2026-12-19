@@ -34,8 +34,71 @@ import {
   Textarea
 } from "@saas-basics/ui";
 import { useAuthStore } from "@/stores/auth";
+import { useAuthImageUrl } from "@/hooks/useAuthImageUrl";
 
 type ProfileTab = "basic" | "org" | "security" | "logs";
+
+function localizeProfileTenant(tenantName?: string | null, tenantCode?: string | null): string {
+  const name = (tenantName || "").trim();
+  const code = (tenantCode || "").trim();
+  if (name && name.toUpperCase() !== "PLATFORM") return name;
+  if (!code || code.toUpperCase() === "PLATFORM") return "平台空间";
+  return code;
+}
+
+function localizeProfileUserType(userType?: string | null): string {
+  const key = (userType || "").trim().toUpperCase();
+  switch (key) {
+    case "PLATFORM":
+      return "平台账号";
+    case "SUPER_ADMIN":
+      return "超级管理员";
+    case "TENANT_ADMIN":
+      return "企业管理员";
+    case "TENANT_USER":
+      return "企业成员";
+    case "TENANT":
+      return "租户账号";
+    case "EMPLOYEE":
+    case "STAFF":
+      return "员工账号";
+    case "SYSTEM":
+      return "系统管理";
+    case "MOBILE":
+    case "APP":
+      return "移动端会话";
+    case "WEB":
+    case "":
+      return "Web 网页端";
+    default:
+      return userType || "Web 网页端";
+  }
+}
+
+function localizeProfileScopeType(scopeType?: string | null): string {
+  switch ((scopeType || "").trim().toUpperCase()) {
+    case "ALL":
+    case "ALL_ACCESS":
+      return "全部数据";
+    case "DEPT_AND_CHILDREN":
+    case "DEPARTMENT_AND_CHILDREN":
+      return "本部门及下级";
+    case "DEPT_ONLY":
+    case "DEPARTMENT":
+      return "仅本部门";
+    case "ORG_AND_CHILDREN":
+      return "本公司及分支";
+    case "SELF_AND_SUBORDINATES":
+      return "本人及下级";
+    case "SELF":
+    case "SELF_ONLY":
+      return "仅本人";
+    case "CUSTOM":
+      return "自定义范围";
+    default:
+      return scopeType || "默认范围";
+  }
+}
 
 export default function ProfileView() {
   const qc = useQueryClient();
@@ -88,6 +151,12 @@ export default function ProfileView() {
   });
 
   const profile = profileQuery.data;
+  const resolvedAvatarUrl = useAuthImageUrl(profile?.avatarUrl);
+  const [avatarBroken, setAvatarBroken] = useState(false);
+
+  useEffect(() => {
+    setAvatarBroken(false);
+  }, [resolvedAvatarUrl]);
 
   const [basic, setBasic] = useState({
     nickname: "",
@@ -223,8 +292,13 @@ export default function ProfileView() {
         <SurfaceCard className="lg:col-span-4 flex flex-col gap-4 h-fit">
           <div className="flex items-center gap-3.5">
             <label className="group relative flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-2xl bg-brand-soft text-xl font-bold text-brand-text">
-              {profile?.avatarUrl ? (
-                <img src={profile.avatarUrl} alt={profile.nickname || "avatar"} className="h-full w-full object-cover" />
+              {resolvedAvatarUrl && !avatarBroken ? (
+                <img
+                  src={resolvedAvatarUrl}
+                  alt={profile?.nickname || "avatar"}
+                  className="h-full w-full object-cover"
+                  onError={() => setAvatarBroken(true)}
+                />
               ) : (
                 (profile?.nickname || profile?.username || "U").slice(0, 1).toUpperCase()
               )}
@@ -247,7 +321,7 @@ export default function ProfileView() {
                 {profile?.nickname || profile?.username || "-"}
               </div>
               <div className="truncate text-xs text-fg-muted">
-                @{profile?.username} · {profile?.tenantName || profile?.tenantCode}
+                @{profile?.username} · {localizeProfileTenant(profile?.tenantName, profile?.tenantCode)}
               </div>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {(profile?.roles ?? []).map((r) => (
@@ -396,7 +470,7 @@ export default function ProfileView() {
                   <div className="flex flex-wrap gap-2">
                     {profile?.dataScopes.map((ds, i) => (
                       <StatusBadge key={i} tone="neutral">
-                        {ds.roleName} · {ds.scopeName || ds.scopeType}
+                        {ds.roleName} · {ds.scopeName || localizeProfileScopeType(ds.scopeType)}
                       </StatusBadge>
                     ))}
                   </div>
@@ -527,7 +601,7 @@ export default function ProfileView() {
                     <div key={s.sessionNo} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
                       <div className="min-w-0">
                         <div className="font-medium text-fg flex items-center gap-2">
-                          <span>{s.userType || "web"}</span>
+                          <span>{localizeProfileUserType(s.userType)}</span>
                           <span className="font-mono text-fg-muted">{s.loginIp || "-"}</span>
                         </div>
                         <div className="text-[11px] text-fg-muted">

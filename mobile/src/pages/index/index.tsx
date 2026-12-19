@@ -459,8 +459,8 @@ export default function IndexPage() {
             </View>
           ) : (
             <View className="task-list">
-              {tasks.slice(0, 3).map((t) => (
-                <View key={t.id} className="task-item" onClick={() => navTo("/pages/workflow/list")}>
+              {tasks.slice(0, 3).map((t, idx) => (
+                <View key={`home-task-${t.id}-${t.taskId ?? ""}-${idx}`} className="task-item" onClick={() => navTo("/pages/workflow/list")}>
                   <View className="task-top">
                     <Text className="task-no">{t.instanceNo || `#${t.id}`}</Text>
                     <Text className="task-node">{t.nodeName || "审批中"}</Text>

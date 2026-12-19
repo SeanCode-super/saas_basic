@@ -49,7 +49,9 @@ export function humanizeUserAgent(ua?: string | null): string {
   else if (lower.includes("firefox") || lower.includes("fxios")) browser = "Firefox";
   else if (lower.includes("chrome") || lower.includes("crios")) browser = "Chrome";
   else if (lower.includes("safari")) browser = "Safari";
-  else if (lower.includes("curl")) browser = "curl";
+  else if (lower.includes("python-urllib") || lower.includes("python-requests") || lower.includes("python")) {
+    browser = "接口脚本客户端";
+  } else if (lower.includes("curl")) browser = "curl";
   else if (lower.includes("postman")) browser = "Postman";
   else if (lower.includes("headless")) browser = "Headless";
 

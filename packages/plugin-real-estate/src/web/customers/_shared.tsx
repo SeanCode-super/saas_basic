@@ -15,7 +15,7 @@ import {
   Star,
   UserCheck
 } from "lucide-react";
-import { extractApiErrorMessage, queryKeys, renderSafeMarkdown } from "@saas-basics/core-sdk";
+import { extractApiErrorMessage, getAuthBridge, queryKeys, renderSafeMarkdown } from "@saas-basics/core-sdk";
 import { fetchCurrentUser, type AuthCurrentUser } from "@saas-basics/core-sdk/api/auth";
 import { isSuperAdminSubject, subjectHasPermission } from "@saas-basics/shared-domain";
 import {
@@ -74,6 +74,7 @@ export function useCustomerAuth() {
   const query = useQuery<AuthCurrentUser>({
     queryKey: queryKeys.auth.currentUser(),
     queryFn: fetchCurrentUser,
+    enabled: Boolean(getAuthBridge().getAccessToken()),
     staleTime: 60_000,
     retry: false
   });

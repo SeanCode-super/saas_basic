@@ -172,7 +172,9 @@ export function resolveIamRouteState(params: {
 }
 
 export const USER_TYPE_OPTIONS = [
+  { label: "企业成员", value: "TENANT_USER" },
   { label: "员工账号", value: "EMPLOYEE" },
+  { label: "企业管理员", value: "TENANT_ADMIN" },
   { label: "租户账号", value: "TENANT" },
   { label: "平台账号", value: "PLATFORM" },
   { label: "系统管理", value: "SYSTEM" },
@@ -271,13 +273,17 @@ export const CANONICAL_DATA_RESOURCES = [
 ] as const;
 
 export function localizeUserType(value?: string): string {
-  switch (value) {
+  switch ((value || "").trim().toUpperCase()) {
     case "SUPER_ADMIN":
       return "超级管理员";
     case "SYSTEM":
       return "系统管理";
     case "PLATFORM":
       return "平台账号";
+    case "TENANT_ADMIN":
+      return "企业管理员";
+    case "TENANT_USER":
+      return "企业成员";
     case "TENANT":
       return "租户账号";
     case "EMPLOYEE":
@@ -293,12 +299,14 @@ export function localizeUserType(value?: string): string {
 }
 
 export function userTypeTone(value?: string): "danger" | "primary" | "success" | "warning" | "neutral" {
-  switch (value) {
+  switch ((value || "").trim().toUpperCase()) {
     case "SUPER_ADMIN":
       return "danger";
     case "PLATFORM":
     case "SYSTEM":
+    case "TENANT_ADMIN":
       return "primary";
+    case "TENANT_USER":
     case "EMPLOYEE":
     case "STAFF":
       return "success";

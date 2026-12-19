@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { CheckCheck, CheckCircle2, ExternalLink, RefreshCw, Sparkles } from "lucide-react";
+import { getAuthBridge } from "@saas-basics/core-sdk";
 import { Button, InlineAlert } from "@saas-basics/ui";
 import {
   claimRePoolOpportunity,
@@ -126,6 +127,7 @@ export function ReReminderInbox({
   const lastScopeRef = useRef("");
 
   const syncBadges = useCallback(async () => {
+    if (!getAuthBridge().getAccessToken()) return;
     try {
       const res = await getReMenuBadges();
       setBizItems(res?.items || []);
@@ -137,6 +139,7 @@ export function ReReminderInbox({
 
   const load = useCallback(
     async (append = false) => {
+      if (!getAuthBridge().getAccessToken()) return;
       const beforeId = append ? cursorRef.current : undefined;
       if (append && (!beforeId || busy)) return;
       const callId = ++sequenceRef.current;

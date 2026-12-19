@@ -64,8 +64,8 @@ export function ReMobileFullJourneyAiCard({ opportunityId }: ReMobileFullJourney
           </View>
 
           <View className="mfj-six">
-            {(data.sixStageHealth || []).map((n: any) => (
-              <View key={n.nodeKey} className={`node s-${n.status || "PENDING"}`}>
+            {(data.sixStageHealth || []).map((n: any, idx: number) => (
+              <View key={n.nodeKey || `stage-${idx}`} className={`node s-${n.status || "PENDING"}`}>
                 <Text className="n-t">
                   {statusDot(n.status)} {n.nodeLabel}
                 </Text>

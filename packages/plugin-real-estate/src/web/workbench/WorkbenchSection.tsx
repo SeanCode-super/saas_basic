@@ -269,6 +269,28 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
     [opportunities]
   );
 
+  const projectNameByCode = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of projects) {
+      if (p.projectCode && p.projectName) {
+        map.set(p.projectCode, p.projectName);
+      }
+    }
+    return map;
+  }, [projects]);
+
+  const resolveProjectLabel = useCallback(
+    (projectCode?: string | null, projectName?: string | null, fallback = "未定楼盘"): string => {
+      const explicitName = (projectName || "").trim();
+      if (explicitName) return explicitName;
+      if (projectCode) {
+        return projectNameByCode.get(projectCode) || projectCode;
+      }
+      return fallback;
+    },
+    [projectNameByCode]
+  );
+
   const requestedAssignment = Number(searchParams.get("assignmentId")) || undefined;
   const displayedAssignments = useMemo(
     () =>
@@ -1059,7 +1081,11 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
                             <StatusBadge tone="warning">临近带看</StatusBadge>
                             <strong className="text-fg">{up.opportunityTitle}</strong>
                             <span className="text-fg-muted">
-                              {up.projectCode} · {up.scheduledStartAt}（{up.minutesUntilStart} 分钟后）
+                              {resolveProjectLabel(
+                                up.projectCode,
+                                (up as { projectName?: string }).projectName
+                              )}{" "}
+                              · {up.scheduledStartAt}（{up.minutesUntilStart} 分钟后）
                             </span>
                           </div>
                           <div className="re-wb-toolbar shrink-0">
@@ -1229,7 +1255,12 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
                           >
                             {item.visit.opportunityTitle}
                           </Button>
-                          <StatusBadge tone="neutral">{item.visit.projectCode || "未定楼盘"}</StatusBadge>
+                          <StatusBadge tone="neutral">
+                            {resolveProjectLabel(
+                              item.visit.projectCode,
+                              (item.visit as ReVisitRow & { projectName?: string }).projectName
+                            )}
+                          </StatusBadge>
                           <StatusBadge tone={visitStatusTone(item.visit.status)}>
                             {visitStatusLabel(item.visit.status)}
                           </StatusBadge>
@@ -1641,7 +1672,8 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
           <div>
             <span className="text-fg-muted">客户 / 楼盘：</span>
             <strong className="text-fg">
-              {rescheduleForm.opportunityTitle} · {rescheduleForm.projectCode}
+              {rescheduleForm.opportunityTitle} ·{" "}
+              {resolveProjectLabel(rescheduleForm.projectCode, undefined, "-")}
             </strong>
           </div>
           <div>

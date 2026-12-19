@@ -70,6 +70,131 @@ const AUDIT_BIZ_TYPE_LABEL: Record<string, string> = {
   tenant: "租户"
 };
 
+const AUDIT_DOMAIN_LABEL: Record<string, string> = {
+  TENANT: "租户",
+  IAM: "权限",
+  SYSTEM: "系统",
+  INTEGRATION: "集成",
+  DATA: "数据",
+  SCHEDULER: "调度",
+  DYNAMIC: "动态模型",
+  FILE: "文件",
+  WORKFLOW: "审批",
+  CRM: "客户",
+  ERP: "进销存",
+  AI: "智能体",
+  AUDIT: "审计",
+  ORGANIZATION: "组织",
+  ORG: "组织",
+  REAL_ESTATE: "房产",
+  REPORT: "报表",
+  CODEGEN: "代码生成",
+  DEVOPS: "运维",
+  PORTAL: "门户",
+  AUTH: "认证",
+  SECURITY: "安全"
+};
+
+const AUDIT_RISK_LEVEL_LABEL: Record<string, string> = {
+  CRITICAL: "极危",
+  HIGH: "高危",
+  MEDIUM: "中危",
+  LOW: "低危",
+  P0_CRITICAL: "P0 极危",
+  P1_HIGH: "P1 高危",
+  P2_MEDIUM: "P2 中危",
+  P3_LOW: "P3 低危"
+};
+
+const AUDIT_ACTION_LABEL: Record<string, string> = {
+  LOCK_ACCOUNT: "锁定账号",
+  REQUIRE_APPROVAL: "触发审批",
+  REVOKE_SESSION: "强制下线",
+  ALERT_ONLY: "仅告警",
+  BLOCK_IP: "封禁 IP",
+  BLOCK: "拦截阻断",
+  DENY: "拒绝访问",
+  CHALLENGE_MFA: "触发二次验证",
+  TRIGGER_MFA: "触发二次验证",
+  ALLOW: "放行"
+};
+
+const AUDIT_DECISION_LABEL: Record<string, string> = {
+  ALLOW: "放行",
+  DENY: "拦截",
+  BLOCK: "阻断",
+  CHALLENGE: "二次校验",
+  ALERT: "仅告警"
+};
+
+const AUDIT_LOGIN_TYPE_LABEL: Record<string, string> = {
+  PASSWORD: "密码登录",
+  SMS: "短信登录",
+  SSO: "单点登录",
+  EMAIL: "邮箱登录",
+  OAUTH: "第三方登录",
+  TOTP: "动态口令",
+  REFRESH: "令牌续期"
+};
+
+const AUDIT_BLACKLIST_TYPE_LABEL: Record<string, string> = {
+  IP: "IP 地址",
+  ACCOUNT: "用户账号",
+  DEVICE: "设备指纹"
+};
+
+const AUDIT_MASKING_POLICY_LABEL: Record<string, string> = {
+  NONE: "无脱敏",
+  MASK_ALL: "全量脱敏",
+  FULL: "全量脱敏",
+  PARTIAL: "部分脱敏",
+  MASK_SECRET: "密钥脱敏",
+  MASK_PHONE: "手机号脱敏",
+  MASK_PII: "敏感信息脱敏",
+  REDACT: "隐藏脱敏",
+  HASH: "哈希脱敏"
+};
+
+function localizeAuditDomain(domain?: string | null): string {
+  if (!domain) return "-";
+  return AUDIT_DOMAIN_LABEL[domain.trim().toUpperCase()] ?? domain;
+}
+
+function localizeAuditRiskLevel(level?: string | null): string {
+  if (!level) return "-";
+  return AUDIT_RISK_LEVEL_LABEL[level.trim().toUpperCase()] ?? level;
+}
+
+function localizeAuditAction(action?: string | null): string {
+  if (!action) return "-";
+  return AUDIT_ACTION_LABEL[action.trim().toUpperCase()] ?? action;
+}
+
+function localizeAuditDecision(decision?: string | null): string {
+  if (!decision) return "-";
+  return AUDIT_DECISION_LABEL[decision.trim().toUpperCase()] ?? decision;
+}
+
+function localizeAuditLoginType(loginType?: string | null): string {
+  if (!loginType) return "-";
+  return AUDIT_LOGIN_TYPE_LABEL[loginType.trim().toUpperCase()] ?? loginType;
+}
+
+function localizeAuditBlacklistType(type?: string | null): string {
+  if (!type) return "-";
+  return AUDIT_BLACKLIST_TYPE_LABEL[type.trim().toUpperCase()] ?? type;
+}
+
+function localizeAuditMaskingPolicy(policy?: string | null): string {
+  if (!policy) return "-";
+  return AUDIT_MASKING_POLICY_LABEL[policy.trim().toUpperCase()] ?? policy;
+}
+
+function isHighRiskSeverity(level?: string | null): boolean {
+  const key = (level || "").trim().toUpperCase();
+  return key === "CRITICAL" || key === "HIGH" || key === "P0_CRITICAL" || key === "P1_HIGH";
+}
+
 function localizeAuditOpType(op?: string | null): string {
   if (!op) return "-";
   return AUDIT_OP_TYPE_LABEL[op.trim().toUpperCase()] ?? op;
@@ -155,7 +280,7 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
       }),
     onSuccess: (res) => {
       setEvalResult(res);
-      toast.success(`风控沙箱决策：${res.decision} (${res.latencyMs}ms)`);
+      toast.success(`风控沙箱决策：${localizeAuditDecision(res.decision)} (${res.latencyMs}ms)`);
     },
     onError: (e) => toast.error(extractApiErrorMessage(e, "风控仿真评估失败"))
   });
@@ -172,7 +297,7 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
     return {
       tooltip: { trigger: "axis" },
       grid: { top: 20, left: 42, right: 16, bottom: 32 },
-      xAxis: { type: "category", data: entries.map(([k]) => k) },
+      xAxis: { type: "category", data: entries.map(([k]) => localizeAuditDomain(k)) },
       yAxis: { type: "value" },
       series: [{ type: "bar", barMaxWidth: 28, itemStyle: { color: "#1677ff", borderRadius: [4, 4, 0, 0] }, data: entries.map(([, v]) => v) }]
     };
@@ -186,7 +311,7 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
       header: "业务域 / 操作类型",
       cell: ({ row }) => (
         <div className="flex items-center gap-1.5">
-          <StatusBadge tone="primary">{row.original.bizModule}</StatusBadge>
+          <StatusBadge tone="primary">{localizeAuditDomain(row.original.bizModule)}</StatusBadge>
           <span className="font-medium text-fg">{localizeAuditOpType(row.original.operationType)}</span>
         </div>
       )
@@ -263,7 +388,14 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
 
   const loginCols: ColumnDef<LoginLog, unknown>[] = [
     { accessorKey: "username", header: "登录账号", size: 130 },
-    { accessorKey: "loginType", header: "认证方式", size: 110, cell: ({ row }) => <StatusBadge tone="neutral">{row.original.loginType}</StatusBadge> },
+    {
+      accessorKey: "loginType",
+      header: "认证方式",
+      size: 110,
+      cell: ({ row }) => (
+        <StatusBadge tone="neutral">{localizeAuditLoginType(row.original.loginType)}</StatusBadge>
+      )
+    },
     { accessorKey: "loginIp", header: "来源 IP", size: 130, cell: ({ row }) => <span className="font-mono text-xs">{row.original.loginIp}</span> },
     {
       accessorKey: "success",
@@ -282,7 +414,14 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
   ];
 
   const blackCols: ColumnDef<BlacklistItem, unknown>[] = [
-    { accessorKey: "type", header: "维度", size: 96, cell: ({ row }) => <StatusBadge tone="danger">{row.original.type}</StatusBadge> },
+    {
+      accessorKey: "type",
+      header: "维度",
+      size: 96,
+      cell: ({ row }) => (
+        <StatusBadge tone="danger">{localizeAuditBlacklistType(row.original.type)}</StatusBadge>
+      )
+    },
     { accessorKey: "targetValue", header: "封禁目标", cell: ({ row }) => <span className="font-mono text-xs font-medium">{row.original.targetValue}</span> },
     { accessorKey: "reason", header: "拦截原因" },
     { accessorKey: "expireAt", header: "解封时间", size: 155, cell: ({ row }) => <span className="tabular-nums text-xs text-fg-muted">{formatDateTime(row.original.expireAt)}</span> },
@@ -319,12 +458,21 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
       size: 94,
       meta: { align: "center" },
       cell: ({ row }) => (
-        <StatusBadge tone={row.original.severity === "CRITICAL" || row.original.severity === "HIGH" ? "danger" : "warning"}>
-          {row.original.severity}
+        <StatusBadge tone={isHighRiskSeverity(row.original.severity) ? "danger" : "warning"}>
+          {localizeAuditRiskLevel(row.original.severity)}
         </StatusBadge>
       )
     },
-    { accessorKey: "action", header: "处置动作", size: 112 },
+    {
+      accessorKey: "action",
+      header: "处置动作",
+      size: 118,
+      cell: ({ row }) => (
+        <span className="text-xs font-medium text-fg-secondary">
+          {localizeAuditAction(row.original.action)}
+        </span>
+      )
+    },
     {
       accessorKey: "enabled",
       header: "启用",
@@ -351,9 +499,35 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
         </div>
       )
     },
-    { accessorKey: "category", header: "分类", size: 110 },
-    { accessorKey: "riskLevel", header: "风险等级", size: 96, meta: { align: "center" }, cell: ({ row }) => <StatusBadge tone="danger">{row.original.riskLevel}</StatusBadge> },
-    { accessorKey: "maskingPolicy", header: "脱敏策略", size: 120 },
+    {
+      accessorKey: "category",
+      header: "分类",
+      size: 110,
+      cell: ({ row }) => (
+        <StatusBadge tone="neutral">{localizeAuditDomain(row.original.category)}</StatusBadge>
+      )
+    },
+    {
+      accessorKey: "riskLevel",
+      header: "风险等级",
+      size: 96,
+      meta: { align: "center" },
+      cell: ({ row }) => (
+        <StatusBadge tone={isHighRiskSeverity(row.original.riskLevel) ? "danger" : "warning"}>
+          {localizeAuditRiskLevel(row.original.riskLevel)}
+        </StatusBadge>
+      )
+    },
+    {
+      accessorKey: "maskingPolicy",
+      header: "脱敏策略",
+      size: 120,
+      cell: ({ row }) => (
+        <span className="text-xs text-fg-secondary">
+          {localizeAuditMaskingPolicy(row.original.maskingPolicy)}
+        </span>
+      )
+    },
     { accessorKey: "retentionDays", header: "留存(天)", size: 90, meta: { align: "right" } }
   ];
 
@@ -462,7 +636,10 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
                 </Button>
               </div>
               {evalResult && (
-                <InlineAlert tone={evalResult.decision === "ALLOW" ? "success" : "warning"} title={`决策结果：${evalResult.decision} · 执行动作：${evalResult.enforcedAction}`}>
+                <InlineAlert
+                  tone={evalResult.decision === "ALLOW" ? "success" : "warning"}
+                  title={`决策结果：${localizeAuditDecision(evalResult.decision)} · 执行动作：${localizeAuditAction(evalResult.enforcedAction)}`}
+                >
                   命中规则 {evalResult.matchedRule} · 阈值 {evalResult.matchedThreshold} · 耗时 {evalResult.latencyMs}ms
                 </InlineAlert>
               )}
@@ -490,7 +667,7 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
         {diffQ.data ? (
           <div className="flex flex-col gap-3 text-xs">
             <div className="flex flex-wrap gap-2">
-              <StatusBadge tone="primary">{diffQ.data.bizModule}</StatusBadge>
+              <StatusBadge tone="primary">{localizeAuditDomain(diffQ.data.bizModule)}</StatusBadge>
               <StatusBadge tone="neutral">{localizeAuditOpType(diffQ.data.operationType)}</StatusBadge>
               <span className="text-fg-muted">{diffQ.data.operatorName} · {formatDateTime(diffQ.data.occurredAt)}</span>
             </div>

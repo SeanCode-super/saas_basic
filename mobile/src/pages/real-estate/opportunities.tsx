@@ -35,6 +35,7 @@ import {
   type ReMobileTimelineEvent
 } from "@/services/real-estate";
 import { openCrm } from "@/utils/crm-navigation";
+import { formatUserDisplayName } from "@/utils/dict";
 import { estateAccessDenied, hasReAction, mobileWorkUrl } from "@/utils/re-navigation";
 import { useEstatePageAccess } from "@/utils/re-page-access";
 import { useEstateReadState } from "@/utils/re-read-state";
@@ -51,7 +52,7 @@ import "./opportunities.scss";
 const PRODUCT_TYPES = ["不限", "住宅", "公寓", "商铺", "别墅", "写字楼", "车位", "储藏室"];
 
 const SOURCE_LABEL_MAP: Record<string, string> = {
-  ONLINE_AD: "线上推广",
+  ONLINE_AD: "线上广告",
   ONLINE: "线上渠道",
   MARKETING_LEAD: "营销线索",
   REFERRAL: "客户转介绍",
@@ -73,6 +74,19 @@ function localizeSource(value?: string) {
   if (!raw) return "";
   const upper = raw.toUpperCase();
   return SOURCE_LABEL_MAP[upper] || originLabel(raw) || raw;
+}
+
+function localizeTimelineSummary(text?: string) {
+  if (!text) return "";
+  let result = text;
+  for (const [code, label] of Object.entries(SOURCE_LABEL_MAP)) {
+    result = result.replace(new RegExp(`\\b${code}\\b`, "gi"), label);
+  }
+  result = result.replace(
+    /(当前负责|原负责人|操作人|顾问)[：:]\s*([a-zA-Z0-9_.-]+)/g,
+    (_m, prefix, uname) => `${prefix}：${formatUserDisplayName(uname, uname)}`
+  );
+  return result;
 }
 
 function fmtBudget(min?: number, max?: number) {
@@ -1155,7 +1169,7 @@ export default function RealEstateOpportunitiesPage() {
           {filteredList.map((item, idx) => {
             const budgetLabel = item.budgetMin || item.budgetMax ? fmtBudget(item.budgetMin, item.budgetMax) : "";
             return (
-              <View key={item.id} className="re-card demand-list-item" onClick={() => openDemand(item.id)}>
+              <View key={`opp-${item.id ?? idx}-${idx}`} className="re-card demand-list-item" onClick={() => openDemand(item.id)}>
                 <View className="re-card-top">
                   <View className="re-cust-head">
                     <View className={`re-cust-avatar av-${idx % 4}`}>
@@ -1184,7 +1198,7 @@ export default function RealEstateOpportunitiesPage() {
                 </View>
                 <Text className="re-meta re-plan-line">{item.title}</Text>
                 <View className="re-meta-foot">
-                  <Text className="re-meta-owner">顾问 · {item.ownerUserName || "未分配"}</Text>
+                  <Text className="re-meta-owner">顾问 · {formatUserDisplayName(item.ownerUserName, "未分配")}</Text>
                 </View>
                 {item.nextAction ? (
                   <View className="re-next-line">
@@ -1277,17 +1291,19 @@ export default function RealEstateOpportunitiesPage() {
                 <View className="re-empty">暂无流程节点记录</View>
               ) : (
                 <View className="re-tl-list">
-                  {timelineEvents.map((ev) => (
-                    <View key={ev.id} className="re-tl-item">
+                  {timelineEvents.map((ev, idx) => (
+                    <View key={ev.eventId || ev.id || `tl-${idx}`} className="re-tl-item">
                       <View className={`re-tl-dot dot-${ev.badgeType || "primary"}`} />
                       <View className="re-tl-body">
                         <View className="re-tl-top">
                           <Text className="re-tl-title">{ev.title}</Text>
                           <Text className={`re-tl-tag tag-${ev.badgeType || "primary"}`}>{ev.statusLabel}</Text>
                         </View>
-                        {ev.summary ? <Text className="re-tl-summary">{ev.summary}</Text> : null}
+                        {ev.summary ? (
+                          <Text className="re-tl-summary">{localizeTimelineSummary(ev.summary)}</Text>
+                        ) : null}
                         <Text className="re-tl-foot">
-                          {ev.operatorName || "系统"} · {ev.occurredAt || "-"}
+                          {formatUserDisplayName(ev.operatorName, "系统")} · {ev.occurredAt || "-"}
                         </Text>
                       </View>
                     </View>
@@ -1352,8 +1368,8 @@ export default function RealEstateOpportunitiesPage() {
                     <Text className="re-meta">{latestMatch.invalidReason || "房态或需求已更新"}</Text>
                   ) : (
                     <>
-                      {(latestMatch.topRecommendations || []).map((m: any) => (
-                        <Text key={m.unit.id} className="re-meta">
+                      {(latestMatch.topRecommendations || []).map((m: any, idx: number) => (
+                        <Text key={`rec-${m.unit?.id ?? idx}-${idx}`} className="re-meta">
                           {m.projectName} · {m.unit.unitLabel} · {m.unit.totalPrice} 元
                         </Text>
                       ))}
@@ -1362,15 +1378,15 @@ export default function RealEstateOpportunitiesPage() {
                       )}
                     </>
                   )}
-                  {(latestMatch.followUpQuestions || []).map((q: string) => (
-                    <Text key={q} className="re-meta">
+                  {(latestMatch.followUpQuestions || []).map((q: string, idx: number) => (
+                    <Text key={`q-${idx}`} className="re-meta">
                       {q}
                     </Text>
                   ))}
                 </View>
               )}
-              {(selectedDetail.familyMembers || []).map((m: any) => (
-                <View key={m.id} className="re-member-row">
+              {(selectedDetail.familyMembers || []).map((m: any, idx: number) => (
+                <View key={`member-${m.id ?? idx}-${idx}`} className="re-member-row">
                   <Text className="re-meta">
                     {m.salutation} · {revealedPhones[m.id] || m.mobileMasked || "未留电话"}
                   </Text>
@@ -1495,7 +1511,7 @@ export default function RealEstateOpportunitiesPage() {
             opportunityId={selectedDetail.id}
             customerName={selectedDetail.familyMembers?.[0]?.salutation || selectedDetail.title}
             customerPhoneMasked={selectedDetail.familyMembers?.[0]?.mobileMasked || ""}
-            advisorName={selectedDetail.ownerUserName}
+            advisorName={formatUserDisplayName(selectedDetail.ownerUserName, "置业顾问")}
             onUpdateVisible={(v) => setFilingSheetVisible(v)}
             onClose={() => setFilingSheetVisible(false)}
             onUpdated={() => {

@@ -18,7 +18,9 @@ export function ReMobileNav({ active, title, backLabel, onReturn }: ReMobileNavP
     }
     const pages = Taro.getCurrentPages();
     if (pages.length > 1) {
-      void Taro.navigateBack();
+      void Taro.navigateBack().catch(() => {
+        void Taro.switchTab({ url: "/pages/index/index" });
+      });
     } else {
       void Taro.switchTab({ url: "/pages/index/index" });
     }
@@ -26,8 +28,14 @@ export function ReMobileNav({ active, title, backLabel, onReturn }: ReMobileNavP
 
   const openDirectory = () => {
     const pages = Taro.getCurrentPages();
-    if (pages.length > 1 && pages[pages.length - 2]?.route === "pages/real-estate/directory") {
-      void Taro.navigateBack();
+    const prev = pages[pages.length - 2] as any;
+    const prevRoute = String(prev?.route || prev?.path || prev?.$taroPath || "")
+      .split("?")[0]
+      .replace(/^\/+/, "");
+    if (pages.length > 1 && prevRoute === "pages/real-estate/directory") {
+      void Taro.navigateBack().catch(() => {
+        void Taro.navigateTo({ url: "/pages/real-estate/directory" });
+      });
     } else {
       void Taro.navigateTo({ url: "/pages/real-estate/directory" });
     }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Taro, { useDidShow, useLoad } from "@tarojs/taro";
 import {
   Button,
@@ -1511,9 +1512,11 @@ export default function RealEstateWorkbenchPage() {
         </View>
       )}
 
-      {activeSheet && (
-        <View className="re-sheet-mask" onClick={() => setActiveSheet("")}>
-          <View className="re-sheet-body" onClick={(e) => e.stopPropagation()}>
+      {activeSheet
+        ? (() => {
+            const sheetNode = (
+              <View className="re-sheet-mask" onClick={() => setActiveSheet("")}>
+                <View className="re-sheet re-sheet-body re-wb-page" onClick={(e) => e.stopPropagation()}>
             {activeSheet === "visit" && (
               <>
                 <Text className="re-card-title">约带看</Text>
@@ -1773,9 +1776,15 @@ export default function RealEstateWorkbenchPage() {
                 </View>
               </>
             )}
-          </View>
-        </View>
-      )}
+                </View>
+              </View>
+            );
+            if (process.env.TARO_ENV !== "weapp" && typeof document !== "undefined" && document.body) {
+              return createPortal(sheetNode, document.body);
+            }
+            return sheetNode;
+          })()
+        : null}
     </View>
   );
 }

@@ -14,6 +14,7 @@ export const TENANT_TAB_PATHS: Record<TenantTabKey, string> = {
 export interface TenantRouteState {
   tab: TenantTabKey;
   isOnboarding: boolean;
+  isAppsRoute: boolean;
   openCreateOnMount: boolean;
   initialAppsTenantId?: number;
 }
@@ -35,23 +36,25 @@ export function resolveTenantRouteState(
     Number.isFinite(parsedTenantId) && parsedTenantId > 0 ? parsedTenantId : undefined;
 
   const isOnboarding = rawSection === "onboarding";
+  const isAppsRoute = rawSection === "apps";
   const openCreateOnMount = params.get("action") === "create";
 
   if (rawSection === "package" || rawSection === "packages") {
-    return { tab: "packages", isOnboarding: false, openCreateOnMount: false };
+    return { tab: "packages", isOnboarding: false, isAppsRoute: false, openCreateOnMount: false };
   }
   if (rawSection === "isolation") {
-    return { tab: "isolation", isOnboarding: false, openCreateOnMount: false };
+    return { tab: "isolation", isOnboarding: false, isAppsRoute: false, openCreateOnMount: false };
   }
   if (rawSection === "ledger" || rawSection === "onboarding" || rawSection === "apps") {
     return {
       tab: "ledger",
       isOnboarding,
+      isAppsRoute,
       openCreateOnMount,
-      initialAppsTenantId: rawSection === "apps" ? initialAppsTenantId : undefined
+      initialAppsTenantId: isAppsRoute ? initialAppsTenantId : undefined
     };
   }
-  return { tab: "overview", isOnboarding: false, openCreateOnMount: false };
+  return { tab: "overview", isOnboarding: false, isAppsRoute: false, openCreateOnMount: false };
 }
 
 export function isTenantActive(status?: string | null): boolean {

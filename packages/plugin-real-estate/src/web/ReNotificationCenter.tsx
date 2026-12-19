@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Stamp
 } from "lucide-react";
+import { getAuthBridge } from "@saas-basics/core-sdk";
 import { Button, Popover, PopoverContent, PopoverTrigger, cn } from "@saas-basics/ui";
 import {
   claimRePoolOpportunity,
@@ -56,6 +57,7 @@ export function ReNotificationCenter() {
   }, [activeCategory, bizItems]);
 
   const refreshBusinessReminders = useCallback(async () => {
+    if (!getAuthBridge().getAccessToken()) return;
     setLoading(true);
     try {
       const res = await getReMenuBadges();
@@ -70,12 +72,18 @@ export function ReNotificationCenter() {
   }, []);
 
   useEffect(() => {
-    void refreshBusinessReminders();
-    const onExternal = () => void refreshBusinessReminders();
+    if (getAuthBridge().getAccessToken()) {
+      void refreshBusinessReminders();
+    }
+    const onExternal = () => {
+      if (getAuthBridge().getAccessToken()) {
+        void refreshBusinessReminders();
+      }
+    };
     window.addEventListener("re-refresh-reminders", onExternal);
     window.addEventListener("re-badges-refresh", onExternal);
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" && getAuthBridge().getAccessToken()) {
         void refreshBusinessReminders();
       }
     }, 60_000);
@@ -87,11 +95,13 @@ export function ReNotificationCenter() {
   }, [refreshBusinessReminders]);
 
   useEffect(() => {
-    void refreshBusinessReminders();
+    if (getAuthBridge().getAccessToken()) {
+      void refreshBusinessReminders();
+    }
   }, [location.pathname, refreshBusinessReminders]);
 
   useEffect(() => {
-    if (open) {
+    if (open && getAuthBridge().getAccessToken()) {
       setEstateRevision((v) => v + 1);
       void refreshBusinessReminders();
     }

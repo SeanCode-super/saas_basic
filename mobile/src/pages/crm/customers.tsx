@@ -251,13 +251,13 @@ export default function CrmCustomersPage() {
             <Text>暂无匹配客户档案</Text>
           </View>
         ) : (
-          list.map((c) => {
+          list.map((c, idx) => {
             const showClaimBtn = isPool === 1 && canClaim;
             const showFollowBtn = isPool !== 1 && canCreate;
             const showActionRow = Boolean(c.mobile) || showClaimBtn || showFollowBtn;
             return (
               <View
-                key={c.id}
+                key={`cust-${c.id}-${idx}`}
                 className="m-card m-col ds-card-clickable"
                 style={{ gap: "8px" }}
                 onClick={() => void openCustomerDetail(c)}

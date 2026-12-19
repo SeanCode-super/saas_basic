@@ -107,6 +107,39 @@ const CRM_INDUSTRY_LABEL: Record<string, string> = {
   OTHER: "其他行业"
 };
 
+const CRM_FOLLOW_TYPE_LABEL: Record<string, string> = {
+  CALL: "电话沟通",
+  PHONE: "电话沟通",
+  WECHAT: "微信跟进",
+  VISIT: "上门拜访",
+  SMS: "短信联系",
+  EMAIL: "邮件沟通",
+  MEETING: "会议洽谈",
+  HANDOVER: "交接转派",
+  APPOINTMENT: "预约带看",
+  INVITATION: "邀约到访",
+  FOLLOW_UP: "跟进记录",
+  NOTE: "备忘记录",
+  OTHER: "其他跟进"
+};
+
+const CRM_RISK_LEVEL_LABEL: Record<string, string> = {
+  CRITICAL: "极高风险",
+  HIGH: "高风险",
+  MEDIUM: "中风险",
+  LOW: "低风险"
+};
+
+function localizeCrmFollowContent(content?: string | null): string {
+  if (!content) return "-";
+  return content
+    .replace(/\bCANCELLED\b|\bCANCELED\b/gi, "已取消")
+    .replace(/\bCOMPLETED\b/gi, "已完成")
+    .replace(/\bSCHEDULED\b/gi, "已预约")
+    .replace(/\bNO_SHOW\b/gi, "未到访")
+    .replace(/\bRESCHEDULED\b/gi, "已改期");
+}
+
 function labelCrmEnum(map: Record<string, string>, raw?: string | null): string {
   if (!raw) return "-";
   const key = raw.trim().toUpperCase();
@@ -925,7 +958,7 @@ export default function CrmView() {
               <div className="space-y-1.5 rounded-lg bg-surface p-2.5">
                 <div className="flex items-center gap-2">
                   <StatusBadge tone={copilotRes.riskLevel === "HIGH" ? "danger" : "warning"}>
-                    风险：{copilotRes.riskLevel}
+                    风险：{labelCrmEnum(CRM_RISK_LEVEL_LABEL, copilotRes.riskLevel)}
                   </StatusBadge>
                   <span className="text-fg-secondary">{copilotRes.riskSummary}</span>
                 </div>
@@ -953,9 +986,9 @@ export default function CrmView() {
                 ]}
               />
               <div className="flex flex-wrap items-center gap-1.5">
-                {(quickPhrasesQ.data ?? []).map((p) => (
+                {(quickPhrasesQ.data ?? []).map((p, idx) => (
                   <button
-                    key={p}
+                    key={`phrase-${idx}-${p}`}
                     type="button"
                     onClick={() => setFollowForm((f) => ({ ...f, content: f.content ? `${f.content} ${p}` : p }))}
                     className="rounded-full border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-secondary hover:border-brand hover:text-brand-text cursor-pointer"
@@ -989,13 +1022,13 @@ export default function CrmView() {
             </div>
           )}
           <div className="flex flex-col gap-2">
-            {(followQ.data ?? []).map((rec) => (
-              <div key={rec.id} className="rounded-xl border border-line bg-surface p-3 text-xs">
+            {(followQ.data ?? []).map((rec, idx) => (
+              <div key={`${rec.bizType ?? "fu"}-${rec.id}-${idx}`} className="rounded-xl border border-line bg-surface p-3 text-xs">
                 <div className="flex items-center justify-between">
-                  <StatusBadge tone="primary">{rec.followType}</StatusBadge>
+                  <StatusBadge tone="primary">{labelCrmEnum(CRM_FOLLOW_TYPE_LABEL, rec.followType)}</StatusBadge>
                   <span className="tabular-nums text-[11px] text-fg-muted">{rec.contactUserName} · {formatDateTime(rec.createdAt)}</span>
                 </div>
-                <div className="mt-1.5 text-fg-secondary">{rec.content}</div>
+                <div className="mt-1.5 text-fg-secondary">{localizeCrmFollowContent(rec.content)}</div>
               </div>
             ))}
           </div>

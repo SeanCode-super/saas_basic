@@ -27,7 +27,14 @@ export default function ContactPage() {
     setLoadError(null);
     try {
       const list = await mobileApi.contacts();
-      setUsers(list || []);
+      const seen = new Set<string>();
+      const unique = (list || []).filter((item) => {
+        const dedupeKey = item.id != null ? `id:${item.id}` : `u:${item.username || ""}`;
+        if (seen.has(dedupeKey)) return false;
+        seen.add(dedupeKey);
+        return true;
+      });
+      setUsers(unique);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "加载企业通讯录失败，请稍后重试");
     } finally {

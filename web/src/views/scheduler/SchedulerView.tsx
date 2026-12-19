@@ -37,6 +37,51 @@ import { useAuthStore } from "@/stores/auth";
 
 export type SchedulerTabKey = "overview" | "pipeline" | "strategy" | "log" | "alarm";
 
+const SCHEDULER_JOB_TYPE_LABEL: Record<string, string> = {
+  JAVA: "Java 任务",
+  BEAN: "Bean 任务",
+  HTTP: "HTTP 回调",
+  SHELL: "Shell 脚本",
+  CRON: "定时任务",
+  FIXED_RATE: "固定频率",
+  DAG: "编排任务"
+};
+
+const SCHEDULER_RUN_STATUS_LABEL: Record<string, string> = {
+  SUCCESS: "成功",
+  SUCCEEDED: "成功",
+  FAILED: "失败",
+  FAIL: "失败",
+  ERROR: "异常",
+  RUNNING: "运行中",
+  PENDING: "等待中",
+  TIMEOUT: "超时",
+  CANCELLED: "已取消"
+};
+
+const SCHEDULER_CHANNEL_LABEL: Record<string, string> = {
+  WEBHOOK: "Webhook 回调",
+  INBOX: "站内通知",
+  MAIL: "邮件通知",
+  EMAIL: "邮件通知",
+  SMS: "短信通知",
+  DINGTALK: "钉钉通知",
+  WECOM: "企业微信"
+};
+
+const SCHEDULER_TRIGGER_RULE_LABEL: Record<string, string> = {
+  ON_FAILURE: "失败告警",
+  ON_TIMEOUT: "超时告警",
+  ON_RETRY_EXHAUSTED: "重试耗尽告警",
+  ON_SUCCESS: "成功通知",
+  ALWAYS: "每次执行告警"
+};
+
+function localizeSchedulerEnum(map: Record<string, string>, raw?: string | null): string {
+  if (!raw) return "-";
+  return map[raw.trim().toUpperCase()] ?? raw;
+}
+
 export function SchedulerView({ initialTab = "overview" }: { initialTab?: SchedulerTabKey }) {
   const qc = useQueryClient();
   const tenantId = useAuthStore((s) => s.currentUser?.tenantId ?? 1);
@@ -159,7 +204,16 @@ export function SchedulerView({ initialTab = "overview" }: { initialTab?: Schedu
         </div>
       )
     },
-    { accessorKey: "jobType", header: "调度类型", size: 96, cell: ({ row }) => <StatusBadge tone="primary">{row.original.jobType}</StatusBadge> },
+    {
+      accessorKey: "jobType",
+      header: "调度类型",
+      size: 108,
+      cell: ({ row }) => (
+        <StatusBadge tone="primary">
+          {localizeSchedulerEnum(SCHEDULER_JOB_TYPE_LABEL, row.original.jobType)}
+        </StatusBadge>
+      )
+    },
     { accessorKey: "handlerName", header: "执行器 Bean", cell: ({ row }) => <span className="font-mono text-xs text-fg-secondary">{row.original.handlerName}</span> },
     {
       accessorKey: "status",
@@ -225,7 +279,9 @@ export function SchedulerView({ initialTab = "overview" }: { initialTab?: Schedu
       size: 108,
       meta: { align: "center" },
       cell: ({ row }) => (
-        <StatusBadge tone={row.original.success ? "success" : "danger"}>{row.original.runStatus}</StatusBadge>
+        <StatusBadge tone={row.original.success ? "success" : "danger"}>
+          {localizeSchedulerEnum(SCHEDULER_RUN_STATUS_LABEL, row.original.runStatus)}
+        </StatusBadge>
       )
     },
     { accessorKey: "retryCount", header: "重试次", size: 78, meta: { align: "right" } },
@@ -255,8 +311,26 @@ export function SchedulerView({ initialTab = "overview" }: { initialTab?: Schedu
         </div>
       )
     },
-    { accessorKey: "channelType", header: "通道", size: 96, cell: ({ row }) => <StatusBadge tone="primary">{row.original.channelType}</StatusBadge> },
-    { accessorKey: "triggerRule", header: "触发规则", size: 130 },
+    {
+      accessorKey: "channelType",
+      header: "通道",
+      size: 120,
+      cell: ({ row }) => (
+        <StatusBadge tone="primary">
+          {localizeSchedulerEnum(SCHEDULER_CHANNEL_LABEL, row.original.channelType)}
+        </StatusBadge>
+      )
+    },
+    {
+      accessorKey: "triggerRule",
+      header: "触发规则",
+      size: 130,
+      cell: ({ row }) => (
+        <span className="text-xs text-fg-secondary">
+          {localizeSchedulerEnum(SCHEDULER_TRIGGER_RULE_LABEL, row.original.triggerRule)}
+        </span>
+      )
+    },
     { accessorKey: "silenceMinutes", header: "静默(分)", size: 90, meta: { align: "right" } },
     {
       id: "ops",

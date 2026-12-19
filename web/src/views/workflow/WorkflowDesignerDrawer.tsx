@@ -116,7 +116,7 @@ const StartFlowNode = memo(function StartFlowNode({ data, selected }: NodeProps<
           <Play className="h-3.5 w-3.5" />
           发起节点
         </span>
-        <span className="rounded bg-surface/80 px-1.5 py-0.5 text-[10px] font-mono text-fg-muted">START</span>
+        <span className="rounded bg-surface/80 px-1.5 py-0.5 text-[10px] text-fg-muted">开始节点</span>
       </div>
       <div className="px-3 py-2.5">
         <div className="truncate text-[13px] font-semibold text-fg">{data.label || "发起人"}</div>
@@ -257,7 +257,7 @@ const EndFlowNode = memo(function EndFlowNode({ data, selected }: NodeProps<Work
           <CheckCircle2 className="h-3.5 w-3.5 text-success" />
           办结归档
         </span>
-        <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-mono text-fg-muted">END</span>
+        <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] text-fg-muted">结束节点</span>
       </div>
       <div className="px-3 py-2.5">
         <div className="truncate text-[13px] font-semibold text-fg">{data.label || "流程办结"}</div>

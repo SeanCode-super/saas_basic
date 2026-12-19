@@ -65,7 +65,12 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   PIPL_ANONYMIZE_MEMBER: "客户隐私匿名化",
   AI_DEAL_COPILOT: "AI 成交副驾驶",
   AI_ADVISOR_COPILOT: "AI 顾问副驾驶",
-  AI_SMART_MATCH: "AI 智能配房"
+  AI_SMART_MATCH: "AI 智能配房",
+  AI_EXECUTIVE_BRIEF: "AI 经营简报",
+  AI_ASK_DATA: "AI 经营问数",
+  AI_BUYER_PROPOSAL: "AI 专属置业方案",
+  AI_COMPLIANCE_AUDIT: "AI 合规质检",
+  AI_PARSE_PROJECT_MATERIALS: "AI 解析楼盘资料"
 };
 
 const QUADRANT_LABELS: Record<string, string> = {

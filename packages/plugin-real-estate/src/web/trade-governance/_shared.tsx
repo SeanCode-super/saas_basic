@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
 import * as echarts from "echarts";
 import type { ECharts, EChartsOption } from "echarts";
-import { extractApiErrorMessage, queryKeys } from "@saas-basics/core-sdk";
+import { extractApiErrorMessage, getAuthBridge, queryKeys } from "@saas-basics/core-sdk";
 import { fetchCurrentUser, type AuthCurrentUser } from "@saas-basics/core-sdk/api/auth";
 import { fetchCurrentIamMenus, type IamMenuRow } from "@saas-basics/core-sdk/api/iam";
 import {
@@ -122,6 +122,7 @@ export function errMsg(err: unknown, fallback: string): string {
 }
 
 export function useCurrentAuth() {
+  const hasToken = Boolean(getAuthBridge().getAccessToken());
   const userQ = useQuery<AuthCurrentUser | null>({
     queryKey: queryKeys.auth.currentUser(),
     queryFn: async () => {
@@ -131,6 +132,7 @@ export function useCurrentAuth() {
         return null;
       }
     },
+    enabled: hasToken,
     staleTime: 5 * 60_000,
     retry: false
   });
@@ -144,6 +146,7 @@ export function useCurrentAuth() {
         return [];
       }
     },
+    enabled: hasToken,
     staleTime: 5 * 60_000,
     retry: false
   });

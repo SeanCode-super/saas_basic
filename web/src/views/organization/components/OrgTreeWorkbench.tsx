@@ -721,16 +721,17 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         accessorKey: "employeeName",
         header: "员工 / 工号",
-        size: 152,
+        size: 132,
+        meta: { className: "px-2" },
         cell: ({ row }) => {
           const emp = row.original;
           const code = emp.employeeNo;
           return (
-            <div className="flex items-center gap-2 min-w-0 max-w-[152px]">
+            <div className="flex items-center gap-1.5 min-w-0 max-w-[122px]">
               <button
                 type="button"
                 onClick={() => setDrawerEmployee(emp)}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-xs font-semibold text-brand-text ring-1 ring-brand-border/60 cursor-pointer"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-brand-soft text-[11px] font-semibold text-brand-text ring-1 ring-brand-border/60 cursor-pointer"
                 title={`查看 ${emp.employeeName} 档案`}
               >
                 {emp.employeeName.slice(0, 1)}
@@ -740,12 +741,12 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
                   <button
                     type="button"
                     onClick={() => setDrawerEmployee(emp)}
-                    className="truncate font-medium text-fg hover:text-brand-text cursor-pointer"
+                    className="truncate text-xs font-medium text-fg hover:text-brand-text cursor-pointer"
                     title={emp.employeeName}
                   >
                     {emp.employeeName}
                   </button>
-                  <span className="shrink-0 text-[10.5px] text-fg-muted">
+                  <span className="shrink-0 text-[10px] text-fg-muted">
                     {getGenderLabel(emp.gender)}
                   </span>
                 </div>
@@ -753,7 +754,7 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
                   type="button"
                   title="点击复制工号"
                   onClick={() => copyToClipboard(code, "工号")}
-                  className="mt-0.5 inline-flex max-w-full items-center gap-1 font-mono text-[11px] text-fg-muted transition-colors hover:text-brand-text cursor-pointer"
+                  className="mt-0.5 inline-flex max-w-full items-center gap-0.5 font-mono text-[10.5px] text-fg-muted transition-colors hover:text-brand-text cursor-pointer"
                 >
                   <span className="truncate">{code}</span>
                   <Copy className="h-2.5 w-2.5 shrink-0 opacity-60" />
@@ -766,12 +767,13 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         accessorKey: "deptName",
         header: "部门 / 岗位",
-        size: 132,
+        size: 112,
+        meta: { className: "px-2" },
         cell: ({ row }) => {
           const dept = row.original.deptName || "未分配部门";
           const pos = row.original.positionName || "未定岗";
           return (
-            <div className="min-w-0 max-w-[132px] space-y-0.5 text-xs">
+            <div className="min-w-0 max-w-[100px] space-y-0.5 text-xs">
               <div className="flex items-center gap-1 text-fg-secondary" title={row.original.deptFullName || dept}>
                 <Building2 className="h-3 w-3 text-fg-muted shrink-0" />
                 <span className="truncate">{dept}</span>
@@ -787,18 +789,19 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         id: "contact",
         header: "联系方式",
-        size: 136,
+        size: 112,
         enableSorting: false,
+        meta: { className: "px-2" },
         cell: ({ row }) => {
           const { mobile, email } = row.original;
           if (!mobile && !email) {
             return <span className="whitespace-nowrap text-xs text-fg-muted">未登记</span>;
           }
           return (
-            <div className="min-w-0 max-w-[136px] space-y-0.5 text-xs">
-              {mobile && <div className="truncate font-mono text-fg-secondary">{mobile}</div>}
+            <div className="min-w-0 max-w-[100px] space-y-0.5 text-xs">
+              {mobile && <div className="truncate font-mono text-[11.5px] text-fg-secondary" title={mobile}>{mobile}</div>}
               {email && (
-                <div className="truncate font-mono text-[11px] text-fg-muted" title={email}>
+                <div className="truncate font-mono text-[10.5px] text-fg-muted" title={email}>
                   {email}
                 </div>
               )}
@@ -809,30 +812,31 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         id: "accountBinding",
         header: "系统账号",
-        size: 98,
+        size: 96,
         enableSorting: false,
+        meta: { className: "px-1.5" },
         cell: ({ row }) => {
           const emp = row.original;
           const count = Math.max(emp.boundUserCount ?? 0, boundUsersByEmpId.get(emp.id)?.length ?? 0);
           if (count > 0) {
             return (
-              <StatusBadge tone="success" className="whitespace-nowrap">
+              <StatusBadge tone="success" className="whitespace-nowrap px-1.5 text-[11px]">
                 <UserCheck className="h-3 w-3" />
-                已开通 ({count})
+                已开通({count})
               </StatusBadge>
             );
           }
           return (
             <div className="inline-flex items-center gap-1 whitespace-nowrap">
-              <StatusBadge tone="warning" className="whitespace-nowrap">未开通</StatusBadge>
+              <StatusBadge tone="warning" className="whitespace-nowrap px-1.5 text-[11px]">未开通</StatusBadge>
               {canProvisionAccount && (
                 <Button
                   variant="soft"
                   size="xs"
-                  className="h-6 px-1.5 text-[11px]"
+                  className="h-5 px-1.5 text-[11px] gap-0.5"
                   onClick={() => setProvisionTarget(emp)}
                 >
-                  <KeyRound className="h-3 w-3" />
+                  <KeyRound className="h-2.5 w-2.5" />
                   开通
                 </Button>
               )}
@@ -843,9 +847,10 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         accessorKey: "hireDate",
         header: "入职日期",
-        size: 88,
+        size: 84,
+        meta: { className: "px-1.5" },
         cell: ({ row }) => (
-          <span className="whitespace-nowrap text-xs tabular-nums text-fg-muted">
+          <span className="whitespace-nowrap text-[11.5px] tabular-nums text-fg-muted">
             {row.original.hireDate || "-"}
           </span>
         )
@@ -853,12 +858,12 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         accessorKey: "employeeStatus",
         header: "状态",
-        size: 68,
-        meta: { align: "center" },
+        size: 60,
+        meta: { align: "center", className: "px-1.5" },
         cell: ({ row }) => {
           const meta = getEmployeeStatusMeta(row.original.employeeStatus);
           return (
-            <StatusBadge tone={meta.tone} dot className="whitespace-nowrap">
+            <StatusBadge tone={meta.tone} dot className="whitespace-nowrap px-1.5 text-[11px]">
               {meta.label}
             </StatusBadge>
           );
@@ -867,32 +872,32 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         id: "actions",
         header: "操作",
-        size: 148,
+        size: 132,
         enableSorting: false,
         enableHiding: false,
-        meta: { align: "right" },
+        meta: { align: "right", className: "px-1.5" },
         cell: ({ row }) => {
           const emp = row.original;
           const isActive = emp.employeeStatus === "ACTIVE";
           return (
-            <div className="inline-flex items-center justify-end gap-0.5 whitespace-nowrap">
-              <Button variant="ghost" size="xs" className="px-1.5" onClick={() => setDrawerEmployee(emp)}>
+            <div className="inline-flex items-center justify-end gap-0 whitespace-nowrap">
+              <Button variant="ghost" size="xs" className="px-1 text-[11.5px]" onClick={() => setDrawerEmployee(emp)}>
                 档案
               </Button>
               {canWrite && (
-                <Button variant="ghost" size="xs" className="px-1.5" onClick={() => openEmployeeEdit(emp)}>
+                <Button variant="ghost" size="xs" className="px-1 text-[11.5px]" onClick={() => openEmployeeEdit(emp)}>
                   编辑
                 </Button>
               )}
               {canLifecycle && (
                 <>
-                  <Button variant="ghost" size="xs" className="px-1.5" onClick={() => setTransferTarget(emp)}>
+                  <Button variant="ghost" size="xs" className="px-1 text-[11.5px]" onClick={() => setTransferTarget(emp)}>
                     异动
                   </Button>
                   <Button
                     variant="ghost"
                     size="xs"
-                    className={cn("px-1.5", isActive ? "text-danger hover:text-danger" : "text-success hover:text-success")}
+                    className={cn("px-1 text-[11.5px]", isActive ? "text-danger hover:text-danger" : "text-success hover:text-success")}
                     onClick={() => requestToggleEmployeeStatus(emp)}
                   >
                     {isActive ? "停用" : "启用"}
@@ -912,18 +917,22 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         accessorKey: "positionName",
         header: "岗位名称",
-        size: 180,
+        size: 132,
+        meta: { className: "px-2" },
         cell: ({ row }) => (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 min-w-0 max-w-[122px]">
             <Briefcase className="h-3.5 w-3.5 text-brand shrink-0" />
-            <span className="font-medium text-fg">{row.original.positionName}</span>
+            <span className="truncate font-medium text-fg" title={row.original.positionName}>
+              {row.original.positionName}
+            </span>
           </div>
         )
       },
       {
         accessorKey: "positionCode",
         header: "岗位编码",
-        size: 170,
+        size: 124,
+        meta: { className: "px-2" },
         cell: ({ row }) => {
           const code = row.original.positionCode;
           return (
@@ -931,34 +940,35 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
               type="button"
               title="点击复制岗位编码"
               onClick={() => copyToClipboard(code, "岗位编码")}
-              className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-line bg-surface-subtle px-2 py-0.5 font-mono text-xs text-fg-secondary hover:border-brand-border hover:text-brand-text cursor-pointer"
+              className="inline-flex max-w-[116px] items-center gap-1 rounded-md border border-line bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-fg-secondary hover:border-brand-border hover:text-brand-text cursor-pointer"
             >
-              <span className="whitespace-nowrap">{code}</span>
-              <Copy className="h-3 w-3 shrink-0 opacity-60" />
+              <span className="truncate">{code}</span>
+              <Copy className="h-2.5 w-2.5 shrink-0 opacity-60" />
             </button>
           );
         }
       },
       {
         accessorKey: "positionLevel",
-        header: "岗位职级",
-        size: 110,
+        header: "职级",
+        size: 74,
+        meta: { className: "px-1.5" },
         cell: ({ row }) =>
           row.original.positionLevel ? (
-            <StatusBadge tone="primary">{row.original.positionLevel}</StatusBadge>
+            <StatusBadge tone="primary" className="whitespace-nowrap px-1.5 text-[11px]">{row.original.positionLevel}</StatusBadge>
           ) : (
             <span className="text-xs text-fg-muted">-</span>
           )
       },
       {
         id: "headcount",
-        header: "当前在岗",
-        size: 110,
-        meta: { align: "center" },
+        header: "在岗",
+        size: 72,
+        meta: { align: "center", className: "px-1.5" },
         cell: ({ row }) => {
           const count = positionEmployeeCounts.get(row.original.id) ?? row.original.employeeCount ?? 0;
           return (
-            <StatusBadge tone={count > 0 ? "success" : "neutral"}>
+            <StatusBadge tone={count > 0 ? "success" : "neutral"} className="whitespace-nowrap px-1.5 text-[11px]">
               {count} 人
             </StatusBadge>
           );
@@ -967,19 +977,19 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         accessorKey: "sortNo",
         header: "排序",
-        size: 80,
-        meta: { align: "center" },
+        size: 52,
+        meta: { align: "center", className: "px-1.5" },
         cell: ({ row }) => <span className="tabular-nums text-xs text-fg-muted">{row.original.sortNo}</span>
       },
       {
         accessorKey: "status",
         header: "状态",
-        size: 95,
-        meta: { align: "center" },
+        size: 66,
+        meta: { align: "center", className: "px-1.5" },
         cell: ({ row }) => {
           const meta = getEnabledStatusMeta(row.original.status);
           return (
-            <StatusBadge tone={meta.tone} dot>
+            <StatusBadge tone={meta.tone} dot className="whitespace-nowrap px-1.5 text-[11px]">
               {meta.label}
             </StatusBadge>
           );
@@ -988,9 +998,10 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         accessorKey: "remark",
         header: "职责备注",
-        size: 200,
+        size: 132,
+        meta: { className: "px-2" },
         cell: ({ row }) => (
-          <span className="text-xs text-fg-muted line-clamp-1" title={row.original.remark}>
+          <span className="block max-w-[122px] truncate text-xs text-fg-muted" title={row.original.remark}>
             {row.original.remark || "-"}
           </span>
         )
@@ -998,17 +1009,17 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         id: "actions",
         header: "操作",
-        size: 140,
+        size: 92,
         enableSorting: false,
         enableHiding: false,
-        meta: { align: "right" },
+        meta: { align: "right", className: "px-1.5" },
         cell: ({ row }) => {
           const pos = row.original;
           const enabled = pos.status === "ENABLED";
           return (
-            <div className="inline-flex items-center justify-end gap-1">
+            <div className="inline-flex items-center justify-end gap-0.5 whitespace-nowrap">
               {canWrite && (
-                <Button variant="ghost" size="xs" onClick={() => openPositionEdit(pos)}>
+                <Button variant="ghost" size="xs" className="px-1.5 text-[11.5px]" onClick={() => openPositionEdit(pos)}>
                   编辑
                 </Button>
               )}
@@ -1016,7 +1027,7 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
                 <Button
                   variant="ghost"
                   size="xs"
-                  className={enabled ? "text-danger hover:text-danger" : "text-success hover:text-success"}
+                  className={cn("px-1.5 text-[11.5px]", enabled ? "text-danger hover:text-danger" : "text-success hover:text-success")}
                   onClick={() => requestTogglePositionStatus(pos)}
                 >
                   {enabled ? "停用" : "启用"}
@@ -1036,7 +1047,8 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         accessorKey: "deptName",
         header: "下级组织名称",
-        size: 200,
+        size: 152,
+        meta: { className: "px-2" },
         cell: ({ row }) => {
           const dept = row.original;
           const depth = findDeptDepth(deptTree, dept.id);
@@ -1045,13 +1057,14 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
             <button
               type="button"
               onClick={() => setSelectedDeptId(dept.id)}
-              className="inline-flex items-center gap-2 text-left group cursor-pointer"
+              className="inline-flex max-w-[144px] items-center gap-1.5 text-left group cursor-pointer"
+              title={dept.deptName}
             >
               <Layers className="h-3.5 w-3.5 text-brand shrink-0" />
-              <span className="font-medium text-fg group-hover:text-brand-text">
+              <span className="truncate font-medium text-fg group-hover:text-brand-text">
                 {dept.deptName}
               </span>
-              <StatusBadge tone={hierarchy.tone} className="px-1.5 py-0 text-[10px]">
+              <StatusBadge tone={hierarchy.tone} className="shrink-0 px-1 py-0 text-[10px]">
                 {hierarchy.label}
               </StatusBadge>
             </button>
@@ -1061,36 +1074,47 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         accessorKey: "deptCode",
         header: "组织编码",
-        size: 160,
+        size: 112,
+        meta: { className: "px-2" },
         cell: ({ row }) => (
-          <span className="whitespace-nowrap font-mono text-xs text-fg-secondary">{row.original.deptCode}</span>
+          <span
+            className="block max-w-[100px] truncate font-mono text-[11.5px] text-fg-secondary"
+            title={row.original.deptCode}
+          >
+            {row.original.deptCode}
+          </span>
         )
       },
       {
         id: "leader",
         header: "负责人",
-        size: 150,
+        size: 92,
+        meta: { className: "px-2" },
         cell: ({ row }) => {
           const dept = row.original;
           const label =
             dept.leaderName ||
             (dept.leaderUserId ? userMapById.get(dept.leaderUserId) : undefined) ||
             "未指定";
-          return <span className="text-xs text-fg-secondary">{label}</span>;
+          return (
+            <span className="block max-w-[82px] truncate text-xs text-fg-secondary" title={label}>
+              {label}
+            </span>
+          );
         }
       },
       {
         id: "headcount",
         header: "编制人数",
-        size: 130,
-        meta: { align: "center" },
+        size: 98,
+        meta: { align: "center", className: "px-1.5" },
         cell: ({ row }) => {
           const direct = directMemberCountMap.get(row.original.id) ?? 0;
           const subIds = collectSubtreeDeptIds(departments, row.original.id);
           const total = employees.filter((e) => subIds.has(e.deptId)).length;
           return (
-            <span className="text-xs tabular-nums text-fg-secondary">
-              {direct} 直属 / {total} 总计
+            <span className="whitespace-nowrap text-[11.5px] tabular-nums text-fg-secondary">
+              {direct}直属/{total}总
             </span>
           );
         }
@@ -1098,8 +1122,8 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         accessorKey: "sortNo",
         header: "排序",
-        size: 75,
-        meta: { align: "center" },
+        size: 50,
+        meta: { align: "center", className: "px-1.5" },
         cell: ({ row }) => (
           <span className="text-xs tabular-nums text-fg-muted">{row.original.sortNo}</span>
         )
@@ -1107,12 +1131,12 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         accessorKey: "status",
         header: "状态",
-        size: 95,
-        meta: { align: "center" },
+        size: 64,
+        meta: { align: "center", className: "px-1.5" },
         cell: ({ row }) => {
           const meta = getEnabledStatusMeta(row.original.status);
           return (
-            <StatusBadge tone={meta.tone} dot>
+            <StatusBadge tone={meta.tone} dot className="whitespace-nowrap px-1.5 text-[11px]">
               {meta.label}
             </StatusBadge>
           );
@@ -1121,24 +1145,24 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
       {
         id: "actions",
         header: "操作",
-        size: 210,
+        size: 154,
         enableSorting: false,
         enableHiding: false,
-        meta: { align: "right" },
+        meta: { align: "right", className: "px-1.5" },
         cell: ({ row }) => {
           const dept = row.original;
           const enabled = dept.status === "ENABLED";
           return (
-            <div className="inline-flex items-center justify-end gap-1">
-              <Button variant="ghost" size="xs" onClick={() => setSelectedDeptId(dept.id)}>
+            <div className="inline-flex items-center justify-end gap-0 whitespace-nowrap">
+              <Button variant="ghost" size="xs" className="px-1 text-[11.5px]" onClick={() => setSelectedDeptId(dept.id)}>
                 进入
               </Button>
               {canWrite && (
                 <>
-                  <Button variant="ghost" size="xs" onClick={() => openDeptCreate(dept.id)}>
+                  <Button variant="ghost" size="xs" className="px-1 text-[11.5px]" onClick={() => openDeptCreate(dept.id)}>
                     加下级
                   </Button>
-                  <Button variant="ghost" size="xs" onClick={() => openDeptEdit(dept)}>
+                  <Button variant="ghost" size="xs" className="px-1 text-[11.5px]" onClick={() => openDeptEdit(dept)}>
                     编辑
                   </Button>
                 </>
@@ -1147,7 +1171,7 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
                 <Button
                   variant="ghost"
                   size="xs"
-                  className={enabled ? "text-danger hover:text-danger" : "text-success hover:text-success"}
+                  className={cn("px-1 text-[11.5px]", enabled ? "text-danger hover:text-danger" : "text-success hover:text-success")}
                   onClick={() => requestToggleDeptStatus(dept)}
                 >
                   {enabled ? "停用" : "启用"}
@@ -1183,7 +1207,7 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
         </InlineAlert>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)] items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[240px_minmax(0,1fr)] items-start">
         {/* Left Interactive Multi-Level Org Tree */}
         <OrgTreeSidebar
           tree={deptTree}
