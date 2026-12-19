@@ -178,7 +178,7 @@
   width: 22px;
   height: 3px;
   border-radius: 9999px;
-  background: var(--ds-brand, #1e4db7);
+  background: var(--ds-brand, #3370ff);
 }
 
 .estate-page .field,
@@ -238,10 +238,10 @@
 .estate-page .re-submit-btn,
 .estate-page button[type="primary"],
 .estate-page taro-button-core[type="primary"] {
-  background: var(--ds-brand, #1e4db7);
+  background: var(--ds-brand, #3370ff);
   color: #fff;
   border-color: transparent;
-  box-shadow: 0 3px 10px rgba(30, 77, 183, 0.22);
+  box-shadow: 0 3px 10px rgba(51, 112, 255, 0.22);
 }
 
 .estate-page .re-btn-secondary,
@@ -249,9 +249,9 @@
 .estate-page .agenda-reset,
 .estate-page .re-mini-btn,
 .estate-page .evidence > button {
-  background: rgba(30, 77, 183, 0.09);
+  background: rgba(51, 112, 255, 0.09);
   border: none;
-  color: var(--ds-brand, #1e4db7);
+  color: var(--ds-brand, #3370ff);
 }
 
 .estate-page .agenda-reset {

@@ -82,10 +82,10 @@
     min-height: 32px;
     padding: 0 13px;
     border-radius: 999px;
-    background: var(--ds-brand, #1e4db7);
+    background: var(--ds-brand, #3370ff);
     color: #ffffff;
     margin: 0;
-    box-shadow: 0 3px 10px rgba(30, 77, 183, 0.22);
+    box-shadow: 0 3px 10px rgba(51, 112, 255, 0.22);
   }
 
   .re-search-btn {
@@ -572,8 +572,8 @@
     width: 38px;
     height: 38px;
     border-radius: 12px;
-    background: #edf2fb;
-    color: #1e4db7;
+    background: #eef4ff;
+    color: #3370ff;
     font-size: 15px;
     font-weight: 700;
     display: flex;
@@ -582,20 +582,20 @@
     flex-shrink: 0;
 
     &.av-0 {
-      background: #edf2fb;
-      color: #1e4db7;
+      background: #eef4ff;
+      color: #3370ff;
     }
     &.av-1 {
-      background: #eaf5ef;
-      color: #1d7a4e;
+      background: #eafaf2;
+      color: #00a85d;
     }
     &.av-2 {
-      background: #f3f0f9;
-      color: #5b4b8a;
+      background: #f2f1ff;
+      color: #5b5ce6;
     }
     &.av-3 {
-      background: #fbf3e4;
-      color: #b86e00;
+      background: #fff6e8;
+      color: #e67700;
     }
   }
 
@@ -688,20 +688,20 @@
     margin-top: 9px;
     padding: 7px 10px;
     border-radius: 10px;
-    background: #edf2fb;
+    background: #eef4ff;
   }
 
   .re-next-dot {
     width: 6px;
     height: 6px;
     border-radius: 9999px;
-    background: #1e4db7;
+    background: #3370ff;
     flex-shrink: 0;
   }
 
   .re-next-text {
     font-size: 12px;
-    color: #1e4db7;
+    color: #3370ff;
     font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
