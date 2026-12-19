@@ -43,6 +43,7 @@ import {
   gateOpen
 } from "@saas-basics/ui";
 import { useEChart } from "@/app/useEChart";
+import { useAuthStore } from "@/stores/auth";
 
 export type AuditTabKey = "overview" | "trail" | "blacklist" | "risk" | "catalog";
 
@@ -89,6 +90,7 @@ function localizeAuditBizType(bizType?: string | null): string {
 
 export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKey }) {
   const qc = useQueryClient();
+  const canWrite = useAuthStore((s) => s.hasPermission("audit:security:write"));
   const [tab, setTab] = useState<AuditTabKey>(initialTab);
   useEffect(() => {
     setTab(initialTab);
@@ -289,11 +291,14 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
       header: "操作",
       size: 82,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <Button variant="ghost" size="iconSm" onClick={() => setDeletingBlack(row.original)}>
-          <Trash2 className="h-3.5 w-3.5 text-danger" />
-        </Button>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <Button variant="ghost" size="iconSm" onClick={() => setDeletingBlack(row.original)}>
+            <Trash2 className="h-3.5 w-3.5 text-danger" />
+          </Button>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -328,6 +333,7 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
       cell: ({ row }) => (
         <Switch
           checked={row.original.enabled}
+          disabled={!canWrite}
           onCheckedChange={(v) => toggleRuleMut.mutate({ id: row.original.id, enabled: v })}
         />
       )
@@ -422,10 +428,12 @@ export function AuditView({ initialTab = "overview" }: { initialTab?: AuditTabKe
               columns={blackCols}
               loading={blackQ.isLoading}
               toolbarRight={
-                <Button variant="primary" size="xs" onClick={() => setBlackModalOpen(true)}>
-                  <Plus className="h-3.5 w-3.5" />
-                  新增拦截规则
-                </Button>
+                canWrite ? (
+                  <Button variant="primary" size="xs" onClick={() => setBlackModalOpen(true)}>
+                    <Plus className="h-3.5 w-3.5" />
+                    新增拦截规则
+                  </Button>
+                ) : undefined
               }
             />
           </SurfaceCard>

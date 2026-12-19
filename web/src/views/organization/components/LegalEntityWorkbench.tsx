@@ -68,6 +68,7 @@ import {
   Input,
   cn
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 import {
   buildOrgUnitTree,
   filterOrgUnitTree,
@@ -505,6 +506,12 @@ export interface LegalEntityWorkbenchProps {
 }
 
 export function LegalEntityWorkbench({ controller }: LegalEntityWorkbenchProps) {
+  const canWrite = useAuthStore((s) => s.hasPermission("organization:write"));
+  const canLifecycle = useAuthStore((s) => s.hasPermission("organization:lifecycle"));
+  const canDelete = useAuthStore((s) => s.hasPermission("organization:delete"));
+  const canSyncMigration = useAuthStore(
+    (s) => s.hasPermission("organization:write") || s.hasPermission("iam:user:update")
+  );
   const {
     organizations,
     orgUnits,
@@ -865,26 +872,31 @@ export function LegalEntityWorkbench({ controller }: LegalEntityWorkbenchProps) 
         meta: { align: "right" },
         cell: ({ row }) => (
           <div className="inline-flex items-center justify-end gap-1">
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => setPosModal({ open: true, mode: "edit", target: row.original })}
-            >
-              编辑
-            </Button>
-            <Button
-              variant="ghost"
-              size="xs"
-              className="text-danger hover:text-danger"
-              onClick={() => requestDeletePosition(row.original)}
-            >
-              删除
-            </Button>
+            {canWrite && (
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => setPosModal({ open: true, mode: "edit", target: row.original })}
+              >
+                编辑
+              </Button>
+            )}
+            {canDelete && (
+              <Button
+                variant="ghost"
+                size="xs"
+                className="text-danger hover:text-danger"
+                onClick={() => requestDeletePosition(row.original)}
+              >
+                删除
+              </Button>
+            )}
+            {!canWrite && !canDelete && <span className="text-xs text-fg-muted">只读</span>}
           </div>
         )
       }
     ],
-    [unitMapByPublicId, setPosModal, requestDeletePosition]
+    [canDelete, canWrite, unitMapByPublicId, setPosModal, requestDeletePosition]
   );
 
   const assignmentColumns = useMemo<ColumnDef<AssignmentViewRow, unknown>[]>(
@@ -998,19 +1010,23 @@ export function LegalEntityWorkbench({ controller }: LegalEntityWorkbenchProps) 
               <GitCompare className="h-3.5 w-3.5" />
               核验迁移一致性
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              loading={applyMigrationMut.isPending}
-              onClick={openApplySyncModal}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              从部门树同步
-            </Button>
-            <Button variant="primary" size="sm" onClick={openCreateOrg}>
-              <Plus className="h-3.5 w-3.5" />
-              新建法人实体
-            </Button>
+            {canSyncMigration && (
+              <Button
+                variant="outline"
+                size="sm"
+                loading={applyMigrationMut.isPending}
+                onClick={openApplySyncModal}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                从部门树同步
+              </Button>
+            )}
+            {canWrite && (
+              <Button variant="primary" size="sm" onClick={openCreateOrg}>
+                <Plus className="h-3.5 w-3.5" />
+                新建法人实体
+              </Button>
+            )}
           </div>
         </div>
 
@@ -1107,10 +1123,12 @@ export function LegalEntityWorkbench({ controller }: LegalEntityWorkbenchProps) 
                 {organizations.length}
               </span>
             </div>
-            <Button variant="soft" size="xs" onClick={openCreateOrg}>
-              <Plus className="h-3.5 w-3.5" />
-              新建法人
-            </Button>
+            {canWrite && (
+              <Button variant="soft" size="xs" onClick={openCreateOrg}>
+                <Plus className="h-3.5 w-3.5" />
+                新建法人
+              </Button>
+            )}
           </div>
 
           <div className="flex items-center gap-2 border-b border-line-subtle px-3 py-2.5">
@@ -1153,14 +1171,18 @@ export function LegalEntityWorkbench({ controller }: LegalEntityWorkbenchProps) 
                 }
                 className="py-10"
                 action={
-                  organizations.length === 0 ? (
+                  organizations.length === 0 && (canSyncMigration || canWrite) ? (
                     <div className="flex items-center gap-2">
-                      <Button variant="outline" size="xs" onClick={openApplySyncModal}>
-                        从部门树同步
-                      </Button>
-                      <Button variant="primary" size="xs" onClick={openCreateOrg}>
-                        新建法人
-                      </Button>
+                      {canSyncMigration && (
+                        <Button variant="outline" size="xs" onClick={openApplySyncModal}>
+                          从部门树同步
+                        </Button>
+                      )}
+                      {canWrite && (
+                        <Button variant="primary" size="xs" onClick={openCreateOrg}>
+                          新建法人
+                        </Button>
+                      )}
                     </div>
                   ) : undefined
                 }
@@ -1215,41 +1237,46 @@ export function LegalEntityWorkbench({ controller }: LegalEntityWorkbenchProps) 
                       </span>
                     </div>
 
-                    <div
-                      className="mt-2.5 flex flex-wrap items-center gap-1 border-t border-line-subtle pt-2"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <Button variant="ghost" size="xs" onClick={() => openEditOrg(org)}>
-                        <Edit3 className="h-3 w-3" />
-                        编辑
-                      </Button>
-                      {transitions.map((tr) => (
-                        <Button
-                          key={tr.target}
-                          variant="ghost"
-                          size="xs"
-                          className={
-                            tr.target === "ARCHIVED" || tr.target === "INACTIVE"
-                              ? "text-warning hover:text-warning"
-                              : "text-success hover:text-success"
-                          }
-                          onClick={() => requestOrgLifecycle(org, tr.target, tr.label)}
-                        >
-                          {tr.label}
-                        </Button>
-                      ))}
-                      {org.status !== "ACTIVE" && (
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          className="ml-auto text-danger hover:text-danger"
-                          onClick={() => requestDeleteOrg(org)}
-                        >
-                          <Trash2 className="h-3 w-3" />
-                          删除
-                        </Button>
-                      )}
-                    </div>
+                    {(canWrite || (canLifecycle && transitions.length > 0) || (canDelete && org.status !== "ACTIVE")) && (
+                      <div
+                        className="mt-2.5 flex flex-wrap items-center gap-1 border-t border-line-subtle pt-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {canWrite && (
+                          <Button variant="ghost" size="xs" onClick={() => openEditOrg(org)}>
+                            <Edit3 className="h-3 w-3" />
+                            编辑
+                          </Button>
+                        )}
+                        {canLifecycle &&
+                          transitions.map((tr) => (
+                            <Button
+                              key={tr.target}
+                              variant="ghost"
+                              size="xs"
+                              className={
+                                tr.target === "ARCHIVED" || tr.target === "INACTIVE"
+                                  ? "text-warning hover:text-warning"
+                                  : "text-success hover:text-success"
+                              }
+                              onClick={() => requestOrgLifecycle(org, tr.target, tr.label)}
+                            >
+                              {tr.label}
+                            </Button>
+                          ))}
+                        {canDelete && org.status !== "ACTIVE" && (
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            className="ml-auto text-danger hover:text-danger"
+                            onClick={() => requestDeleteOrg(org)}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            删除
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })
@@ -1288,27 +1315,29 @@ export function LegalEntityWorkbench({ controller }: LegalEntityWorkbenchProps) 
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() =>
-                        setUnitModal({
-                          open: true,
-                          mode: "create",
-                          target: null,
-                          defaultParentPublicId: ""
-                        })
-                      }
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      新建一级单元
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={() => openEditOrg(activeOrg)}>
-                      <Edit3 className="h-3.5 w-3.5" />
-                      编辑法人
-                    </Button>
-                  </div>
+                  {canWrite && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() =>
+                          setUnitModal({
+                            open: true,
+                            mode: "create",
+                            target: null,
+                            defaultParentPublicId: ""
+                          })
+                        }
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        新建一级单元
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => openEditOrg(activeOrg)}>
+                        <Edit3 className="h-3.5 w-3.5" />
+                        编辑法人
+                      </Button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 rounded-lg border border-line-subtle bg-surface-subtle/75 p-3 text-xs sm:grid-cols-4">
@@ -1388,21 +1417,23 @@ export function LegalEntityWorkbench({ controller }: LegalEntityWorkbenchProps) 
                         leadingIcon={<Search className="h-3.5 w-3.5" />}
                         className="w-72 max-w-full"
                       />
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() =>
-                          setUnitModal({
-                            open: true,
-                            mode: "create",
-                            target: null,
-                            defaultParentPublicId: ""
-                          })
-                        }
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        新增一级组织单元
-                      </Button>
+                      {canWrite && (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() =>
+                            setUnitModal({
+                              open: true,
+                              mode: "create",
+                              target: null,
+                              defaultParentPublicId: ""
+                            })
+                          }
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          新增一级组织单元
+                        </Button>
+                      )}
                     </div>
 
                     {isLoading && flatUnitRows.length === 0 ? (
@@ -1420,7 +1451,7 @@ export function LegalEntityWorkbench({ controller }: LegalEntityWorkbenchProps) 
                         }
                         description="创建标准部门单元以构建该法人实体下的多级组织树。"
                         action={
-                          unitsInActiveOrg.length === 0 ? (
+                          unitsInActiveOrg.length === 0 && canWrite ? (
                             <Button
                               variant="primary"
                               size="sm"
@@ -1536,60 +1567,65 @@ export function LegalEntityWorkbench({ controller }: LegalEntityWorkbenchProps) 
                                   </td>
                                   <td className="px-3 py-2.5 text-right align-middle">
                                     <div className="inline-flex flex-wrap items-center justify-end gap-1">
-                                      <Button
-                                        variant="ghost"
-                                        size="xs"
-                                        onClick={() =>
-                                          setUnitModal({
-                                            open: true,
-                                            mode: "create",
-                                            target: null,
-                                            defaultParentPublicId: unit.publicId
-                                          })
-                                        }
-                                      >
-                                        + 子单元
-                                      </Button>
-                                      <Button
-                                        variant="ghost"
-                                        size="xs"
-                                        onClick={() =>
-                                          setUnitModal({
-                                            open: true,
-                                            mode: "edit",
-                                            target: unit,
-                                            defaultParentPublicId: unit.parentUnitPublicId ?? ""
-                                          })
-                                        }
-                                      >
-                                        编辑
-                                      </Button>
-                                      <Button
-                                        variant="ghost"
-                                        size="xs"
-                                        onClick={() => setMoveUnitTarget(unit)}
-                                      >
-                                        <MoveRight className="h-3 w-3" />
-                                        移动
-                                      </Button>
-                                      {transitions.map((tr) => (
-                                        <Button
-                                          key={tr.target}
-                                          variant="ghost"
-                                          size="xs"
-                                          className={
-                                            tr.target === "ARCHIVED" || tr.target === "INACTIVE"
-                                              ? "text-warning hover:text-warning"
-                                              : "text-success hover:text-success"
-                                          }
-                                          onClick={() =>
-                                            requestUnitLifecycle(unit, tr.target, tr.label)
-                                          }
-                                        >
-                                          {tr.label}
-                                        </Button>
-                                      ))}
-                                      {unit.status !== "ACTIVE" && (
+                                      {canWrite && (
+                                        <>
+                                          <Button
+                                            variant="ghost"
+                                            size="xs"
+                                            onClick={() =>
+                                              setUnitModal({
+                                                open: true,
+                                                mode: "create",
+                                                target: null,
+                                                defaultParentPublicId: unit.publicId
+                                              })
+                                            }
+                                          >
+                                            + 子单元
+                                          </Button>
+                                          <Button
+                                            variant="ghost"
+                                            size="xs"
+                                            onClick={() =>
+                                              setUnitModal({
+                                                open: true,
+                                                mode: "edit",
+                                                target: unit,
+                                                defaultParentPublicId: unit.parentUnitPublicId ?? ""
+                                              })
+                                            }
+                                          >
+                                            编辑
+                                          </Button>
+                                          <Button
+                                            variant="ghost"
+                                            size="xs"
+                                            onClick={() => setMoveUnitTarget(unit)}
+                                          >
+                                            <MoveRight className="h-3 w-3" />
+                                            移动
+                                          </Button>
+                                        </>
+                                      )}
+                                      {canLifecycle &&
+                                        transitions.map((tr) => (
+                                          <Button
+                                            key={tr.target}
+                                            variant="ghost"
+                                            size="xs"
+                                            className={
+                                              tr.target === "ARCHIVED" || tr.target === "INACTIVE"
+                                                ? "text-warning hover:text-warning"
+                                                : "text-success hover:text-success"
+                                            }
+                                            onClick={() =>
+                                              requestUnitLifecycle(unit, tr.target, tr.label)
+                                            }
+                                          >
+                                            {tr.label}
+                                          </Button>
+                                        ))}
+                                      {canDelete && unit.status !== "ACTIVE" && (
                                         <Button
                                           variant="ghost"
                                           size="xs"
@@ -1598,6 +1634,9 @@ export function LegalEntityWorkbench({ controller }: LegalEntityWorkbenchProps) 
                                         >
                                           删除
                                         </Button>
+                                      )}
+                                      {!canWrite && !canLifecycle && !canDelete && (
+                                        <span className="text-xs text-fg-muted">只读</span>
                                       )}
                                     </div>
                                   </td>
@@ -1623,14 +1662,16 @@ export function LegalEntityWorkbench({ controller }: LegalEntityWorkbenchProps) 
                     onSearchChange={setPosSearch}
                     searchPlaceholder="搜索标准岗位名称或编码..."
                     toolbarRight={
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => setPosModal({ open: true, mode: "create", target: null })}
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        新建标准岗位
-                      </Button>
+                      canWrite ? (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => setPosModal({ open: true, mode: "create", target: null })}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          新建标准岗位
+                        </Button>
+                      ) : undefined
                     }
                   />
                 )}
@@ -1671,16 +1712,22 @@ export function LegalEntityWorkbench({ controller }: LegalEntityWorkbenchProps) 
                 description="多法人双层组织模型支持集团下设多个独立公司主体，各自维护下属部门树、标准岗位与人员任职。"
                 icon={<Users className="h-5 w-5" />}
                 action={
-                  <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={openApplySyncModal}>
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      从部门树同步
-                    </Button>
-                    <Button variant="primary" size="sm" onClick={openCreateOrg}>
-                      <Plus className="h-3.5 w-3.5" />
-                      新建法人实体
-                    </Button>
-                  </div>
+                  canSyncMigration || canWrite ? (
+                    <div className="flex items-center gap-2">
+                      {canSyncMigration && (
+                        <Button variant="outline" size="sm" onClick={openApplySyncModal}>
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          从部门树同步
+                        </Button>
+                      )}
+                      {canWrite && (
+                        <Button variant="primary" size="sm" onClick={openCreateOrg}>
+                          <Plus className="h-3.5 w-3.5" />
+                          新建法人实体
+                        </Button>
+                      )}
+                    </div>
+                  ) : undefined
                 }
               />
             </SurfaceCard>

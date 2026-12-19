@@ -28,6 +28,7 @@ import {
   StatusBadge,
   SurfaceCard
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 import {
   formatDateOnly,
   formatStorageFromMb,
@@ -44,6 +45,9 @@ export interface TenantOverviewSectionProps {
 }
 
 export function TenantOverviewSection({ onNavigateTab }: TenantOverviewSectionProps) {
+  const canCreateTenant = useAuthStore(
+    (s) => s.hasPermission("tenant:write") || s.hasPermission("tenant:create")
+  );
   const [billSearch, setBillSearch] = useState("");
   const [billStatusFilter, setBillStatusFilter] = useState("ALL");
 
@@ -202,12 +206,16 @@ export function TenantOverviewSection({ onNavigateTab }: TenantOverviewSectionPr
     : "当前统计计量窗口";
 
   const quickActions = [
-    {
-      title: "开通新租户空间",
-      description: "创建企业租户并生成一次性管理员凭据",
-      icon: Plus,
-      onClick: () => onNavigateTab("ledger", { openCreate: true })
-    },
+    ...(canCreateTenant
+      ? [
+          {
+            title: "开通新租户空间",
+            description: "创建企业租户并生成一次性管理员凭据",
+            icon: Plus,
+            onClick: () => onNavigateTab("ledger", { openCreate: true })
+          }
+        ]
+      : []),
     {
       title: "管理租户台账与授权",
       description: "查看配额水位、应用开关及快照灾备",

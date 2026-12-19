@@ -76,7 +76,8 @@ export function WorkflowInstanceDrawer({
 }: WorkflowInstanceDrawerProps) {
   const qc = useQueryClient();
   const currentUser = useAuthStore((s) => s.currentUser);
-  const hasPermission = useAuthStore((s) => s.hasPermission);
+  const canWriteInstance = useAuthStore((s) => s.hasPermission("workflow:instance:write"));
+  const canWriteTask = useAuthStore((s) => s.hasPermission("workflow:task:write"));
   const isSuperAdmin = useAuthStore((s) => s.isSuperAdmin);
   const currentUserId = Number(currentUser?.userId ?? 0);
 
@@ -189,21 +190,21 @@ export function WorkflowInstanceDrawer({
   );
 
   const canCancel = useMemo(() => {
-    if (!detail) return false;
+    if (!detail || !canWriteInstance) return false;
     return (
       detail.instance.status === "RUNNING" && Number(detail.instance.initiatorId) === currentUserId
     );
-  }, [detail, currentUserId]);
+  }, [detail, canWriteInstance, currentUserId]);
 
   const canUrge = useMemo(() => {
-    if (!detail) return false;
+    if (!detail || !canWriteInstance) return false;
     if (detail.instance.status !== "RUNNING") return false;
     return (
       Number(detail.instance.initiatorId) === currentUserId ||
       isSuperAdmin() ||
-      hasPermission("workflow:instance:write")
+      canWriteInstance
     );
-  }, [detail, currentUserId, isSuperAdmin, hasPermission]);
+  }, [detail, canWriteInstance, currentUserId, isSuperAdmin]);
 
   const parsedFormEntries = useMemo<Array<{ code: string; label: string; value: string }>>(() => {
     if (!detail?.formDataJson) return [];
@@ -689,7 +690,7 @@ export function WorkflowInstanceDrawer({
             </SurfaceCard>
 
             {/* Pending CC Notice Quick Mark Read */}
-            {myPendingCcTask && (
+            {myPendingCcTask && canWriteTask && (
               <InlineAlert tone="info" title="您有一条抄送知会待阅">
                 <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
                   <span>抄送环节：{myPendingCcTask.nodeName}</span>
@@ -712,7 +713,7 @@ export function WorkflowInstanceDrawer({
             )}
 
             {/* Inline Task Action Workbench */}
-            {myPendingTask && (
+            {myPendingTask && canWriteTask && (
               <SurfaceCard padding="md" className="border-brand-border bg-brand-soft/25">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">

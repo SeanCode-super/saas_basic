@@ -21,6 +21,7 @@ import {
   SurfaceCard,
   cn
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 import {
   collectAllDeptNodeIds,
   filterDeptTree,
@@ -44,6 +45,9 @@ export function OrgTreeSidebar({
   onSelectDept,
   onCreateDept
 }: OrgTreeSidebarProps) {
+  const canWrite = useAuthStore(
+    (s) => s.hasPermission("organization:write") || s.hasPermission("iam:user:write")
+  );
   const [keyword, setKeyword] = useState("");
   const [collapsedIds, setCollapsedIds] = useState<Set<number>>(() => new Set());
 
@@ -154,18 +158,20 @@ export function OrgTreeSidebar({
             </span>
           )}
 
-          <button
-            type="button"
-            title="在此组织下新建子部门"
-            aria-label={`在 ${node.raw.deptName} 下新建子部门`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onCreateDept(node.id);
-            }}
-            className="hidden h-5 w-5 shrink-0 items-center justify-center rounded text-fg-muted hover:bg-brand-soft hover:text-brand-text group-hover:inline-flex cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-          </button>
+          {canWrite && (
+            <button
+              type="button"
+              title="在此组织下新建子部门"
+              aria-label={`在 ${node.raw.deptName} 下新建子部门`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onCreateDept(node.id);
+              }}
+              className="hidden h-5 w-5 shrink-0 items-center justify-center rounded text-fg-muted hover:bg-brand-soft hover:text-brand-text group-hover:inline-flex cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
 
         {hasChildren && isExpanded && (
@@ -208,15 +214,17 @@ export function OrgTreeSidebar({
           >
             <ChevronsDownUp className="h-3.5 w-3.5" />
           </Button>
-          <Button
-            variant="soft"
-            size="xs"
-            className="px-2 gap-1 whitespace-nowrap"
-            onClick={() => onCreateDept(0)}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            根组织
-          </Button>
+          {canWrite && (
+            <Button
+              variant="soft"
+              size="xs"
+              className="px-2 gap-1 whitespace-nowrap"
+              onClick={() => onCreateDept(0)}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              根组织
+            </Button>
+          )}
         </div>
       </div>
 
@@ -243,7 +251,7 @@ export function OrgTreeSidebar({
             description={isSearching ? "请尝试调整搜索关键词" : "点击右上角创建首个集团或公司根组织"}
             className="py-10"
             action={
-              !isSearching ? (
+              !isSearching && canWrite ? (
                 <Button variant="primary" size="xs" onClick={() => onCreateDept(0)}>
                   <Plus className="h-3.5 w-3.5" />
                   新建根组织

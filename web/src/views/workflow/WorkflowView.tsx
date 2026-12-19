@@ -116,6 +116,9 @@ function repairMojibake(input?: string | null): string {
 export default function WorkflowView() {
   const qc = useQueryClient();
   const currentUser = useAuthStore((s) => s.currentUser);
+  const canWriteDef = useAuthStore((s) => s.hasPermission("workflow:definition:write"));
+  const canWriteInstance = useAuthStore((s) => s.hasPermission("workflow:instance:write"));
+  const canWriteTask = useAuthStore((s) => s.hasPermission("workflow:task:write"));
   const currentUserId = Number(currentUser?.userId ?? 0);
 
   const [activeTab, setActiveTab] = useState<MainTab>("pending");
@@ -526,22 +529,26 @@ export default function WorkflowView() {
         meta: { align: "right" },
         cell: ({ row }) => (
           <div className="inline-flex items-center justify-end gap-1 whitespace-nowrap">
-            <Button
-              variant="soft"
-              size="xs"
-              onClick={() => openQuickDialog(row.original, "AGREE")}
-            >
-              <Check className="h-3 w-3" />
-              同意
-            </Button>
-            <Button
-              variant="dangerOutline"
-              size="xs"
-              onClick={() => openQuickDialog(row.original, "REJECT")}
-            >
-              <X className="h-3 w-3" />
-              驳回
-            </Button>
+            {canWriteTask && (
+              <>
+                <Button
+                  variant="soft"
+                  size="xs"
+                  onClick={() => openQuickDialog(row.original, "AGREE")}
+                >
+                  <Check className="h-3 w-3" />
+                  同意
+                </Button>
+                <Button
+                  variant="dangerOutline"
+                  size="xs"
+                  onClick={() => openQuickDialog(row.original, "REJECT")}
+                >
+                  <X className="h-3 w-3" />
+                  驳回
+                </Button>
+              </>
+            )}
             <Button
               variant="ghost"
               size="xs"
@@ -553,7 +560,7 @@ export default function WorkflowView() {
         )
       }
     ],
-    []
+    [canWriteTask]
   );
 
   const instanceColumns = useMemo<ProDataTableProps<ProcessInstanceRow>["columns"]>(
@@ -647,7 +654,7 @@ export default function WorkflowView() {
                 <Eye className="h-3.5 w-3.5" />
                 详情
               </Button>
-              {isRunning && (
+              {isRunning && canWriteInstance && (
                 <Button
                   variant="outline"
                   size="xs"
@@ -657,7 +664,7 @@ export default function WorkflowView() {
                   催办
                 </Button>
               )}
-              {isRunning && isInitiator && (
+              {isRunning && isInitiator && canWriteInstance && (
                 <Button
                   variant="dangerOutline"
                   size="xs"
@@ -672,7 +679,7 @@ export default function WorkflowView() {
         }
       }
     ],
-    [currentUserId]
+    [canWriteInstance, currentUserId]
   );
 
   const ccColumns = useMemo<ProDataTableProps<WorkflowTaskRow>["columns"]>(
@@ -742,7 +749,7 @@ export default function WorkflowView() {
         meta: { align: "right" },
         cell: ({ row }) => (
           <div className="inline-flex items-center justify-end gap-1 whitespace-nowrap">
-            {row.original.status === "PENDING" && (
+            {row.original.status === "PENDING" && canWriteTask && (
               <Button
                 variant="soft"
                 size="xs"
@@ -770,7 +777,7 @@ export default function WorkflowView() {
         )
       }
     ],
-    [handleTaskMutation]
+    [canWriteTask, handleTaskMutation]
   );
 
   const completedColumns = useMemo<ProDataTableProps<WorkflowTaskRow>["columns"]>(
@@ -929,38 +936,44 @@ export default function WorkflowView() {
           const isPublished = def.status === "PUBLISHED";
           return (
             <div className="inline-flex items-center justify-end gap-1 whitespace-nowrap">
-              <Button
-                variant="soft"
-                size="xs"
-                onClick={() => {
-                  setEditingDef(def);
-                  setDesignerOpen(true);
-                }}
-              >
-                <Workflow className="h-3 w-3" />
-                可视化设计
-              </Button>
-              <Button
-                variant="outline"
-                size="xs"
-                disabled={!isPublished}
-                onClick={() => {
-                  setApplyDef(def);
-                  setApplyOpen(true);
-                }}
-              >
-                <Play className="h-3 w-3" />
-                发起
-              </Button>
-              <Button
-                variant="ghost"
-                size="xs"
-                loading={toggleDefMutation.isPending}
-                onClick={() => toggleDefMutation.mutate(def)}
-              >
-                <Power className="h-3 w-3" />
-                {isPublished ? "停用" : "启用"}
-              </Button>
+              {canWriteDef && (
+                <Button
+                  variant="soft"
+                  size="xs"
+                  onClick={() => {
+                    setEditingDef(def);
+                    setDesignerOpen(true);
+                  }}
+                >
+                  <Workflow className="h-3 w-3" />
+                  可视化设计
+                </Button>
+              )}
+              {canWriteInstance && (
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={!isPublished}
+                  onClick={() => {
+                    setApplyDef(def);
+                    setApplyOpen(true);
+                  }}
+                >
+                  <Play className="h-3 w-3" />
+                  发起
+                </Button>
+              )}
+              {canWriteDef && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  loading={toggleDefMutation.isPending}
+                  onClick={() => toggleDefMutation.mutate(def)}
+                >
+                  <Power className="h-3 w-3" />
+                  {isPublished ? "停用" : "启用"}
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="xs"
@@ -970,22 +983,24 @@ export default function WorkflowView() {
                 <FileCode2 className="h-3.5 w-3.5" />
                 XML
               </Button>
-              <Button
-                variant="ghost"
-                size="iconSm"
-                className="text-danger hover:bg-danger-soft"
-                onClick={() => setDeletingDef(def)}
-                aria-label="删除流程模板"
-                title="删除流程模板"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
+              {canWriteDef && (
+                <Button
+                  variant="ghost"
+                  size="iconSm"
+                  className="text-danger hover:bg-danger-soft"
+                  onClick={() => setDeletingDef(def)}
+                  aria-label="删除流程模板"
+                  title="删除流程模板"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              )}
             </div>
           );
         }
       }
     ],
-    [toggleDefMutation]
+    [canWriteDef, canWriteInstance, toggleDefMutation]
   );
 
   return (
@@ -1013,28 +1028,32 @@ export default function WorkflowView() {
         }
         actions={
           <>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setApplyDef(null);
-                setApplyOpen(true);
-              }}
-            >
-              <Send className="h-3.5 w-3.5" />
-              发起审批
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                setEditingDef(null);
-                setDesignerOpen(true);
-              }}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              新建流程模板
-            </Button>
+            {canWriteInstance && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setApplyDef(null);
+                  setApplyOpen(true);
+                }}
+              >
+                <Send className="h-3.5 w-3.5" />
+                发起审批
+              </Button>
+            )}
+            {canWriteDef && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setEditingDef(null);
+                  setDesignerOpen(true);
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                新建流程模板
+              </Button>
+            )}
             <Button variant="outline" size="sm" onClick={handleRefreshAll}>
               <RefreshCw className="h-3.5 w-3.5" />
               刷新
@@ -1126,17 +1145,19 @@ export default function WorkflowView() {
                 </div>
               }
               toolbarRight={
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => {
-                    setApplyDef(null);
-                    setApplyOpen(true);
-                  }}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  发起新流程
-                </Button>
+                canWriteInstance ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      setApplyDef(null);
+                      setApplyOpen(true);
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    发起新流程
+                  </Button>
+                ) : undefined
               }
             />
           )}
@@ -1188,17 +1209,19 @@ export default function WorkflowView() {
                 </div>
               }
               toolbarRight={
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => {
-                    setEditingDef(null);
-                    setDesignerOpen(true);
-                  }}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  新建流程模板
-                </Button>
+                canWriteDef ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      setEditingDef(null);
+                      setDesignerOpen(true);
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    新建流程模板
+                  </Button>
+                ) : undefined
               }
             />
           )}

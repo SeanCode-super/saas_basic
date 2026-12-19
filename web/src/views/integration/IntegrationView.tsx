@@ -57,6 +57,7 @@ export type IntegrationTabKey = "overview" | "connection" | "callback" | "messag
 export function IntegrationView({ initialTab = "overview" }: { initialTab?: IntegrationTabKey }) {
   const qc = useQueryClient();
   const tenantId = useAuthStore((s) => s.currentUser?.tenantId ?? 1);
+  const canWrite = useAuthStore((s) => s.hasPermission("integration:datasource:write"));
   const [tab, setTab] = useState<IntegrationTabKey>(initialTab);
   useEffect(() => {
     setTab(initialTab);
@@ -202,12 +203,15 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
       header: "操作",
       size: 92,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <Button variant="outline" size="xs" onClick={() => probeDsMut.mutate(row.original.id)}>
-          <Zap className="h-3 w-3" />
-          探活
-        </Button>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <Button variant="outline" size="xs" onClick={() => probeDsMut.mutate(row.original.id)}>
+            <Zap className="h-3 w-3" />
+            探活
+          </Button>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -229,26 +233,29 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
       header: "操作",
       size: 136,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <div className="inline-flex gap-1">
-          <Button variant="soft" size="xs" onClick={() => testWhMut.mutate(row.original.id)}>
-            <Send className="h-3 w-3" />
-            测试
-          </Button>
-          <Button
-            variant="ghost"
-            size="iconSm"
-            onClick={() =>
-              void deleteWebhookSubscription(row.original.id).then(() => {
-                toast.success("已删除订阅");
-                void qc.invalidateQueries({ queryKey: ["integration", "wh-subs"] });
-              })
-            }
-          >
-            <Trash2 className="h-3.5 w-3.5 text-danger" />
-          </Button>
-        </div>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <div className="inline-flex gap-1">
+            <Button variant="soft" size="xs" onClick={() => testWhMut.mutate(row.original.id)}>
+              <Send className="h-3 w-3" />
+              测试
+            </Button>
+            <Button
+              variant="ghost"
+              size="iconSm"
+              onClick={() =>
+                void deleteWebhookSubscription(row.original.id).then(() => {
+                  toast.success("已删除订阅");
+                  void qc.invalidateQueries({ queryKey: ["integration", "wh-subs"] });
+                })
+              }
+            >
+              <Trash2 className="h-3.5 w-3.5 text-danger" />
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -262,12 +269,15 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
       header: "重试",
       size: 88,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <Button variant="outline" size="xs" onClick={() => replayWhMut.mutate(row.original.id)}>
-          <RotateCcw className="h-3 w-3" />
-          重放
-        </Button>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <Button variant="outline" size="xs" onClick={() => replayWhMut.mutate(row.original.id)}>
+            <RotateCcw className="h-3 w-3" />
+            重放
+          </Button>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -305,7 +315,7 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
           >
             查单
           </Button>
-          {row.original.status === "PENDING" && (
+          {canWrite && row.original.status === "PENDING" && (
             <Button
               variant="soft"
               size="xs"
@@ -319,7 +329,7 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
               模拟付款
             </Button>
           )}
-          {row.original.status === "SUCCESS" && (
+          {canWrite && row.original.status === "SUCCESS" && (
             <Button
               variant="outline"
               size="xs"
@@ -356,35 +366,38 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
       header: "操作",
       size: 148,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <div className="inline-flex gap-1">
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={() =>
-              void regenerateOpenAppSecret(row.original.id).then(() => {
-                toast.success("AppSecret 已重新轮换");
-                void qc.invalidateQueries({ queryKey: ["integration", "open-apps"] });
-              })
-            }
-          >
-            <KeyRound className="h-3 w-3" />
-            重置密钥
-          </Button>
-          <Button
-            variant="ghost"
-            size="iconSm"
-            onClick={() =>
-              void deleteOpenApp(row.original.id).then(() => {
-                toast.success("应用已删除");
-                void qc.invalidateQueries({ queryKey: ["integration", "open-apps"] });
-              })
-            }
-          >
-            <Trash2 className="h-3.5 w-3.5 text-danger" />
-          </Button>
-        </div>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <div className="inline-flex gap-1">
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={() =>
+                void regenerateOpenAppSecret(row.original.id).then(() => {
+                  toast.success("AppSecret 已重新轮换");
+                  void qc.invalidateQueries({ queryKey: ["integration", "open-apps"] });
+                })
+              }
+            >
+              <KeyRound className="h-3 w-3" />
+              重置密钥
+            </Button>
+            <Button
+              variant="ghost"
+              size="iconSm"
+              onClick={() =>
+                void deleteOpenApp(row.original.id).then(() => {
+                  toast.success("应用已删除");
+                  void qc.invalidateQueries({ queryKey: ["integration", "open-apps"] });
+                })
+              }
+            >
+              <Trash2 className="h-3.5 w-3.5 text-danger" />
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -425,16 +438,18 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
               columns={dsCols}
               loading={dsQ.isLoading}
               toolbarRight={
-                <>
-                  <Button variant="outline" size="xs" loading={probeAllMut.isPending} onClick={() => probeAllMut.mutate()}>
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    全量探活
-                  </Button>
-                  <Button variant="primary" size="xs" onClick={() => setDsModalOpen(true)}>
-                    <Plus className="h-3.5 w-3.5" />
-                    新增数据源
-                  </Button>
-                </>
+                canWrite ? (
+                  <>
+                    <Button variant="outline" size="xs" loading={probeAllMut.isPending} onClick={() => probeAllMut.mutate()}>
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      全量探活
+                    </Button>
+                    <Button variant="primary" size="xs" onClick={() => setDsModalOpen(true)}>
+                      <Plus className="h-3.5 w-3.5" />
+                      新增数据源
+                    </Button>
+                  </>
+                ) : undefined
               }
             />
           </SurfaceCard>
@@ -449,10 +464,12 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
                 columns={whCols}
                 loading={whSubsQ.isLoading}
                 toolbarRight={
-                  <Button variant="primary" size="xs" onClick={() => setWhModalOpen(true)}>
-                    <Plus className="h-3.5 w-3.5" />
-                    新增 Webhook 订阅
-                  </Button>
+                  canWrite ? (
+                    <Button variant="primary" size="xs" onClick={() => setWhModalOpen(true)}>
+                      <Plus className="h-3.5 w-3.5" />
+                      新增 Webhook 订阅
+                    </Button>
+                  ) : undefined
                 }
               />
             </SurfaceCard>
@@ -465,26 +482,28 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
 
         {tab === "message" && (
           <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <SurfaceCard className="flex flex-col gap-2.5">
-                <div className="text-sm font-semibold text-fg">短信网关快速验证</div>
-                <div className="flex gap-2">
-                  <Input value={smsPhone} onChange={(e) => setSmsPhone(e.target.value)} placeholder="测试手机号" />
-                  <Button variant="primary" size="md" loading={sendSmsMut.isPending} onClick={() => sendSmsMut.mutate()}>
-                    发送测试短信
-                  </Button>
-                </div>
-              </SurfaceCard>
-              <SurfaceCard className="flex flex-col gap-2.5">
-                <div className="text-sm font-semibold text-fg">SMTP 邮件网关验证</div>
-                <div className="flex gap-2">
-                  <Input value={mailForm.to} onChange={(e) => setMailForm({ ...mailForm, to: e.target.value })} placeholder="收件邮箱" />
-                  <Button variant="primary" size="md" loading={sendMailMut.isPending} onClick={() => sendMailMut.mutate()}>
-                    发送测试邮件
-                  </Button>
-                </div>
-              </SurfaceCard>
-            </div>
+            {canWrite && (
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <SurfaceCard className="flex flex-col gap-2.5">
+                  <div className="text-sm font-semibold text-fg">短信网关快速验证</div>
+                  <div className="flex gap-2">
+                    <Input value={smsPhone} onChange={(e) => setSmsPhone(e.target.value)} placeholder="测试手机号" />
+                    <Button variant="primary" size="md" loading={sendSmsMut.isPending} onClick={() => sendSmsMut.mutate()}>
+                      发送测试短信
+                    </Button>
+                  </div>
+                </SurfaceCard>
+                <SurfaceCard className="flex flex-col gap-2.5">
+                  <div className="text-sm font-semibold text-fg">SMTP 邮件网关验证</div>
+                  <div className="flex gap-2">
+                    <Input value={mailForm.to} onChange={(e) => setMailForm({ ...mailForm, to: e.target.value })} placeholder="收件邮箱" />
+                    <Button variant="primary" size="md" loading={sendMailMut.isPending} onClick={() => sendMailMut.mutate()}>
+                      发送测试邮件
+                    </Button>
+                  </div>
+                </SurfaceCard>
+              </div>
+            )}
             <SurfaceCard>
               <ProDataTable
                 tableId="integration-msg-logs"
@@ -492,18 +511,20 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
                 columns={msgCols}
                 loading={msgLogsQ.isLoading}
                 toolbarRight={
-                  <Button
-                    variant="dangerOutline"
-                    size="xs"
-                    onClick={() =>
-                      void clearMessageLogs().then(() => {
-                        toast.success("消息日志已清空");
-                        void qc.invalidateQueries({ queryKey: ["integration", "msg-logs"] });
-                      })
-                    }
-                  >
-                    清空日志
-                  </Button>
+                  canWrite ? (
+                    <Button
+                      variant="dangerOutline"
+                      size="xs"
+                      onClick={() =>
+                        void clearMessageLogs().then(() => {
+                          toast.success("消息日志已清空");
+                          void qc.invalidateQueries({ queryKey: ["integration", "msg-logs"] });
+                        })
+                      }
+                    >
+                      清空日志
+                    </Button>
+                  ) : undefined
                 }
               />
             </SurfaceCard>
@@ -512,24 +533,26 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
 
         {tab === "pay" && (
           <div className="flex flex-col gap-4">
-            <SurfaceCard className="flex flex-wrap items-center gap-2">
-              <Input className="w-56" value={payForm.subject} onChange={(e) => setPayForm({ ...payForm, subject: e.target.value })} placeholder="订单商品标题" />
-              <Input className="w-28" type="number" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: Number(e.target.value) || 1 })} placeholder="金额" />
-              <Select
-                className="w-40"
-                value={payForm.channel}
-                onValueChange={(v) => setPayForm({ ...payForm, channel: v as "WECHAT" | "ALIPAY" | "MOCK_SANDBOX" })}
-                options={[
-                  { value: "MOCK_SANDBOX", label: "沙箱联调通道" },
-                  { value: "WECHAT", label: "微信支付" },
-                  { value: "ALIPAY", label: "支付宝" }
-                ]}
-              />
-              <Button variant="primary" size="md" loading={createPayMut.isPending} onClick={() => createPayMut.mutate()}>
-                <Plus className="h-3.5 w-3.5" />
-                创建测试订单
-              </Button>
-            </SurfaceCard>
+            {canWrite && (
+              <SurfaceCard className="flex flex-wrap items-center gap-2">
+                <Input className="w-56" value={payForm.subject} onChange={(e) => setPayForm({ ...payForm, subject: e.target.value })} placeholder="订单商品标题" />
+                <Input className="w-28" type="number" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: Number(e.target.value) || 1 })} placeholder="金额" />
+                <Select
+                  className="w-40"
+                  value={payForm.channel}
+                  onValueChange={(v) => setPayForm({ ...payForm, channel: v as "WECHAT" | "ALIPAY" | "MOCK_SANDBOX" })}
+                  options={[
+                    { value: "MOCK_SANDBOX", label: "沙箱联调通道" },
+                    { value: "WECHAT", label: "微信支付" },
+                    { value: "ALIPAY", label: "支付宝" }
+                  ]}
+                />
+                <Button variant="primary" size="md" loading={createPayMut.isPending} onClick={() => createPayMut.mutate()}>
+                  <Plus className="h-3.5 w-3.5" />
+                  创建测试订单
+                </Button>
+              </SurfaceCard>
+            )}
             <SurfaceCard>
               <ProDataTable tableId="integration-pay-orders" data={payQ.data ?? []} columns={payCols} loading={payQ.isLoading} />
             </SurfaceCard>
@@ -544,10 +567,12 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
               columns={appCols}
               loading={appsQ.isLoading}
               toolbarRight={
-                <Button variant="primary" size="xs" onClick={() => setAppModalOpen(true)}>
-                  <Plus className="h-3.5 w-3.5" />
-                  签发 Open API 应用
-                </Button>
+                canWrite ? (
+                  <Button variant="primary" size="xs" onClick={() => setAppModalOpen(true)}>
+                    <Plus className="h-3.5 w-3.5" />
+                    签发 Open API 应用
+                  </Button>
+                ) : undefined
               }
             />
           </SurfaceCard>

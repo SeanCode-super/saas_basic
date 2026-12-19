@@ -18,6 +18,7 @@ import {
   StatusBadge,
   SurfaceCard
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 
 function parseUa(ua?: string): string {
   if (!ua) return "未知客户端";
@@ -44,6 +45,9 @@ function parseUa(ua?: string): string {
 
 export function SystemSessionsSection() {
   const qc = useQueryClient();
+  const canWrite = useAuthStore(
+    (s) => s.hasPermission("system:config:write") || s.hasPermission("iam:user:write")
+  );
   const [kicking, setKicking] = useState<OnlineSession | null>(null);
 
   const sessionsQuery = useQuery({
@@ -111,17 +115,20 @@ export function SystemSessionsSection() {
       header: "操作",
       size: 92,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <Button
-          variant="dangerOutline"
-          size="xs"
-          disabled={row.original.isCurrent}
-          onClick={() => setKicking(row.original)}
-        >
-          <LogOut className="h-3 w-3" />
-          强退
-        </Button>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <Button
+            variant="dangerOutline"
+            size="xs"
+            disabled={row.original.isCurrent}
+            onClick={() => setKicking(row.original)}
+          >
+            <LogOut className="h-3 w-3" />
+            强退
+          </Button>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 

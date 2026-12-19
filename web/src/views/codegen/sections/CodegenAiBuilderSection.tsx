@@ -29,6 +29,7 @@ import {
   Switch,
   Textarea
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 
 const PRESET_PROMPTS = [
   "帮我设计一个设备巡检管理应用，包含设备编号、设备名称、巡检人、隐患等级、整改状态、巡检时间",
@@ -40,6 +41,7 @@ export function CodegenAiBuilderSection() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const canWrite = useAuthStore((s) => s.hasPermission("codegen:project:write"));
 
   const [prompt, setPrompt] = useState(searchParams.get("prompt") || "");
   const [selectedModel, setSelectedModel] = useState("deepseek-chat");
@@ -160,32 +162,34 @@ export function CodegenAiBuilderSection() {
             <Wand2 className="h-4 w-4 text-brand" />
             AI 智能应用工坊（自然语言建表 · 零代码动态发布）
           </div>
-          <div className="flex items-center gap-2">
-            <select
-              value={selectedModel}
-              onChange={(e) => setSelectedModel(e.target.value)}
-              className="h-7 rounded-lg border border-line bg-surface px-2 text-xs text-fg"
-            >
-              {(aiModelsQ.data?.length
-                ? aiModelsQ.data
-                : [{ id: "deepseek-chat", name: "DeepSeek-V3" }]
-              ).map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-            <Button
-              variant="primary"
-              size="xs"
-              loading={designMut.isPending}
-              disabled={!prompt.trim()}
-              onClick={() => designMut.mutate(undefined)}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              AI 智能建模
-            </Button>
-          </div>
+          {canWrite && (
+            <div className="flex items-center gap-2">
+              <select
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+                className="h-7 rounded-lg border border-line bg-surface px-2 text-xs text-fg"
+              >
+                {(aiModelsQ.data?.length
+                  ? aiModelsQ.data
+                  : [{ id: "deepseek-chat", name: "DeepSeek-V3" }]
+                ).map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+              <Button
+                variant="primary"
+                size="xs"
+                loading={designMut.isPending}
+                disabled={!prompt.trim()}
+                onClick={() => designMut.mutate(undefined)}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                AI 智能建模
+              </Button>
+            </div>
+          )}
         </div>
 
         <Textarea
@@ -195,22 +199,24 @@ export function CodegenAiBuilderSection() {
           placeholder="用自然语言描述你想搭建的业务应用、字段与流转规则..."
         />
 
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-fg-muted">快捷模板：</span>
-          {PRESET_PROMPTS.map((tpl, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => {
-                setPrompt(tpl);
-                designMut.mutate(tpl);
-              }}
-              className="rounded-full border border-line bg-surface-subtle px-2.5 py-0.5 text-[11px] text-fg-secondary hover:border-brand hover:bg-brand-soft hover:text-brand-text cursor-pointer"
-            >
-              {tpl.slice(0, 26)}…
-            </button>
-          ))}
-        </div>
+        {canWrite && (
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="text-fg-muted">快捷模板：</span>
+            {PRESET_PROMPTS.map((tpl, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => {
+                  setPrompt(tpl);
+                  designMut.mutate(tpl);
+                }}
+                className="rounded-full border border-line bg-surface-subtle px-2.5 py-0.5 text-[11px] text-fg-secondary hover:border-brand hover:bg-brand-soft hover:text-brand-text cursor-pointer"
+              >
+                {tpl.slice(0, 26)}…
+              </button>
+            ))}
+          </div>
+        )}
       </SurfaceCard>
 
       {design && (
@@ -221,25 +227,27 @@ export function CodegenAiBuilderSection() {
               <span className="text-sm font-semibold text-fg">模型设计蓝图：{design.modelName}</span>
               <StatusBadge tone="primary">{design.tableName}</StatusBadge>
             </div>
-            <div className="flex items-center gap-3">
-              <label className="inline-flex items-center gap-1.5 text-xs text-fg-secondary">
-                <Switch checked={seedMock} onCheckedChange={setSeedMock} />
-                发布后填充演示数据
-              </label>
-              <Button variant="outline" size="xs" onClick={addEmptyField}>
-                <Plus className="h-3.5 w-3.5" />
-                新增字段
-              </Button>
-              <Button
-                variant="primary"
-                size="xs"
-                loading={publishMut.isPending}
-                onClick={() => publishMut.mutate()}
-              >
-                <Rocket className="h-3.5 w-3.5" />
-                一键建表并发布
-              </Button>
-            </div>
+            {canWrite && (
+              <div className="flex items-center gap-3">
+                <label className="inline-flex items-center gap-1.5 text-xs text-fg-secondary">
+                  <Switch checked={seedMock} onCheckedChange={setSeedMock} />
+                  发布后填充演示数据
+                </label>
+                <Button variant="outline" size="xs" onClick={addEmptyField}>
+                  <Plus className="h-3.5 w-3.5" />
+                  新增字段
+                </Button>
+                <Button
+                  variant="primary"
+                  size="xs"
+                  loading={publishMut.isPending}
+                  onClick={() => publishMut.mutate()}
+                >
+                  <Rocket className="h-3.5 w-3.5" />
+                  一键建表并发布
+                </Button>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
@@ -334,9 +342,11 @@ export function CodegenAiBuilderSection() {
                       />
                     </td>
                     <td className="px-2.5 py-1.5 text-right">
-                      <Button variant="ghost" size="iconSm" onClick={() => removeField(idx)}>
-                        <Trash2 className="h-3.5 w-3.5 text-danger" />
-                      </Button>
+                      {canWrite && (
+                        <Button variant="ghost" size="iconSm" onClick={() => removeField(idx)}>
+                          <Trash2 className="h-3.5 w-3.5 text-danger" />
+                        </Button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -383,14 +393,16 @@ export function CodegenAiBuilderSection() {
                     进入应用
                     <ArrowRight className="h-3 w-3" />
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="iconSm"
-                    onClick={() => deleteMut.mutate(item.id)}
-                    title="删除模型"
-                  >
-                    <Trash2 className="h-3.5 w-3.5 text-danger" />
-                  </Button>
+                  {canWrite && (
+                    <Button
+                      variant="ghost"
+                      size="iconSm"
+                      onClick={() => deleteMut.mutate(item.id)}
+                      title="删除模型"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-danger" />
+                    </Button>
+                  )}
                 </div>
               </div>
             ))}

@@ -1,6 +1,7 @@
 package com.saasbasics.platform.modules.file.controller;
 
 import com.saasbasics.platform.common.api.ApiResponse;
+import com.saasbasics.platform.common.auth.RequirePermission;
 import com.saasbasics.platform.modules.file.dto.ExportDtos.ExportApprovalRequest;
 import com.saasbasics.platform.modules.file.dto.ExportDtos.ExportCreateRequest;
 import com.saasbasics.platform.modules.file.dto.ExportDtos.ExportDatasetInfoDTO;
@@ -44,11 +45,13 @@ public class ExportController {
     }
 
     @GetMapping("/datasets")
+    @RequirePermission("file:object:query")
     public ApiResponse<List<ExportDatasetInfoDTO>> listDatasets() {
         return ApiResponse.success(exportService.listDatasets());
     }
 
     @PostMapping("/sync")
+    @RequirePermission("file:object:query")
     @RateLimit(type = RateLimitType.TENANT, permits = 60, windowSeconds = 60,
             message = "同步导出调用频次过高，请使用异步导出或稍后再试")
     public ResponseEntity<byte[]> exportSync(@RequestBody ExportCreateRequest request) {
@@ -65,6 +68,7 @@ public class ExportController {
     }
 
     @PostMapping("/async")
+    @RequirePermission("file:object:query")
     @RateLimit(type = RateLimitType.TENANT, permits = 30, windowSeconds = 60,
             message = "异步导出任务提交过于频繁，请稍后再试")
     public ApiResponse<ExportTaskDTO> submitAsync(@RequestBody ExportCreateRequest request) {
@@ -72,16 +76,19 @@ public class ExportController {
     }
 
     @GetMapping("/tasks")
+    @RequirePermission("file:object:query")
     public ApiResponse<List<ExportTaskDTO>> listTasks() {
         return ApiResponse.success(exportService.listTasks());
     }
 
     @GetMapping("/stats")
+    @RequirePermission("file:object:query")
     public ApiResponse<ExportStatsDTO> getStats() {
         return ApiResponse.success(exportService.getStats());
     }
 
     @GetMapping("/tasks/{id}/download")
+    @RequirePermission("file:object:query")
     public ResponseEntity<byte[]> downloadTask(@PathVariable("id") Long id) {
         DownloadedExportFile file = exportService.downloadTaskFile(id);
         String encodedName = URLEncoder.encode(file.fileName(), StandardCharsets.UTF_8).replaceAll("\\+", "%20");
@@ -95,29 +102,34 @@ public class ExportController {
     }
 
     @DeleteMapping("/tasks/{id}")
+    @RequirePermission("file:storage:write")
     public ApiResponse<Void> deleteTask(@PathVariable("id") Long id) {
         exportService.deleteTask(id);
         return ApiResponse.success(null);
     }
 
     @GetMapping("/templates")
+    @RequirePermission("file:object:query")
     public ApiResponse<List<ExportTemplateDTO>> listTemplates(
             @RequestParam(name = "sourceCode", required = false) String sourceCode) {
         return ApiResponse.success(exportService.listTemplates(sourceCode));
     }
 
     @PostMapping("/templates")
+    @RequirePermission("file:storage:write")
     public ApiResponse<ExportTemplateDTO> saveTemplate(@RequestBody ExportTemplateSaveRequest request) {
         return ApiResponse.success(exportService.saveTemplate(request));
     }
 
     @DeleteMapping("/templates/{id}")
+    @RequirePermission("file:storage:write")
     public ApiResponse<Void> deleteTemplate(@PathVariable("id") Long id) {
         exportService.deleteTemplate(id);
         return ApiResponse.success(null);
     }
 
     @PostMapping("/tasks/{id}/approve")
+    @RequirePermission("file:storage:write")
     public ApiResponse<ExportTaskDTO> approveTask(
             @PathVariable("id") Long id,
             @RequestBody(required = false) ExportApprovalRequest request) {
@@ -125,6 +137,7 @@ public class ExportController {
     }
 
     @PostMapping("/tasks/{id}/reject")
+    @RequirePermission("file:storage:write")
     public ApiResponse<ExportTaskDTO> rejectTask(
             @PathVariable("id") Long id,
             @RequestBody(required = false) ExportApprovalRequest request) {
@@ -132,22 +145,26 @@ public class ExportController {
     }
 
     @GetMapping("/schedules")
+    @RequirePermission("file:object:query")
     public ApiResponse<List<ReportScheduleDTO>> listSchedules() {
         return ApiResponse.success(reportScheduleService.listSchedules());
     }
 
     @PostMapping("/schedules")
+    @RequirePermission("file:storage:write")
     public ApiResponse<ReportScheduleDTO> saveSchedule(@RequestBody ReportScheduleSaveRequest request) {
         return ApiResponse.success(reportScheduleService.saveSchedule(request));
     }
 
     @DeleteMapping("/schedules/{id}")
+    @RequirePermission("file:storage:write")
     public ApiResponse<Void> deleteSchedule(@PathVariable("id") Long id) {
         reportScheduleService.deleteSchedule(id);
         return ApiResponse.success(null);
     }
 
     @PostMapping("/schedules/{id}/trigger")
+    @RequirePermission("file:storage:write")
     public ApiResponse<ExportTaskDTO> triggerSchedule(@PathVariable("id") Long id) {
         return ApiResponse.success(reportScheduleService.triggerNow(id));
     }

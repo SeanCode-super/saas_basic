@@ -25,6 +25,7 @@ import { useAuthStore } from "@/stores/auth";
 export function SystemRegistrySection() {
   const qc = useQueryClient();
   const tenantId = useAuthStore((s) => s.currentUser?.tenantId ?? 1);
+  const canWrite = useAuthStore((s) => s.hasPermission("system:config:write"));
   const [groupFilter, setGroupFilter] = useState("ALL");
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<SystemConfigRow | null>(null);
@@ -136,12 +137,15 @@ export function SystemRegistrySection() {
       header: "操作",
       size: 84,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <Button variant="ghost" size="xs" onClick={() => openEdit(row.original)}>
-          <Pencil className="h-3.5 w-3.5" />
-          编辑
-        </Button>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <Button variant="ghost" size="xs" onClick={() => openEdit(row.original)}>
+            <Pencil className="h-3.5 w-3.5" />
+            编辑
+          </Button>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -167,10 +171,12 @@ export function SystemRegistrySection() {
               <RefreshCw className="h-3.5 w-3.5" />
               刷新
             </Button>
-            <Button variant="primary" size="xs" onClick={openCreate}>
-              <Plus className="h-3.5 w-3.5" />
-              新增参数
-            </Button>
+            {canWrite && (
+              <Button variant="primary" size="xs" onClick={openCreate}>
+                <Plus className="h-3.5 w-3.5" />
+                新增参数
+              </Button>
+            )}
           </>
         }
       />

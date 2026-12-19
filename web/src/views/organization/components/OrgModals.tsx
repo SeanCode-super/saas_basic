@@ -32,6 +32,7 @@ import {
   cn,
   type SelectOption
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 import {
   collectSubtreeDeptIds,
   getEmployeeStatusMeta,
@@ -1146,6 +1147,18 @@ export function EmployeeDetailDrawer({
   onTransfer,
   onProvisionAccount
 }: EmployeeDetailDrawerProps) {
+  const canWrite = useAuthStore(
+    (s) => s.hasPermission("organization:write") || s.hasPermission("iam:user:write")
+  );
+  const canLifecycle = useAuthStore(
+    (s) =>
+      s.hasPermission("organization:lifecycle") ||
+      s.hasPermission("organization:write") ||
+      s.hasPermission("iam:user:write")
+  );
+  const canProvisionAccount = useAuthStore(
+    (s) => s.hasPermission("iam:user:write") || s.hasPermission("organization:write")
+  );
   if (!employee) {
     return (
       <WorkspaceDrawer open={open} onOpenChange={onOpenChange} title="员工档案详情">
@@ -1165,20 +1178,26 @@ export function EmployeeDetailDrawer({
       subtitle={`${employee.employeeNo} · ${employee.deptFullName || employee.deptName}`}
       width="560px"
       footer={
-        <>
-          <Button variant="outline" size="sm" onClick={() => onTransfer(employee)}>
-            调岗异动
-          </Button>
-          {!hasBoundAccount && (
-            <Button variant="soft" size="sm" onClick={() => onProvisionAccount(employee)}>
-              <UserPlus className="h-3.5 w-3.5" />
-              一键开通账号
-            </Button>
-          )}
-          <Button variant="primary" size="sm" onClick={() => onEdit(employee)}>
-            编辑档案
-          </Button>
-        </>
+        canLifecycle || canProvisionAccount || canWrite ? (
+          <>
+            {canLifecycle && (
+              <Button variant="outline" size="sm" onClick={() => onTransfer(employee)}>
+                调岗异动
+              </Button>
+            )}
+            {!hasBoundAccount && canProvisionAccount && (
+              <Button variant="soft" size="sm" onClick={() => onProvisionAccount(employee)}>
+                <UserPlus className="h-3.5 w-3.5" />
+                一键开通账号
+              </Button>
+            )}
+            {canWrite && (
+              <Button variant="primary" size="sm" onClick={() => onEdit(employee)}>
+                编辑档案
+              </Button>
+            )}
+          </>
+        ) : undefined
       }
     >
       <div className="space-y-5">
@@ -1310,15 +1329,17 @@ export function EmployeeDetailDrawer({
               <p className="mt-1 text-xs text-fg-muted">
                 点击下方按钮可直接创建 IAM 登录账号并绑定至该员工档案。
               </p>
-              <Button
-                variant="primary"
-                size="xs"
-                className="mt-3"
-                onClick={() => onProvisionAccount(employee)}
-              >
-                <KeyRound className="h-3.5 w-3.5" />
-                一键开通账号
-              </Button>
+              {canProvisionAccount && (
+                <Button
+                  variant="primary"
+                  size="xs"
+                  className="mt-3"
+                  onClick={() => onProvisionAccount(employee)}
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  一键开通账号
+                </Button>
+              )}
             </div>
           )}
         </div>

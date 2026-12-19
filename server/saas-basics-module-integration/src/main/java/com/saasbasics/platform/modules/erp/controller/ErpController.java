@@ -29,49 +29,58 @@ public class ErpController {
     }
 
     @GetMapping("/products")
+    @RequirePermission("erp:product:query")
     public ApiResponse<List<ErpProductResponse>> listProducts() {
         return ApiResponse.success(erpService.listProducts());
     }
 
     @PostMapping("/products")
+    @RequirePermission("erp:purchase:confirm")
     public ApiResponse<ErpProductResponse> saveProduct(@Valid @RequestBody ErpProductSaveRequest request) {
         return ApiResponse.success(erpService.saveProduct(request));
     }
 
     @DeleteMapping("/products/{id}")
+    @RequirePermission("erp:purchase:confirm")
     public ApiResponse<Void> deleteProduct(@PathVariable Long id) {
         erpService.deleteProduct(id);
         return ApiResponse.success(null);
     }
 
     @GetMapping("/inventory")
+    @RequirePermission("erp:inventory:query")
     public ApiResponse<List<ErpInventoryResponse>> listInventory() {
         return ApiResponse.success(erpService.listInventory());
     }
 
     @GetMapping("/inventory/records")
+    @RequirePermission("erp:inventory:query")
     public ApiResponse<List<ErpInventoryRecordResponse>> listInventoryRecords(
             @RequestParam(required = false) Long productId, @RequestParam(required = false) Long warehouseId) {
         return ApiResponse.success(erpService.listInventoryRecords(productId, warehouseId));
     }
 
     @GetMapping("/purchase-orders")
+    @RequirePermission("erp:purchase:query")
     public ApiResponse<List<ErpPurchaseOrderResponse>> listPurchaseOrders() {
         return ApiResponse.success(erpService.listPurchaseOrders());
     }
 
     @PostMapping("/purchase-orders")
+    @RequirePermission("erp:purchase:confirm")
     public ApiResponse<ErpPurchaseOrderResponse> createPurchaseOrder(@Valid @RequestBody ErpPurchaseOrderSaveRequest request) {
         return ApiResponse.success(erpService.createPurchaseOrder(request));
     }
 
     @PostMapping("/purchase-orders/{id}/stock-in")
+    @RequirePermission("erp:purchase:confirm")
     public ApiResponse<Void> stockInPurchaseOrder(@PathVariable Long id, @RequestParam(required = false) Long warehouseId) {
         erpService.stockInPurchaseOrder(id, warehouseId);
         return ApiResponse.success(null);
     }
 
     @PostMapping("/inventory/adjust")
+    @RequirePermission("erp:purchase:confirm")
     public ApiResponse<Void> adjustInventory(@Valid @RequestBody ErpStockAdjustmentRequest request) {
         erpService.adjustStock(request);
         return ApiResponse.success(null);
@@ -85,6 +94,7 @@ public class ErpController {
     }
 
     @GetMapping("/suppliers")
+    @RequirePermission("erp:purchase:query")
     public ApiResponse<List<ErpMasterDataOption>> listSuppliers() {
         return ApiResponse.success(erpService.listSuppliers());
     }
@@ -96,6 +106,7 @@ public class ErpController {
     }
 
     @GetMapping("/warehouses")
+    @RequirePermission("erp:inventory:query")
     public ApiResponse<List<ErpMasterDataOption>> listWarehouses() {
         return ApiResponse.success(erpService.listWarehouses());
     }

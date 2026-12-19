@@ -74,6 +74,7 @@ export function FileCenterView({ initialTab = "overview" }: { initialTab?: FileT
   const qc = useQueryClient();
   const tenantId = useAuthStore((s) => s.currentUser?.tenantId ?? 1);
   const accessToken = useAuthStore((s) => s.token);
+  const canWrite = useAuthStore((s) => s.hasPermission("file:storage:write"));
   const [tab, setTab] = useState<FileTabKey>(initialTab);
   useEffect(() => {
     setTab(initialTab);
@@ -264,44 +265,47 @@ export function FileCenterView({ initialTab = "overview" }: { initialTab?: FileT
       header: "操作",
       size: 210,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <div className="inline-flex gap-1">
-          <Button variant="outline" size="xs" onClick={() => testStorageMut.mutate(row.original.id)}>
-            <Zap className="h-3 w-3" />
-            测通
-          </Button>
-          {!row.original.isDefault && (
-            <Button variant="soft" size="xs" onClick={() => setDefaultMut.mutate(row.original.id)}>
-              设为默认
+      cell: ({ row }) =>
+        canWrite ? (
+          <div className="inline-flex gap-1">
+            <Button variant="outline" size="xs" onClick={() => testStorageMut.mutate(row.original.id)}>
+              <Zap className="h-3 w-3" />
+              测通
             </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="iconSm"
-            onClick={() => {
-              setEditingStorage(row.original);
-              setStorageForm({
-                storageCode: row.original.storageCode,
-                storageName: row.original.storageName,
-                storageType: row.original.storageType,
-                endpoint: row.original.endpoint || "",
-                bucketDefault: row.original.bucketDefault || "",
-                basePath: row.original.basePath || "",
-                defaultFolder: row.original.defaultFolder || "",
-                maxFileMb: row.original.maxFileMb ?? 50,
-                status: row.original.status,
-                uploadMode: row.original.uploadMode || "SERVER_PROXY"
-              });
-              setStorageModalOpen(true);
-            }}
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </Button>
-          <Button variant="ghost" size="iconSm" onClick={() => setDeletingStorage(row.original)}>
-            <Trash2 className="h-3.5 w-3.5 text-danger" />
-          </Button>
-        </div>
-      )
+            {!row.original.isDefault && (
+              <Button variant="soft" size="xs" onClick={() => setDefaultMut.mutate(row.original.id)}>
+                设为默认
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="iconSm"
+              onClick={() => {
+                setEditingStorage(row.original);
+                setStorageForm({
+                  storageCode: row.original.storageCode,
+                  storageName: row.original.storageName,
+                  storageType: row.original.storageType,
+                  endpoint: row.original.endpoint || "",
+                  bucketDefault: row.original.bucketDefault || "",
+                  basePath: row.original.basePath || "",
+                  defaultFolder: row.original.defaultFolder || "",
+                  maxFileMb: row.original.maxFileMb ?? 50,
+                  status: row.original.status,
+                  uploadMode: row.original.uploadMode || "SERVER_PROXY"
+                });
+                setStorageModalOpen(true);
+              }}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+            <Button variant="ghost" size="iconSm" onClick={() => setDeletingStorage(row.original)}>
+              <Trash2 className="h-3.5 w-3.5 text-danger" />
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -370,33 +374,36 @@ export function FileCenterView({ initialTab = "overview" }: { initialTab?: FileT
       header: "操作",
       size: 96,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <div className="inline-flex gap-1">
-          <Button
-            variant="ghost"
-            size="iconSm"
-            onClick={() => {
-              setEditingRoute(row.original);
-              setRouteForm({
-                bizType: row.original.bizType,
-                routeName: row.original.routeName,
-                targetDir: row.original.targetDir,
-                pathPattern: row.original.pathPattern || "{yyyy}/{MM}",
-                maxFileMb: row.original.maxFileMb ?? 20,
-                allowedExts: row.original.allowedExts || "",
-                priority: row.original.priority ?? 10,
-                status: row.original.status
-              });
-              setRouteModalOpen(true);
-            }}
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </Button>
-          <Button variant="ghost" size="iconSm" onClick={() => deleteRouteMut.mutate(row.original.id)}>
-            <Trash2 className="h-3.5 w-3.5 text-danger" />
-          </Button>
-        </div>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <div className="inline-flex gap-1">
+            <Button
+              variant="ghost"
+              size="iconSm"
+              onClick={() => {
+                setEditingRoute(row.original);
+                setRouteForm({
+                  bizType: row.original.bizType,
+                  routeName: row.original.routeName,
+                  targetDir: row.original.targetDir,
+                  pathPattern: row.original.pathPattern || "{yyyy}/{MM}",
+                  maxFileMb: row.original.maxFileMb ?? 20,
+                  allowedExts: row.original.allowedExts || "",
+                  priority: row.original.priority ?? 10,
+                  status: row.original.status
+                });
+                setRouteModalOpen(true);
+              }}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+            <Button variant="ghost" size="iconSm" onClick={() => deleteRouteMut.mutate(row.original.id)}>
+              <Trash2 className="h-3.5 w-3.5 text-danger" />
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -417,29 +424,32 @@ export function FileCenterView({ initialTab = "overview" }: { initialTab?: FileT
       header: "操作",
       size: 76,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <Button
-          variant="ghost"
-          size="iconSm"
-          onClick={() => {
-            setEditingPolicy(row.original);
-            setPolicyForm({
-              policyCode: row.original.policyCode,
-              policyName: row.original.policyName,
-              fileScope: row.original.fileScope,
-              retentionDays: row.original.retentionDays,
-              archiveAfterDays: row.original.archiveAfterDays,
-              deleteAfterDays: row.original.deleteAfterDays,
-              deduplicateEnabled: row.original.deduplicateEnabled,
-              versionRetentionCount: row.original.versionRetentionCount,
-              status: row.original.status
-            });
-            setPolicyModalOpen(true);
-          }}
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </Button>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <Button
+            variant="ghost"
+            size="iconSm"
+            onClick={() => {
+              setEditingPolicy(row.original);
+              setPolicyForm({
+                policyCode: row.original.policyCode,
+                policyName: row.original.policyName,
+                fileScope: row.original.fileScope,
+                retentionDays: row.original.retentionDays,
+                archiveAfterDays: row.original.archiveAfterDays,
+                deleteAfterDays: row.original.deleteAfterDays,
+                deduplicateEnabled: row.original.deduplicateEnabled,
+                versionRetentionCount: row.original.versionRetentionCount,
+                status: row.original.status
+              });
+              setPolicyModalOpen(true);
+            }}
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </Button>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -503,21 +513,27 @@ export function FileCenterView({ initialTab = "overview" }: { initialTab?: FileT
               <InlineAlert tone={statusQ.data?.configured ? "success" : "warning"} title={statusQ.data?.storageName || "存储探测"}>
                 {statusQ.data?.message || "正在检查默认存储源可用性..."}
               </InlineAlert>
-              <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line-strong bg-surface-subtle p-6 text-center transition-colors hover:border-brand">
-                <Upload className="h-6 w-6 text-brand" />
-                <span className="text-xs font-medium text-fg">
-                  {uploadMut.isPending ? "正在上传文件..." : "点击选择任意本地文件立即上传至当前生效存储源"}
-                </span>
-                <input
-                  type="file"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) uploadMut.mutate(f);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
+              {canWrite ? (
+                <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line-strong bg-surface-subtle p-6 text-center transition-colors hover:border-brand">
+                  <Upload className="h-6 w-6 text-brand" />
+                  <span className="text-xs font-medium text-fg">
+                    {uploadMut.isPending ? "正在上传文件..." : "点击选择任意本地文件立即上传至当前生效存储源"}
+                  </span>
+                  <input
+                    type="file"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) uploadMut.mutate(f);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              ) : (
+                <div className="rounded-xl border border-dashed border-line-strong bg-surface-subtle p-6 text-center text-xs text-fg-muted">
+                  当前为只读模式，需要文件存储写权限（file:storage:write）方可上传文件。
+                </div>
+              )}
             </SurfaceCard>
 
             <SurfaceCard className="flex flex-col gap-3">
@@ -569,56 +585,60 @@ export function FileCenterView({ initialTab = "overview" }: { initialTab?: FileT
                 columns={storageCols}
                 loading={storagesQ.isLoading}
                 toolbarRight={
-                  <Button
-                    variant="primary"
-                    size="xs"
-                    onClick={() => {
-                      setEditingStorage(null);
-                      setStorageForm({
-                        storageCode: "",
-                        storageName: "",
-                        storageType: "LOCAL",
-                        endpoint: "",
-                        bucketDefault: "",
-                        basePath: "./uploads",
-                        defaultFolder: "common",
-                        maxFileMb: 50,
-                        status: "ENABLED",
-                        uploadMode: "SERVER_PROXY"
-                      });
-                      setStorageModalOpen(true);
-                    }}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    新增存储源
-                  </Button>
+                  canWrite ? (
+                    <Button
+                      variant="primary"
+                      size="xs"
+                      onClick={() => {
+                        setEditingStorage(null);
+                        setStorageForm({
+                          storageCode: "",
+                          storageName: "",
+                          storageType: "LOCAL",
+                          endpoint: "",
+                          bucketDefault: "",
+                          basePath: "./uploads",
+                          defaultFolder: "common",
+                          maxFileMb: 50,
+                          status: "ENABLED",
+                          uploadMode: "SERVER_PROXY"
+                        });
+                        setStorageModalOpen(true);
+                      }}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      新增存储源
+                    </Button>
+                  ) : undefined
                 }
               />
             </SurfaceCard>
             <SurfaceCard>
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-sm font-semibold text-fg">业务域上传路由规则</span>
-                <Button
-                  variant="soft"
-                  size="xs"
-                  onClick={() => {
-                    setEditingRoute(null);
-                    setRouteForm({
-                      bizType: "COMMON",
-                      routeName: "",
-                      targetDir: "common",
-                      pathPattern: "{yyyy}/{MM}",
-                      maxFileMb: 20,
-                      allowedExts: "pdf,png,jpg,docx,xlsx",
-                      priority: 10,
-                      status: "ENABLED"
-                    });
-                    setRouteModalOpen(true);
-                  }}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  新增路由
-                </Button>
+                {canWrite && (
+                  <Button
+                    variant="soft"
+                    size="xs"
+                    onClick={() => {
+                      setEditingRoute(null);
+                      setRouteForm({
+                        bizType: "COMMON",
+                        routeName: "",
+                        targetDir: "common",
+                        pathPattern: "{yyyy}/{MM}",
+                        maxFileMb: 20,
+                        allowedExts: "pdf,png,jpg,docx,xlsx",
+                        priority: 10,
+                        status: "ENABLED"
+                      });
+                      setRouteModalOpen(true);
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    新增路由
+                  </Button>
+                )}
               </div>
               <ProDataTable tableId="file-routes" data={routesQ.data ?? []} columns={routeCols} loading={routesQ.isLoading} enableColumnToggle={false} />
             </SurfaceCard>
@@ -654,28 +674,30 @@ export function FileCenterView({ initialTab = "overview" }: { initialTab?: FileT
               columns={policyCols}
               loading={policiesQ.isLoading}
               toolbarRight={
-                <Button
-                  variant="primary"
-                  size="xs"
-                  onClick={() => {
-                    setEditingPolicy(null);
-                    setPolicyForm({
-                      policyCode: "",
-                      policyName: "",
-                      fileScope: "ALL",
-                      retentionDays: 365,
-                      archiveAfterDays: 90,
-                      deleteAfterDays: 730,
-                      deduplicateEnabled: true,
-                      versionRetentionCount: 5,
-                      status: "ENABLED"
-                    });
-                    setPolicyModalOpen(true);
-                  }}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  新增生命周期策略
-                </Button>
+                canWrite ? (
+                  <Button
+                    variant="primary"
+                    size="xs"
+                    onClick={() => {
+                      setEditingPolicy(null);
+                      setPolicyForm({
+                        policyCode: "",
+                        policyName: "",
+                        fileScope: "ALL",
+                        retentionDays: 365,
+                        archiveAfterDays: 90,
+                        deleteAfterDays: 730,
+                        deduplicateEnabled: true,
+                        versionRetentionCount: 5,
+                        status: "ENABLED"
+                      });
+                      setPolicyModalOpen(true);
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    新增生命周期策略
+                  </Button>
+                ) : undefined
               }
             />
           </SurfaceCard>

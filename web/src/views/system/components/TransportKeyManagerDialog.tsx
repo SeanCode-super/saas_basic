@@ -2,6 +2,7 @@ import { toast } from "sonner";
 import { CheckCircle2, Copy, Download, KeyRound, RefreshCw } from "lucide-react";
 import type { TransportSecurityOverview } from "@saas-basics/core-sdk/api/system";
 import { Button, ModalDialog, StatusBadge } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 
 export interface TransportKeyManagerDialogProps {
   open: boolean;
@@ -22,6 +23,7 @@ export function TransportKeyManagerDialog({
   onRotate,
   onActivate
 }: TransportKeyManagerDialogProps) {
+  const canWrite = useAuthStore((s) => s.hasPermission("system:config:write"));
   const keys = overview?.keySummary?.retainedKeys ?? [];
 
   const copyText = (text: string, label: string) => {
@@ -57,10 +59,12 @@ export function TransportKeyManagerDialog({
             导出策略与公钥快照
           </Button>
           <div className="flex items-center gap-2">
-            <Button variant="soft" size="sm" loading={rotating} onClick={onRotate}>
-              <RefreshCw className="h-3.5 w-3.5" />
-              立即轮换生成新密钥
-            </Button>
+            {canWrite && (
+              <Button variant="soft" size="sm" loading={rotating} onClick={onRotate}>
+                <RefreshCw className="h-3.5 w-3.5" />
+                立即轮换生成新密钥
+              </Button>
+            )}
             <Button variant="primary" size="sm" onClick={() => onOpenChange(false)}>
               关闭
             </Button>
@@ -108,7 +112,7 @@ export function TransportKeyManagerDialog({
                     <Copy className="h-3 w-3" />
                     复制指纹
                   </Button>
-                  {!k.active && (
+                  {canWrite && !k.active && (
                     <Button
                       variant="outline"
                       size="xs"

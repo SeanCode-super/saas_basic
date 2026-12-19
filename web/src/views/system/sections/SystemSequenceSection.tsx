@@ -21,9 +21,13 @@ import {
   StatusBadge,
   SurfaceCard
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 
 export function SystemSequenceSection() {
   const qc = useQueryClient();
+  const canWrite = useAuthStore(
+    (s) => s.hasPermission("system:sequence:write") || s.hasPermission("system:config:write")
+  );
   const [editing, setEditing] = useState<SequenceRuleItem | null>(null);
   const [resetting, setResetting] = useState<SequenceRuleItem | null>(null);
   const [form, setForm] = useState({
@@ -116,46 +120,49 @@ export function SystemSequenceSection() {
       header: "操作",
       size: 168,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <div className="inline-flex gap-1">
-          <Button
-            variant="soft"
-            size="xs"
-            loading={nextMut.isPending}
-            onClick={() => nextMut.mutate(row.original.code)}
-          >
-            <Play className="h-3 w-3" />
-            取号
-          </Button>
-          <Button
-            variant="ghost"
-            size="iconSm"
-            onClick={() => {
-              setEditing(row.original);
-              setForm({
-                name: row.original.name,
-                prefix: row.original.prefix,
-                datePattern: row.original.datePattern,
-                seqLength: row.original.seqLength,
-                step: row.original.step,
-                resetCycle: row.original.resetCycle,
-                status: row.original.status
-              });
-            }}
-            title="编辑规则"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="iconSm"
-            onClick={() => setResetting(row.original)}
-            title="计数器归零"
-          >
-            <RotateCcw className="h-3.5 w-3.5 text-warning" />
-          </Button>
-        </div>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <div className="inline-flex gap-1">
+            <Button
+              variant="soft"
+              size="xs"
+              loading={nextMut.isPending}
+              onClick={() => nextMut.mutate(row.original.code)}
+            >
+              <Play className="h-3 w-3" />
+              取号
+            </Button>
+            <Button
+              variant="ghost"
+              size="iconSm"
+              onClick={() => {
+                setEditing(row.original);
+                setForm({
+                  name: row.original.name,
+                  prefix: row.original.prefix,
+                  datePattern: row.original.datePattern,
+                  seqLength: row.original.seqLength,
+                  step: row.original.step,
+                  resetCycle: row.original.resetCycle,
+                  status: row.original.status
+                });
+              }}
+              title="编辑规则"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="iconSm"
+              onClick={() => setResetting(row.original)}
+              title="计数器归零"
+            >
+              <RotateCcw className="h-3.5 w-3.5 text-warning" />
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 

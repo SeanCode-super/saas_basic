@@ -20,9 +20,10 @@ import {
   type WorkspaceRole
 } from "@/utils/re-navigation";
 import { cachedHomeDirectory, loadHomeDirectory, type HomeDirectory } from "@/utils/re-home-data";
-import { canReadPlatformCustomers, openCrm } from "@/utils/crm-navigation";
+import { openCrm } from "@/utils/crm-navigation";
 import { getCachedData, sessionGeneration, setCachedData } from "@/utils/warm-cache";
 import { formatUserDisplayName } from "@/utils/dict";
+import { getCurrentMobileUser, hasMobileFeature, hasMobilePermission, useMobileUser } from "@/utils/permissions";
 import { workflowAccess } from "@/utils/workflow-access";
 import "./index.scss";
 
@@ -47,18 +48,9 @@ const TAB_BAR_PATHS = new Set([
   "/pages/profile/profile"
 ]);
 
-function hasFeatureFlag(flags: string[] | undefined, feature: string): boolean {
-  return Boolean(
-    flags?.some(
-      (flag) =>
-        flag === "*" || flag === feature || flag === "saas." + feature || flag.startsWith("saas." + feature + ".")
-    )
-  );
-}
-
 export default function IndexPage() {
   const { token, bootstrapped, refreshUser } = useAuthStore();
-  const [userProfile, setUserProfile] = useState<MobileUser | null>(() => getMobileUserRaw<MobileUser>());
+  const userProfile = useMobileUser();
   const [tasks, setTasks] = useState<MobileWorkflowTask[]>(() => getCachedData<MobileWorkflowTask[]>("INDEX_TASKS", []));
   const [loading, setLoading] = useState(() => getCachedData<unknown[] | null>("INDEX_TASKS", null) === null);
   const [taskIssue, setTaskIssue] = useState("");
@@ -86,9 +78,12 @@ export default function IndexPage() {
   integratedRef.current = integrated;
 
   const workflow = useMemo(() => workflowAccess(userProfile), [userProfile]);
-  const canReadCustomers = useMemo(() => canReadPlatformCustomers(userProfile), [userProfile]);
-  const enabledFeatures = useMemo(
-    () => (Number(userProfile?.tenantId) === 1 ? ["*"] : userProfile?.featureFlags),
+  const canReadCustomers = useMemo(
+    () => hasMobilePermission(userProfile, "crm:customer:query"),
+    [userProfile]
+  );
+  const canQueryContacts = useMemo(
+    () => hasMobilePermission(userProfile, "iam:user:query"),
     [userProfile]
   );
 
@@ -123,15 +118,15 @@ export default function IndexPage() {
 
   const platformApps = useMemo<HubApp[]>(
     () => [
-      ...(hasFeatureFlag(enabledFeatures, "crm") && canReadCustomers
+      ...(hasMobileFeature(userProfile, "crm") && canReadCustomers
         ? [{ id: "crm-pool", label: "客户公海", icon: "users", tone: "icon-blue", url: "/pages/crm/customers" }]
         : []),
-      ...(workflow.mine || workflow.apply
+      ...(hasMobileFeature(userProfile, "workflow") && (workflow.mine || workflow.apply)
         ? [{ id: "workflow", label: "待办审批", icon: "workflow", tone: "icon-indigo", url: "/pages/workflow/list" }]
         : []),
       { id: "notify", label: "消息公告", icon: "bell", tone: "icon-amber", url: "/pages/notify/index" }
     ],
-    [enabledFeatures, canReadCustomers, workflow.mine, workflow.apply]
+    [userProfile, canReadCustomers, workflow.mine, workflow.apply]
   );
 
   const visibleApps = useMemo<HubApp[]>(() => {
@@ -169,9 +164,7 @@ export default function IndexPage() {
   }, []);
 
   const syncUserProfile = useCallback(() => {
-    const rawUser = getMobileUserRaw<MobileUser>() || useAuthStore.getState().user;
-    if (rawUser) setUserProfile(rawUser);
-    return rawUser;
+    return getCurrentMobileUser();
   }, []);
 
   const syncDirectoryScope = useCallback(
@@ -198,7 +191,6 @@ export default function IndexPage() {
     }
     const u = syncUserProfile();
     const wf = workflowAccess(u);
-    const flags = Number(u?.tenantId) === 1 ? ["*"] : u?.featureFlags;
     setLoading(wf.tasks && getCachedData<unknown[] | null>("INDEX_TASKS", null) === null);
     try {
       const generation = sessionGeneration();
@@ -214,7 +206,7 @@ export default function IndexPage() {
         mobileApi.unreadCount().catch(() => null)
       ]);
       if (generation !== sessionGeneration() || ticket !== dataSequenceRef.current) return;
-      const finalIssue = issue || (!hasFeatureFlag(flags, "workflow") ? "当前企业未开通审批" : "");
+      const finalIssue = issue || (!hasMobileFeature(u, "workflow") ? "当前企业未开通审批" : "");
       setTaskIssue(finalIssue);
       if (finalIssue) {
         setTasks([]);
@@ -258,7 +250,6 @@ export default function IndexPage() {
       syncDirectoryScope();
       const user = await refreshUser().catch(() => syncUserProfile());
       if (!isValid()) return;
-      if (user) setUserProfile(user);
       syncDirectoryScope(user);
       const nav = await loadHomeDirectory();
       if (!isValid()) return;
@@ -361,9 +352,11 @@ export default function IndexPage() {
           </View>
         </View>
         <View className="ds-feishu-actions">
-          <View className="ds-feishu-icon-btn" onClick={() => navTo("/pages/contact/index")}>
-            <AppIcon name="search" size={16} color="#1f2329" />
-          </View>
+          {canQueryContacts ? (
+            <View className="ds-feishu-icon-btn" onClick={() => navTo("/pages/contact/index")}>
+              <AppIcon name="search" size={16} color="#1f2329" />
+            </View>
+          ) : null}
           <View className="ds-feishu-icon-btn" onClick={() => navTo("/pages/notify/index")}>
             <AppIcon name="bell" size={16} color="#1f2329" />
             {unreadCount > 0 ? (
@@ -378,7 +371,7 @@ export default function IndexPage() {
           key={`metrics-${selectedRole}`}
           paths={estatePaths}
           revision={homeRevision}
-          crm={hasFeatureFlag(enabledFeatures, "crm") && canReadCustomers}
+          crm={hasMobileFeature(userProfile, "crm") && canReadCustomers}
           integrated={integrated}
         />
       ) : !directoryReady && !directoryError && hasReAction("query") ? (

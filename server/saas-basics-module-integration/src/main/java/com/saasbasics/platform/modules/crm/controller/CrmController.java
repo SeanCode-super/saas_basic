@@ -24,12 +24,14 @@ public class CrmController {
 
     // 1. 核心看板与数据统计
     @GetMapping("/statistics")
+    @RequirePermission("crm:customer:query")
     public ApiResponse<CrmStatisticsResponse> getStatistics() {
         return ApiResponse.success(crmService.getStatistics());
     }
 
     // 2. 销售线索
     @GetMapping("/clues")
+    @RequirePermission("crm:clue:query")
     public ApiResponse<List<CrmClueResponse>> listClues(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String keyword,
@@ -40,16 +42,19 @@ public class CrmController {
     }
 
     @PostMapping("/clues")
+    @RequirePermission("crm:customer:create")
     public ApiResponse<CrmClueResponse> createClue(@RequestBody CrmClueSaveRequest req) {
         return ApiResponse.success(crmService.createClue(req));
     }
 
     @PostMapping("/clues/{id}/convert")
+    @RequirePermission("crm:customer:create")
     public ApiResponse<CrmCustomerResponse> convertClueToCustomer(@PathVariable Long id) {
         return ApiResponse.success(crmService.convertClueToCustomer(id));
     }
 
     @DeleteMapping("/clues/{id}")
+    @RequirePermission("crm:customer:create")
     public ApiResponse<Boolean> deleteClue(@PathVariable Long id) {
         crmService.deleteClue(id);
         return ApiResponse.success(true);
@@ -102,12 +107,14 @@ public class CrmController {
     }
 
     @PostMapping("/customers/{id}/toggle-lock")
+    @RequirePermission("crm:customer:create")
     public ApiResponse<Boolean> toggleCustomerLock(@PathVariable Long id) {
         crmService.toggleCustomerLock(id);
         return ApiResponse.success(true);
     }
 
     @DeleteMapping("/customers/{id}")
+    @RequirePermission("crm:customer:create")
     public ApiResponse<Boolean> deleteCustomer(@PathVariable Long id) {
         crmService.deleteCustomer(id);
         return ApiResponse.success(true);
@@ -115,6 +122,7 @@ public class CrmController {
 
     // 4. 销售商机漏斗
     @GetMapping("/businesses")
+    @RequirePermission("crm:business:query")
     public ApiResponse<List<CrmBusinessResponse>> listBusinesses(
             @RequestParam(required = false) String stage,
             @RequestParam(required = false) String keyword,
@@ -125,11 +133,13 @@ public class CrmController {
     }
 
     @PostMapping("/businesses")
+    @RequirePermission("crm:customer:create")
     public ApiResponse<CrmBusinessResponse> createBusiness(@RequestBody CrmBusinessSaveRequest req) {
         return ApiResponse.success(crmService.createBusiness(req));
     }
 
     @PutMapping("/businesses/{id}/stage")
+    @RequirePermission("crm:customer:create")
     public ApiResponse<Boolean> updateBusinessStage(
             @PathVariable Long id,
             @RequestBody Map<String, Object> body
@@ -144,6 +154,7 @@ public class CrmController {
     }
 
     @DeleteMapping("/businesses/{id}")
+    @RequirePermission("crm:customer:create")
     public ApiResponse<Boolean> deleteBusiness(@PathVariable Long id) {
         crmService.deleteBusiness(id);
         return ApiResponse.success(true);
@@ -151,6 +162,7 @@ public class CrmController {
 
     // 5. 商务合同
     @GetMapping("/contracts")
+    @RequirePermission("crm:contract:query")
     public ApiResponse<List<CrmContractResponse>> listContracts(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String keyword,
@@ -161,11 +173,13 @@ public class CrmController {
     }
 
     @PostMapping("/contracts")
+    @RequirePermission("crm:customer:create")
     public ApiResponse<CrmContractResponse> createContract(@RequestBody CrmContractSaveRequest req) {
         return ApiResponse.success(crmService.createContract(req));
     }
 
     @PostMapping("/contracts/{id}/approve")
+    @RequirePermission("crm:customer:create")
     public ApiResponse<Boolean> approveContract(
             @PathVariable Long id,
             @RequestBody Map<String, Boolean> body
@@ -176,6 +190,7 @@ public class CrmController {
     }
 
     @DeleteMapping("/contracts/{id}")
+    @RequirePermission("crm:customer:create")
     public ApiResponse<Boolean> deleteContract(@PathVariable Long id) {
         crmService.deleteContract(id);
         return ApiResponse.success(true);
@@ -183,6 +198,7 @@ public class CrmController {
 
     // 6. 财务回款
     @GetMapping("/receivables")
+    @RequirePermission("crm:receivable:query")
     public ApiResponse<List<CrmReceivableResponse>> listReceivables(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Integer page,
@@ -192,17 +208,20 @@ public class CrmController {
     }
 
     @PostMapping("/receivables")
+    @RequirePermission("crm:customer:create")
     public ApiResponse<CrmReceivableResponse> createReceivable(@RequestBody CrmReceivableSaveRequest req) {
         return ApiResponse.success(crmService.createReceivable(req));
     }
 
     @PostMapping("/receivables/{id}/approve")
+    @RequirePermission("crm:customer:create")
     public ApiResponse<Boolean> approveReceivable(@PathVariable Long id) {
         crmService.approveReceivable(id);
         return ApiResponse.success(true);
     }
 
     @DeleteMapping("/receivables/{id}")
+    @RequirePermission("crm:customer:create")
     public ApiResponse<Boolean> deleteReceivable(@PathVariable Long id) {
         crmService.deleteReceivable(id);
         return ApiResponse.success(true);
@@ -210,6 +229,7 @@ public class CrmController {
 
     // 7. 全链路跟进记录
     @GetMapping("/follow-up-records")
+    @RequirePermission("crm:customer:query")
     public ApiResponse<List<CrmFollowUpRecordResponse>> listFollowUpRecords(
             @RequestParam(required = false) String bizType,
             @RequestParam(required = false) Long bizId,
@@ -231,17 +251,20 @@ public class CrmController {
     }
 
     @PostMapping("/follow-up-records")
+    @RequirePermission("crm:customer:create")
     public ApiResponse<CrmFollowUpRecordResponse> addFollowUpRecord(@RequestBody CrmFollowUpRecordSaveRequest req) {
         return ApiResponse.success(crmService.addFollowUpRecord(req));
     }
 
     // 8. 快捷常用跟进纪要短语配置 (支持 PC 控制台动态配置)
     @GetMapping("/quick-phrases")
+    @RequirePermission("crm:customer:query")
     public ApiResponse<List<String>> getQuickPhrases() {
         return ApiResponse.success(crmService.getQuickPhrases());
     }
 
     @PutMapping("/quick-phrases")
+    @RequirePermission("crm:customer:create")
     public ApiResponse<List<String>> updateQuickPhrases(@RequestBody Map<String, List<String>> payload) {
         List<String> phrases = payload != null ? payload.get("phrases") : null;
         return ApiResponse.success(crmService.updateQuickPhrases(phrases));

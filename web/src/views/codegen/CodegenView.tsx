@@ -49,6 +49,7 @@ function toPascalCase(str: string): string {
 export function CodegenView({ initialTab = "overview" }: { initialTab?: CodegenTabKey }) {
   const qc = useQueryClient();
   const tenantId = useAuthStore((s) => s.currentUser?.tenantId ?? 1);
+  const canWrite = useAuthStore((s) => s.hasPermission("codegen:project:write"));
   const [tab, setTab] = useState<CodegenTabKey>(initialTab);
   useEffect(() => {
     setTab(initialTab);
@@ -224,10 +225,12 @@ export function CodegenView({ initialTab = "overview" }: { initialTab?: CodegenT
               columns={projCols}
               loading={projectsQ.isLoading}
               toolbarRight={
-                <Button variant="primary" size="xs" onClick={() => setProjModalOpen(true)}>
-                  <Plus className="h-3.5 w-3.5" />
-                  新建工程模板
-                </Button>
+                canWrite ? (
+                  <Button variant="primary" size="xs" onClick={() => setProjModalOpen(true)}>
+                    <Plus className="h-3.5 w-3.5" />
+                    新建工程模板
+                  </Button>
+                ) : undefined
               }
             />
           </SurfaceCard>
@@ -273,21 +276,23 @@ export function CodegenView({ initialTab = "overview" }: { initialTab?: CodegenT
                     { value: "EXTENSION", label: "插件扩展域" }
                   ]}
                 />
-                <div className="ml-auto flex gap-1.5">
-                  <Button variant="primary" size="xs" disabled={!selectedTable} loading={previewMut.isPending} onClick={() => previewMut.mutate()}>
-                    <Play className="h-3.5 w-3.5" />
-                    预览生成代码
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    disabled={!selectedTable}
-                    onClick={() => void downloadCodegenZip(buildPayload())}
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    下载 ZIP
-                  </Button>
-                </div>
+                {canWrite && (
+                  <div className="ml-auto flex gap-1.5">
+                    <Button variant="primary" size="xs" disabled={!selectedTable} loading={previewMut.isPending} onClick={() => previewMut.mutate()}>
+                      <Play className="h-3.5 w-3.5" />
+                      预览生成代码
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      disabled={!selectedTable}
+                      onClick={() => void downloadCodegenZip(buildPayload())}
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      下载 ZIP
+                    </Button>
+                  </div>
+                )}
               </SurfaceCard>
               <SurfaceCard>
                 <ProDataTable
@@ -338,10 +343,12 @@ export function CodegenView({ initialTab = "overview" }: { initialTab?: CodegenT
                       <Copy className="h-3.5 w-3.5" />
                       复制代码
                     </Button>
-                    <Button variant="soft" size="xs" loading={writeDiskMut.isPending} onClick={() => writeDiskMut.mutate()}>
-                      <FolderGit2 className="h-3.5 w-3.5" />
-                      一键写入工程
-                    </Button>
+                    {canWrite && (
+                      <Button variant="soft" size="xs" loading={writeDiskMut.isPending} onClick={() => writeDiskMut.mutate()}>
+                        <FolderGit2 className="h-3.5 w-3.5" />
+                        一键写入工程
+                      </Button>
+                    )}
                   </div>
                 </div>
                 {activeFile && (
