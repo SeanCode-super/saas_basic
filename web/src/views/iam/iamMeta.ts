@@ -279,6 +279,7 @@ export function localizeUserType(value?: string): string {
     case "TENANT":
       return "租户账号";
     case "EMPLOYEE":
+    case "STAFF":
       return "员工账号";
     case "EXTERNAL":
       return "外部账号";
@@ -297,6 +298,7 @@ export function userTypeTone(value?: string): "danger" | "primary" | "success" |
     case "SYSTEM":
       return "primary";
     case "EMPLOYEE":
+    case "STAFF":
       return "success";
     case "EXTERNAL":
       return "warning";

@@ -3,9 +3,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
 import {
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Eye,
   EyeOff,
+  Folder,
+  FolderOpen,
   KeyRound,
+  Layers,
   Pencil,
   Plus,
   RefreshCw,
@@ -13,10 +21,13 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
-  UserCheck
+  UserCheck,
+  Users,
+  X
 } from "lucide-react";
 import {
   createIamUser,
+  fetchIamDepartments,
   fetchIamEmployees,
   fetchIamRoles,
   fetchIamUsers,
@@ -40,6 +51,7 @@ import {
   Select,
   Skeleton,
   StatusBadge,
+  SurfaceCard,
   Switch,
   Textarea,
   WorkspaceDrawer,
@@ -49,6 +61,13 @@ import {
 } from "@saas-basics/ui";
 import { useAuthStore } from "@/stores/auth";
 import { useTenantStore } from "@/stores/tenant";
+import {
+  buildDeptTree,
+  collectAllDeptNodeIds,
+  collectSubtreeDeptIds,
+  filterDeptTree,
+  type DeptTreeNode
+} from "../../organization/organizationMeta";
 import {
   USER_TYPE_OPTIONS,
   generateStrongPassword,
@@ -100,6 +119,13 @@ export function IamUsersSection() {
   const canAssignRole = hasPermission("iam:user-role:write") || hasPermission("iam:user-role:query");
   const canSaveRole = hasPermission("iam:user-role:write");
 
+  // Org tree filter
+  // null = all accounts, -1 = unbound / standalone accounts, > 0 = selected deptId
+  const [selectedOrgId, setSelectedOrgId] = useState<number | null>(null);
+  const [includeSubDepts, setIncludeSubDepts] = useState(true);
+  const [orgSearch, setOrgSearch] = useState("");
+  const [collapsedOrgIds, setCollapsedOrgIds] = useState<Set<number>>(() => new Set());
+
   // Filters
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -137,6 +163,11 @@ export function IamUsersSection() {
     queryFn: fetchIamEmployees
   });
 
+  const departmentsQuery = useQuery({
+    queryKey: iamQueryKeys.departments(),
+    queryFn: fetchIamDepartments
+  });
+
   const rolesQuery = useQuery({
     queryKey: iamQueryKeys.roles(),
     queryFn: fetchIamRoles
@@ -158,30 +189,101 @@ export function IamUsersSection() {
   });
 
   const { refreshing: isManualRefreshing, trigger: handleManualRefresh } = useManualRefresh(() =>
-    qc.invalidateQueries({ queryKey: iamQueryKeys.users() })
+    Promise.all([
+      qc.invalidateQueries({ queryKey: iamQueryKeys.users() }),
+      qc.invalidateQueries({ queryKey: iamQueryKeys.employees() }),
+      qc.invalidateQueries({ queryKey: iamQueryKeys.departments() })
+    ])
   );
 
   const users = useMemo(() => usersQuery.data ?? [], [usersQuery.data]);
   const employees = useMemo(() => employeesQuery.data ?? [], [employeesQuery.data]);
+  const departments = useMemo(() => departmentsQuery.data ?? [], [departmentsQuery.data]);
   const roles = useMemo(() => rolesQuery.data ?? [], [rolesQuery.data]);
 
   const employeeMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
+  const departmentMap = useMemo(() => new Map(departments.map((d) => [d.id, d])), [departments]);
+
+  const deptTree = useMemo(() => buildDeptTree(departments, employees), [departments, employees]);
+  const filteredDeptTree = useMemo(() => filterDeptTree(deptTree, orgSearch), [deptTree, orgSearch]);
+  const allDeptNodeIds = useMemo(() => collectAllDeptNodeIds(deptTree), [deptTree]);
+
+  // Count bound login user accounts per department (direct and subtree)
+  const { directUserCountByDept, subtreeUserCountByDept, unboundUserCount } = useMemo(() => {
+    const direct = new Map<number, number>();
+    let unbound = 0;
+    for (const u of users) {
+      const emp = u.employeeId > 0 ? employeeMap.get(u.employeeId) : undefined;
+      const deptId = emp?.deptId ?? 0;
+      if (deptId > 0 && departmentMap.has(deptId)) {
+        direct.set(deptId, (direct.get(deptId) ?? 0) + 1);
+      } else {
+        unbound += 1;
+      }
+    }
+    const subtree = new Map<number, number>();
+    const walk = (node: DeptTreeNode): number => {
+      const selfCnt = direct.get(node.id) ?? 0;
+      const childSum = node.children.reduce((acc, child) => acc + walk(child), 0);
+      const total = selfCnt + childSum;
+      subtree.set(node.id, total);
+      return total;
+    };
+    for (const root of deptTree) walk(root);
+    return { directUserCountByDept: direct, subtreeUserCountByDept: subtree, unboundUserCount: unbound };
+  }, [users, employeeMap, departmentMap, deptTree]);
+
+  const selectedSubtreeDeptIds = useMemo(() => {
+    if (selectedOrgId === null || selectedOrgId <= 0) return null;
+    return includeSubDepts
+      ? collectSubtreeDeptIds(departments, selectedOrgId)
+      : new Set<number>([selectedOrgId]);
+  }, [departments, selectedOrgId, includeSubDepts]);
+
+  const selectedDeptObj = useMemo(
+    () => (selectedOrgId && selectedOrgId > 0 ? departmentMap.get(selectedOrgId) ?? null : null),
+    [departmentMap, selectedOrgId]
+  );
+
+  const toggleOrgExpand = (id: number) => {
+    setCollapsedOrgIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const filteredUsers = useMemo(() => {
     const kw = search.trim().toLowerCase();
     return users.filter((u) => {
+      const emp = u.employeeId > 0 ? employeeMap.get(u.employeeId) : undefined;
+      const empDeptId = emp?.deptId ?? 0;
+
+      if (selectedOrgId === -1) {
+        if (empDeptId > 0 && departmentMap.has(empDeptId)) return false;
+      } else if (selectedSubtreeDeptIds) {
+        if (!selectedSubtreeDeptIds.has(empDeptId)) return false;
+      }
+
       if (statusFilter !== "ALL" && u.status !== statusFilter) return false;
-      if (typeFilter !== "ALL" && u.userType !== typeFilter) return false;
+      if (typeFilter !== "ALL") {
+        const normalizedType = u.userType === "STAFF" ? "EMPLOYEE" : u.userType;
+        if (normalizedType !== typeFilter && u.userType !== typeFilter) return false;
+      }
       if (!kw) return true;
       return (
         (u.username || "").toLowerCase().includes(kw) ||
         (u.nickname || "").toLowerCase().includes(kw) ||
         (u.userCode || "").toLowerCase().includes(kw) ||
         (u.mobile || "").toLowerCase().includes(kw) ||
-        (u.email || "").toLowerCase().includes(kw)
+        (u.email || "").toLowerCase().includes(kw) ||
+        (emp?.employeeName || "").toLowerCase().includes(kw) ||
+        (emp?.deptName || "").toLowerCase().includes(kw) ||
+        (emp?.deptFullName || "").toLowerCase().includes(kw)
       );
     });
-  }, [users, search, statusFilter, typeFilter]);
+  }, [users, employeeMap, departmentMap, selectedOrgId, selectedSubtreeDeptIds, search, statusFilter, typeFilter]);
 
   const stats = useMemo(() => {
     const total = users.length;
@@ -398,19 +500,24 @@ export function IamUsersSection() {
       },
       {
         accessorKey: "employeeId",
-        header: "实名员工",
+        header: "实名员工 / 所属组织",
         cell: ({ row }) => {
           const emp = row.original.employeeId > 0 ? employeeMap.get(row.original.employeeId) : undefined;
           if (!emp && row.original.employeeId <= 0) {
-            return <span className="text-xs text-fg-muted">独立账号</span>;
+            return <span className="whitespace-nowrap text-xs text-fg-muted">独立账号</span>;
           }
+          const deptDisplay = emp?.deptFullName || emp?.deptName || "";
           return (
-            <div className="min-w-0 max-w-[170px]">
+            <div className="min-w-0 max-w-[200px]">
               <div className="flex items-center gap-1 truncate text-xs font-medium text-fg">
                 <UserCheck className="h-3.5 w-3.5 shrink-0 text-success" />
                 <span className="truncate">{emp?.employeeName ?? `员工 #${row.original.employeeId}`}</span>
               </div>
-              {emp?.deptName && <div className="truncate text-[11px] text-fg-muted">{emp.deptName}</div>}
+              {deptDisplay && (
+                <div className="truncate text-[11px] text-fg-muted" title={deptDisplay}>
+                  {deptDisplay}
+                </div>
+              )}
             </div>
           );
         }
@@ -534,6 +641,93 @@ export function IamUsersSection() {
     [canAssignRole, canWrite, employeeMap, qc, tenantId, toggleStatusMut]
   );
 
+  const renderOrgNode = (node: DeptTreeNode) => {
+    const hasChildren = node.children.length > 0;
+    const isSearching = orgSearch.trim().length > 0;
+    const isExpanded = isSearching || !collapsedOrgIds.has(node.id);
+    const isSelected = selectedOrgId === node.id;
+    const isDisabled = node.raw.status !== "ENABLED";
+    const count = includeSubDepts
+      ? (subtreeUserCountByDept.get(node.id) ?? 0)
+      : (directUserCountByDept.get(node.id) ?? 0);
+
+    const NodeIcon =
+      node.hierarchy.type === "GROUP" || node.hierarchy.type === "COMPANY"
+        ? Building2
+        : hasChildren
+          ? isExpanded
+            ? FolderOpen
+            : Folder
+          : Layers;
+
+    return (
+      <div key={node.id} role="treeitem" aria-selected={isSelected} aria-expanded={hasChildren ? isExpanded : undefined}>
+        <div
+          onClick={() => setSelectedOrgId(node.id)}
+          style={{ paddingLeft: `${Math.min(node.depth, 5) * 14 + 8}px` }}
+          className={cn(
+            "group flex items-center gap-1.5 rounded-lg py-1.5 pr-2 text-[12.5px] transition-colors cursor-pointer select-none",
+            isSelected
+              ? "bg-brand-soft text-brand-text font-medium ring-1 ring-brand-border/80"
+              : "text-fg-secondary hover:bg-surface-hover hover:text-fg",
+            isDisabled && "opacity-60"
+          )}
+        >
+          <button
+            type="button"
+            aria-label={isExpanded ? "收起下级组织" : "展开下级组织"}
+            disabled={!hasChildren}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (hasChildren) toggleOrgExpand(node.id);
+            }}
+            className={cn(
+              "flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors",
+              hasChildren
+                ? "text-fg-muted hover:bg-line-subtle hover:text-fg cursor-pointer"
+                : "invisible"
+            )}
+          >
+            {isExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+          </button>
+
+          <NodeIcon
+            className={cn(
+              "h-3.5 w-3.5 shrink-0",
+              isSelected ? "text-brand" : "text-fg-muted group-hover:text-fg-secondary"
+            )}
+          />
+
+          <span className="min-w-0 flex-1 truncate" title={node.raw.deptFullName || node.raw.deptName}>
+            {node.raw.deptName}
+          </span>
+
+          <StatusBadge tone={node.hierarchy.tone} className="shrink-0 px-1.5 py-0 text-[10px]">
+            {node.hierarchy.label}
+          </StatusBadge>
+
+          {count > 0 && (
+            <span
+              className={cn(
+                "shrink-0 rounded-full px-1.5 py-0.5 text-[10.5px] tabular-nums",
+                isSelected ? "bg-brand/15 text-brand-text font-medium" : "bg-surface-subtle text-fg-muted"
+              )}
+              title={`${includeSubDepts ? "含下级共" : "直属"} ${count} 个登录账号`}
+            >
+              {count}
+            </span>
+          )}
+        </div>
+
+        {hasChildren && isExpanded && (
+          <div role="group" className="mt-0.5 space-y-0.5">
+            {node.children.map((child) => renderOrgNode(child))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="flex flex-col gap-4 min-w-0">
       <KpiStrip
@@ -555,57 +749,196 @@ export function IamUsersSection() {
         ]}
       />
 
-      <ProDataTable
-        tableId="iam-users"
-        data={filteredUsers}
-        columns={columns}
-        loading={usersQuery.isLoading}
-        emptyText="未找到匹配的用户账号"
-        searchPlaceholder="搜索用户名、姓名、编码、手机或邮箱..."
-        searchValue={search}
-        onSearchChange={setSearch}
-        toolbarLeft={
-          <div className="flex flex-wrap items-center gap-2">
-            <Select
-              size="sm"
-              className="w-28"
-              value={statusFilter}
-              onValueChange={setStatusFilter}
-              options={[
-                { label: "全部状态", value: "ALL" },
-                { label: "已启用", value: "ENABLED" },
-                { label: "已停用", value: "DISABLED" }
-              ]}
-            />
-            <Select
-              size="sm"
-              className="w-32"
-              value={typeFilter}
-              onValueChange={setTypeFilter}
-              options={[{ label: "全部类型", value: "ALL" }, ...USER_TYPE_OPTIONS]}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[268px_minmax(0,1fr)] items-start">
+        {/* Left Organization Architecture Tree */}
+        <SurfaceCard padding="none" className="flex flex-col lg:sticky lg:top-0 lg:min-h-[calc(100vh-300px)] lg:max-h-[calc(100vh-140px)]">
+          <div className="flex items-center justify-between gap-2 border-b border-line-subtle px-3.5 py-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <Building2 className="h-4 w-4 text-brand shrink-0" />
+              <span className="text-[13.5px] font-semibold text-fg truncate">组织架构</span>
+              <span className="rounded-full bg-surface-subtle px-1.5 py-0.5 text-[11px] text-fg-muted tabular-nums">
+                {departments.length}
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="iconSm"
+                title="展开全部"
+                aria-label="展开全部"
+                onClick={() => setCollapsedOrgIds(new Set())}
+              >
+                <ChevronsUpDown className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="iconSm"
+                title="收起全部"
+                aria-label="收起全部"
+                onClick={() => setCollapsedOrgIds(new Set(allDeptNodeIds))}
+              >
+                <ChevronsDownUp className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
+
+          <div className="border-b border-line-subtle px-3 py-2.5">
+            <Input
+              value={orgSearch}
+              onChange={(e) => setOrgSearch(e.target.value)}
+              placeholder="搜索部门名称、编码..."
+              leadingIcon={<Search className="h-3.5 w-3.5" />}
+              className="h-8 text-xs"
             />
           </div>
-        }
-        toolbarRight={
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              loading={isManualRefreshing}
-              onClick={() => void handleManualRefresh()}
+
+          <div role="tree" className="flex-1 overflow-y-auto p-2 space-y-0.5 min-h-[280px]">
+            {/* All Accounts node */}
+            <button
+              type="button"
+              onClick={() => setSelectedOrgId(null)}
+              className={cn(
+                "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] transition-colors cursor-pointer text-left",
+                selectedOrgId === null
+                  ? "bg-brand-soft text-brand-text font-medium ring-1 ring-brand-border/80"
+                  : "text-fg-secondary hover:bg-surface-hover hover:text-fg"
+              )}
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              刷新
-            </Button>
-            {canWrite && (
-              <Button variant="primary" size="sm" onClick={openCreateModal}>
-                <Plus className="h-3.5 w-3.5" />
-                新增用户
-              </Button>
+              <Users className={cn("h-3.5 w-3.5 shrink-0", selectedOrgId === null ? "text-brand" : "text-fg-muted")} />
+              <span className="flex-1 truncate">全部组织账号</span>
+              <span
+                className={cn(
+                  "rounded-full px-1.5 py-0.5 text-[10.5px] tabular-nums",
+                  selectedOrgId === null ? "bg-brand/15 text-brand-text font-medium" : "bg-surface-subtle text-fg-muted"
+                )}
+              >
+                {users.length}
+              </span>
+            </button>
+
+            {unboundUserCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedOrgId(-1)}
+                className={cn(
+                  "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] transition-colors cursor-pointer text-left",
+                  selectedOrgId === -1
+                    ? "bg-brand-soft text-brand-text font-medium ring-1 ring-brand-border/80"
+                    : "text-fg-secondary hover:bg-surface-hover hover:text-fg"
+                )}
+              >
+                <Layers className={cn("h-3.5 w-3.5 shrink-0", selectedOrgId === -1 ? "text-brand" : "text-fg-muted")} />
+                <span className="flex-1 truncate">独立 / 未归属组织</span>
+                <span className="rounded-full bg-surface-subtle px-1.5 py-0.5 text-[10.5px] text-fg-muted tabular-nums">
+                  {unboundUserCount}
+                </span>
+              </button>
+            )}
+
+            <div className="my-1.5 border-t border-line-subtle" />
+
+            {departmentsQuery.isLoading && filteredDeptTree.length === 0 ? (
+              <div className="space-y-2 p-2">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <Skeleton key={idx} className="h-7 w-full" />
+                ))}
+              </div>
+            ) : filteredDeptTree.length === 0 ? (
+              <EmptyState
+                title={orgSearch.trim() ? "未找到匹配的组织" : "暂无组织架构数据"}
+                className="py-8"
+              />
+            ) : (
+              filteredDeptTree.map((node) => renderOrgNode(node))
             )}
           </div>
-        }
-      />
+
+          <div className="flex items-center justify-between gap-2 border-t border-line-subtle bg-surface-subtle/60 px-3 py-2 text-[11.5px] text-fg-muted">
+            <span>包含下级组织账号</span>
+            <Switch
+              checked={includeSubDepts}
+              onCheckedChange={setIncludeSubDepts}
+              aria-label="包含下级组织账号"
+            />
+          </div>
+        </SurfaceCard>
+
+        {/* Right User Ledger */}
+        <div className="min-w-0">
+          <ProDataTable
+            tableId="iam-users"
+            data={filteredUsers}
+            columns={columns}
+            loading={usersQuery.isLoading}
+            emptyText={
+              selectedDeptObj
+                ? `「${selectedDeptObj.deptName}」${includeSubDepts ? "及其下级组织" : ""}暂无匹配的用户账号`
+                : "未找到匹配的用户账号"
+            }
+            searchPlaceholder="搜索用户名、姓名、编码、手机或组织..."
+            searchValue={search}
+            onSearchChange={setSearch}
+            toolbarLeft={
+              <div className="flex flex-wrap items-center gap-2">
+                {(selectedDeptObj || selectedOrgId === -1) && (
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-brand-border bg-brand-soft px-2 py-1 text-xs font-medium text-brand-text">
+                    <Building2 className="h-3.5 w-3.5 shrink-0" />
+                    <span className="max-w-[180px] truncate">
+                      {selectedDeptObj ? selectedDeptObj.deptName : "独立 / 未归属组织"}
+                    </span>
+                    <button
+                      type="button"
+                      title="清除组织筛选"
+                      aria-label="清除组织筛选"
+                      onClick={() => setSelectedOrgId(null)}
+                      className="rounded p-0.5 hover:bg-brand/15 cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                )}
+                <Select
+                  size="sm"
+                  className="w-28"
+                  value={statusFilter}
+                  onValueChange={setStatusFilter}
+                  options={[
+                    { label: "全部状态", value: "ALL" },
+                    { label: "已启用", value: "ENABLED" },
+                    { label: "已停用", value: "DISABLED" }
+                  ]}
+                />
+                <Select
+                  size="sm"
+                  className="w-32"
+                  value={typeFilter}
+                  onValueChange={setTypeFilter}
+                  options={[{ label: "全部类型", value: "ALL" }, ...USER_TYPE_OPTIONS]}
+                />
+              </div>
+            }
+            toolbarRight={
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  loading={isManualRefreshing}
+                  onClick={() => void handleManualRefresh()}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  刷新
+                </Button>
+                {canWrite && (
+                  <Button variant="primary" size="sm" onClick={openCreateModal}>
+                    <Plus className="h-3.5 w-3.5" />
+                    新增用户
+                  </Button>
+                )}
+              </div>
+            }
+          />
+        </div>
+      </div>
 
       {/* Create / Edit User Modal */}
       <ModalDialog
