@@ -6,13 +6,12 @@ import {
   ArrowLeft,
   BarChart3,
   Building2,
+  CheckCircle2,
   Lock,
   Maximize2,
   Minimize2,
-  Moon,
   RefreshCw,
   Sparkles,
-  Sun,
   TrendingUp,
   Trophy,
   Users,
@@ -56,13 +55,65 @@ const PRESET_ASK_QUESTIONS = [
   "当前资金回款与退佣风险如何？"
 ];
 
+function formatScreenMoney(amount?: number | string | null): string {
+  const n = Number(amount ?? 0);
+  if (!Number.isFinite(n) || n === 0) return "¥0";
+  const abs = Math.abs(n);
+  const sign = n < 0 ? "-" : "";
+  if (abs >= 1e8) {
+    return `${sign}¥${(abs / 1e8).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} 亿`;
+  }
+  if (abs >= 1e4) {
+    const wan = Math.round((abs / 1e4) * 100) / 100;
+    return `${sign}¥${wan.toLocaleString("zh-CN", { maximumFractionDigits: 2 })} 万`;
+  }
+  return `${sign}¥${abs.toLocaleString("zh-CN", { maximumFractionDigits: 0 })}`;
+}
+
+function formatAxisWan(val: number): string {
+  const n = Number(val || 0);
+  if (n === 0) return "0";
+  const abs = Math.abs(n);
+  if (abs >= 1e8) return `${(n / 1e8).toFixed(1)}亿`;
+  if (abs >= 1e4) return `${Math.round(n / 1e4)}万`;
+  return String(Math.round(n));
+}
+
+function localizeLedgerStatus(status?: string | null): string {
+  const code = String(status || "").trim().toUpperCase();
+  const map: Record<string, string> = {
+    OPEN: "记账中",
+    OPENING: "记账中",
+    CLOSED: "已关账",
+    LOCKED: "已锁定",
+    PENDING: "待审核",
+    SETTLED: "已结算"
+  };
+  return map[code] || status || "-";
+}
+
+function localizeSeverity(sev?: string | null): string {
+  const code = String(sev || "").trim().toUpperCase();
+  const map: Record<string, string> = {
+    CRITICAL: "极危",
+    HIGH: "高危",
+    MEDIUM: "中危",
+    LOW: "低危",
+    INFO: "提示",
+    SAFE: "低风险",
+    WARNING: "中风险",
+    ALERT: "高风险"
+  };
+  return map[code] || sev || "-";
+}
+
 export function FullRealEstateDataScreen() {
   const navigate = useNavigate();
   const { hasPermission } = useCurrentAuth();
   const canGovernance = hasPermission("biz_real_estate:governance");
 
   const [activeBoard, setActiveBoard] = useState<BoardKey>("strategy");
-  const [darkMode, setDarkMode] = useState(false);
+  const [invChartMode, setInvChartMode] = useState<"auto" | "value" | "sellThrough">("auto");
   const [periodMonth, setPeriodMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [selectedDeptId, setSelectedDeptId] = useState<number | undefined>(undefined);
   const [clockText, setClockText] = useState(() => new Date().toLocaleString("zh-CN", { hour12: false }));
@@ -291,29 +342,32 @@ export function FullRealEstateDataScreen() {
     };
   }, [handleResize, disposeCharts]);
 
+  const effectiveInvChartMode = useMemo<"value" | "sellThrough">(() => {
+    if (invChartMode !== "auto") return invChartMode;
+    const hasAnySellThrough = (inventory?.projects || []).some((p) => Number(p.sellThroughPct || 0) > 0);
+    return hasAnySellThrough ? "sellThrough" : "value";
+  }, [invChartMode, inventory]);
+
+  const invChartHeight = useMemo(() => {
+    const count = inventory?.projects?.length || 0;
+    return Math.max(300, Math.min(440, count * 30 + 44));
+  }, [inventory]);
+
+  const hasRejectionReasons = (inventory?.rejectionReasons?.length || 0) > 0;
+
   useEffect(() => {
     disposeCharts();
-    const pal = darkMode
-      ? {
-          text: "#94a3b8",
-          textStrong: "#f8fafc",
-          splitLine: "rgba(148, 163, 184, 0.12)",
-          axisLine: "rgba(148, 163, 184, 0.22)",
-          tooltipBg: "rgba(15, 23, 42, 0.94)",
-          tooltipBorder: "rgba(56, 189, 248, 0.35)",
-          tooltipText: "#f1f5f9",
-          gaugeTrack: "rgba(148, 163, 184, 0.16)"
-        }
-      : {
-          text: "#64748b",
-          textStrong: "#0f172a",
-          splitLine: "rgba(15, 23, 42, 0.07)",
-          axisLine: "rgba(15, 23, 42, 0.14)",
-          tooltipBg: "rgba(255, 255, 255, 0.96)",
-          tooltipBorder: "rgba(37, 99, 235, 0.22)",
-          tooltipText: "#0f172a",
-          gaugeTrack: "rgba(15, 23, 42, 0.08)"
-        };
+    const pal = {
+      text: "#64748b",
+      textStrong: "#0f172a",
+      splitLine: "rgba(15, 23, 42, 0.07)",
+      axisLine: "rgba(15, 23, 42, 0.14)",
+      tooltipBg: "rgba(255, 255, 255, 0.98)",
+      tooltipBorder: "rgba(37, 99, 235, 0.2)",
+      tooltipText: "#0f172a",
+      gaugeTrack: "rgba(15, 23, 42, 0.08)",
+      barTrack: "#eef2f7"
+    };
 
     const mountChart = (el: HTMLElement | null, option: echarts.EChartsOption) => {
       if (!el) return;
@@ -342,7 +396,7 @@ export function FullRealEstateDataScreen() {
           itemWidth: 12,
           itemHeight: 8
         },
-        grid: { left: 56, right: 44, top: 38, bottom: 26 },
+        grid: { containLabel: true, left: 12, right: 16, top: 38, bottom: 16 },
         xAxis: {
           type: "category",
           data: trend.map((t) => t.month),
@@ -353,13 +407,17 @@ export function FullRealEstateDataScreen() {
         yAxis: [
           {
             type: "value",
+            min: 0,
+            max: (v: { max: number }) => (v.max > 0 ? undefined : 100000) as unknown as number,
             splitLine: { lineStyle: { color: pal.splitLine, type: "dashed" } },
-            axisLabel: { color: pal.text, fontSize: 11 }
+            axisLabel: { color: pal.text, fontSize: 11, formatter: (v: number) => formatAxisWan(v) }
           },
           {
             type: "value",
+            min: 0,
+            minInterval: 1,
             splitLine: { show: false },
-            axisLabel: { color: pal.text, fontSize: 11 }
+            axisLabel: { color: pal.text, fontSize: 11, formatter: "{value}组" }
           }
         ],
         series: [
@@ -384,10 +442,10 @@ export function FullRealEstateDataScreen() {
             symbolSize: 7,
             data: trend.map((t) => Number(t.cashReceived || 0)),
             lineStyle: { width: 2.5, color: "#10b981" },
-            itemStyle: { color: "#10b981", borderColor: darkMode ? "#0b1120" : "#ffffff", borderWidth: 2 },
+            itemStyle: { color: "#10b981", borderColor: "#ffffff", borderWidth: 2 },
             areaStyle: {
               color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: "rgba(16, 185, 129, 0.28)" },
+                { offset: 0, color: "rgba(16, 185, 129, 0.22)" },
                 { offset: 1, color: "rgba(16, 185, 129, 0.0)" }
               ])
             }
@@ -400,8 +458,8 @@ export function FullRealEstateDataScreen() {
             symbol: "emptyCircle",
             symbolSize: 6,
             data: trend.map((t) => Number(t.visitCount || 0)),
-            lineStyle: { width: 2, type: "dashed", color: "#a78bfa" },
-            itemStyle: { color: "#a78bfa" }
+            lineStyle: { width: 2, type: "dashed", color: "#8b5cf6" },
+            itemStyle: { color: "#8b5cf6" }
           }
         ]
       });
@@ -463,13 +521,16 @@ export function FullRealEstateDataScreen() {
           backgroundColor: pal.tooltipBg,
           borderColor: pal.tooltipBorder,
           borderWidth: 1,
-          textStyle: { color: pal.tooltipText, fontSize: 12 }
+          textStyle: { color: pal.tooltipText, fontSize: 12 },
+          valueFormatter: (val) => formatScreenMoney(Number(val || 0))
         },
-        grid: { containLabel: true, left: 16, right: 20, top: 20, bottom: 20 },
+        grid: { containLabel: true, left: 10, right: 56, top: 12, bottom: 16 },
         xAxis: {
           type: "value",
+          min: 0,
+          max: (v: { max: number }) => (v.max > 0 ? undefined : 100000) as unknown as number,
           splitLine: { lineStyle: { color: pal.splitLine, type: "dashed" } },
-          axisLabel: { color: pal.text, fontSize: 11 }
+          axisLabel: { color: pal.text, fontSize: 11, formatter: (v: number) => formatAxisWan(v) }
         },
         yAxis: {
           type: "category",
@@ -483,8 +544,17 @@ export function FullRealEstateDataScreen() {
           {
             name: "签约金额",
             type: "bar",
-            barMaxWidth: 16,
+            barMaxWidth: 15,
+            showBackground: true,
+            backgroundStyle: { color: pal.barTrack, borderRadius: [0, 6, 6, 0] },
             data: nodes.map((n) => n.gmv),
+            label: {
+              show: true,
+              position: "right",
+              color: pal.text,
+              fontSize: 11,
+              formatter: (p: { value?: unknown }) => formatScreenMoney(Number(p.value || 0))
+            },
             itemStyle: {
               borderRadius: [0, 6, 6, 0],
               color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
@@ -516,19 +586,20 @@ export function FullRealEstateDataScreen() {
           {
             name: "转化漏斗",
             type: "funnel",
-            left: "8%",
-            top: 16,
-            bottom: 16,
-            width: "84%",
-            minSize: "18%",
-            gap: 4,
+            left: "6%",
+            top: 14,
+            bottom: 14,
+            width: "58%",
+            minSize: "16%",
+            gap: 5,
             label: {
               show: true,
-              position: "inside",
-              color: "#ffffff",
+              position: "right",
+              color: pal.textStrong,
               fontSize: 12,
-              fontWeight: 600
+              fontWeight: 500
             },
+            labelLine: { length: 12, lineStyle: { color: pal.axisLine } },
             itemStyle: { borderWidth: 0, borderRadius: 4 },
             data: funnelData
           }
@@ -536,79 +607,129 @@ export function FullRealEstateDataScreen() {
       });
     } else if (activeBoard === "inventory" && inventory) {
       const projs = inventory.projects.length
-        ? inventory.projects
-        : [{ projectName: "暂无在售项目", sellThroughPct: 0 }];
-      mountChart(sellChartEl.current, {
-        tooltip: {
-          trigger: "axis",
-          backgroundColor: pal.tooltipBg,
-          borderColor: pal.tooltipBorder,
-          borderWidth: 1,
-          textStyle: { color: pal.tooltipText, fontSize: 12 }
-        },
-        grid: { left: 110, right: 30, top: 16, bottom: 26 },
-        xAxis: {
-          type: "value",
-          max: 100,
-          splitLine: { lineStyle: { color: pal.splitLine, type: "dashed" } },
-          axisLabel: { color: pal.text, formatter: "{value}%", fontSize: 11 }
-        },
-        yAxis: {
-          type: "category",
-          data: projs.map((p) => p.projectName),
-          axisLine: { lineStyle: { color: pal.axisLine } },
-          axisTick: { show: false },
-          axisLabel: { color: pal.textStrong, fontSize: 12 }
-        },
-        series: [
-          {
-            name: "去化率%",
-            type: "bar",
-            barMaxWidth: 18,
-            data: projs.map((p) => Number(p.sellThroughPct || 0)),
-            itemStyle: {
-              borderRadius: [0, 6, 6, 0],
-              color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-                { offset: 0, color: "#0284c7" },
-                { offset: 1, color: "#38bdf8" }
-              ])
+        ? [...inventory.projects].sort((a, b) =>
+            effectiveInvChartMode === "value"
+              ? Number(b.totalValue || 0) - Number(a.totalValue || 0)
+              : Number(b.sellThroughPct || 0) - Number(a.sellThroughPct || 0)
+          )
+        : [];
+      if (projs.length > 0) {
+        const isValueMode = effectiveInvChartMode === "value";
+        mountChart(sellChartEl.current, {
+          tooltip: {
+            trigger: "axis",
+            axisPointer: { type: "shadow" },
+            backgroundColor: pal.tooltipBg,
+            borderColor: pal.tooltipBorder,
+            borderWidth: 1,
+            textStyle: { color: pal.tooltipText, fontSize: 12 },
+            formatter: (params: unknown) => {
+              const arr = Array.isArray(params) ? params : [params];
+              const idx = (arr[0] as { dataIndex?: number })?.dataIndex ?? 0;
+              const p = projs[idx];
+              if (!p) return "";
+              return [
+                `<strong>${p.projectName}</strong> (${p.city})`,
+                `在售货值：${formatScreenMoney(p.totalValue)}`,
+                `房源：可售 ${p.forSaleUnits} / 已签 ${p.signedUnits} / 共 ${p.totalUnits} 套`,
+                `去化率：${p.sellThroughPct}%`
+              ].join("<br/>");
             }
-          }
-        ]
-      });
+          },
+          grid: { containLabel: true, left: 12, right: 92, top: 12, bottom: 20 },
+          xAxis: isValueMode
+            ? {
+                type: "value",
+                splitLine: { lineStyle: { color: pal.splitLine, type: "dashed" } },
+                axisLabel: { color: pal.text, fontSize: 11, formatter: (v: number) => `${Math.round(v)}万` }
+              }
+            : {
+                type: "value",
+                max: 100,
+                splitLine: { lineStyle: { color: pal.splitLine, type: "dashed" } },
+                axisLabel: { color: pal.text, formatter: "{value}%", fontSize: 11 }
+              },
+          yAxis: {
+            type: "category",
+            inverse: true,
+            data: projs.map((p) => p.projectName),
+            axisLine: { lineStyle: { color: pal.axisLine } },
+            axisTick: { show: false },
+            axisLabel: { color: pal.textStrong, fontSize: 12 }
+          },
+          series: [
+            {
+              name: isValueMode ? "在售货值 (万)" : "去化率 (%)",
+              type: "bar",
+              barMaxWidth: 16,
+              showBackground: true,
+              backgroundStyle: { color: pal.barTrack, borderRadius: [0, 6, 6, 0] },
+              data: projs.map((p) =>
+                isValueMode
+                  ? Math.round((Number(p.totalValue || 0) / 10000) * 10) / 10
+                  : Number(p.sellThroughPct || 0)
+              ),
+              label: {
+                show: true,
+                position: "right",
+                color: pal.text,
+                fontSize: 11,
+                formatter: (param: { dataIndex?: number }) => {
+                  const p = projs[param.dataIndex ?? 0];
+                  if (!p) return "";
+                  return isValueMode
+                    ? `${(Math.round((Number(p.totalValue || 0) / 10000) * 10) / 10).toLocaleString("zh-CN")}万 · ${p.forSaleUnits}套`
+                    : `${p.sellThroughPct}% (${p.signedUnits}/${p.totalUnits}套)`;
+                }
+              },
+              itemStyle: {
+                borderRadius: [0, 6, 6, 0],
+                color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
+                  { offset: 0, color: "#3b82f6" },
+                  { offset: 1, color: "#0ea5e9" }
+                ])
+              }
+            }
+          ]
+        });
+      }
 
       const reasons = inventory.rejectionReasons || [];
-      mountChart(rejectChartEl.current, {
-        tooltip: {
-          trigger: "item",
-          backgroundColor: pal.tooltipBg,
-          borderColor: pal.tooltipBorder,
-          borderWidth: 1,
-          textStyle: { color: pal.tooltipText, fontSize: 12 }
-        },
-        legend: {
-          bottom: 0,
-          textStyle: { color: pal.text, fontSize: 11 }
-        },
-        color: ["#38bdf8", "#818cf8", "#f59e0b", "#f43f5e", "#10b981", "#a78bfa"],
-        series: [
-          {
-            name: "客户拒绝原因",
-            type: "pie",
-            radius: ["48%", "74%"],
-            center: ["50%", "44%"],
-            itemStyle: {
-              borderRadius: 6,
-              borderColor: darkMode ? "#0d1527" : "#ffffff",
-              borderWidth: 2
-            },
-            label: { color: pal.textStrong, fontSize: 12 },
-            data: reasons.length
-              ? reasons.map((r) => ({ name: r.reasonLabel, value: r.count }))
-              : [{ name: "暂无拒单记录", value: 1, itemStyle: { color: pal.gaugeTrack } }]
-          }
-        ]
-      });
+      if (reasons.length > 0) {
+        mountChart(rejectChartEl.current, {
+          tooltip: {
+            trigger: "item",
+            backgroundColor: pal.tooltipBg,
+            borderColor: pal.tooltipBorder,
+            borderWidth: 1,
+            textStyle: { color: pal.tooltipText, fontSize: 12 },
+            formatter: "{b}：{c} 次 ({d}%)"
+          },
+          legend: {
+            bottom: 4,
+            icon: "circle",
+            itemWidth: 8,
+            itemHeight: 8,
+            textStyle: { color: pal.text, fontSize: 12 }
+          },
+          color: ["#3b82f6", "#6366f1", "#f59e0b", "#f43f5e", "#10b981", "#8b5cf6"],
+          series: [
+            {
+              name: "客户拒绝原因",
+              type: "pie",
+              radius: ["48%", "72%"],
+              center: ["50%", "44%"],
+              itemStyle: {
+                borderRadius: 6,
+                borderColor: "#ffffff",
+                borderWidth: 2
+              },
+              label: { color: pal.textStrong, fontSize: 12, formatter: "{b} {d}%" },
+              data: reasons.map((r) => ({ name: r.reasonLabel, value: r.count }))
+            }
+          ]
+        });
+      }
     } else if (activeBoard === "finance" && financeRisk) {
       const buckets = financeRisk.agingBuckets.length
         ? financeRisk.agingBuckets
@@ -619,9 +740,10 @@ export function FullRealEstateDataScreen() {
           backgroundColor: pal.tooltipBg,
           borderColor: pal.tooltipBorder,
           borderWidth: 1,
-          textStyle: { color: pal.tooltipText, fontSize: 12 }
+          textStyle: { color: pal.tooltipText, fontSize: 12 },
+          valueFormatter: (val) => formatScreenMoney(Number(val || 0))
         },
-        grid: { left: 60, right: 20, top: 20, bottom: 28 },
+        grid: { containLabel: true, left: 16, right: 20, top: 24, bottom: 20 },
         xAxis: {
           type: "category",
           data: buckets.map((b) => b.bucketLabel),
@@ -631,15 +753,26 @@ export function FullRealEstateDataScreen() {
         },
         yAxis: {
           type: "value",
+          min: 0,
+          max: (v: { max: number }) => (v.max > 0 ? undefined : 100000) as unknown as number,
           splitLine: { lineStyle: { color: pal.splitLine, type: "dashed" } },
-          axisLabel: { color: pal.text, fontSize: 11 }
+          axisLabel: { color: pal.text, fontSize: 11, formatter: (v: number) => formatAxisWan(v) }
         },
         series: [
           {
             name: "未收金额",
             type: "bar",
-            barMaxWidth: 28,
+            barMaxWidth: 32,
+            showBackground: true,
+            backgroundStyle: { color: pal.barTrack, borderRadius: [6, 6, 0, 0] },
             data: buckets.map((b) => Number(b.unpaidAmount || 0)),
+            label: {
+              show: true,
+              position: "top",
+              color: pal.text,
+              fontSize: 11,
+              formatter: (p: { value?: unknown }) => formatScreenMoney(Number(p.value || 0))
+            },
             itemStyle: {
               borderRadius: [6, 6, 0, 0],
               color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -651,7 +784,7 @@ export function FullRealEstateDataScreen() {
         ]
       });
     }
-  }, [activeBoard, darkMode, overview, inventory, financeRisk, pkItems, periodMonth, disposeCharts]);
+  }, [activeBoard, overview, inventory, financeRisk, pkItems, periodMonth, effectiveInvChartMode, disposeCharts]);
 
   const runExecutiveBrief = async () => {
     setAiBriefOpen(true);
@@ -732,30 +865,19 @@ export function FullRealEstateDataScreen() {
   };
 
   return (
-    <main className={`re-screen${!darkMode ? " is-light" : ""}`}>
+    <main className="re-screen is-light">
       <div className="re-screen__aurora" aria-hidden="true" />
       <div className="re-screen__grid-bg" aria-hidden="true" />
 
       <div className="re-screen__inner">
-        {/* 顶部指挥台导航头 */}
+        {/* 顶部指挥台导航头（浅色单行精炼） */}
         <header className="re-screen-head">
           <div className="re-screen-head__left">
-            <div className="re-screen-nav-actions">
-              <button type="button" className="re-ghost-btn" onClick={() => navigate("/dashboard")}>
-                <ArrowLeft size={14} />
-                <span>返回控制台</span>
-              </button>
-              <button
-                type="button"
-                className="re-ghost-btn is-accent"
-                onClick={() => navigate("/apps/real_estate/analytics/rankings")}
-              >
-                <Trophy size={14} />
-                <span>业绩排行</span>
-              </button>
-            </div>
+            <button type="button" className="re-ghost-btn" onClick={() => navigate("/dashboard")}>
+              <ArrowLeft size={14} />
+              <span>控制台</span>
+            </button>
             <div className="re-screen-title-block">
-              <span className="re-brand-badge">TIANSHU EXECUTIVE</span>
               <h1 className="re-screen-h1">天枢房地产经营战略大屏</h1>
               <span className="re-scope-pill">
                 <i className="re-live-dot" />
@@ -787,32 +909,35 @@ export function FullRealEstateDataScreen() {
               aria-label="统计月份"
             />
 
+            <button
+              type="button"
+              className="re-ghost-btn is-accent"
+              onClick={() => navigate("/apps/real_estate/analytics/rankings")}
+            >
+              <Trophy size={14} />
+              <span>业绩排行</span>
+            </button>
             <button type="button" className="re-ghost-btn is-ai" disabled={aiBriefLoading} onClick={() => void runExecutiveBrief()}>
               <Sparkles size={14} />
-              <span>{aiBriefLoading ? "AI 诊断中..." : "AI 经营诊断"}</span>
+              <span>{aiBriefLoading ? "诊断中..." : "AI 诊断"}</span>
             </button>
             <button type="button" className="re-ghost-btn is-ai" onClick={() => setAskDataOpen((v) => !v)}>
               <BarChart3 size={14} />
               <span>AI 问数</span>
             </button>
             <button type="button" className="re-ghost-btn" onClick={() => setRoleplayOpen(true)}>
-              <Trophy size={14} />
               <span>话术陪练</span>
             </button>
             <button type="button" className="re-icon-btn" title="刷新大屏数据" onClick={() => void loadAllBoards()}>
               <RefreshCw size={14} />
             </button>
-            <button type="button" className="re-ghost-btn" onClick={() => setDarkMode((v) => !v)}>
-              {darkMode ? <Sun size={14} /> : <Moon size={14} />}
-              <span>{darkMode ? "浅色大屏" : "深色大屏"}</span>
-            </button>
             <button type="button" className="re-primary-btn" onClick={toggleFullscreen}>
               {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-              <span>{isFullscreen ? "退出全屏" : "全屏投屏"}</span>
+              <span>{isFullscreen ? "退出" : "全屏"}</span>
             </button>
-            <div className="re-clock-pill">
-              <ReMicroMotionBadge variant="live-dot" label="LIVE" className="re-clock-label" />
-              <span className="re-clock re-tabular">{clockText}</span>
+            <div className="re-clock-pill" title="实时数据刷新时间">
+              <ReMicroMotionBadge variant="live-dot" label="实时" className="re-clock-label" />
+              <span className="re-clock re-tabular">{clockText.slice(5)}</span>
             </div>
           </div>
         </header>
@@ -837,7 +962,7 @@ export function FullRealEstateDataScreen() {
           {loading && (
             <div
               className="sb-delayed-loading re-screen-loading-mask"
-              style={{ background: darkMode ? "rgba(6, 11, 22, 0.72)" : "rgba(244, 247, 251, 0.72)" }}
+              style={{ background: "rgba(244, 247, 251, 0.72)" }}
             >
               正在加载大屏实时数据...
             </div>
@@ -991,10 +1116,12 @@ export function FullRealEstateDataScreen() {
                     <span className="re-kpi-label">签约总额</span>
                     <span className="re-kpi-tag">核心营收</span>
                   </div>
-                  <strong className="re-kpi-value re-tabular">{formatExactMoney(springSignedGmv)}</strong>
+                  <strong className="re-kpi-value re-tabular" title={formatExactMoney(springSignedGmv)}>
+                    {formatScreenMoney(springSignedGmv)}
+                  </strong>
                   <ReSparkline values={screenGmvTrend} labels={screenTrendLabels} tone="cyan" height={28} style={{ margin: "6px 0 4px" }} />
                   <div className="re-kpi-foot">
-                    <span>月度目标 {formatExactMoney(overview.kpis.targetSignedAmount)}</span>
+                    <span>月度目标 {formatScreenMoney(overview.kpis.targetSignedAmount)}</span>
                     <div className="re-mini-bar">
                       <div
                         className="re-mini-bar__fill"
@@ -1023,12 +1150,14 @@ export function FullRealEstateDataScreen() {
                     <span className="re-kpi-label">当月实收回款</span>
                     <span className="re-kpi-tag">现金流</span>
                   </div>
-                  <strong className="re-kpi-value re-tabular">{formatExactMoney(springTotalCash)}</strong>
+                  <strong className="re-kpi-value re-tabular" title={formatExactMoney(springTotalCash)}>
+                    {formatScreenMoney(springTotalCash)}
+                  </strong>
                   <ReSparkline values={screenCashTrend} labels={screenTrendLabels} tone="emerald" height={28} style={{ margin: "6px 0 4px" }} />
                   <div className="re-kpi-foot">
                     <span>
-                      房款 {formatExactMoney(overview.kpis.cashReceived)} · 代理费{" "}
-                      {formatExactMoney(overview.kpis.agencyFeeReceived)}
+                      房款 {formatScreenMoney(overview.kpis.cashReceived)} · 代理费{" "}
+                      {formatScreenMoney(overview.kpis.agencyFeeReceived)}
                     </span>
                   </div>
                 </article>
@@ -1051,7 +1180,7 @@ export function FullRealEstateDataScreen() {
                     style={{ margin: "6px 0 4px" }}
                   />
                   <div className="re-kpi-foot">
-                    <span>计提佣金 {formatExactMoney(overview.kpis.accruedCommission)}</span>
+                    <span>计提佣金 {formatScreenMoney(overview.kpis.accruedCommission)}</span>
                   </div>
                 </article>
 
@@ -1140,12 +1269,14 @@ export function FullRealEstateDataScreen() {
                   <div className="re-gauge-metrics">
                     <div className="re-gauge-metric">
                       <span>已签约额</span>
-                      <strong>{formatExactMoney(overview.kpis.signedGmv)}</strong>
+                      <strong title={formatExactMoney(overview.kpis.signedGmv)}>
+                        {formatScreenMoney(overview.kpis.signedGmv)}
+                      </strong>
                     </div>
                     <div className="re-gauge-metric">
                       <span>差额缺口</span>
                       <strong>
-                        {formatExactMoney(
+                        {formatScreenMoney(
                           Math.max(0, Number(overview.kpis.targetSignedAmount || 0) - Number(overview.kpis.signedGmv || 0))
                         )}
                       </strong>
@@ -1177,7 +1308,7 @@ export function FullRealEstateDataScreen() {
                           <div className="re-pk-info">
                             <div className="re-pk-name-row">
                               <strong>{item.name}</strong>
-                              <span>{formatExactMoney(item.gmv)}</span>
+                              <span title={formatExactMoney(item.gmv)}>{formatScreenMoney(item.gmv)}</span>
                             </div>
                             <div className="re-pk-meta-row">
                               <small>{item.sub}</small>
@@ -1250,7 +1381,9 @@ export function FullRealEstateDataScreen() {
                               <td>{row.unitLabel}</td>
                               <td>{row.deptName}</td>
                               <td className="is-right">
-                                <span className="re-money-cell re-tabular">{formatExactMoney(row.amount)}</span>
+                                <span className="re-money-cell re-tabular" title={formatExactMoney(row.amount)}>
+                                  {formatScreenMoney(row.amount)}
+                                </span>
                               </td>
                             </tr>
                           ))}
@@ -1303,7 +1436,9 @@ export function FullRealEstateDataScreen() {
                   <div className="re-kpi-top">
                     <span className="re-kpi-label">团队签约总额</span>
                   </div>
-                  <strong className="re-kpi-value">{formatExactMoney(teamSummary.totalGmv)}</strong>
+                  <strong className="re-kpi-value" title={formatExactMoney(teamSummary.totalGmv)}>
+                    {formatScreenMoney(teamSummary.totalGmv)}
+                  </strong>
                   <div className="re-kpi-foot">
                     <span>实时聚合团队业绩</span>
                   </div>
@@ -1355,7 +1490,9 @@ export function FullRealEstateDataScreen() {
                             <td className="is-center">{row.periodVisits}</td>
                             <td className="is-center">{row.signedOrders}</td>
                             <td className="is-right">
-                              <span className="re-money-cell">{formatExactMoney(row.signedGmv)}</span>
+                              <span className="re-money-cell" title={formatExactMoney(row.signedGmv)}>
+                                {formatScreenMoney(row.signedGmv)}
+                              </span>
                             </td>
                             <td>
                               <span className="re-quadrant-tag">{row.quadrantTag || "常规跟进"}</span>
@@ -1387,9 +1524,13 @@ export function FullRealEstateDataScreen() {
                   <div className="re-kpi-top">
                     <span className="re-kpi-label">在售总货值</span>
                   </div>
-                  <strong className="re-kpi-value">{formatExactMoney(inventorySummary.totalValue)}</strong>
+                  <strong className="re-kpi-value" title={formatExactMoney(inventorySummary.totalValue)}>
+                    {formatScreenMoney(inventorySummary.totalValue)}
+                  </strong>
                   <div className="re-kpi-foot">
-                    <span>已售货值 {formatExactMoney(inventorySummary.soldValue)}</span>
+                    <span>
+                      已售货值 {formatScreenMoney(inventorySummary.soldValue)}
+                    </span>
                   </div>
                 </article>
                 <article className="re-kpi-card accent-emerald">
@@ -1425,18 +1566,55 @@ export function FullRealEstateDataScreen() {
                 <section className="re-panel">
                   <header className="re-panel__head">
                     <div>
-                      <h3 className="re-panel__title">各在售项目去化率 (%)</h3>
+                      <h3 className="re-panel__title">
+                        {effectiveInvChartMode === "value" ? "各在售项目货值分布 (万元)" : "各在售项目去化率 (%)"}
+                      </h3>
+                    </div>
+                    <div className="re-chart-seg">
+                      <button
+                        type="button"
+                        className={`re-chart-seg__btn${effectiveInvChartMode === "value" ? " is-active" : ""}`}
+                        onClick={() => setInvChartMode("value")}
+                      >
+                        在售货值
+                      </button>
+                      <button
+                        type="button"
+                        className={`re-chart-seg__btn${effectiveInvChartMode === "sellThrough" ? " is-active" : ""}`}
+                        onClick={() => setInvChartMode("sellThrough")}
+                      >
+                        去化率
+                      </button>
                     </div>
                   </header>
-                  <div ref={sellChartEl} className="re-chart" />
+                  {(inventory.projects || []).length > 0 ? (
+                    <div ref={sellChartEl} className="re-chart" style={{ height: invChartHeight }} />
+                  ) : (
+                    <div className="re-chart-empty" style={{ height: 300 }}>
+                      <Building2 size={26} />
+                      <strong>暂无在售项目数据</strong>
+                      <span>录入在售项目与房源后，将自动展示货值与去化排行</span>
+                    </div>
+                  )}
                 </section>
                 <section className="re-panel">
                   <header className="re-panel__head">
                     <div>
                       <h3 className="re-panel__title">高阻房源客户拒绝原因分布</h3>
                     </div>
+                    <span className="re-panel__badge">
+                      {hasRejectionReasons ? `${inventory.rejectionReasons.length} 类原因` : "无高阻预警"}
+                    </span>
                   </header>
-                  <div ref={rejectChartEl} className="re-chart" />
+                  {hasRejectionReasons ? (
+                    <div ref={rejectChartEl} className="re-chart" style={{ height: invChartHeight }} />
+                  ) : (
+                    <div className="re-chart-empty" style={{ height: invChartHeight }}>
+                      <CheckCircle2 size={28} className="is-ok" />
+                      <strong>暂无高阻房源拒单记录</strong>
+                      <span>当前在售房源未触发高阻滞销或集中拒单预警，出现带看拒单后将自动聚类统计</span>
+                    </div>
+                  )}
                 </section>
               </div>
 
@@ -1480,7 +1658,9 @@ export function FullRealEstateDataScreen() {
                             </div>
                           </td>
                           <td className="is-right">
-                            <span className="re-money-cell">{formatExactMoney(row.totalValue)}</span>
+                            <span className="re-money-cell" title={formatExactMoney(row.totalValue)}>
+                              {formatScreenMoney(row.totalValue)}
+                            </span>
                           </td>
                           <td className="is-center">
                             <span className={`re-stale-pill${Number(row.staleUnits || 0) > 0 ? " is-danger" : ""}`}>
@@ -1504,7 +1684,9 @@ export function FullRealEstateDataScreen() {
                   <div className="re-kpi-top">
                     <span className="re-kpi-label">自销实收房款</span>
                   </div>
-                  <strong className="re-kpi-value">{formatExactMoney(financeRisk.selfSaleCash)}</strong>
+                  <strong className="re-kpi-value" title={formatExactMoney(financeRisk.selfSaleCash)}>
+                    {formatScreenMoney(financeRisk.selfSaleCash)}
+                  </strong>
                   <div className="re-kpi-foot">
                     <span>直营资金回笼</span>
                   </div>
@@ -1513,7 +1695,9 @@ export function FullRealEstateDataScreen() {
                   <div className="re-kpi-top">
                     <span className="re-kpi-label">开发商托管/监管收款</span>
                   </div>
-                  <strong className="re-kpi-value">{formatExactMoney(financeRisk.developerEscrowCash)}</strong>
+                  <strong className="re-kpi-value" title={formatExactMoney(financeRisk.developerEscrowCash)}>
+                    {formatScreenMoney(financeRisk.developerEscrowCash)}
+                  </strong>
                   <div className="re-kpi-foot">
                     <span>监管专户口径</span>
                   </div>
@@ -1522,7 +1706,9 @@ export function FullRealEstateDataScreen() {
                   <div className="re-kpi-top">
                     <span className="re-kpi-label">代理服务费实收</span>
                   </div>
-                  <strong className="re-kpi-value">{formatExactMoney(financeRisk.agencyFeeCash)}</strong>
+                  <strong className="re-kpi-value" title={formatExactMoney(financeRisk.agencyFeeCash)}>
+                    {formatScreenMoney(financeRisk.agencyFeeCash)}
+                  </strong>
                   <div className="re-kpi-foot">
                     <span>渠道代理回款</span>
                   </div>
@@ -1531,7 +1717,9 @@ export function FullRealEstateDataScreen() {
                   <div className="re-kpi-top">
                     <span className="re-kpi-label">累计退佣冲回</span>
                   </div>
-                  <strong className="re-kpi-value is-warn">{formatExactMoney(financeRisk.totalClawback)}</strong>
+                  <strong className="re-kpi-value is-warn" title={formatExactMoney(financeRisk.totalClawback)}>
+                    {formatScreenMoney(financeRisk.totalClawback)}
+                  </strong>
                   <div className="re-kpi-foot">
                     <span>退房/违约佣金冲减</span>
                   </div>
@@ -1540,7 +1728,9 @@ export function FullRealEstateDataScreen() {
                   <div className="re-kpi-top">
                     <span className="re-kpi-label">待抵扣个人欠款</span>
                   </div>
-                  <strong className="re-kpi-value is-danger">{formatExactMoney(financeRisk.pendingDeficit)}</strong>
+                  <strong className="re-kpi-value is-danger" title={formatExactMoney(financeRisk.pendingDeficit)}>
+                    {formatScreenMoney(financeRisk.pendingDeficit)}
+                  </strong>
                   <div className="re-kpi-foot">
                     <span>后续发薪自动抵扣</span>
                   </div>
@@ -1574,19 +1764,31 @@ export function FullRealEstateDataScreen() {
                         </tr>
                       </thead>
                       <tbody>
-                        {financeRisk.legalEntityLedgers.map((row, idx) => (
-                          <tr key={`${row.legalEntity}-${row.periodMonth}-${idx}`}>
-                            <td>{row.legalEntity}</td>
-                            <td>{row.periodMonth}</td>
-                            <td className="is-right">
-                              <span className="re-money-cell">{formatExactMoney(row.totalReceipt)}</span>
+                        {financeRisk.legalEntityLedgers.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} style={{ textAlign: "center", color: "#64748b", padding: "28px 12px" }}>
+                              当前账期暂无多法人月结关账台账记录
                             </td>
-                            <td className="is-right">
-                              <span className="re-money-cell">{formatExactMoney(row.totalCommission)}</span>
-                            </td>
-                            <td className="is-center">{row.status}</td>
                           </tr>
-                        ))}
+                        ) : (
+                          financeRisk.legalEntityLedgers.map((row, idx) => (
+                            <tr key={`${row.legalEntity}-${row.periodMonth}-${idx}`}>
+                              <td>{row.legalEntity}</td>
+                              <td>{row.periodMonth}</td>
+                              <td className="is-right">
+                                <span className="re-money-cell" title={formatExactMoney(row.totalReceipt)}>
+                                  {formatScreenMoney(row.totalReceipt)}
+                                </span>
+                              </td>
+                              <td className="is-right">
+                                <span className="re-money-cell" title={formatExactMoney(row.totalCommission)}>
+                                  {formatScreenMoney(row.totalCommission)}
+                                </span>
+                              </td>
+                              <td className="is-center">{localizeLedgerStatus(row.status)}</td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -1778,7 +1980,7 @@ export function FullRealEstateDataScreen() {
                   </div>
                   {complianceResult && (
                     <span className="re-panel__badge">
-                      {complianceResult.riskLevel} · 风险分 {complianceResult.riskScore}
+                      {localizeSeverity(complianceResult.riskLevel)} · 风险分 {complianceResult.riskScore}
                     </span>
                   )}
                 </header>
@@ -1810,7 +2012,9 @@ export function FullRealEstateDataScreen() {
                         {complianceResult.violations.map((v, idx) => (
                           <div key={idx} className="re-ai-item">
                             <div className="re-ai-item__top">
-                              <span className={`re-sev-dot sev-${v.severity.toLowerCase()}`}>{v.severity}</span>
+                              <span className={`re-sev-dot sev-${v.severity.toLowerCase()}`}>
+                                {localizeSeverity(v.severity)}
+                              </span>
                               <strong>{v.category}</strong>
                             </div>
                             <p>命中原话：{v.matchedQuote}</p>
