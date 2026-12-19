@@ -3,6 +3,7 @@ package com.saasbasics.platform.modules.system.controller;
 import com.saasbasics.platform.common.api.ApiResponse;
 import com.saasbasics.platform.common.auth.AuthContext;
 import com.saasbasics.platform.common.auth.AuthPrincipal;
+import com.saasbasics.platform.modules.system.dto.NotifyMessagePageResponse;
 import com.saasbasics.platform.modules.system.dto.NotifyMessageResponse;
 import com.saasbasics.platform.modules.system.dto.NotifySendRequest;
 import com.saasbasics.platform.modules.system.service.SystemNotifyService;
@@ -31,13 +32,30 @@ public class SystemNotifyController {
     @GetMapping("/my-messages")
     public ApiResponse<List<NotifyMessageResponse>> getMyMessages(
             @RequestParam(required = false) String category,
-            @RequestParam(required = false) Boolean unreadOnly) {
+            @RequestParam(required = false) Boolean unreadOnly,
+            @RequestParam(defaultValue = "50") Integer limit) {
         AuthPrincipal principal = AuthContext.get();
         if (principal == null) {
             return ApiResponse.success(List.of());
         }
         return ApiResponse.success(notifyService.listMyMessages(
-                principal.tenantId(), principal.userId(), category, unreadOnly));
+                principal.tenantId(), principal.userId(), category, unreadOnly, limit));
+    }
+
+    @GetMapping("/my-messages/page")
+    public ApiResponse<NotifyMessagePageResponse> getMyMessagesPage(
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) Boolean unreadOnly,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(Math.max(1, size), 100);
+        AuthPrincipal principal = AuthContext.get();
+        if (principal == null) {
+            return ApiResponse.success(new NotifyMessagePageResponse(List.of(), 0L, safePage, safeSize, false, 0L));
+        }
+        return ApiResponse.success(notifyService.listMyMessagesPage(
+                principal.tenantId(), principal.userId(), category, unreadOnly, safePage, safeSize));
     }
 
     @GetMapping("/unread-count")

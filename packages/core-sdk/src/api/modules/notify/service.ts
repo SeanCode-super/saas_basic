@@ -1,12 +1,23 @@
 import { http } from "../../../http";
 import type { ApiResponse } from "../../../types/http";
-import type { NotifyCountResult, NotifyMessage } from "./types";
+import type { NotifyCountResult, NotifyMessage, NotifyMessagePageResult } from "./types";
 
 export async function fetchMyNotifications(params?: {
   category?: string;
   unreadOnly?: boolean;
+  limit?: number;
 }): Promise<NotifyMessage[]> {
   const response = await http.get<ApiResponse<NotifyMessage[]>>("/notify/my-messages", { params });
+  return response.data.data;
+}
+
+export async function fetchMyNotificationsPage(params?: {
+  category?: string;
+  unreadOnly?: boolean;
+  page?: number;
+  size?: number;
+}): Promise<NotifyMessagePageResult> {
+  const response = await http.get<ApiResponse<NotifyMessagePageResult>>("/notify/my-messages/page", { params });
   return response.data.data;
 }
 

@@ -77,9 +77,19 @@ export interface MobileNotification {
   title: string;
   content?: string;
   category?: string;
+  readStatus?: number;
   isRead?: boolean;
   read?: boolean;
   createdAt?: string;
+}
+
+export interface MobileNotificationPage {
+  records: MobileNotification[];
+  total: number;
+  page: number;
+  size: number;
+  hasMore: boolean;
+  unreadCount: number;
 }
 
 export interface MobileInventory {
@@ -174,7 +184,10 @@ export const mobileApi = {
   contacts: () => request<MobileContactUser[]>({ url: "/api/system/users", silent: true }),
 
   // Notify
-  notifications: () => request<MobileNotification[]>({ url: "/api/system/notify/my-messages", silent: true }),
+  notifications: (params?: { category?: string; unreadOnly?: boolean; limit?: number }) =>
+    request<MobileNotification[]>({ url: "/api/system/notify/my-messages", params, silent: true }),
+  notificationsPage: (params?: { category?: string; unreadOnly?: boolean; page?: number; size?: number }) =>
+    request<MobileNotificationPage>({ url: "/api/system/notify/my-messages/page", params, silent: true }),
   unreadCount: () => request<{ count?: number; unreadCount?: number }>({ url: "/api/system/notify/unread-count", silent: true }),
   markRead: (id: number) => request<void>({ url: `/api/system/notify/read/${id}`, method: "PUT" }),
   markAllRead: () => request<void>({ url: "/api/system/notify/read-all", method: "PUT" }),

@@ -21,7 +21,6 @@ import {
 import { fetchOrganizations, fetchOrgUnits } from "@saas-basics/core-sdk/api/organization";
 import { fetchDatasources, fetchWebhookSubscriptions } from "@saas-basics/core-sdk/api/integration";
 import { fetchKnowledgeBases } from "@saas-basics/core-sdk/api/ai";
-import { fetchMyNotifications } from "@saas-basics/core-sdk/api/notify";
 import { fetchServerMonitor } from "@saas-basics/core-sdk/api/server-monitor";
 import { fetchSchedulerAlarms, fetchSchedulerJobs, fetchSchedulerLogs } from "@saas-basics/core-sdk/api/scheduler";
 import {
@@ -397,9 +396,6 @@ export function warmCoreRouteChunks() {
       void prefetchQuiet(queryKeys.iam.roles(), fetchIamRoles);
       void prefetchQuiet(iamQueryKeys.menus(), () => fetchIamMenus());
       void prefetchQuiet(["export", "datasets"], fetchExportDatasets);
-      void prefetchQuiet(queryKeys.notify.inbox({ unreadOnly: false }), () =>
-        fetchMyNotifications({ unreadOnly: false })
-      );
     }, 2000);
   }, 600);
 }

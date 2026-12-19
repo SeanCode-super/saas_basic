@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck } from "lucide-react";
 import { toast } from "sonner";
 import {
-  fetchMyNotifications,
+  fetchMyNotificationsPage,
   fetchUnreadCount,
   markAllNotificationsRead,
   markNotificationRead
@@ -23,9 +23,11 @@ export function NotificationPopover() {
     refetchInterval: 45_000
   });
 
-  const listQuery = useQuery({
-    queryKey: queryKeys.notify.inbox({ unreadOnly }),
-    queryFn: () => fetchMyNotifications({ unreadOnly }),
+  const listQuery = useInfiniteQuery({
+    queryKey: queryKeys.notify.inbox({ unreadOnly, size: 20 }),
+    queryFn: ({ pageParam }) => fetchMyNotificationsPage({ unreadOnly, page: pageParam, size: 20 }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.page + 1 : undefined),
     enabled: open
   });
 
@@ -44,8 +46,14 @@ export function NotificationPopover() {
     }
   });
 
-  const unreadCount = unreadQuery.data ?? 0;
-  const items = listQuery.data ?? [];
+  const unreadCount = listQuery.data?.pages[0]?.unreadCount ?? unreadQuery.data ?? 0;
+  const totalCount = listQuery.data?.pages[0]?.total ?? 0;
+  const seen = new Set<number>();
+  const items = (listQuery.data?.pages.flatMap((p) => p.records) ?? []).filter((item) => {
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -100,27 +108,41 @@ export function NotificationPopover() {
             ) : items.length === 0 ? (
               <div className="py-10 text-center text-xs text-fg-muted">暂无消息通知</div>
             ) : (
-              items.slice(0, 20).map((msg) => (
-                <button
-                  key={msg.id}
-                  type="button"
-                  onClick={() => {
-                    if (msg.readStatus === 0) markReadMutation.mutate(msg.id);
-                  }}
-                  className="flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors hover:bg-surface-hover cursor-pointer"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 truncate text-[13px] font-medium text-fg">
-                      {msg.readStatus === 0 && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />}
-                      <span className="truncate">{msg.title}</span>
-                    </span>
-                    <span className="shrink-0 text-[11px] text-fg-muted tabular-nums">
-                      {formatDateTime(msg.createdAt, false)}
-                    </span>
+              <>
+                {items.map((msg) => (
+                  <button
+                    key={msg.id}
+                    type="button"
+                    onClick={() => {
+                      if (msg.readStatus === 0) markReadMutation.mutate(msg.id);
+                    }}
+                    className="flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors hover:bg-surface-hover cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 truncate text-[13px] font-medium text-fg">
+                        {msg.readStatus === 0 && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />}
+                        <span className="truncate">{msg.title}</span>
+                      </span>
+                      <span className="shrink-0 text-[11px] text-fg-muted tabular-nums">
+                        {formatDateTime(msg.createdAt, false)}
+                      </span>
+                    </div>
+                    <p className="line-clamp-2 text-xs text-fg-muted leading-relaxed">{msg.content}</p>
+                  </button>
+                ))}
+                {listQuery.hasNextPage && (
+                  <div className="px-4 py-2.5 text-center">
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      loading={listQuery.isFetchingNextPage}
+                      onClick={() => void listQuery.fetchNextPage()}
+                    >
+                      加载更多（已显示 {items.length} / {totalCount}）
+                    </Button>
                   </div>
-                  <p className="line-clamp-2 text-xs text-fg-muted leading-relaxed">{msg.content}</p>
-                </button>
-              ))
+                )}
+              </>
             )}
           </div>
       </PopoverContent>

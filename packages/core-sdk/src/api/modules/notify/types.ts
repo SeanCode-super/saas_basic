@@ -18,3 +18,12 @@ export interface NotifyMessage {
 export interface NotifyCountResult {
   unreadCount: number;
 }
+
+export interface NotifyMessagePageResult {
+  records: NotifyMessage[];
+  total: number;
+  page: number;
+  size: number;
+  hasMore: boolean;
+  unreadCount: number;
+}

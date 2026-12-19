@@ -1,10 +1,10 @@
 import { startTransition, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck, CircleCheck, RefreshCw, Send, ShieldAlert, Workflow } from "lucide-react";
 import { toast } from "sonner";
 import {
-  fetchMyNotifications,
+  fetchMyNotificationsPage,
   fetchUnreadCount,
   markAllNotificationsRead,
   markNotificationRead,
@@ -35,9 +35,17 @@ export function NotificationCenter() {
     refetchInterval: 45_000
   });
 
-  const listQuery = useQuery({
-    queryKey: queryKeys.notify.inbox({ unreadOnly: false }),
-    queryFn: () => fetchMyNotifications({ unreadOnly: false })
+  const listQuery = useInfiniteQuery({
+    queryKey: queryKeys.notify.inbox({ category: activeCategory, size: 20 }),
+    queryFn: ({ pageParam }) =>
+      fetchMyNotificationsPage({
+        category: activeCategory === "ALL" ? undefined : activeCategory,
+        page: pageParam,
+        size: 20
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.page + 1 : undefined),
+    enabled: open
   });
 
   const markReadMutation = useMutation({
@@ -91,13 +99,22 @@ export function NotificationCenter() {
     }
   });
 
-  const unreadCount = unreadQuery.data ?? 0;
+  const unreadCount = listQuery.data?.pages[0]?.unreadCount ?? unreadQuery.data ?? 0;
+  const totalCount = listQuery.data?.pages[0]?.total ?? 0;
 
   const filteredItems = useMemo(() => {
-    const allItems = listQuery.data ?? [];
-    if (activeCategory === "ALL") return allItems;
-    return allItems.filter((m) => m.category === activeCategory);
-  }, [activeCategory, listQuery.data]);
+    const seen = new Set<number>();
+    const merged: NotifyMessage[] = [];
+    for (const page of listQuery.data?.pages ?? []) {
+      for (const item of page.records) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          merged.push(item);
+        }
+      }
+    }
+    return merged;
+  }, [listQuery.data]);
 
   const handleCardClick = (item: NotifyMessage) => {
     if (item.readStatus === 0) {
@@ -183,36 +200,50 @@ export function NotificationCenter() {
               <span>当前分类暂无未处理消息</span>
             </div>
           ) : (
-            filteredItems.slice(0, 25).map((msg) => (
-              <button
-                key={msg.id}
-                type="button"
-                onClick={() => handleCardClick(msg)}
-                className="flex w-full items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-surface-hover cursor-pointer"
-              >
-                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface-subtle text-brand">
-                  {msg.category === "AUDIT" ? (
-                    <ShieldAlert className="h-3.5 w-3.5 text-danger" />
-                  ) : msg.category === "WORKFLOW" ? (
-                    <Workflow className="h-3.5 w-3.5 text-brand" />
-                  ) : (
-                    <Bell className="h-3.5 w-3.5 text-amber-500" />
-                  )}
-                </span>
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 truncate text-[12.5px] font-medium text-fg">
-                      {msg.readStatus === 0 && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-danger" />}
-                      <span className="truncate">{msg.title}</span>
-                    </span>
-                    <span className="shrink-0 text-[10.5px] text-fg-muted tabular-nums">
-                      {formatDateTime(msg.createdAt, false)}
-                    </span>
+            <>
+              {filteredItems.map((msg) => (
+                <button
+                  key={msg.id}
+                  type="button"
+                  onClick={() => handleCardClick(msg)}
+                  className="flex w-full items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-surface-hover cursor-pointer"
+                >
+                  <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface-subtle text-brand">
+                    {msg.category === "AUDIT" ? (
+                      <ShieldAlert className="h-3.5 w-3.5 text-danger" />
+                    ) : msg.category === "WORKFLOW" ? (
+                      <Workflow className="h-3.5 w-3.5 text-brand" />
+                    ) : (
+                      <Bell className="h-3.5 w-3.5 text-amber-500" />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 truncate text-[12.5px] font-medium text-fg">
+                        {msg.readStatus === 0 && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-danger" />}
+                        <span className="truncate">{msg.title}</span>
+                      </span>
+                      <span className="shrink-0 text-[10.5px] text-fg-muted tabular-nums">
+                        {formatDateTime(msg.createdAt, false)}
+                      </span>
+                    </div>
+                    <p className="line-clamp-2 text-xs text-fg-muted leading-relaxed">{msg.content}</p>
                   </div>
-                  <p className="line-clamp-2 text-xs text-fg-muted leading-relaxed">{msg.content}</p>
+                </button>
+              ))}
+              {listQuery.hasNextPage && (
+                <div className="px-4 py-2.5 text-center">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    loading={listQuery.isFetchingNextPage}
+                    onClick={() => void listQuery.fetchNextPage()}
+                  >
+                    加载更多（已显示 {filteredItems.length} / {totalCount}）
+                  </Button>
                 </div>
-              </button>
-            ))
+              )}
+            </>
           )}
         </div>
 
