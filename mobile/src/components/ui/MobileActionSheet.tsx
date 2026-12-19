@@ -1,4 +1,7 @@
+import { createPortal } from "react-dom";
 import { Button, Text, View } from "@tarojs/components";
+
+const isWeapp = process.env.TARO_ENV === "weapp";
 
 export interface MobileActionSheetItem {
   key: string;
@@ -17,7 +20,7 @@ export interface MobileActionSheetProps {
 export function MobileActionSheet({ visible, title, items, onClose }: MobileActionSheetProps) {
   if (!visible) return null;
 
-  return (
+  const node = (
     <View className="ds-as-mask" onClick={onClose}>
       <View className="ds-as-wrap" onClick={(e) => e.stopPropagation()}>
         <View className="ds-as-group">
@@ -45,6 +48,11 @@ export function MobileActionSheet({ visible, title, items, onClose }: MobileActi
       </View>
     </View>
   );
+
+  if (!isWeapp && typeof document !== "undefined" && document.body) {
+    return createPortal(node, document.body);
+  }
+  return node;
 }
 
 export default MobileActionSheet;

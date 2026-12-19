@@ -1,14 +1,110 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Button, Text, View } from "@tarojs/components";
+import { Button, Text, Textarea, View } from "@tarojs/components";
 import { useDidShow } from "@tarojs/taro";
 import { AppIcon } from "@/components/AppIcon";
-import { mobileApi, type MobileWorkflowTask } from "@/services/api";
+import { MobileSheet } from "@/components/ui/MobileSheet";
+import {
+  mobileApi,
+  type MobileWorkflowInstanceDetail,
+  type MobileWorkflowTask
+} from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
+import { formatUserDisplayName } from "@/utils/dict";
 import { formatMobileTime, localizeWorkflowStatus, workflowStatusTagClass } from "@/utils/mobileFormat";
 import { getCurrentMobileUser, useMobileUser } from "@/utils/permissions";
 import { workflowAccess } from "@/utils/workflow-access";
 
 type WfTab = "pending" | "completed" | "mine";
+
+const FORM_FIELD_LABELS: Record<string, string> = {
+  type: "申请类型",
+  priority: "紧急程度",
+  reason: "申请事由",
+  remark: "备注说明",
+  description: "详细说明",
+  amount: "申请金额",
+  totalAmount: "总金额",
+  days: "请假天数",
+  leaveDays: "请假天数",
+  leaveType: "请假类型",
+  startDate: "开始日期",
+  endDate: "结束日期",
+  startTime: "开始时间",
+  endTime: "结束时间",
+  destination: "出差地点",
+  department: "申请部门",
+  projectName: "关联项目",
+  itemName: "申领物品",
+  quantity: "数量",
+  budget: "预算金额",
+  expenseType: "费用类型",
+  detail: "明细内容"
+};
+
+const FORM_VALUE_LABELS: Record<string, string> = {
+  EXPENSE: "费用报销",
+  PURCHASE: "采购申请",
+  LEAVE: "请假申请",
+  TRAVEL: "出差申请",
+  OVERTIME: "加班申请",
+  CONTRACT: "合同审批",
+  PAYMENT: "付款申请",
+  URGENT: "紧急",
+  CRITICAL: "特急",
+  HIGH: "高",
+  MEDIUM: "普通",
+  NORMAL: "普通",
+  LOW: "低"
+};
+
+function localizeFormValue(val: unknown): string {
+  if (typeof val === "object" && val !== null) return JSON.stringify(val);
+  const str = String(val).trim();
+  return FORM_VALUE_LABELS[str.toUpperCase()] || str;
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  START: "发起申请",
+  SUBMIT: "提交申请",
+  AGREE: "审批通过",
+  APPROVE: "审批通过",
+  REJECT: "驳回申请",
+  CANCEL: "撤销申请",
+  URGE: "催办提醒",
+  TRANSFER: "转交办理",
+  DELEGATE: "委派处理",
+  ROLLBACK: "退回重审",
+  CC: "抄送查阅"
+};
+
+function parseFormEntries(jsonStr?: string): Array<{ label: string; value: string }> {
+  if (!jsonStr || !jsonStr.trim()) return [];
+  try {
+    const parsed = JSON.parse(jsonStr);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [];
+    return Object.entries(parsed)
+      .filter(([, val]) => val !== null && val !== undefined && String(val).trim() !== "")
+      .map(([key, val]) => ({
+        label: FORM_FIELD_LABELS[key] || key,
+        value: localizeFormValue(val)
+      }));
+  } catch {
+    return [{ label: "申请内容", value: jsonStr }];
+  }
+}
+
+function logDotTone(action?: string): string {
+  const key = (action || "").toUpperCase();
+  if (key === "REJECT" || key === "CANCEL") return "is-danger";
+  if (key === "AGREE" || key === "APPROVE" || key === "COMPLETED") return "is-success";
+  if (key === "URGE" || key === "ROLLBACK") return "is-warn";
+  return "";
+}
+
+function isRunningStatus(status?: string): boolean {
+  const key = (status || "").toUpperCase();
+  return key === "PENDING" || key === "RUNNING" || key === "IN_PROGRESS" || key === "PROCESSING";
+}
 
 export default function WorkflowListPage() {
   const user = useMobileUser();
@@ -33,6 +129,15 @@ export default function WorkflowListPage() {
   const [items, setItems] = useState<MobileWorkflowTask[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  // 详情抽屉状态
+  const [detailVisible, setDetailVisible] = useState(false);
+  const [selectedItem, setSelectedItem] = useState<MobileWorkflowTask | null>(null);
+  const [detail, setDetail] = useState<MobileWorkflowInstanceDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [comment, setComment] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const activeTab: WfTab = allowedTabs.some((t) => t.key === tab)
     ? tab
@@ -96,26 +201,97 @@ export default function WorkflowListPage() {
     void loadList(activeTab);
   });
 
-  const handleTabChange = (next: WfTab) => {
-    setTab(next);
+  const openDetail = async (item: MobileWorkflowTask) => {
+    setSelectedItem(item);
+    setDetail(null);
+    setDetailError(null);
+    setComment("");
+    setDetailVisible(true);
+    const instanceId = item.instanceId ?? item.id;
+    if (!instanceId) return;
+    setDetailLoading(true);
+    try {
+      const res = await mobileApi.workflowInstanceDetail(instanceId);
+      setDetail(res);
+    } catch (err) {
+      setDetailError(err instanceof Error ? err.message : "加载审批单详情失败");
+    } finally {
+      setDetailLoading(false);
+    }
   };
 
-  const handleAction = async (task: MobileWorkflowTask, action: "AGREE" | "REJECT") => {
-    if (!wf.handle) return;
+  const handleAction = async (
+    task: MobileWorkflowTask,
+    action: "AGREE" | "REJECT",
+    customComment?: string
+  ) => {
+    if (!wf.handle || submitting) return;
     const label = task.instanceTitle || task.title || task.processTitle || `#${task.id}`;
     const ok = await ui.confirm(
       action === "AGREE" ? "确认同意审批" : "确认驳回审批",
       `是否${action === "AGREE" ? "同意" : "驳回"}「${label}」？`
     );
     if (!ok) return;
+    setSubmitting(true);
     try {
-      await mobileApi.handleTask(task.taskId ?? task.id, action, action === "AGREE" ? "移动端审批同意" : "移动端审批驳回");
+      const note = (customComment || "").trim() || (action === "AGREE" ? "移动端审批同意" : "移动端审批驳回");
+      await mobileApi.handleTask(task.taskId ?? task.id, action, note);
       ui.toast("审批已处理", "success");
+      setDetailVisible(false);
       void loadList(activeTab);
     } catch (err) {
       ui.toast(err instanceof Error ? err.message : "处理失败");
+    } finally {
+      setSubmitting(false);
     }
   };
+
+  const handleUrge = async (instanceId: number) => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await mobileApi.urgeWorkflowInstance(instanceId);
+      ui.toast("已向当前审批人发送催办提醒", "success");
+    } catch (err) {
+      ui.toast(err instanceof Error ? err.message : "催办失败");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCancelInstance = async (instanceId: number, title: string) => {
+    if (submitting) return;
+    const ok = await ui.confirm("确认撤销申请", `确定撤销审批单「${title}」吗？`);
+    if (!ok) return;
+    setSubmitting(true);
+    try {
+      await mobileApi.cancelWorkflowInstance(instanceId, "移动端申请人撤销");
+      ui.toast("申请已撤销", "success");
+      setDetailVisible(false);
+      void loadList(activeTab);
+    } catch (err) {
+      ui.toast(err instanceof Error ? err.message : "撤销失败");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const detailInst = detail?.instance;
+  const detailTitle =
+    detailInst?.title ||
+    selectedItem?.instanceTitle ||
+    selectedItem?.title ||
+    selectedItem?.processTitle ||
+    "审批单详情";
+  const detailStatus = detailInst?.status || selectedItem?.status;
+  const detailInstanceId = detailInst?.id ?? selectedItem?.instanceId ?? selectedItem?.id ?? 0;
+  const formEntries = useMemo(() => parseFormEntries(detail?.formDataJson), [detail?.formDataJson]);
+  const detailLogs = detail?.logs || [];
+  const detailTasks = detail?.tasks || [];
+
+  const showPendingFooter = activeTab === "pending" && wf.handle && Boolean(selectedItem);
+  const showMineFooter =
+    activeTab === "mine" && wf.apply && detailInstanceId > 0 && isRunningStatus(detailStatus);
 
   return (
     <View className="ds-tab-page">
@@ -147,7 +323,7 @@ export default function WorkflowListPage() {
               <Button
                 key={t.key}
                 className={`ds-underline-tab ${activeTab === t.key ? "is-active" : ""}`}
-                onClick={() => handleTabChange(t.key)}
+                onClick={() => setTab(t.key)}
               >
                 {t.label}
               </Button>
@@ -180,7 +356,12 @@ export default function WorkflowListPage() {
           </View>
         ) : (
           items.map((item) => (
-            <View key={item.id} className="m-card m-col" style={{ gap: "7px" }}>
+            <View
+              key={item.id}
+              className="m-card m-col ds-card-clickable"
+              style={{ gap: "7px" }}
+              onClick={() => void openDetail(item)}
+            >
               <View className="m-row" style={{ alignItems: "flex-start" }}>
                 <Text
                   style={{
@@ -206,9 +387,10 @@ export default function WorkflowListPage() {
                   wordBreak: "break-word"
                 }}
               >
-                节点：{item.nodeName || "审批中"} · 发起人：{item.initiatorName || item.applicantName || "-"}
+                节点：{item.nodeName || "审批中"} · 发起人：
+                {formatUserDisplayName(item.initiatorName || item.applicantName, "平台管理员")}
               </Text>
-              {item.createdAt ? (
+              <View className="m-row" style={{ alignItems: "center" }}>
                 <Text
                   style={{
                     fontSize: "12px",
@@ -216,9 +398,13 @@ export default function WorkflowListPage() {
                     fontVariantNumeric: "tabular-nums"
                   }}
                 >
-                  {formatMobileTime(item.createdAt)}
+                  {item.createdAt ? formatMobileTime(item.createdAt) : "查看详情"}
                 </Text>
-              ) : null}
+                <View style={{ display: "inline-flex", alignItems: "center", gap: "2px", color: "#8f959e", fontSize: "12px" }}>
+                  <Text>详情</Text>
+                  <AppIcon name="chevron-right" size={14} color="#c7c7cc" />
+                </View>
+              </View>
               {activeTab === "pending" && wf.handle && (
                 <View
                   className="m-row"
@@ -228,6 +414,7 @@ export default function WorkflowListPage() {
                     borderTop: "0.5px solid rgba(60, 60, 67, 0.09)",
                     gap: "10px"
                   }}
+                  onClick={(e) => e.stopPropagation()}
                 >
                   <View
                     style={{
@@ -242,7 +429,10 @@ export default function WorkflowListPage() {
                       alignItems: "center",
                       justifyContent: "center"
                     }}
-                    onClick={() => void handleAction(item, "REJECT")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleAction(item, "REJECT");
+                    }}
                   >
                     <Text>驳回</Text>
                   </View>
@@ -259,7 +449,10 @@ export default function WorkflowListPage() {
                       alignItems: "center",
                       justifyContent: "center"
                     }}
-                    onClick={() => void handleAction(item, "AGREE")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleAction(item, "AGREE");
+                    }}
                   >
                     <Text>同意通过</Text>
                   </View>
@@ -269,6 +462,214 @@ export default function WorkflowListPage() {
           ))
         )}
       </View>
+
+      {/* 审批单据详情抽屉 */}
+      <MobileSheet
+        visible={detailVisible}
+        title="审批单详情"
+        cancelText="关闭"
+        onClose={() => setDetailVisible(false)}
+        footer={
+          showPendingFooter && selectedItem ? (
+            <View className="m-col" style={{ gap: "10px" }}>
+              <Textarea
+                value={comment}
+                onInput={(e) => setComment(e.detail.value)}
+                placeholder="输入审批意见或驳回理由（选填）..."
+                style={{
+                  width: "100%",
+                  height: "62px",
+                  padding: "8px 12px",
+                  borderRadius: "10px",
+                  backgroundColor: "#f5f6f7",
+                  fontSize: "13.5px",
+                  color: "#1f2329"
+                }}
+              />
+              <View className="ds-sheet-action-row">
+                <View
+                  className="ds-sheet-btn is-danger-soft"
+                  onClick={() => void handleAction(selectedItem, "REJECT", comment)}
+                >
+                  <Text>{submitting ? "处理中..." : "驳回"}</Text>
+                </View>
+                <View
+                  className="ds-sheet-btn is-primary"
+                  onClick={() => void handleAction(selectedItem, "AGREE", comment)}
+                >
+                  <Text>{submitting ? "处理中..." : "同意通过"}</Text>
+                </View>
+              </View>
+            </View>
+          ) : showMineFooter ? (
+            <View className="ds-sheet-action-row">
+              <View
+                className="ds-sheet-btn is-danger-soft"
+                onClick={() => void handleCancelInstance(detailInstanceId, detailTitle)}
+              >
+                <Text>撤销申请</Text>
+              </View>
+              <View
+                className="ds-sheet-btn is-primary"
+                onClick={() => void handleUrge(detailInstanceId)}
+              >
+                <Text>催办提醒</Text>
+              </View>
+            </View>
+          ) : undefined
+        }
+      >
+        <View className="ds-detail-summary">
+          <View className="m-row" style={{ alignItems: "flex-start", marginBottom: "8px" }}>
+            <Text style={{ fontSize: "17px", fontWeight: 700, color: "#1f2329", flex: 1, minWidth: 0, lineHeight: 1.35 }}>
+              {detailTitle}
+            </Text>
+            <Text className={`m-tag ${workflowStatusTagClass(detailStatus, activeTab === "pending")}`}>
+              {localizeWorkflowStatus(detailStatus, activeTab === "pending" ? "审批中" : "已处理")}
+            </Text>
+          </View>
+          <Text style={{ fontSize: "12.5px", color: "#646a73", display: "block" }}>
+            单号：{detailInst?.instanceNo || selectedItem?.instanceNo || `#${detailInstanceId}`}
+            {detailInst?.processName || selectedItem?.processName ? ` · ${detailInst?.processName || selectedItem?.processName}` : ""}
+          </Text>
+          <Text style={{ fontSize: "12px", color: "#8f959e", marginTop: "4px", display: "block" }}>
+            发起人：{formatUserDisplayName(detailInst?.initiatorName || selectedItem?.initiatorName || selectedItem?.applicantName, "平台管理员")}
+            {detailInst?.createdAt || selectedItem?.createdAt ? ` · ${formatMobileTime(detailInst?.createdAt || selectedItem?.createdAt)}` : ""}
+          </Text>
+        </View>
+
+        {detailLoading ? (
+          <View className="m-card m-empty" style={{ color: "#8f959e" }}>
+            <Text>正在加载审批详情与流转记录...</Text>
+          </View>
+        ) : detailError ? (
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "8px", color: "#646a73" }}>
+            <Text>{detailError}</Text>
+            {selectedItem ? (
+              <View className="ds-soft-pill" onClick={() => void openDetail(selectedItem)}>
+                <Text>重新加载</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : (
+          <>
+            <View className="ds-form-section">
+              <View className="ds-form-section-head">
+                <Text className="ds-form-section-title">申请表单信息</Text>
+              </View>
+              <View className="ds-form-group">
+                <View className="ds-form-row">
+                  <Text className="ds-form-label">当前节点</Text>
+                  <Text className="ds-detail-val">{detailInst?.currentNodeName || selectedItem?.nodeName || "已结束"}</Text>
+                </View>
+                {formEntries.length > 0 ? (
+                  formEntries.map((entry) => (
+                    <View key={entry.label} className="ds-form-row">
+                      <Text className="ds-form-label">{entry.label}</Text>
+                      <Text className="ds-detail-val">{entry.value}</Text>
+                    </View>
+                  ))
+                ) : (
+                  <View className="ds-form-row">
+                    <Text className="ds-form-label">附加明细</Text>
+                    <Text className="ds-detail-val is-muted">无额外表单字段</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+
+            <View className="ds-form-section">
+              <View className="ds-form-section-head">
+                <Text className="ds-form-section-title">审批流转记录</Text>
+                <Text className="ds-form-section-hint">
+                  {detailLogs.length > 0 ? `${detailLogs.length} 条记录` : `${detailTasks.length} 个节点`}
+                </Text>
+              </View>
+              {detailLogs.length > 0 ? (
+                <View className="ds-timeline">
+                  {detailLogs.map((log) => (
+                    <View key={log.id} className="ds-timeline-item">
+                      <View className="ds-timeline-dot-col">
+                        <View className={`ds-timeline-dot ${logDotTone(log.action)}`} />
+                      </View>
+                      <View className="ds-timeline-body">
+                        <View className="m-row">
+                          <Text style={{ fontSize: "14px", fontWeight: 600, color: "#1f2329" }}>
+                            {log.nodeName || "审批节点"} ·{" "}
+                            {log.actionLabel || ACTION_LABELS[(log.action || "").toUpperCase()] || log.action || "处理"}
+                          </Text>
+                          <Text style={{ fontSize: "11.5px", color: "#8f959e", fontVariantNumeric: "tabular-nums" }}>
+                            {formatMobileTime(log.createdAt)}
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: "12.5px", color: "#646a73" }}>
+                          处理人：{formatUserDisplayName(log.operatorName, "系统")}
+                        </Text>
+                        {log.comment ? (
+                          <View
+                            style={{
+                              marginTop: "4px",
+                              padding: "7px 10px",
+                              borderRadius: "8px",
+                              backgroundColor: "#f5f6f7",
+                              fontSize: "12.5px",
+                              color: "#1f2329",
+                              lineHeight: 1.45
+                            }}
+                          >
+                            <Text>意见：{log.comment}</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              ) : detailTasks.length > 0 ? (
+                <View className="ds-timeline">
+                  {detailTasks.map((t) => (
+                    <View key={t.id} className="ds-timeline-item">
+                      <View className="ds-timeline-dot-col">
+                        <View className={`ds-timeline-dot ${logDotTone(t.action || t.status)}`} />
+                      </View>
+                      <View className="ds-timeline-body">
+                        <View className="m-row">
+                          <Text style={{ fontSize: "14px", fontWeight: 600, color: "#1f2329" }}>
+                            {t.nodeName || "审批节点"}
+                          </Text>
+                          <Text className={`m-tag ${workflowStatusTagClass(t.status, t.status === "PENDING")}`}>
+                            {localizeWorkflowStatus(t.status, "待处理")}
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: "12.5px", color: "#646a73" }}>
+                          处理人：{formatUserDisplayName(t.assigneeName, "待分配")}
+                        </Text>
+                        {t.comment ? (
+                          <View
+                            style={{
+                              marginTop: "4px",
+                              padding: "7px 10px",
+                              borderRadius: "8px",
+                              backgroundColor: "#f5f6f7",
+                              fontSize: "12.5px",
+                              color: "#1f2329"
+                            }}
+                          >
+                            <Text>意见：{t.comment}</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <View className="m-card m-empty" style={{ padding: "20px 12px", color: "#8f959e" }}>
+                  <Text>暂无流转日志</Text>
+                </View>
+              )}
+            </View>
+          </>
+        )}
+      </MobileSheet>
     </View>
   );
 }

@@ -171,10 +171,25 @@ export const FOLLOW_TYPE_LABELS: Record<string, string> = {
   EMAIL: "邮件联系",
   MEETING: "会议面谈",
   SMS: "短信跟进",
+  HANDOVER: "交接转派",
+  APPOINTMENT: "预约带看",
+  INVITATION: "邀约到访",
+  FOLLOW_UP: "日常跟进",
+  NOTE: "跟进备忘",
   OTHER: "其他跟进"
 };
 
 export function localizeFollowType(followType?: string | null): string {
   const key = (followType || "").trim().toUpperCase();
   return FOLLOW_TYPE_LABELS[key] || followType || "跟进记录";
+}
+
+export function localizeFollowContent(content?: string | null): string {
+  if (!content) return "";
+  return content
+    .replace(/\bCANCELLED\b/g, "已取消")
+    .replace(/\bCOMPLETED\b/g, "已完成")
+    .replace(/\bCONFIRMED\b/g, "已确认")
+    .replace(/\bSCHEDULED\b/g, "已预约")
+    .replace(/\bPENDING\b/g, "待处理");
 }
