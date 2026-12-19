@@ -2,7 +2,6 @@ import { useCallback, useMemo, useState } from "react";
 import { Input, Text, View } from "@tarojs/components";
 import { useDidShow } from "@tarojs/taro";
 import { AppIcon } from "@/components/AppIcon";
-import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi, type MobileContactUser } from "@/services/api";
 import { ui } from "@/platform/bridge";
 
@@ -42,9 +41,14 @@ export default function ContactPage() {
   }, [users, keyword]);
 
   return (
-    <View className="m-page">
-      <MobileHeader title="企业通讯录" subtitle={`${filtered.length} 位成员`} />
-      <View className="m-container">
+    <View className="ds-tab-page">
+      <View className="ds-tab-hero">
+        <View className="ds-tab-hero-left">
+          <Text className="ds-tab-hero-title">企业通讯录</Text>
+          <Text className="ds-tab-hero-sub">组织架构成员 · 共 {filtered.length} 人</Text>
+        </View>
+      </View>
+      <View className="m-container" style={{ paddingTop: "0" }}>
         <View
           style={{
             display: "flex",
@@ -116,21 +120,7 @@ export default function ContactPage() {
                         borderBottom: idx === filtered.length - 1 ? "none" : "0.5px solid rgba(60, 60, 67, 0.09)"
                       }}
                     >
-                      <View
-                        style={{
-                          width: "38px",
-                          height: "38px",
-                          borderRadius: "12px",
-                          backgroundColor: "rgba(51, 112, 255, 0.09)",
-                          color: "#3370ff",
-                          fontSize: "15px",
-                          fontWeight: 600,
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          flexShrink: 0
-                        }}
-                      >
+                      <View className={`ds-avatar-pastel av-${idx % 4}`}>
                         <Text>{avatarText}</Text>
                       </View>
                       <View className="m-col" style={{ gap: "2px", flex: 1, minWidth: 0 }}>

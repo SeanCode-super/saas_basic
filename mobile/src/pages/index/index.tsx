@@ -63,7 +63,6 @@ export default function WorkbenchPage() {
   );
 
   const [currentTenantName, setCurrentTenantName] = useState("");
-  const [currentTenantCode, setCurrentTenantCode] = useState("");
   const [userName, setUserName] = useState("");
   const [enabledFeatures, setEnabledFeatures] = useState<string[] | undefined>(undefined);
   const [loading, setLoading] = useState(false);
@@ -124,7 +123,6 @@ export default function WorkbenchPage() {
       setEnabledFeatures(nextFlags);
       setUserName(u.nickname || u.username || "用户");
       if (u.tenantCode) {
-        setCurrentTenantCode(u.tenantCode);
         if (u.tenantCode === "platform") setCurrentTenantName("平台管理中心");
         else setCurrentTenantName(u.tenantName || `${String(u.tenantCode).toUpperCase()} 企业空间`);
       }
@@ -358,7 +356,6 @@ export default function WorkbenchPage() {
           <View className="tenant-pill" onClick={() => navTo("/pages/profile/profile")}>
             <Text className="tenant-dot" />
             <Text className="tenant-name">{currentTenantName || "企业空间"}</Text>
-            {currentTenantCode ? <Text className="tenant-code-badge">#{currentTenantCode}</Text> : null}
           </View>
           <Text className="greeting-text">
             {greetingPrefix}，{userName || "工作台"}
@@ -367,7 +364,7 @@ export default function WorkbenchPage() {
         </View>
         <View className="header-right" onClick={() => navTo("/pages/notify/index")}>
           <View className="bell-btn">
-            <AppIcon name="bell" size={18} color="#38bdf8" />
+            <AppIcon name="bell" size={19} color="#3370ff" />
             {unreadCount > 0 && <Text className="bell-badge">{unreadCount}</Text>}
           </View>
         </View>

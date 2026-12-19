@@ -53,6 +53,108 @@ page {
 }
 
 /* ---------------------------------------------------------------------------
+   一级 TabBar 主页面 — 飞书 × 苹果顶部冰蓝雾面氛围画布 + Apple Large Title
+   --------------------------------------------------------------------------- */
+.ds-tab-page {
+  min-height: 100vh;
+  background-color: #f2f2f7;
+  background-image:
+    radial-gradient(ellipse 85% 230px at 14% -24px, rgba(51, 112, 255, 0.14) 0%, transparent 72%),
+    radial-gradient(ellipse 75% 210px at 88% -12px, rgba(56, 189, 248, 0.11) 0%, transparent 70%),
+    linear-gradient(180deg, #e8f1ff 0%, #eff4fc 108px, #f2f2f7 236px);
+  background-repeat: no-repeat;
+  background-size: 100% 250px;
+  padding-bottom: calc(108px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+.ds-tab-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: calc(16px + env(safe-area-inset-top)) 16px 12px;
+  box-sizing: border-box;
+}
+
+.ds-tab-hero-left {
+  min-width: 0;
+  flex: 1;
+}
+
+.ds-tab-hero-title {
+  display: block;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ds-text);
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+
+.ds-tab-hero-sub {
+  display: block;
+  font-size: 12.5px;
+  color: var(--ds-text-2);
+  margin-top: 3px;
+}
+
+.ds-tab-hero-btn,
+taro-button-core.ds-tab-hero-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.92) !important;
+  color: var(--ds-brand) !important;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(31, 35, 41, 0.06) !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ds-tab-hero-btn.is-primary,
+taro-button-core.ds-tab-hero-btn.is-primary {
+  background: var(--ds-brand) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(51, 112, 255, 0.25) !important;
+}
+
+.ds-avatar-pastel {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  flex-shrink: 0;
+
+  &.av-0 {
+    background: rgba(51, 112, 255, 0.11);
+    color: #3370ff;
+  }
+  &.av-1 {
+    background: rgba(0, 179, 101, 0.11);
+    color: #00a85d;
+  }
+  &.av-2 {
+    background: rgba(91, 92, 230, 0.11);
+    color: #5b5ce6;
+  }
+  &.av-3 {
+    background: rgba(255, 136, 0, 0.11);
+    color: #e67700;
+  }
+}
+
+/* ---------------------------------------------------------------------------
    Apple iOS 26 × Feishu 纯白通栏毛玻璃导航栏 (零顶缝、雕塑感左右胶囊)
    --------------------------------------------------------------------------- */
 .ds-nav-bar {

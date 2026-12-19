@@ -1,8 +1,7 @@
 import { useCallback, useState } from "react";
-import { Text, View } from "@tarojs/components";
+import { Button, Text, View } from "@tarojs/components";
 import { useDidShow } from "@tarojs/taro";
 import { AppIcon } from "@/components/AppIcon";
-import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi, type MobileWorkflowTask } from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
 import { formatMobileTime, localizeWorkflowStatus, workflowStatusTagClass } from "@/utils/mobileFormat";
@@ -60,31 +59,34 @@ export default function WorkflowListPage() {
   };
 
   return (
-    <View className="m-page">
-      <MobileHeader
-        title="审批中心"
-        right={
-          <View className="ds-nav-right" onClick={() => nav.to("/pages/workflow/apply")}>
-            <AppIcon name="plus" size={16} color="#3370ff" />
-            <Text>发起申请</Text>
-          </View>
-        }
-      />
+    <View className="ds-tab-page">
+      <View className="ds-tab-hero">
+        <View className="ds-tab-hero-left">
+          <Text className="ds-tab-hero-title">审批中心</Text>
+          <Text className="ds-tab-hero-sub">
+            {tab === "pending" ? `当前 ${items.length} 项待我审批` : tab === "completed" ? `已办理 ${items.length} 项` : `我发起 ${items.length} 项`}
+          </Text>
+        </View>
+        <Button className="ds-tab-hero-btn is-primary" onClick={() => nav.to("/pages/workflow/apply")}>
+          <AppIcon name="plus" size={14} color="#ffffff" />
+          <Text>发起申请</Text>
+        </Button>
+      </View>
 
-      <View className="m-container">
-        <View className="m-seg">
+      <View className="m-container" style={{ paddingTop: "0" }}>
+        <View className="ds-underline-tabs" style={{ marginBottom: "2px" }}>
           {[
             { key: "pending" as const, label: "待我审批" },
             { key: "completed" as const, label: "我已办理" },
             { key: "mine" as const, label: "我发起的" }
           ].map((t) => (
-            <View
+            <Button
               key={t.key}
-              className={`m-seg-item ${tab === t.key ? "m-seg-active" : ""}`}
+              className={`ds-underline-tab ${tab === t.key ? "is-active" : ""}`}
               onClick={() => handleTabChange(t.key)}
             >
-              <Text>{t.label}</Text>
-            </View>
+              {t.label}
+            </Button>
           ))}
         </View>
 
