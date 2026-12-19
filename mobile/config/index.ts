@@ -50,6 +50,7 @@ export default defineConfig(async (merge) => {
         mode: "hash"
       },
       postcss: {
+        pxtransform: { enable: false, config: {} },
         autoprefixer: { enable: true, config: {} },
         cssModules: { enable: false }
       }
