@@ -12,8 +12,8 @@
 .metric,
 taro-button-core.metric {
   width: 100%;
-  min-height: 86px;
-  padding: 14px 15px;
+  min-height: 88px;
+  padding: 13px 14px;
   margin: 0;
   text-align: left;
   border-radius: 16px;
@@ -25,46 +25,64 @@ taro-button-core.metric {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: center;
+  justify-content: space-between;
   box-sizing: border-box;
 }
 
 .metric-blue {
+  --metric-badge-bg: linear-gradient(145deg, #eef4ff 0%, #e0ecff 100%);
   --metric-ink: #3370ff;
 }
 
 .metric-indigo {
+  --metric-badge-bg: linear-gradient(145deg, #f2f1ff 0%, #e6e4ff 100%);
   --metric-ink: #5b5ce6;
 }
 
 .metric-amber {
+  --metric-badge-bg: linear-gradient(145deg, #fff6e8 0%, #ffebd0 100%);
   --metric-ink: #e67700;
 }
 
 .metric-emerald {
+  --metric-badge-bg: linear-gradient(145deg, #eafaf2 0%, #d8f5e6 100%);
   --metric-ink: #00a85d;
 }
 
-.metric-heading,
-.metric-total {
+.metric-heading {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
-.metric-heading {
+.metric-icon-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: var(--metric-badge-bg);
+  color: var(--metric-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.metric-label-text {
   font-size: 13px;
   font-weight: 500;
   color: var(--ds-text-2, #646a73);
-
-  .app-icon {
-    color: var(--metric-ink, #3370ff);
-  }
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .metric-total {
-  margin-top: 7px;
+  margin-top: 10px;
+  padding-left: 2px;
+  display: flex;
   align-items: baseline;
+  gap: 4px;
   color: var(--ds-text, #1f2329);
   font-size: 25px;
   font-weight: 700;

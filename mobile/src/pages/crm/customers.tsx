@@ -1,8 +1,7 @@
 import { useCallback, useState } from "react";
-import { Input, Text, View } from "@tarojs/components";
+import { Button, Input, Text, View } from "@tarojs/components";
 import { useDidShow } from "@tarojs/taro";
 import { AppIcon } from "@/components/AppIcon";
-import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi, type MobileCustomer } from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
 import { formatIndustry, formatOwnerName } from "@/utils/dict";
@@ -43,28 +42,36 @@ export default function CrmCustomersPage() {
   };
 
   return (
-    <View className="m-page">
-      <MobileHeader title="客户外勤管理" subtitle={`共 ${list.length} 位客户`} />
-      <View className="m-container">
-        <View className="m-seg">
-          <View
-            className={`m-seg-item ${isPool === 0 ? "m-seg-active" : ""}`}
+    <View className="ds-tab-page">
+      <View className="ds-tab-hero">
+        <View className="ds-tab-hero-left">
+          <Text className="ds-tab-hero-title">客户外勤</Text>
+          <Text className="ds-tab-hero-sub">
+            {isPool === 0 ? `私海跟进 · 共 ${list.length} 位客户` : `公海待认领 · 共 ${list.length} 位客户`}
+          </Text>
+        </View>
+      </View>
+
+      <View className="m-container" style={{ paddingTop: "0" }}>
+        <View className="ds-underline-tabs" style={{ marginBottom: "2px" }}>
+          <Button
+            className={`ds-underline-tab ${isPool === 0 ? "is-active" : ""}`}
             onClick={() => {
               setIsPool(0);
               void loadData(0, keyword);
             }}
           >
-            <Text>我的私海客户</Text>
-          </View>
-          <View
-            className={`m-seg-item ${isPool === 1 ? "m-seg-active" : ""}`}
+            我的私海客户
+          </Button>
+          <Button
+            className={`ds-underline-tab ${isPool === 1 ? "is-active" : ""}`}
             onClick={() => {
               setIsPool(1);
               void loadData(1, keyword);
             }}
           >
-            <Text>公海待认领</Text>
-          </View>
+            公海待认领
+          </Button>
         </View>
 
         <View

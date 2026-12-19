@@ -1,7 +1,6 @@
 import { Text, View } from "@tarojs/components";
 import { useDidShow } from "@tarojs/taro";
 import { AppIcon } from "@/components/AppIcon";
-import { MobileHeader } from "@/components/MobileHeader";
 import { useAuthStore } from "@/stores/auth";
 import { nav, ui } from "@/platform/bridge";
 
@@ -78,9 +77,14 @@ export default function ProfilePage() {
   const avatarText = displayName.slice(0, 1).toUpperCase();
 
   return (
-    <View className="m-page">
-      <MobileHeader title="个人中心" />
-      <View className="m-container">
+    <View className="ds-tab-page">
+      <View className="ds-tab-hero">
+        <View className="ds-tab-hero-left">
+          <Text className="ds-tab-hero-title">个人中心</Text>
+          <Text className="ds-tab-hero-sub">{user?.tenantName || "平台管理中心"}</Text>
+        </View>
+      </View>
+      <View className="m-container" style={{ paddingTop: "0" }}>
         <View
           className="m-card m-row"
           style={{ gap: "12px", padding: "16px" }}
@@ -125,7 +129,7 @@ export default function ProfilePage() {
                 whiteSpace: "nowrap"
               }}
             >
-              账号：{user?.username || "-"} · 空间：{user?.tenantName || user?.tenantCode || "platform"}
+              账号：{user?.username || "-"}
             </Text>
           </View>
           <Text

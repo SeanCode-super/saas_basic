@@ -81,8 +81,10 @@ export function ReHomeMetrics({ paths, revision, crm, integrated }: ReHomeMetric
             onClick={() => openCard(card.key)}
           >
             <View className="metric-heading">
-              <AppIcon name={card.icon} size={16} />
-              <Text>{card.label}</Text>
+              <View className="metric-icon-badge">
+                <AppIcon name={card.icon} size={16} />
+              </View>
+              <Text className="metric-label-text">{card.label}</Text>
             </View>
             <View className="metric-total">
               <Text className={busy && counts[card.key] == null && !failed ? "metric-placeholder" : ""}>

@@ -369,7 +369,6 @@ export default function IndexPage() {
           <View className="tenant-pill" onClick={() => navTo("/pages/profile/profile")}>
             <View className="tenant-dot" />
             <Text className="tenant-name">{currentTenantName}</Text>
-            {currentTenantCode ? <Text className="tenant-code-badge">#{currentTenantCode}</Text> : null}
           </View>
           <Text className="greeting-text">
             {greetingPrefix}，{userName}
@@ -378,7 +377,7 @@ export default function IndexPage() {
         </View>
         <View className="header-right" onClick={() => navTo("/pages/notify/index")}>
           <View className="bell-btn">
-            <AppIcon name="bell" size={18} color="#38bdf8" />
+            <AppIcon name="bell" size={19} color="#3370ff" />
             {unreadCount > 0 ? (
               <Text className="bell-badge">{unreadCount > 99 ? "99+" : unreadCount}</Text>
             ) : null}
