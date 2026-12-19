@@ -212,12 +212,19 @@ export function GroupSection() {
     const rows = consolidatedReport.storeBreakdown || [];
     return {
       tooltip: { trigger: "axis" },
-      grid: { top: 28, left: 64, right: 20, bottom: 28 },
+      grid: { top: 44, left: 20, right: 20, bottom: 28, containLabel: true },
       xAxis: {
         type: "category",
-        data: rows.length ? rows.map((r) => `门店 #${r.deptId}`) : ["总部汇总"]
+        data: rows.length ? rows.map((r) => `门店 #${r.deptId}`) : ["总部汇总"],
+        axisLabel: { color: "#64748b", fontSize: 11 }
       },
-      yAxis: { type: "value", name: "分摊签约额(元)" },
+      yAxis: {
+        type: "value",
+        name: "分摊签约额(元)",
+        nameGap: 14,
+        nameTextStyle: { color: "#64748b", fontSize: 12 },
+        axisLabel: { color: "#64748b", fontSize: 11 }
+      },
       series: [
         {
           name: "去重分摊签约额",

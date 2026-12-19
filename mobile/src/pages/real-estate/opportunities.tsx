@@ -829,93 +829,30 @@ export default function RealEstateOpportunitiesPage() {
 
           {showCreate && (
             <View className="re-create-card">
-              <View
-                style={{
-                  background: "#eff6ff",
-                  border: "1px dashed #93c5fd",
-                  borderRadius: "12px",
-                  padding: "10px 12px",
-                  marginBottom: "10px"
-                }}
-              >
-                <View
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    marginBottom: "6px"
-                  }}
-                >
-                  <Text style={{ fontSize: "13px", fontWeight: 700, color: "#1d4ed8" }}>
-                    ✨ AI 粘贴微信/抖音聊天 · 1秒自动填单
-                  </Text>
-                  <Button
-                    size="mini"
-                    style={{
-                      margin: 0,
-                      height: "26px",
-                      lineHeight: "26px",
-                      fontSize: "11px",
-                      background: "#dbeafe",
-                      color: "#1e40af",
-                      borderRadius: "999px"
-                    }}
-                    onClick={fillSampleAndExtract}
-                  >
+              <View className="re-ai-card">
+                <View className="re-ai-head">
+                  <Text className="re-ai-title">✨ AI 粘贴聊天 · 1秒自动填单</Text>
+                  <Button className="re-ai-sample-btn" onClick={fillSampleAndExtract}>
                     填入示例
                   </Button>
                 </View>
                 <Textarea
                   value={aiChatRaw}
-                  className="re-input"
-                  style={{ height: "64px", padding: "8px", background: "#fff" }}
-                  placeholder="粘贴微信聊天或语音文字，如：张总 13810286688 预算1200万看海淀四居，母亲同住周六看房…"
+                  className="re-ai-textarea"
+                  placeholder="粘贴微信/抖音聊天或语音文字，如：张总 13810286688 预算1200万看海淀四居，母亲同住周六看房…"
                   onInput={(e) => setAiChatRaw(e.detail.value)}
                 />
-                <View
-                  style={{
-                    display: "flex",
-                    gap: "8px",
-                    marginTop: "6px",
-                    alignItems: "center",
-                    justifyContent: "space-between"
-                  }}
-                >
+                <View className="re-ai-actions">
                   <Button
-                    size="mini"
-                    style={{
-                      margin: 0,
-                      background: "#2563eb",
-                      color: "#fff",
-                      borderRadius: "8px",
-                      height: "32px",
-                      lineHeight: "32px",
-                      padding: "0 12px",
-                      fontSize: "12px",
-                      fontWeight: 600
-                    }}
-                    disabled={aiExtracting}
+                    className="re-ai-extract-btn"
+                    disabled={aiExtracting ? true : undefined}
                     onClick={() => void runMobileAiExtract()}
                   >
                     {aiExtracting ? "AI 解析中…" : "AI 一键提取回填"}
                   </Button>
                   {aiIcebreaker && (
-                    <Button
-                      size="mini"
-                      style={{
-                        margin: 0,
-                        background: "#fff",
-                        color: "#1d4ed8",
-                        border: "1px solid #93c5fd",
-                        borderRadius: "8px",
-                        height: "32px",
-                        lineHeight: "32px",
-                        padding: "0 10px",
-                        fontSize: "12px"
-                      }}
-                      onClick={copyIcebreaker}
-                    >
-                      复制AI破冰话术
+                    <Button className="re-ai-copy-btn" onClick={copyIcebreaker}>
+                      复制破冰话术
                     </Button>
                   )}
                 </View>
@@ -929,44 +866,57 @@ export default function RealEstateOpportunitiesPage() {
                   value={Math.max(0, familyChoice ?? 0)}
                   onChange={(e) => setFamilyChoice(Number(e.detail.value))}
                 >
-                  <View className="re-input">
-                    {familyChoice == null ? "根据已有需求选择家庭" : familyOptions[familyChoice]?.label}
+                  <View className="re-picker-row">
+                    <Text className="re-picker-label">关联家庭</Text>
+                    <Text className="re-picker-val">
+                      {familyChoice == null ? "根据已有需求选择家庭" : familyOptions[familyChoice]?.label} ›
+                    </Text>
                   </View>
                 </Picker>
               )}
 
-              <Text className="form-section-heading">极速建档（核心 4 项即可，细节可后补）</Text>
-              <Label className="estate-field">
-                <Text>客户称呼</Text>
+              <View className="form-section-head">
+                <Text className="form-section-heading">极速建档</Text>
+                <Text className="form-section-sub">核心 4 项即可，细节可后补</Text>
+              </View>
+
+              <View className="estate-field">
+                <Text className="estate-field-label">客户称呼</Text>
                 <Input
                   value={form.customerSalutation}
                   className="re-input"
                   placeholder="如陈女士"
                   onInput={(e) => setForm((f) => ({ ...f, customerSalutation: e.detail.value }))}
                 />
-              </Label>
-              <Label className="estate-field">
-                <Text>联系电话</Text>
+              </View>
+              <View className="estate-field">
+                <Text className="estate-field-label">联系电话</Text>
                 <Input
                   value={form.customerMobile}
                   className="re-input"
                   placeholder="输入自动加密查重（可后补）"
                   onInput={(e) => setForm((f) => ({ ...f, customerMobile: e.detail.value }))}
                 />
-              </Label>
-              <Picker
-                mode="selector"
-                range={[...originChannels]}
-                rangeKey="label"
-                value={Math.max(0, originChannels.findIndex((c) => c.value === form.sourceType))}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, sourceType: originChannels[Number(e.detail.value)].value }))
-                }
-              >
-                <View className="re-input">获客渠道　{originLabel(form.sourceType)}　›</View>
-              </Picker>
-              <Label className="estate-field">
-                <Text>预算上限（元）</Text>
+              </View>
+              <View className="estate-field">
+                <Text className="estate-field-label">获客渠道</Text>
+                <Picker
+                  mode="selector"
+                  range={[...originChannels]}
+                  rangeKey="label"
+                  value={Math.max(0, originChannels.findIndex((c) => c.value === form.sourceType))}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, sourceType: originChannels[Number(e.detail.value)].value }))
+                  }
+                >
+                  <View className="re-picker-row">
+                    <Text className="re-picker-val">{originLabel(form.sourceType)}</Text>
+                    <Text className="re-picker-arrow">›</Text>
+                  </View>
+                </Picker>
+              </View>
+              <View className="estate-field">
+                <Text className="estate-field-label">预算上限（元）</Text>
                 <Input
                   value={form.budget}
                   className="re-input"
@@ -974,18 +924,17 @@ export default function RealEstateOpportunitiesPage() {
                   placeholder="选填，如 1200000"
                   onInput={(e) => setForm((f) => ({ ...f, budget: e.detail.value }))}
                 />
-              </Label>
-              <Label className="estate-consent">
-                <Text>客户已口头同意联系与选房</Text>
+              </View>
+              <View className="estate-consent">
+                <Text className="estate-consent-label">客户已口头同意联系与选房</Text>
                 <Switch
                   checked={form.contactConsent}
                   onChange={(e) => setForm((f) => ({ ...f, contactConsent: Boolean(e.detail.value) }))}
                 />
-              </Label>
+              </View>
 
               <Button
                 className="re-toggle-btn"
-                style={{ margin: "8px 0", width: "100%" }}
                 onClick={() => setShowCreateMore((v) => !v)}
               >
                 {showCreateMore ? "收起更多选填项 ▴" : "补充需求 / 家庭成员 / 意向楼盘（选填） ▾"}
@@ -993,45 +942,51 @@ export default function RealEstateOpportunitiesPage() {
 
               {showCreateMore && (
                 <>
-                  <Label className="estate-field">
-                    <Text>来源说明</Text>
+                  <View className="estate-field">
+                    <Text className="estate-field-label">来源说明</Text>
                     <Input
                       value={form.originalSource}
                       className="re-input"
                       placeholder="选填"
                       onInput={(e) => setForm((f) => ({ ...f, originalSource: e.detail.value }))}
                     />
-                  </Label>
+                  </View>
                   <Text className="form-section-heading">购房意向</Text>
-                  <Label className="estate-field">
-                    <Text>购房计划</Text>
+                  <View className="estate-field">
+                    <Text className="estate-field-label">购房计划</Text>
                     <Input
                       value={form.title}
                       className="re-input"
                       placeholder="如城南三房改善"
                       onInput={(e) => setForm((f) => ({ ...f, title: e.detail.value }))}
                     />
-                  </Label>
-                  <Label className="estate-field">
-                    <Text>户型要求</Text>
+                  </View>
+                  <View className="estate-field">
+                    <Text className="estate-field-label">户型要求</Text>
                     <Input
                       value={form.bedrooms}
                       className="re-input"
                       placeholder="如三室"
                       onInput={(e) => setForm((f) => ({ ...f, bedrooms: e.detail.value }))}
                     />
-                  </Label>
-                  <Picker
-                    mode="selector"
-                    range={PRODUCT_TYPES}
-                    value={Math.max(0, PRODUCT_TYPES.indexOf(form.product || "不限"))}
-                    onChange={(e) => setForm((f) => ({ ...f, product: PRODUCT_TYPES[Number(e.detail.value)] }))}
-                  >
-                    <View className="re-input">产品类型　{form.product || "不限"}　›</View>
-                  </Picker>
+                  </View>
+                  <View className="estate-field">
+                    <Text className="estate-field-label">产品类型</Text>
+                    <Picker
+                      mode="selector"
+                      range={PRODUCT_TYPES}
+                      value={Math.max(0, PRODUCT_TYPES.indexOf(form.product || "不限"))}
+                      onChange={(e) => setForm((f) => ({ ...f, product: PRODUCT_TYPES[Number(e.detail.value)] }))}
+                    >
+                      <View className="re-picker-row">
+                        <Text className="re-picker-val">{form.product || "不限"}</Text>
+                        <Text className="re-picker-arrow">›</Text>
+                      </View>
+                    </Picker>
+                  </View>
                   <View className="area-range">
-                    <Label className="estate-field">
-                      <Text>最小面积（㎡）</Text>
+                    <View className="estate-field">
+                      <Text className="estate-field-label">最小面积（㎡）</Text>
                       <Input
                         value={form.minArea}
                         className="re-input"
@@ -1039,9 +994,9 @@ export default function RealEstateOpportunitiesPage() {
                         placeholder="不限"
                         onInput={(e) => setForm((f) => ({ ...f, minArea: e.detail.value }))}
                       />
-                    </Label>
-                    <Label className="estate-field">
-                      <Text>最大面积（㎡）</Text>
+                    </View>
+                    <View className="estate-field">
+                      <Text className="estate-field-label">最大面积（㎡）</Text>
                       <Input
                         value={form.maxArea}
                         className="re-input"
@@ -1049,7 +1004,7 @@ export default function RealEstateOpportunitiesPage() {
                         placeholder="不限"
                         onInput={(e) => setForm((f) => ({ ...f, maxArea: e.detail.value }))}
                       />
-                    </Label>
+                    </View>
                   </View>
 
                   <Text className="form-section-heading">家庭成员</Text>
@@ -1108,7 +1063,10 @@ export default function RealEstateOpportunitiesPage() {
                   </Button>
                   {projectChoices.length > 0 && (
                     <Picker mode="selector" range={projectChoices} rangeKey="projectName" value={0} onChange={pickProject}>
-                      <View className="re-input">添加意向楼盘　›</View>
+                      <View className="re-picker-row">
+                        <Text className="re-picker-val">添加意向楼盘</Text>
+                        <Text className="re-picker-arrow">›</Text>
+                      </View>
                     </Picker>
                   )}
                   {projectMessage ? <Text>{projectMessage}</Text> : null}
@@ -1133,11 +1091,10 @@ export default function RealEstateOpportunitiesPage() {
 
               <Button
                 className="re-submit-btn"
-                style={{ width: "100%" }}
-                disabled={submitting}
+                disabled={submitting ? true : undefined}
                 onClick={() => void submitCreate()}
               >
-                保存客户档案
+                {submitting ? "保存中…" : "保存客户档案"}
               </Button>
             </View>
           )}

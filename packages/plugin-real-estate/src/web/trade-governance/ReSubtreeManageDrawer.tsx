@@ -418,12 +418,36 @@ export function ReSubtreeManageDrawer({
     const followUps = rows.map((r) => Number(r.followUpCount || 0));
     return {
       tooltip: { trigger: "axis" },
-      legend: { data: ["签约额(万)", "带看量", "跟进数"], bottom: 0 },
-      grid: { left: 48, right: 44, top: 24, bottom: 36 },
-      xAxis: { type: "category", data: labels, axisLabel: { color: "#64748b", fontSize: 11 } },
+      legend: {
+        data: ["签约额(万)", "带看量", "跟进数"],
+        bottom: 4,
+        itemGap: 20,
+        textStyle: { color: "#475569", fontSize: 12 }
+      },
+      grid: { left: 16, right: 16, top: 44, bottom: 48, containLabel: true },
+      xAxis: {
+        type: "category",
+        data: labels,
+        axisLabel: { color: "#64748b", fontSize: 11, margin: 10 }
+      },
       yAxis: [
-        { type: "value", name: "万元", axisLabel: { color: "#64748b" }, splitLine: { lineStyle: { color: "rgba(148,163,184,0.18)" } } },
-        { type: "value", name: "次数", axisLabel: { color: "#64748b" }, splitLine: { show: false } }
+        {
+          type: "value",
+          name: "万元",
+          nameGap: 14,
+          nameTextStyle: { color: "#64748b", fontSize: 12, padding: [0, 0, 0, 8] },
+          axisLabel: { color: "#64748b", fontSize: 11 },
+          splitLine: { lineStyle: { color: "rgba(148,163,184,0.18)" } }
+        },
+        {
+          type: "value",
+          name: "次数",
+          minInterval: 1,
+          nameGap: 14,
+          nameTextStyle: { color: "#64748b", fontSize: 12, padding: [0, 8, 0, 0] },
+          axisLabel: { color: "#64748b", fontSize: 11 },
+          splitLine: { show: false }
+        }
       ],
       series: [
         {
@@ -991,7 +1015,7 @@ export function ReSubtreeManageDrawer({
                   </Button>
                 }
               />
-              <div ref={trendChartRef} className="h-[230px] w-full" />
+              <div ref={trendChartRef} className="h-[270px] w-full" />
             </SurfaceCard>
 
             <SurfaceCard className="p-3.5">
