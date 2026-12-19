@@ -67,20 +67,205 @@
   color: #3370ff;
   border: none;
 }
+.m-comm-toolbar {
+  display: grid;
+  grid-template-columns: 1.25fr 0.9fr 1.05fr;
+  gap: 7px;
+}
+.m-comm-toolbar .m-btn,
+.m-comm-toolbar taro-button-core.m-btn {
+  width: 100%;
+  padding: 0 6px;
+  font-size: 12px;
+  height: 34px;
+  line-height: 34px;
+}
+.m-btn.ghost {
+  background: #f5f6f8;
+  color: #4e5969;
+}
 .m-inline-form {
-  background: #ffffff;
-  border: none;
-  border-radius: 14px;
-  box-shadow: 0 1px 2px rgba(31, 35, 41, 0.03), 0 4px 12px rgba(31, 35, 41, 0.025);
-  padding: 14px;
+  background: #f7f8fa;
+  border: 0.5px solid rgba(31, 35, 41, 0.06);
+  border-radius: 12px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+}
+.m-form-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 .m-inline-form .f-title {
   font-size: 13.5px;
   font-weight: 600;
   color: #1f2329;
+}
+.m-inline-form .f-sub {
+  font-size: 11.5px;
+  color: #8f959e;
+}
+.m-scene-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: rgba(31, 35, 41, 0.06);
+}
+.m-scene-seg-btn,
+taro-button-core.m-scene-seg-btn {
+  width: 100%;
+  height: 28px;
+  line-height: 28px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #646a73;
+  background: transparent;
+}
+.m-scene-seg-btn.active,
+taro-button-core.m-scene-seg-btn.active {
+  background: #ffffff;
+  color: #1f2329;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(31, 35, 41, 0.08);
+}
+.m-form-inline-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: #ffffff;
+  border: 0.5px solid rgba(31, 35, 41, 0.06);
+}
+.m-form-field-key {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #4e5969;
+  flex: none;
+}
+.m-form-field-inp,
+taro-input-core.m-form-field-inp {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  font-size: 13px;
+  color: #1f2329;
+  text-align: right;
+}
+taro-input-core.m-form-field-inp .weui-input {
+  text-align: right;
+  font-size: 13px !important;
+}
+.m-audio-capture-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.m-capture-btn,
+taro-button-core.m-capture-btn {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  min-height: 58px;
+  padding: 10px 8px;
+  border-radius: 11px;
+  background: #ffffff;
+  border: 0.5px solid rgba(51, 112, 255, 0.18);
+  box-shadow: 0 1px 3px rgba(31, 35, 41, 0.04);
+  line-height: 1.25;
+}
+.m-capture-btn.is-recording,
+taro-button-core.m-capture-btn.is-recording {
+  background: #fff2f1;
+  border-color: rgba(245, 74, 69, 0.35);
+}
+.m-capture-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #3370ff;
+}
+.m-capture-btn.is-recording .m-capture-title {
+  color: #f54a45;
+}
+.m-capture-sub {
+  font-size: 11px;
+  font-weight: 400;
+  color: #8f959e;
+}
+.m-picked-audio-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: #eef4ff;
+}
+.m-picked-audio-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.m-picked-audio-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1f2329;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-picked-audio-meta {
+  font-size: 11px;
+  color: #3370ff;
+}
+.m-picked-audio-clear {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: #f54a45;
+  cursor: pointer;
+}
+.m-manual-toggle {
+  text-align: center;
+  padding: 2px 0;
+  font-size: 12px;
+  color: #646a73;
+  cursor: pointer;
+}
+.m-manual-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.m-submit.soft,
+taro-button-core.m-submit.soft {
+  background: rgba(51, 112, 255, 0.1);
+  color: #3370ff;
+}
+.m-empty-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 12px;
+  border-radius: 12px;
+  background: #f5f6f8;
+}
+.m-empty-text {
+  font-size: 12.5px;
+  color: #8f959e;
 }
 .m-inline-form .f-row {
   display: flex;

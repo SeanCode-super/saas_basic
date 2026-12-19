@@ -1280,7 +1280,12 @@ export default function RealEstateOpportunitiesPage() {
               <ReMobileCustomerCommPanel
                 key={selectedDetail.id}
                 opportunityId={selectedDetail.id}
-                customerName={selectedDetail.title}
+                customerName={selectedDetail.familyMembers?.[0]?.salutation || selectedDetail.title}
+                defaultProjectName={
+                  selectedDetail.projectName ||
+                  projectChoices.find((p) => p.projectName && selectedDetail.title?.includes(p.projectName))?.projectName ||
+                  ""
+                }
                 onSynced={() => void loadTimeline(selectedDetail.id)}
               />
             </View>
@@ -1463,48 +1468,50 @@ export default function RealEstateOpportunitiesPage() {
             </Text>
           </View>
 
-          <View className="re-detail-actions-grid">
-            {!selectedDetail.summaryRestricted && hasReAction("followup") && (
-              <Button className="re-act-pill primary" onClick={() => setFilingSheetVisible(true)}>
-                一键报备楼盘
-              </Button>
-            )}
-            {!selectedDetail.summaryRestricted && (
-              <Button className="re-act-pill primary" onClick={() => setDetailTab("workphone")}>
-                微信/通话录音
-              </Button>
-            )}
-            {!selectedDetail.summaryRestricted && hasReAction("trade") && (
-              <Button className="re-act-pill primary" onClick={() => openQuote(selectedDetail.id)}>
-                为客户报价
-              </Button>
-            )}
-            {!selectedDetail.summaryRestricted && (
-              <Button className="re-act-pill soft" onClick={() => void runAiCopilot(selectedDetail.id)}>
-                AI 签单副驾驶
-              </Button>
-            )}
-            {!selectedDetail.summaryRestricted && (
-              <Button className="re-act-pill soft" onClick={() => void runAiProposal(selectedDetail.id)}>
-                AI 专属方案
-              </Button>
-            )}
-            {hasReAction("followup") && !selectedDetail.summaryRestricted && (
-              <Button className="re-act-pill soft" onClick={() => openFollowup(selectedDetail.id)}>
-                记跟进
-              </Button>
-            )}
-            {!selectedDetail.summaryRestricted && (
-              <Button className="re-act-pill outline" onClick={() => void togglePrivacy()}>
-                {selectedDetail.visibilityScope === "SUMMARY_ONLY" ? "改为公开详情" : "改为仅共享摘要"}
-              </Button>
-            )}
-            {hasReAction("pool") && !selectedDetail.summaryRestricted && (
-              <Button className="re-act-pill danger" onClick={() => void openDrop()}>
-                投入公海
-              </Button>
-            )}
-          </View>
+          {!selectedDetail.summaryRestricted && (
+            <View className="re-detail-actions-wrap">
+              {/* 主业务推进（不再重复出现“微信/通话录音”，顶部 Tab 已直达） */}
+              <View className="re-detail-actions-primary">
+                {hasReAction("followup") && (
+                  <Button className="re-act-pill primary" onClick={() => openFollowup(selectedDetail.id)}>
+                    记跟进
+                  </Button>
+                )}
+                {hasReAction("followup") && (
+                  <Button className="re-act-pill soft" onClick={() => setFilingSheetVisible(true)}>
+                    一键报备
+                  </Button>
+                )}
+                {hasReAction("trade") && (
+                  <Button className="re-act-pill soft" onClick={() => openQuote(selectedDetail.id)}>
+                    客户报价
+                  </Button>
+                )}
+              </View>
+
+              {/* AI 辅助 */}
+              <View className="re-detail-actions-ai">
+                <Button className="re-act-pill ai" onClick={() => void runAiCopilot(selectedDetail.id)}>
+                  AI 签单副驾驶
+                </Button>
+                <Button className="re-act-pill ai" onClick={() => void runAiProposal(selectedDetail.id)}>
+                  AI 专属方案
+                </Button>
+              </View>
+
+              {/* 低频管理操作（轻量文字行，降低误触） */}
+              <View className="re-detail-actions-manage">
+                <Text className="re-manage-link" onClick={() => void togglePrivacy()}>
+                  {selectedDetail.visibilityScope === "SUMMARY_ONLY" ? "改为公开详情" : "改为仅共享摘要"}
+                </Text>
+                {hasReAction("pool") && (
+                  <Text className="re-manage-link danger" onClick={() => void openDrop()}>
+                    投入公海
+                  </Text>
+                )}
+              </View>
+            </View>
+          )}
 
           <ReMobileFilingSheet
             visible={filingSheetVisible}

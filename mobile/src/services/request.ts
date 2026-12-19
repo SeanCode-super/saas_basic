@@ -233,3 +233,41 @@ export function uploadFile<T = unknown>(options: {
     });
   });
 }
+
+export async function uploadBlob<T = unknown>(options: {
+  url: string;
+  file: Blob;
+  filename: string;
+  name?: string;
+  formData?: Record<string, string>;
+}): Promise<T> {
+  const token = getMobileToken();
+  const tenantCode = getMobileTenantCode();
+  const tenantId = getMobileTenantId();
+  const fullUrl = buildUrl(options.url);
+  const fd = new FormData();
+  fd.append(options.name || "file", options.file, options.filename);
+  Object.entries(options.formData || {}).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== "") fd.append(k, String(v));
+  });
+  const res = await fetch(fullUrl, {
+    method: "POST",
+    headers: {
+      "X-Tenant-Id": tenantId,
+      ...(tenantCode ? { "X-Tenant-Code": tenantCode } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    },
+    body: fd
+  });
+  const text = await res.text();
+  let parsed: ApiEnvelope<T> | undefined;
+  try {
+    parsed = JSON.parse(text) as ApiEnvelope<T>;
+  } catch {
+    throw new Error(`上传响应解析失败 (${res.status})`);
+  }
+  if (!res.ok || parsed?.success === false) {
+    throw new Error(parsed?.message || `上传失败 (${res.status})`);
+  }
+  return (parsed && "data" in parsed ? parsed.data : parsed) as T;
+}

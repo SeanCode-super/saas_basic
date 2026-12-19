@@ -1,4 +1,4 @@
-import { request, uploadFile } from "@/services/request";
+import { request, uploadBlob, uploadFile } from "@/services/request";
 
 export type WorkRow = Record<string, any>;
 const base = "/api/real-estate/";
@@ -20,6 +20,21 @@ export function reUploadFile<T = any>(path: string, filePath: string, formData?:
     name: "file",
     formData: formData || {},
     timeout: 90000
+  });
+}
+
+export function reUploadBlob<T = any>(
+  path: string,
+  file: Blob,
+  filename: string,
+  formData?: Record<string, string>
+): Promise<T> {
+  return uploadBlob<T>({
+    url: base + path,
+    file,
+    filename,
+    name: "file",
+    formData: formData || {}
   });
 }
 
