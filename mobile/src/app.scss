@@ -118,6 +118,16 @@ body taro-input-core .weui-input {
   outline: none;
 }
 
+body taro-input-core .weui-input::placeholder,
+body taro-textarea-core .weui-textarea::placeholder,
+input::placeholder,
+textarea::placeholder {
+  font-size: 13px;
+  font-weight: 400;
+  color: #b5bac2;
+  opacity: 1;
+}
+
 body taro-textarea-core {
   display: block;
   min-width: 0;

@@ -311,6 +311,260 @@
     gap: 8px;
   }
 
+  /* ---- Native Apple / Feishu Grouped Inset List Form ---- */
+  .re-ios-form {
+    display: flex;
+    flex-direction: column;
+    padding-top: 2px;
+    padding-bottom: 76px;
+  }
+
+  .re-ios-sec-title {
+    display: block;
+    margin: 12px 0 6px 4px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #8f959e;
+    line-height: 1.3;
+    letter-spacing: 0.01em;
+
+    &:first-child {
+      margin-top: 4px;
+    }
+  }
+
+  .re-ios-group {
+    background: #ffffff;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(31, 35, 41, 0.025);
+  }
+
+  .re-ios-group-padded {
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .re-ios-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 46px;
+    padding: 0 14px;
+    background: #ffffff;
+    box-sizing: border-box;
+
+    &::after {
+      content: "";
+      position: absolute;
+      left: 14px;
+      right: 0;
+      bottom: 0;
+      height: 1px;
+      background: rgba(31, 35, 41, 0.08);
+      transform: scaleY(0.5);
+    }
+
+    &:last-child::after {
+      display: none;
+    }
+
+    &.is-clickable {
+      cursor: pointer;
+
+      &:active {
+        background: #f7f8fa;
+      }
+    }
+  }
+
+  .re-ios-group > picker {
+    display: block;
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      left: 14px;
+      right: 0;
+      bottom: 0;
+      height: 1px;
+      background: rgba(31, 35, 41, 0.08);
+      transform: scaleY(0.5);
+    }
+
+    &:last-child::after {
+      display: none;
+    }
+
+    .re-ios-row::after {
+      display: none;
+    }
+  }
+
+  .re-ios-label {
+    flex: none;
+    min-width: 72px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: #1f2329;
+    white-space: nowrap;
+  }
+
+  .re-ios-req {
+    color: #f54a45;
+    margin-left: 2px;
+  }
+
+  .re-ios-label-with-icon {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+  }
+
+  .re-ios-pin-badge {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: rgba(51, 112, 255, 0.1);
+    color: #3370ff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+
+  .re-ios-input,
+  taro-input-core.re-ios-input {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    background: transparent !important;
+    border: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    font-size: 13.5px;
+    color: #1f2329;
+    text-align: right;
+    box-shadow: none !important;
+  }
+
+  taro-input-core.re-ios-input .weui-input {
+    text-align: right;
+    font-size: 13.5px !important;
+    color: #1f2329;
+  }
+
+  taro-input-core.re-ios-input .weui-input::placeholder {
+    font-size: 12.5px !important;
+    color: #b5bac2 !important;
+  }
+
+  .re-ios-input.is-mono,
+  taro-input-core.re-ios-input.is-mono .weui-input {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px !important;
+    color: #8f959e;
+  }
+
+  .re-ios-search-ctrl {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .re-ios-mini-btn,
+  taro-button-core.re-ios-mini-btn {
+    flex: none;
+    height: 26px;
+    padding: 0 11px;
+    border-radius: 999px;
+    background: rgba(51, 112, 255, 0.1);
+    color: #3370ff;
+    font-size: 12px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .re-ios-row-right {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+  }
+
+  .re-ios-row-val {
+    font-size: 13.5px;
+    color: #4e5969;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &.is-link {
+      color: #3370ff;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    &.is-done {
+      color: #008a4c;
+      font-size: 12.5px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  .re-ios-inline-pad {
+    padding: 8px 14px 10px;
+    border-top: 0.5px solid rgba(31, 35, 41, 0.06);
+  }
+
+  .re-ios-map-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 14px 14px;
+    border-top: 0.5px solid rgba(31, 35, 41, 0.06);
+    background: #fafbfc;
+  }
+
+  .re-ios-sticky-footer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 10px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-top: 0.5px solid rgba(31, 35, 41, 0.08);
+    box-sizing: border-box;
+
+    .u-btn,
+    taro-button-core.u-btn {
+      height: 40px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+  }
+
   .re-create-form {
     display: flex;
     flex-direction: column;

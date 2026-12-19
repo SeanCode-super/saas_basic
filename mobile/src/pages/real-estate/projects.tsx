@@ -1400,39 +1400,33 @@ export default function RealEstateProjectsPage() {
           )}
 
           {showCreateSheet && (
-            <View className="re-create-form">
-              <View className="re-form-header">
-                <Text className="re-form-title">{editing ? "编辑项目资料" : "新建在售项目"}</Text>
-                <Text className="re-form-sub">搜索小区或地图标点后，将自动填充所在板块、地址与坐标</Text>
-              </View>
-
+            <View className="re-ios-form">
               {/* 分组 1：位置与地图定位 */}
-              <View className="re-form-card">
-                <Text className="re-form-sec-title">位置与地图选点</Text>
-
-                <View className="re-field">
-                  <Text className="re-field-label">项目城市</Text>
+              <Text className="re-ios-sec-title">位置与地图定位</Text>
+              <View className="re-ios-group">
+                <View className="re-ios-row">
+                  <Text className="re-ios-label">项目城市</Text>
                   <Input
                     value={newProj.city}
-                    className="buyer-input"
-                    placeholder="请输入城市（如：北京市）"
+                    className="re-ios-input"
+                    placeholder="如：北京市"
                     onInput={(e) => handleCityInput(e.detail.value)}
                   />
                 </View>
 
-                <View className="re-field">
-                  <Text className="re-field-label">小区 / 楼盘检索</Text>
-                  <View className="re-search-inline">
+                <View className="re-ios-row">
+                  <Text className="re-ios-label">小区名称</Text>
+                  <View className="re-ios-search-ctrl">
                     <Input
                       value={communityKeyword}
-                      className="re-search-inline-input"
+                      className="re-ios-input"
                       confirmType="search"
-                      placeholder="输入小区名称，例如：玉带湾"
+                      placeholder="输入小区名检索"
                       onInput={(e) => handleCommunityInput(e.detail.value)}
                       onConfirm={() => void searchCommunities()}
                     />
                     <Button
-                      className="re-inline-search-btn"
+                      className="re-ios-mini-btn"
                       disabled={placeSearch.state === "loading"}
                       loading={placeSearch.state === "loading"}
                       onClick={() => void searchCommunities()}
@@ -1443,75 +1437,81 @@ export default function RealEstateProjectsPage() {
                 </View>
 
                 <View
-                  className={`re-map-trigger${pickerStart ? " is-open" : ""}`}
+                  className="re-ios-row is-clickable"
                   onClick={() => {
                     if (mapPreparing) return;
                     if (pickerStart) cancelMapPoint();
                     else void chooseMapLocation();
                   }}
                 >
-                  <View className="re-map-trigger-left">
-                    <View className="re-map-trigger-icon">
-                      <AppIcon name="locate" size={14} />
+                  <View className="re-ios-label-with-icon">
+                    <View className="re-ios-pin-badge">
+                      <AppIcon name="locate" size={13} />
                     </View>
-                    <View className="re-map-trigger-copy">
-                      <Text className="re-map-trigger-title">
-                        {mapPreparing ? "正在定位城市地图…" : pickerStart ? "收起地图选点" : "在地图上点选位置"}
-                      </Text>
-                      <Text className="re-map-trigger-sub">
-                        {mapPoint(newProj.longitude, newProj.latitude)
-                          ? `已定位：${Number(newProj.longitude).toFixed(4)}, ${Number(newProj.latitude).toFixed(4)}`
-                          : "点击地图直接标定楼盘精确坐标"}
-                      </Text>
-                    </View>
+                    <Text className="re-ios-label">地图选点</Text>
                   </View>
-                  <View style={pickerStart ? { transform: "rotate(180deg)", display: "flex" } : { display: "flex" }}>
-                    <AppIcon name={pickerStart ? "chevron-down" : "chevron-right"} size={14} />
+                  <View className="re-ios-row-right">
+                    <Text className={`re-ios-row-val${mapPoint(newProj.longitude, newProj.latitude) ? " is-done" : " is-link"}`}>
+                      {mapPreparing
+                        ? "定位中…"
+                        : pickerStart
+                          ? "收起地图"
+                          : mapPoint(newProj.longitude, newProj.latitude)
+                            ? `${Number(newProj.longitude).toFixed(3)}, ${Number(newProj.latitude).toFixed(3)}`
+                            : "去地图标点"}
+                    </Text>
+                    <View style={pickerStart ? { transform: "rotate(180deg)", display: "flex", color: "#c2c6ce" } : { display: "flex", color: "#c2c6ce" }}>
+                      <AppIcon name={pickerStart ? "chevron-down" : "chevron-right"} size={13} />
+                    </View>
                   </View>
                 </View>
 
-                {placeSearch.message ? <Text className="location-message">{placeSearch.message}</Text> : null}
+                {placeSearch.message ? (
+                  <View className="re-ios-inline-pad">
+                    <Text className="location-message">{placeSearch.message}</Text>
+                  </View>
+                ) : null}
 
                 {placeSearch.items.length > 0 && (
-                  <View className="re-comm-list">
-                    {placeSearch.items.map((c, idx) => (
-                      <View
-                        key={`${[c.source, c.name, c.longitude, c.latitude].join("/")}-${idx}`}
-                        className="re-comm-item"
-                      >
-                        <View className="community-choice" onClick={() => pickCommunity(c)}>
-                          <Text className="unit-name">{c.name}</Text>
-                          <Text className="reason">{[c.city, c.district, c.address].filter(Boolean).join(" · ")}</Text>
-                          {(c.placeType || c.positionPrecision) && (
-                            <Text className="reason">
-                              {[c.placeType, c.positionPrecision].filter(Boolean).join(" · ")}
+                  <View className="re-ios-inline-pad">
+                    <View className="re-comm-list">
+                      {placeSearch.items.map((c, idx) => (
+                        <View
+                          key={`${[c.source, c.name, c.longitude, c.latitude].join("/")}-${idx}`}
+                          className="re-comm-item"
+                        >
+                          <View className="community-choice" onClick={() => pickCommunity(c)}>
+                            <Text className="unit-name">{c.name}</Text>
+                            <Text className="reason">{[c.city, c.district, c.address].filter(Boolean).join(" · ")}</Text>
+                            {(c.placeType || c.positionPrecision) && (
+                              <Text className="reason">
+                                {[c.placeType, c.positionPrecision].filter(Boolean).join(" · ")}
+                              </Text>
+                            )}
+                          </View>
+                          {osmSource(c.sourceUrl) && (
+                            <Text className="map-credit" onClick={() => openMapSource(c.sourceUrl)}>
+                              来源
                             </Text>
                           )}
                         </View>
-                        {osmSource(c.sourceUrl) && (
-                          <Text className="map-credit" onClick={() => openMapSource(c.sourceUrl)}>
-                            查看来源
-                          </Text>
-                        )}
-                      </View>
-                    ))}
-                    {hasOsmResults && (
-                      <Text className="map-credit" onClick={() => openMapSource(OSM_CREDIT)}>
-                        数据来源 © OpenStreetMap contributors
-                      </Text>
-                    )}
+                      ))}
+                      {hasOsmResults && (
+                        <Text className="map-credit" onClick={() => openMapSource(OSM_CREDIT)}>
+                          © OpenStreetMap contributors
+                        </Text>
+                      )}
+                    </View>
                   </View>
                 )}
 
                 {process.env.TARO_ENV !== "weapp" && pickerStart && (
-                  <View className="project-pin-picker">
-                    <View className="pin-picker-head">
-                      <Text className="pin-picker-tip">
-                        {pendingPoint
-                          ? `已选坐标：${pendingPoint.lng.toFixed(5)}, ${pendingPoint.lat.toFixed(5)}`
-                          : "轻点地图上的楼盘位置即可打点"}
-                      </Text>
-                    </View>
+                  <View className="re-ios-map-panel">
+                    <Text className="pin-picker-tip">
+                      {pendingPoint
+                        ? `已标点：${pendingPoint.lng.toFixed(5)}, ${pendingPoint.lat.toFixed(5)}`
+                        : "轻点地图标定楼盘精确位置"}
+                    </Text>
                     <ReLocationMap
                       center={pickerStart}
                       zoom={pickerZoom}
@@ -1522,7 +1522,7 @@ export default function RealEstateProjectsPage() {
                     />
                     <View className="pin-picker-actions">
                       <Button className="pin-btn cancel" onClick={cancelMapPoint}>
-                        取消选点
+                        取消
                       </Button>
                       <Button
                         className="pin-btn confirm"
@@ -1534,123 +1534,129 @@ export default function RealEstateProjectsPage() {
                     </View>
                   </View>
                 )}
-                {locationNotice ? <Text className="location-message">{locationNotice}</Text> : null}
+
+                {locationNotice ? (
+                  <View className="re-ios-inline-pad">
+                    <Text className="location-message">{locationNotice}</Text>
+                  </View>
+                ) : null}
               </View>
 
               {/* 分组 2：项目基本信息 */}
-              <View className="re-form-card">
-                <Text className="re-form-sec-title">项目基本信息</Text>
-
-                <View className="re-field">
-                  <Text className="re-field-label">项目名称 *</Text>
+              <Text className="re-ios-sec-title">基本信息</Text>
+              <View className="re-ios-group">
+                <View className="re-ios-row">
+                  <Text className="re-ios-label">
+                    项目名称<Text className="re-ios-req">*</Text>
+                  </Text>
                   <Input
                     value={newProj.projectName}
-                    className="buyer-input"
-                    placeholder="选小区后自动带入，或手动输入"
+                    className="re-ios-input"
+                    placeholder="选小区自动带入或手填"
                     onInput={(e) => setNewProj((p) => ({ ...p, projectName: e.detail.value }))}
                   />
                 </View>
 
-                <View className="re-field-grid-2">
-                  <View className="re-field">
-                    <Text className="re-field-label">区县 / 板块</Text>
-                    <Input
-                      value={newProj.district}
-                      className="buyer-input"
-                      placeholder="所在区县或板块"
-                      onInput={(e) => setNewProj((p) => ({ ...p, district: e.detail.value }))}
-                    />
-                  </View>
-                  <View className="re-field">
-                    <Text className="re-field-label">项目编码</Text>
-                    <Input
-                      value={newProj.projectCode}
-                      disabled={!!editing}
-                      className="buyer-input project-code-input"
-                      onInput={(e) => setNewProj((p) => ({ ...p, projectCode: e.detail.value }))}
-                    />
-                  </View>
+                <View className="re-ios-row">
+                  <Text className="re-ios-label">区县板块</Text>
+                  <Input
+                    value={newProj.district}
+                    className="re-ios-input"
+                    placeholder="如：朝阳区"
+                    onInput={(e) => setNewProj((p) => ({ ...p, district: e.detail.value }))}
+                  />
                 </View>
 
-                <View className="re-field">
-                  <Text className="re-field-label">楼盘地址</Text>
+                <View className="re-ios-row">
+                  <Text className="re-ios-label">楼盘地址</Text>
                   <Input
                     value={newProj.address}
-                    className="buyer-input"
-                    placeholder="楼盘所在街道及门牌号"
+                    className="re-ios-input"
+                    placeholder="街道及门牌号"
                     onInput={(e) => setNewProj((p) => ({ ...p, address: e.detail.value }))}
                   />
                 </View>
 
-                <View className="re-field">
-                  <Text className="re-field-label">售楼处地址</Text>
+                <View className="re-ios-row">
+                  <Text className="re-ios-label">售楼处</Text>
                   <Input
                     value={newProj.salesOfficeAddress}
-                    className="buyer-input"
-                    placeholder="可选填"
+                    className="re-ios-input"
+                    placeholder="选填"
                     onInput={(e) => setNewProj((p) => ({ ...p, salesOfficeAddress: e.detail.value }))}
+                  />
+                </View>
+
+                <View className="re-ios-row">
+                  <Text className="re-ios-label">项目编码</Text>
+                  <Input
+                    value={newProj.projectCode}
+                    disabled={!!editing}
+                    className="re-ios-input is-mono"
+                    onInput={(e) => setNewProj((p) => ({ ...p, projectCode: e.detail.value }))}
                   />
                 </View>
               </View>
 
-              {/* 分组 3：合作模式与扩展参数 */}
-              <View className="re-form-card">
-                <Text className="re-form-sec-title">合作方式与销售状态</Text>
-
-                <View className="re-picker-group">
-                  <Picker
-                    mode="selector"
-                    range={["自营项目", "代理项目"]}
-                    value={newProj.saleMode === "AGENCY" ? 1 : 0}
-                    onChange={(e) =>
-                      setNewProj((p) => ({ ...p, saleMode: Number(e.detail.value) ? "AGENCY" : "SELF_MANAGED" }))
-                    }
-                  >
-                    <View className="sheet-picker-bar">
-                      <Text className="sheet-picker-key">合作方式</Text>
-                      <View className="sheet-picker-val">
-                        <Text>{newProj.saleMode === "AGENCY" ? "代理项目" : "自营项目"}</Text>
-                        <Text className="sheet-arrow">›</Text>
-                      </View>
+              {/* 分组 3：合作方式与销售状态 */}
+              <Text className="re-ios-sec-title">合作与销售状态</Text>
+              <View className="re-ios-group">
+                <Picker
+                  mode="selector"
+                  range={["自营项目", "代理项目"]}
+                  value={newProj.saleMode === "AGENCY" ? 1 : 0}
+                  onChange={(e) =>
+                    setNewProj((p) => ({ ...p, saleMode: Number(e.detail.value) ? "AGENCY" : "SELF_MANAGED" }))
+                  }
+                >
+                  <View className="re-ios-row is-clickable">
+                    <Text className="re-ios-label">合作方式</Text>
+                    <View className="re-ios-row-right">
+                      <Text className="re-ios-row-val">
+                        {newProj.saleMode === "AGENCY" ? "代理项目" : "自营项目"}
+                      </Text>
+                      <AppIcon name="chevron-right" size={13} color="#c2c6ce" />
                     </View>
-                  </Picker>
+                  </View>
+                </Picker>
 
-                  <Picker
-                    mode="selector"
-                    range={Object.values(PROJECT_STAGES)}
-                    value={Math.max(0, Object.keys(PROJECT_STAGES).indexOf(newProj.saleStatus))}
-                    onChange={(e) =>
-                      setNewProj((p) => ({ ...p, saleStatus: Object.keys(PROJECT_STAGES)[Number(e.detail.value)] }))
-                    }
-                  >
-                    <View className="sheet-picker-bar">
-                      <Text className="sheet-picker-key">销售状态</Text>
-                      <View className="sheet-picker-val">
-                        <Text>{PROJECT_STAGES[newProj.saleStatus]}</Text>
-                        <Text className="sheet-arrow">›</Text>
-                      </View>
+                <Picker
+                  mode="selector"
+                  range={Object.values(PROJECT_STAGES)}
+                  value={Math.max(0, Object.keys(PROJECT_STAGES).indexOf(newProj.saleStatus))}
+                  onChange={(e) =>
+                    setNewProj((p) => ({ ...p, saleStatus: Object.keys(PROJECT_STAGES)[Number(e.detail.value)] }))
+                  }
+                >
+                  <View className="re-ios-row is-clickable">
+                    <Text className="re-ios-label">销售状态</Text>
+                    <View className="re-ios-row-right">
+                      <Text className="re-ios-row-val">{PROJECT_STAGES[newProj.saleStatus]}</Text>
+                      <AppIcon name="chevron-right" size={13} color="#c2c6ce" />
                     </View>
-                  </Picker>
-                </View>
-
-                <View className="re-field-grid-2">
-                  {OTHER_FIELDS.map(({ key, label }) => (
-                    <View key={key} className="re-field">
-                      <Text className="re-field-label">{label}</Text>
-                      <Input
-                        value={other[key]}
-                        className="buyer-input"
-                        placeholder={`请输入${label}`}
-                        onInput={(e) => setOther((prev) => ({ ...prev, [key]: e.detail.value }))}
-                      />
-                    </View>
-                  ))}
-                </View>
+                  </View>
+                </Picker>
               </View>
 
-              {/* 分组 4：联系人与档案配置 */}
-              <View className="re-form-card">
-                <Text className="re-form-sec-title">项目联系人与楼盘档案</Text>
+              {/* 分组 4：补充资料 */}
+              <Text className="re-ios-sec-title">补充信息（选填）</Text>
+              <View className="re-ios-group">
+                {OTHER_FIELDS.map(({ key, label }) => (
+                  <View key={key} className="re-ios-row">
+                    <Text className="re-ios-label">{label}</Text>
+                    <Input
+                      value={other[key]}
+                      className="re-ios-input"
+                      placeholder="选填"
+                      onInput={(e) => setOther((prev) => ({ ...prev, [key]: e.detail.value }))}
+                    />
+                  </View>
+                ))}
+              </View>
+
+              {/* 分组 5：项目联系人与楼盘档案 */}
+              <Text className="re-ios-sec-title">联系人与楼盘档案</Text>
+              <View className="re-ios-group re-ios-group-padded">
                 {draftContacts.map((c, i) => (
                   <View key={i} className="contact-draft-card">
                     <View className="contact-draft-grid">
@@ -1723,7 +1729,7 @@ export default function RealEstateProjectsPage() {
                 <ReMobileModelEditor value={draftModel} buildings={draftDossier.buildings} onChange={setDraftModel} />
               </View>
 
-              <View className="sheet-footer-bar">
+              <View className="re-ios-sticky-footer">
                 <Button className="u-btn outline" onClick={() => closeProjectSheet(false)}>
                   取消
                 </Button>
