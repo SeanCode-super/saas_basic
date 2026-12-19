@@ -2,8 +2,10 @@ package com.saasbasics.platform.modules.system.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.saasbasics.platform.common.tenant.TenantAccessContextHolder;
+import com.saasbasics.platform.modules.system.dto.NotifyMessagePageResponse;
 import com.saasbasics.platform.modules.system.dto.NotifyMessageResponse;
 import com.saasbasics.platform.modules.system.entity.SystemNotifyMessageEntity;
 import com.saasbasics.platform.modules.system.mapper.SystemNotifyMessageMapper;
@@ -34,7 +36,40 @@ public class SystemNotifyService {
         this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper().findAndRegisterModules();
     }
 
+    private static final int DEFAULT_PAGE_SIZE = 20;
+    private static final int DEFAULT_LEGACY_LIMIT = 50;
+    private static final int MAX_PAGE_SIZE = 100;
+
     public List<NotifyMessageResponse> listMyMessages(Long tenantId, Long userId, String category, Boolean unreadOnly) {
+        return listMyMessages(tenantId, userId, category, unreadOnly, DEFAULT_LEGACY_LIMIT);
+    }
+
+    public List<NotifyMessageResponse> listMyMessages(Long tenantId, Long userId, String category, Boolean unreadOnly, Integer limit) {
+        int safeLimit = limit == null ? DEFAULT_LEGACY_LIMIT : Math.min(Math.max(1, limit), MAX_PAGE_SIZE);
+        LambdaQueryWrapper<SystemNotifyMessageEntity> query = buildMyMessagesQuery(tenantId, userId, category, unreadOnly);
+        query.last("LIMIT " + safeLimit);
+        return messageMapper.selectList(query).stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    public NotifyMessagePageResponse listMyMessagesPage(Long tenantId, Long userId, String category, Boolean unreadOnly, int page, int size) {
+        int safePage = Math.max(1, page);
+        int safeSize = size <= 0 ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
+        LambdaQueryWrapper<SystemNotifyMessageEntity> query = buildMyMessagesQuery(tenantId, userId, category, unreadOnly);
+        Page<SystemNotifyMessageEntity> mpPage = new Page<>(safePage, safeSize);
+        Page<SystemNotifyMessageEntity> result = messageMapper.selectPage(mpPage, query);
+        List<NotifyMessageResponse> records = result.getRecords().stream()
+                .map(this::toResponse)
+                .toList();
+        long total = result.getTotal();
+        boolean hasMore = ((long) safePage * safeSize) < total;
+        long unreadCount = countUnread(tenantId, userId);
+        return new NotifyMessagePageResponse(records, total, safePage, safeSize, hasMore, unreadCount);
+    }
+
+    private LambdaQueryWrapper<SystemNotifyMessageEntity> buildMyMessagesQuery(
+            Long tenantId, Long userId, String category, Boolean unreadOnly) {
         LambdaQueryWrapper<SystemNotifyMessageEntity> query = new LambdaQueryWrapper<SystemNotifyMessageEntity>()
                 .eq(tenantId != null && tenantId > 0, SystemNotifyMessageEntity::getTenantId, tenantId)
                 .eq(SystemNotifyMessageEntity::getUserId, userId);
@@ -47,11 +82,9 @@ public class SystemNotifyService {
             query.eq(SystemNotifyMessageEntity::getReadStatus, 0);
         }
 
-        query.orderByDesc(SystemNotifyMessageEntity::getCreatedAt);
-
-        return messageMapper.selectList(query).stream()
-                .map(this::toResponse)
-                .toList();
+        query.orderByDesc(SystemNotifyMessageEntity::getCreatedAt)
+                .orderByDesc(SystemNotifyMessageEntity::getId);
+        return query;
     }
 
     public long countUnread(Long tenantId, Long userId) {
