@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Taro, { useLoad } from "@tarojs/taro";
 import { Button, Input, Label, Picker, Switch, Text, Textarea, View } from "@tarojs/components";
+import { AppIcon } from "@/components/AppIcon";
 import AppModal from "@/components/AppModal";
+import { MobileFormGroup, MobileFormRow } from "@/components/ui/MobileFormGroup";
+import { MobileSheet } from "@/components/ui/MobileSheet";
 import ReAccessNotice from "@/components/real-estate/ReAccessNotice";
 import ReMobileCustomerCommPanel from "@/components/real-estate/ReMobileCustomerCommPanel";
 import ReMobileFilingSheet from "@/components/real-estate/ReMobileFilingSheet";
@@ -185,6 +188,7 @@ export default function RealEstateOpportunitiesPage() {
   const [aiChatRaw, setAiChatRaw] = useState("");
   const [aiExtracting, setAiExtracting] = useState(false);
   const [aiIcebreaker, setAiIcebreaker] = useState("");
+  const [showAiPaste, setShowAiPaste] = useState(false);
 
   const [listBusy, setListBusy] = useState(false);
   const [listIssue, setListIssue] = useState("");
@@ -775,17 +779,17 @@ export default function RealEstateOpportunitiesPage() {
         <Text className="re-mobile-title">{linkedRecord ? "客户档案" : "我的客户"}</Text>
         <View className="re-header-actions">
           {!linkedRecord && hasReAction("lead_dispatch") && (
-            <Button className="re-dispatch-btn" onClick={() => go(mobileWorkUrl("customers", "dispatch"))}>
+            <Button className="ds-link-btn" onClick={() => go(mobileWorkUrl("customers", "dispatch"))}>
               客资管理
             </Button>
           )}
           {linkedRecord ? (
-            <Button className="re-add-btn" onClick={() => go(mobileWorkUrl("customers", "opportunities"))}>
+            <Button className="ds-soft-pill" onClick={() => go(mobileWorkUrl("customers", "opportunities"))}>
               客户列表
             </Button>
           ) : hasReAction("create") ? (
-            <Button className="re-add-btn" onClick={() => setShowCreate((v) => !v)}>
-              {showCreate ? "收起建档" : "+ 新建客户"}
+            <Button className="re-add-btn" onClick={() => setShowCreate(true)}>
+              + 新建客户
             </Button>
           ) : null}
         </View>
@@ -793,113 +797,140 @@ export default function RealEstateOpportunitiesPage() {
 
       {!linkedRecord && (
         <>
-          <View className="re-search-row">
+          <View className="re-search-shell">
+            <AppIcon name="search" size={16} color="#94a3b8" />
             <Input
               value={keyword}
-              className="re-search-input"
-              placeholder="搜索客户姓名 / 购房需求 / 手机号"
+              className="re-search-bare"
+              placeholder="搜索客户姓名、需求或手机号"
               onInput={(e) => setKeyword(e.detail.value)}
               onConfirm={() => void loadList()}
             />
-            <Button className="re-search-btn" onClick={() => void loadList()}>
-              查询
-            </Button>
+            {keyword ? (
+              <Button className="ds-link-btn" onClick={() => void loadList()}>
+                搜索
+              </Button>
+            ) : null}
           </View>
 
-          <View className="re-source-pills">
+          <View className="ds-underline-tabs">
             <Button
-              className={`re-source-pill ${sourceFilter === "ALL" ? "active" : ""}`}
+              className={`ds-underline-tab ${sourceFilter === "ALL" ? "is-active" : ""}`}
               onClick={() => setSourceFilter("ALL")}
             >
               全部 ({list.length})
             </Button>
             <Button
-              className={`re-source-pill ${sourceFilter === "COMPANY" ? "active" : ""}`}
+              className={`ds-underline-tab ${sourceFilter === "COMPANY" ? "is-active" : ""}`}
               onClick={() => setSourceFilter("COMPANY")}
             >
               公司资源 ({companyCount})
             </Button>
             <Button
-              className={`re-source-pill ${sourceFilter === "SELF" ? "active" : ""}`}
+              className={`ds-underline-tab ${sourceFilter === "SELF" ? "is-active" : ""}`}
               onClick={() => setSourceFilter("SELF")}
             >
               自拓资源 ({selfCount})
             </Button>
           </View>
 
-          {showCreate && (
-            <View className="re-create-card">
-              <View className="re-ai-card">
-                <View className="re-ai-head">
-                  <Text className="re-ai-title">✨ AI 粘贴聊天 · 1秒自动填单</Text>
-                  <Button className="re-ai-sample-btn" onClick={fillSampleAndExtract}>
+          <MobileSheet
+            visible={showCreate}
+            title="新建客户"
+            onClose={() => setShowCreate(false)}
+            footer={
+              <Button
+                className="ds-btn-primary-block"
+                disabled={submitting ? true : undefined}
+                onClick={() => void submitCreate()}
+              >
+                {submitting ? "保存中…" : "保存客户档案"}
+              </Button>
+            }
+          >
+            <View className="ds-ai-strip" onClick={() => setShowAiPaste((v) => !v)}>
+              <View className="ds-ai-strip-left">
+                <View className="ds-ai-strip-icon">
+                  <AppIcon name="sparkles" size={15} color="#2563eb" />
+                </View>
+                <View style={{ minWidth: 0 }}>
+                  <Text className="ds-ai-strip-title">智能识别聊天内容</Text>
+                  <Text className="ds-ai-strip-sub">粘贴微信或语音文字，自动提取客户信息</Text>
+                </View>
+              </View>
+              <Text className="ds-form-arrow">{showAiPaste ? "▴" : "›"}</Text>
+            </View>
+
+            {showAiPaste && (
+              <View className="ds-ai-drawer">
+                <View className="ds-section-head" style={{ marginBottom: "8px" }}>
+                  <Text style={{ fontSize: "13px", fontWeight: 600, color: "#334155" }}>粘贴聊天记录</Text>
+                  <Button className="ds-link-btn" onClick={fillSampleAndExtract}>
                     填入示例
                   </Button>
                 </View>
                 <Textarea
                   value={aiChatRaw}
-                  className="re-ai-textarea"
-                  placeholder="粘贴微信/抖音聊天或语音文字，如：张总 13810286688 预算1200万看海淀四居，母亲同住周六看房…"
+                  className="ds-ai-textarea"
+                  placeholder="例如：张总 13810286688 预算1200万看海淀四居，母亲同住周六看房…"
                   onInput={(e) => setAiChatRaw(e.detail.value)}
                 />
-                <View className="re-ai-actions">
-                  <Button
-                    className="re-ai-extract-btn"
-                    disabled={aiExtracting ? true : undefined}
-                    onClick={() => void runMobileAiExtract()}
-                  >
-                    {aiExtracting ? "AI 解析中…" : "AI 一键提取回填"}
-                  </Button>
+                <View style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "8px" }}>
                   {aiIcebreaker && (
-                    <Button className="re-ai-copy-btn" onClick={copyIcebreaker}>
+                    <Button className="ds-ghost-pill" onClick={copyIcebreaker}>
                       复制破冰话术
                     </Button>
                   )}
+                  <Button
+                    className="ds-soft-pill"
+                    disabled={aiExtracting ? true : undefined}
+                    onClick={() => void runMobileAiExtract()}
+                  >
+                    {aiExtracting ? "识别中…" : "提取并回填"}
+                  </Button>
                 </View>
               </View>
+            )}
 
-              {crmCustomer && familyOptions.length > 1 && (
-                <Picker
-                  mode="selector"
-                  range={familyOptions}
-                  rangeKey="label"
-                  value={Math.max(0, familyChoice ?? 0)}
-                  onChange={(e) => setFamilyChoice(Number(e.detail.value))}
-                >
-                  <View className="re-picker-row">
-                    <Text className="re-picker-label">关联家庭</Text>
-                    <Text className="re-picker-val">
-                      {familyChoice == null ? "根据已有需求选择家庭" : familyOptions[familyChoice]?.label} ›
-                    </Text>
-                  </View>
-                </Picker>
-              )}
+            {crmCustomer && familyOptions.length > 1 && (
+              <MobileFormGroup title="关联家庭">
+                <MobileFormRow label="已有家庭">
+                  <Picker
+                    mode="selector"
+                    range={familyOptions}
+                    rangeKey="label"
+                    value={Math.max(0, familyChoice ?? 0)}
+                    onChange={(e) => setFamilyChoice(Number(e.detail.value))}
+                  >
+                    <View className="ds-form-control">
+                      <Text className={familyChoice == null ? "ds-form-picker-val ds-form-picker-placeholder" : "ds-form-picker-val"}>
+                        {familyChoice == null ? "请选择" : familyOptions[familyChoice]?.label}
+                      </Text>
+                      <Text className="ds-form-arrow">›</Text>
+                    </View>
+                  </Picker>
+                </MobileFormRow>
+              </MobileFormGroup>
+            )}
 
-              <View className="form-section-head">
-                <Text className="form-section-heading">极速建档</Text>
-                <Text className="form-section-sub">核心 4 项即可，细节可后补</Text>
-              </View>
-
-              <View className="estate-field">
-                <Text className="estate-field-label">客户称呼</Text>
+            <MobileFormGroup title="基本信息" hint="核心 4 项即可，其余可后补">
+              <MobileFormRow label="客户称呼" required>
                 <Input
                   value={form.customerSalutation}
-                  className="re-input"
+                  className="ds-form-input"
                   placeholder="如陈女士"
                   onInput={(e) => setForm((f) => ({ ...f, customerSalutation: e.detail.value }))}
                 />
-              </View>
-              <View className="estate-field">
-                <Text className="estate-field-label">联系电话</Text>
+              </MobileFormRow>
+              <MobileFormRow label="联系电话">
                 <Input
                   value={form.customerMobile}
-                  className="re-input"
-                  placeholder="输入自动加密查重（可后补）"
+                  className="ds-form-input"
+                  placeholder="选填，自动加密查重"
                   onInput={(e) => setForm((f) => ({ ...f, customerMobile: e.detail.value }))}
                 />
-              </View>
-              <View className="estate-field">
-                <Text className="estate-field-label">获客渠道</Text>
+              </MobileFormRow>
+              <MobileFormRow label="获客渠道">
                 <Picker
                   mode="selector"
                   range={[...originChannels]}
@@ -909,195 +940,198 @@ export default function RealEstateOpportunitiesPage() {
                     setForm((f) => ({ ...f, sourceType: originChannels[Number(e.detail.value)].value }))
                   }
                 >
-                  <View className="re-picker-row">
-                    <Text className="re-picker-val">{originLabel(form.sourceType)}</Text>
-                    <Text className="re-picker-arrow">›</Text>
+                  <View className="ds-form-control">
+                    <Text className="ds-form-picker-val">{originLabel(form.sourceType)}</Text>
+                    <Text className="ds-form-arrow">›</Text>
                   </View>
                 </Picker>
-              </View>
-              <View className="estate-field">
-                <Text className="estate-field-label">预算上限（元）</Text>
+              </MobileFormRow>
+              <MobileFormRow label="预算上限">
                 <Input
                   value={form.budget}
-                  className="re-input"
+                  className="ds-form-input"
                   type="digit"
                   placeholder="选填，如 1200000"
                   onInput={(e) => setForm((f) => ({ ...f, budget: e.detail.value }))}
                 />
-              </View>
-              <View className="estate-consent">
-                <Text className="estate-consent-label">客户已口头同意联系与选房</Text>
+                <Text className="ds-form-unit">元</Text>
+              </MobileFormRow>
+            </MobileFormGroup>
+
+            <MobileFormGroup>
+              <MobileFormRow label="客户口头同意联系与选房">
                 <Switch
                   checked={form.contactConsent}
                   onChange={(e) => setForm((f) => ({ ...f, contactConsent: Boolean(e.detail.value) }))}
                 />
-              </View>
+              </MobileFormRow>
+            </MobileFormGroup>
 
-              <Button
-                className="re-toggle-btn"
-                onClick={() => setShowCreateMore((v) => !v)}
-              >
-                {showCreateMore ? "收起更多选填项 ▴" : "补充需求 / 家庭成员 / 意向楼盘（选填） ▾"}
+            <View style={{ display: "flex", justifyContent: "center", margin: "4px 0 12px" }}>
+              <Button className="ds-link-btn" style={{ color: "#475569" }} onClick={() => setShowCreateMore((v) => !v)}>
+                {showCreateMore ? "收起更多选填项 ▴" : "补充购房意向、家庭成员与意向楼盘 ▾"}
               </Button>
+            </View>
 
-              {showCreateMore && (
-                <>
-                  <View className="estate-field">
-                    <Text className="estate-field-label">来源说明</Text>
+            {showCreateMore && (
+              <>
+                <MobileFormGroup title="购房意向">
+                  <MobileFormRow label="来源说明">
                     <Input
                       value={form.originalSource}
-                      className="re-input"
+                      className="ds-form-input"
                       placeholder="选填"
                       onInput={(e) => setForm((f) => ({ ...f, originalSource: e.detail.value }))}
                     />
-                  </View>
-                  <Text className="form-section-heading">购房意向</Text>
-                  <View className="estate-field">
-                    <Text className="estate-field-label">购房计划</Text>
+                  </MobileFormRow>
+                  <MobileFormRow label="购房计划">
                     <Input
                       value={form.title}
-                      className="re-input"
+                      className="ds-form-input"
                       placeholder="如城南三房改善"
                       onInput={(e) => setForm((f) => ({ ...f, title: e.detail.value }))}
                     />
-                  </View>
-                  <View className="estate-field">
-                    <Text className="estate-field-label">户型要求</Text>
+                  </MobileFormRow>
+                  <MobileFormRow label="户型要求">
                     <Input
                       value={form.bedrooms}
-                      className="re-input"
+                      className="ds-form-input"
                       placeholder="如三室"
                       onInput={(e) => setForm((f) => ({ ...f, bedrooms: e.detail.value }))}
                     />
-                  </View>
-                  <View className="estate-field">
-                    <Text className="estate-field-label">产品类型</Text>
+                  </MobileFormRow>
+                  <MobileFormRow label="产品类型">
                     <Picker
                       mode="selector"
                       range={PRODUCT_TYPES}
                       value={Math.max(0, PRODUCT_TYPES.indexOf(form.product || "不限"))}
                       onChange={(e) => setForm((f) => ({ ...f, product: PRODUCT_TYPES[Number(e.detail.value)] }))}
                     >
-                      <View className="re-picker-row">
-                        <Text className="re-picker-val">{form.product || "不限"}</Text>
-                        <Text className="re-picker-arrow">›</Text>
+                      <View className="ds-form-control">
+                        <Text className="ds-form-picker-val">{form.product || "不限"}</Text>
+                        <Text className="ds-form-arrow">›</Text>
                       </View>
                     </Picker>
-                  </View>
-                  <View className="area-range">
-                    <View className="estate-field">
-                      <Text className="estate-field-label">最小面积（㎡）</Text>
-                      <Input
-                        value={form.minArea}
-                        className="re-input"
-                        type="digit"
-                        placeholder="不限"
-                        onInput={(e) => setForm((f) => ({ ...f, minArea: e.detail.value }))}
-                      />
-                    </View>
-                    <View className="estate-field">
-                      <Text className="estate-field-label">最大面积（㎡）</Text>
-                      <Input
-                        value={form.maxArea}
-                        className="re-input"
-                        type="digit"
-                        placeholder="不限"
-                        onInput={(e) => setForm((f) => ({ ...f, maxArea: e.detail.value }))}
-                      />
-                    </View>
-                  </View>
+                  </MobileFormRow>
+                  <MobileFormRow label="最小面积">
+                    <Input
+                      value={form.minArea}
+                      className="ds-form-input"
+                      type="digit"
+                      placeholder="不限"
+                      onInput={(e) => setForm((f) => ({ ...f, minArea: e.detail.value }))}
+                    />
+                    <Text className="ds-form-unit">㎡</Text>
+                  </MobileFormRow>
+                  <MobileFormRow label="最大面积">
+                    <Input
+                      value={form.maxArea}
+                      className="ds-form-input"
+                      type="digit"
+                      placeholder="不限"
+                      onInput={(e) => setForm((f) => ({ ...f, maxArea: e.detail.value }))}
+                    />
+                    <Text className="ds-form-unit">㎡</Text>
+                  </MobileFormRow>
+                </MobileFormGroup>
 
-                  <Text className="form-section-heading">家庭成员</Text>
+                <MobileFormGroup title="同住成员">
                   {form.extraMembers.map((m, idx) => (
-                    <View key={idx} className="re-member-block">
-                      <Input
-                        value={m.salutation}
-                        className="re-input"
-                        placeholder="同住成员称谓（无须电话，如：母亲）"
-                        onInput={(e) =>
-                          setForm((f) => ({
-                            ...f,
-                            extraMembers: f.extraMembers.map((x, i) =>
-                              i === idx ? { ...x, salutation: e.detail.value } : x
-                            )
-                          }))
-                        }
-                      />
-                      <Input
-                        value={m.preference}
-                        className="re-input"
-                        placeholder="成员要求（如：电梯直达车库）"
-                        onInput={(e) =>
-                          setForm((f) => ({
-                            ...f,
-                            extraMembers: f.extraMembers.map((x, i) =>
-                              i === idx ? { ...x, preference: e.detail.value } : x
-                            )
-                          }))
-                        }
-                      />
+                    <View key={idx}>
+                      <MobileFormRow label={`成员 ${idx + 1} 称谓`}>
+                        <Input
+                          value={m.salutation}
+                          className="ds-form-input"
+                          placeholder="无须电话，如母亲"
+                          onInput={(e) =>
+                            setForm((f) => ({
+                              ...f,
+                              extraMembers: f.extraMembers.map((x, i) =>
+                                i === idx ? { ...x, salutation: e.detail.value } : x
+                              )
+                            }))
+                          }
+                        />
+                      </MobileFormRow>
+                      <MobileFormRow label="关注偏好">
+                        <Input
+                          value={m.preference}
+                          className="ds-form-input"
+                          placeholder="如电梯直达车库"
+                          onInput={(e) =>
+                            setForm((f) => ({
+                              ...f,
+                              extraMembers: f.extraMembers.map((x, i) =>
+                                i === idx ? { ...x, preference: e.detail.value } : x
+                              )
+                            }))
+                          }
+                        />
+                      </MobileFormRow>
                     </View>
                   ))}
-                  <Button
-                    className="re-add-member-btn"
-                    onClick={() =>
-                      setForm((f) => ({
-                        ...f,
-                        extraMembers: [...f.extraMembers, { salutation: "", preference: "" }]
-                      }))
-                    }
-                  >
-                    + 添加家庭成员
-                  </Button>
-
-                  <Text className="form-section-heading">意向项目</Text>
-                  <Input
-                    value={projectKeyword}
-                    className="re-input"
-                    placeholder="搜索意向楼盘案名或编码（选填）"
-                    onInput={(e) => setProjectKeyword(e.detail.value)}
-                    onConfirm={() => void findProjects()}
-                  />
-                  <Button className="re-chip" onClick={() => void findProjects()}>
-                    查找楼盘
-                  </Button>
-                  {projectChoices.length > 0 && (
-                    <Picker mode="selector" range={projectChoices} rangeKey="projectName" value={0} onChange={pickProject}>
-                      <View className="re-picker-row">
-                        <Text className="re-picker-val">添加意向楼盘</Text>
-                        <Text className="re-picker-arrow">›</Text>
-                      </View>
-                    </Picker>
-                  )}
-                  {projectMessage ? <Text>{projectMessage}</Text> : null}
-                  {chosenProjects.map((p) => (
+                  <View style={{ padding: "8px 16px" }}>
                     <Button
-                      key={p.projectCode}
-                      className="re-chip"
-                      onClick={() => setChosenProjects((prev) => prev.filter((v) => v.projectCode !== p.projectCode))}
+                      className="ds-link-btn"
+                      onClick={() =>
+                        setForm((f) => ({
+                          ...f,
+                          extraMembers: [...f.extraMembers, { salutation: "", preference: "" }]
+                        }))
+                      }
                     >
-                      {p.projectName}　移除
+                      + 添加同住成员
                     </Button>
-                  ))}
-                  <View className="re-switch-row">
-                    <Text>向直属经理仅共享摘要</Text>
+                  </View>
+                </MobileFormGroup>
+
+                <MobileFormGroup title="意向楼盘与可见性">
+                  <MobileFormRow label="搜索楼盘">
+                    <Input
+                      value={projectKeyword}
+                      className="ds-form-input"
+                      placeholder="输入案名或编码"
+                      onInput={(e) => setProjectKeyword(e.detail.value)}
+                      onConfirm={() => void findProjects()}
+                    />
+                    <Button className="ds-link-btn" onClick={() => void findProjects()}>
+                      查找
+                    </Button>
+                  </MobileFormRow>
+                  {projectChoices.length > 0 && (
+                    <MobileFormRow label="选择楼盘">
+                      <Picker mode="selector" range={projectChoices} rangeKey="projectName" value={0} onChange={pickProject}>
+                        <View className="ds-form-control">
+                          <Text className="ds-form-picker-val ds-form-picker-placeholder">添加意向楼盘</Text>
+                          <Text className="ds-form-arrow">›</Text>
+                        </View>
+                      </Picker>
+                    </MobileFormRow>
+                  )}
+                  {(projectMessage || chosenProjects.length > 0) && (
+                    <View style={{ padding: "8px 16px", display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                      {projectMessage ? <Text style={{ fontSize: "12px", color: "#94a3b8" }}>{projectMessage}</Text> : null}
+                      {chosenProjects.map((p) => (
+                        <Button
+                          key={p.projectCode}
+                          className="ds-soft-pill"
+                          onClick={() => setChosenProjects((prev) => prev.filter((v) => v.projectCode !== p.projectCode))}
+                        >
+                          {p.projectName} ×
+                        </Button>
+                      ))}
+                    </View>
+                  )}
+                  <MobileFormRow label="向经理仅共享摘要">
                     <Switch
                       checked={form.summaryOnly}
                       onChange={(e) => setForm((f) => ({ ...f, summaryOnly: Boolean(e.detail.value) }))}
                     />
-                  </View>
-                </>
-              )}
-
-              <Button
-                className="re-submit-btn"
-                disabled={submitting ? true : undefined}
-                onClick={() => void submitCreate()}
-              >
-                {submitting ? "保存中…" : "保存客户档案"}
-              </Button>
-            </View>
-          )}
+                  </MobileFormRow>
+                </MobileFormGroup>
+              </>
+            )}
+          </MobileSheet>
 
           {listBusy && !demandState.ready ? (
             <View className="estate-load-hint re-empty">正在读取购房机会…</View>

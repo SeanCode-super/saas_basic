@@ -13,6 +13,8 @@ import {
   Textarea,
   View
 } from "@tarojs/components";
+import { AppIcon } from "@/components/AppIcon";
+import { MobileActionSheet, type MobileActionSheetItem } from "@/components/ui/MobileActionSheet";
 import ReAccessNotice from "@/components/real-estate/ReAccessNotice";
 import ReBuyerDocuments from "@/components/real-estate/ReBuyerDocuments";
 import ReMobileDailyActionsCard from "@/components/real-estate/ReMobileDailyActionsCard";
@@ -820,6 +822,23 @@ export default function RealEstateWorkbenchPage() {
     setSituation(res);
   }, []);
 
+  const [moreActionsOpen, setMoreActionsOpen] = useState(false);
+
+  const moreQuickItems: MobileActionSheetItem[] = [
+    ...(hasReAction("query")
+      ? [{ key: "workphone", label: "通话与微信工作台", onClick: openWorkphoneHub }]
+      : []),
+    ...(hasReAction("query")
+      ? [{ key: "feedai", label: "AI 转化分析中心", onClick: openFeedAiHub }]
+      : []),
+    ...(hasReAction("followup")
+      ? [{ key: "plan", label: "新增今日工作计划", onClick: () => openSheet("plan") }]
+      : []),
+    ...(hasReAction("manage") || hasReAction("analytics")
+      ? [{ key: "team", label: "团队经营指挥台", onClick: openTeamManage }]
+      : [])
+  ];
+
   if (estateAccess !== "allowed") {
     return <ReAccessNotice state={estateAccess} onRetry={() => void retryAccess()} />;
   }
@@ -873,65 +892,72 @@ export default function RealEstateWorkbenchPage() {
         </View>
       </View>
 
-      <View className="re-quick-bar">
+      <View className="ds-quick-grid">
         {hasReAction("visit") && (
-          <Button className="re-btn re-btn-primary" onClick={() => openSheet("visit")}>
-            + 约带看
-          </Button>
+          <View className="ds-quick-item" onClick={() => openSheet("visit")}>
+            <View className="ds-quick-icon tone-blue">
+              <AppIcon name="calendar" size={20} color="#2563eb" />
+            </View>
+            <Text className="ds-quick-label">约带看</Text>
+          </View>
         )}
         {hasReAction("create") && (
-          <Button className="re-btn re-btn-secondary" onClick={openQuickCreate}>
-            + 极速录客
-          </Button>
+          <View className="ds-quick-item" onClick={openQuickCreate}>
+            <View className="ds-quick-icon tone-indigo">
+              <AppIcon name="user-plus" size={20} color="#4f46e5" />
+            </View>
+            <Text className="ds-quick-label">录客户</Text>
+          </View>
         )}
         {hasReAction("followup") && (
-          <Button className="re-btn re-btn-secondary" onClick={() => openSheet("followup")}>
-            记跟进
-          </Button>
+          <View className="ds-quick-item" onClick={() => openSheet("followup")}>
+            <View className="ds-quick-icon tone-emerald">
+              <AppIcon name="edit" size={19} color="#059669" />
+            </View>
+            <Text className="ds-quick-label">记跟进</Text>
+          </View>
         )}
         {hasReAction("query") && (
-          <Button className="re-btn re-btn-secondary" onClick={openProjectsCalc}>
-            查销控算价
-          </Button>
+          <View className="ds-quick-item" onClick={openProjectsCalc}>
+            <View className="ds-quick-icon tone-amber">
+              <AppIcon name="building" size={19} color="#d97706" />
+            </View>
+            <Text className="ds-quick-label">查销控</Text>
+          </View>
         )}
-        {hasReAction("query") && (
-          <Button className="re-btn re-btn-secondary" onClick={openWorkphoneHub}>
-            通话与微信
-          </Button>
-        )}
-        {hasReAction("query") && (
-          <Button className="re-btn re-btn-secondary" onClick={openFeedAiHub}>
-            AI提转化
-          </Button>
-        )}
-        {hasReAction("followup") && (
-          <Button className="re-btn re-btn-secondary" onClick={() => openSheet("plan")}>
-            加计划
-          </Button>
-        )}
-        {(hasReAction("manage") || hasReAction("analytics")) && (
-          <Button className="re-btn re-btn-secondary" onClick={openTeamManage}>
-            团队指挥台
-          </Button>
+        {moreQuickItems.length > 0 && (
+          <View className="ds-quick-item" onClick={() => setMoreActionsOpen(true)}>
+            <View className="ds-quick-icon tone-slate">
+              <AppIcon name="more" size={20} color="#475569" />
+            </View>
+            <Text className="ds-quick-label">更多</Text>
+          </View>
         )}
       </View>
 
-      <View className="re-wb-tabs">
-        <Button className={`re-tab ${tab === "today" ? "active" : ""}`} onClick={() => setTab("today")}>
+      <MobileActionSheet
+        visible={moreActionsOpen}
+        title="更多快捷操作"
+        items={moreQuickItems}
+        onClose={() => setMoreActionsOpen(false)}
+      />
+
+      <View className="ds-underline-tabs">
+        <Button className={`ds-underline-tab ${tab === "today" ? "is-active" : ""}`} onClick={() => setTab("today")}>
           今日日程
         </Button>
         {hasReAction("pool") && (
-          <Button className={`re-tab ${tab === "pool" ? "active" : ""}`} onClick={() => setTab("pool")}>
+          <Button className={`ds-underline-tab ${tab === "pool" ? "is-active" : ""}`} onClick={() => setTab("pool")}>
             待接需求
           </Button>
         )}
         {(hasReAction("ai") || hasReAction("visit")) && (
-          <Button className={`re-tab ${tab === "ai" ? "active" : ""}`} onClick={() => setTab("ai")}>
+          <Button className={`ds-underline-tab ${tab === "ai" ? "is-active" : ""}`} onClick={() => setTab("ai")}>
             带看复盘
           </Button>
         )}
         {hasReAction("oa") && (
-          <Button className={`re-tab ${tab === "leave" ? "active" : ""}`} onClick={() => setTab("leave")}>
+          <Button className={`ds-underline-tab ${tab === "leave" ? "is-active" : ""}`} onClick={() => setTab("leave")}>
             请假代班
           </Button>
         )}
