@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Input, Text, View } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import { MobileHeader } from "@/components/MobileHeader";
+import { MobileFormGroup, MobileFormRow } from "@/components/ui/MobileFormGroup";
 import { mobileApi } from "@/services/api";
 import { useAuthStore } from "@/stores/auth";
 import { nav, ui } from "@/platform/bridge";
@@ -47,23 +48,40 @@ export default function ProfileEditPage() {
   return (
     <View className="m-page m-page--inner">
       <MobileHeader title="编辑个人资料" showBack />
-      <View className="m-container">
-        <View className="m-card m-col" style={{ gap: "12px" }}>
-          <View className="m-col">
-            <Text className="m-subtitle">显示昵称</Text>
-            <Input className="m-input" value={nickname} onInput={(e) => setNickname(e.detail.value)} />
-          </View>
-          <View className="m-col">
-            <Text className="m-subtitle">手机号码</Text>
-            <Input className="m-input" value={mobile} onInput={(e) => setMobile(e.detail.value)} />
-          </View>
-          <View className="m-col">
-            <Text className="m-subtitle">电子邮箱</Text>
-            <Input className="m-input" value={email} onInput={(e) => setEmail(e.detail.value)} />
-          </View>
-          <View className="m-btn m-btn-primary m-btn-block" onClick={() => { if (!saving) void handleSave(); }}>
-            <Text>{saving ? "保存中..." : "保存资料"}</Text>
-          </View>
+      <View className="m-container" style={{ gap: "4px" }}>
+        <MobileFormGroup title="基本信息" hint="用于个人展示与联系">
+          <MobileFormRow label="显示昵称" required>
+            <Input
+              className="ds-form-input"
+              value={nickname}
+              onInput={(e) => setNickname(e.detail.value)}
+              placeholder="请输入显示昵称"
+            />
+          </MobileFormRow>
+          <MobileFormRow label="手机号码">
+            <Input
+              className="ds-form-input"
+              value={mobile}
+              onInput={(e) => setMobile(e.detail.value)}
+              placeholder="请输入手机号码"
+            />
+          </MobileFormRow>
+          <MobileFormRow label="电子邮箱">
+            <Input
+              className="ds-form-input"
+              value={email}
+              onInput={(e) => setEmail(e.detail.value)}
+              placeholder="请输入电子邮箱"
+            />
+          </MobileFormRow>
+        </MobileFormGroup>
+
+        <View
+          className="ds-btn-primary-block"
+          style={{ opacity: saving ? 0.6 : 1 }}
+          onClick={() => { if (!saving) void handleSave(); }}
+        >
+          <Text>{saving ? "保存中..." : "保存资料"}</Text>
         </View>
       </View>
     </View>

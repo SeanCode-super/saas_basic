@@ -1,5 +1,6 @@
 import { Text, View } from "@tarojs/components";
 import { useDidShow } from "@tarojs/taro";
+import { AppIcon } from "@/components/AppIcon";
 import { MobileHeader } from "@/components/MobileHeader";
 import { useAuthStore } from "@/stores/auth";
 import { nav, ui } from "@/platform/bridge";
@@ -39,48 +40,157 @@ export default function ProfilePage() {
   };
 
   const links = [
-    { label: "编辑个人资料", desc: "修改昵称、手机号与联系邮箱", url: "/pages/profile/edit" },
-    { label: "修改登录密码", desc: "定期轮换账号安全密码", url: "/pages/profile/password" },
-    { label: "在线登录设备", desc: "查看并管理多端在线会话", url: "/pages/profile/sessions" },
-    { label: "消息通知中心", desc: "查看待办提醒与系统公告", url: "/pages/notify/index" }
+    {
+      label: "编辑个人资料",
+      desc: "修改昵称、手机号与联系邮箱",
+      url: "/pages/profile/edit",
+      icon: "edit",
+      color: "#3370ff",
+      bg: "rgba(51, 112, 255, 0.09)"
+    },
+    {
+      label: "修改登录密码",
+      desc: "定期轮换账号安全密码",
+      url: "/pages/profile/password",
+      icon: "lock",
+      color: "#5b5ce6",
+      bg: "rgba(91, 92, 230, 0.09)"
+    },
+    {
+      label: "在线登录设备",
+      desc: "查看并管理多端在线会话",
+      url: "/pages/profile/sessions",
+      icon: "shield-check",
+      color: "#00b365",
+      bg: "rgba(0, 179, 101, 0.1)"
+    },
+    {
+      label: "消息通知中心",
+      desc: "查看待办提醒与系统公告",
+      url: "/pages/notify/index",
+      icon: "bell",
+      color: "#ff8800",
+      bg: "rgba(255, 136, 0, 0.1)"
+    }
   ];
+
+  const displayName = user?.nickname || user?.username || "未登录";
+  const avatarText = displayName.slice(0, 1).toUpperCase();
 
   return (
     <View className="m-page">
       <MobileHeader title="个人中心" />
       <View className="m-container">
-        <View className="m-card m-row">
-          <View className="m-col" style={{ gap: "4px" }}>
-            <Text style={{ fontSize: "18px", fontWeight: 700 }}>{user?.nickname || user?.username || "未登录"}</Text>
-            <Text className="m-subtitle">
+        <View
+          className="m-card m-row"
+          style={{ gap: "12px", padding: "16px" }}
+        >
+          <View
+            style={{
+              width: "48px",
+              height: "48px",
+              borderRadius: "15px",
+              background: "linear-gradient(145deg, #eef4ff 0%, #e1ecff 100%)",
+              color: "#3370ff",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: "19px",
+              fontWeight: 700,
+              flexShrink: 0
+            }}
+          >
+            <Text>{avatarText}</Text>
+          </View>
+          <View className="m-col" style={{ gap: "3px", flex: 1, minWidth: 0 }}>
+            <Text
+              style={{
+                fontSize: "17.5px",
+                fontWeight: 700,
+                color: "#1f2329",
+                letterSpacing: "-0.02em",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap"
+              }}
+            >
+              {displayName}
+            </Text>
+            <Text
+              style={{
+                fontSize: "12.5px",
+                color: "#646a73",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap"
+              }}
+            >
               账号：{user?.username || "-"} · 空间：{user?.tenantName || user?.tenantCode || "platform"}
             </Text>
           </View>
-          <Text className="m-tag m-tag-brand">{localizeUserType(user?.userType)}</Text>
+          <Text
+            style={{
+              padding: "3px 9px",
+              borderRadius: "999px",
+              backgroundColor: "rgba(51, 112, 255, 0.09)",
+              color: "#3370ff",
+              fontSize: "11.5px",
+              fontWeight: 600,
+              flexShrink: 0,
+              whiteSpace: "nowrap"
+            }}
+          >
+            {localizeUserType(user?.userType)}
+          </Text>
         </View>
 
-        <View className="m-card m-col" style={{ gap: "0px", padding: "4px 14px" }}>
+        <View className="m-card" style={{ padding: 0, overflow: "hidden" }}>
           {links.map((l, idx) => (
             <View
               key={l.url}
               className="m-row"
               style={{
-                padding: "14px 0",
-                borderBottom: idx === links.length - 1 ? "none" : "1px solid #f1f5f9"
+                padding: "13px 16px",
+                gap: "12px",
+                borderBottom: idx === links.length - 1 ? "none" : "0.5px solid rgba(60, 60, 67, 0.09)"
               }}
               onClick={() => nav.to(l.url)}
             >
-              <View className="m-col" style={{ gap: "2px" }}>
-                <Text style={{ fontWeight: 600 }}>{l.label}</Text>
-                <Text className="m-subtitle">{l.desc}</Text>
+              <View
+                style={{
+                  width: "34px",
+                  height: "34px",
+                  borderRadius: "10px",
+                  backgroundColor: l.bg,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0
+                }}
+              >
+                <AppIcon name={l.icon} size={17} color={l.color} />
               </View>
-              <Text className="m-subtitle">&gt;</Text>
+              <View className="m-col" style={{ gap: "2px", flex: 1, minWidth: 0 }}>
+                <Text style={{ fontSize: "15px", fontWeight: 500, color: "#1f2329" }}>{l.label}</Text>
+                <Text style={{ fontSize: "12px", color: "#8f959e" }}>{l.desc}</Text>
+              </View>
+              <AppIcon name="chevron-right" size={16} color="#c7c7cc" />
             </View>
           ))}
         </View>
 
-        <View className="m-btn m-btn-danger m-btn-block" onClick={() => void handleLogout()}>
-          <Text>退出当前账号</Text>
+        <View
+          className="m-card"
+          style={{
+            padding: "14px 16px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer"
+          }}
+          onClick={() => void handleLogout()}
+        >
+          <Text style={{ fontSize: "15px", fontWeight: 600, color: "#f54a45" }}>退出当前账号</Text>
         </View>
       </View>
     </View>

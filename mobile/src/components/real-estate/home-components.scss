@@ -1,6 +1,6 @@
 /* ReHomeMetrics */
 .estate-metrics {
-  margin: 0 0 16px;
+  margin: 0 0 14px;
 }
 
 .metric-grid {
@@ -9,46 +9,40 @@
   gap: 10px;
 }
 
-.metric {
+.metric,
+taro-button-core.metric {
   width: 100%;
-  min-height: 87px;
-  padding: 13px 15px;
+  min-height: 86px;
+  padding: 14px 15px;
   margin: 0;
   text-align: left;
-  border-radius: var(--ios-radius-md);
-  border: 1px solid var(--metric-border);
-  background: var(--metric-bg);
-  color: var(--metric-ink);
+  border-radius: 16px;
+  border: none;
+  background: var(--ds-surface, #ffffff);
+  color: var(--ds-text, #1f2329);
   line-height: 1.3;
-  box-shadow: var(--ios-glass-shadow-sm);
+  box-shadow: var(--ds-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.025), 0 6px 20px rgba(31, 35, 41, 0.032));
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   justify-content: center;
   box-sizing: border-box;
 }
 
 .metric-blue {
-  --metric-bg: #edf5ff;
-  --metric-border: #cbdff7;
-  --metric-ink: #28548c;
+  --metric-ink: #3370ff;
 }
 
 .metric-indigo {
-  --metric-bg: #f0f1ff;
-  --metric-border: #d8dafa;
-  --metric-ink: #4b5189;
+  --metric-ink: #5b5ce6;
 }
 
 .metric-amber {
-  --metric-bg: #fcf6e9;
-  --metric-border: #eee1c4;
-  --metric-ink: #805d20;
+  --metric-ink: #e67700;
 }
 
 .metric-emerald {
-  --metric-bg: #eaf6f2;
-  --metric-border: #cbe7dd;
-  --metric-ink: #2f6956;
+  --metric-ink: #00a85d;
 }
 
 .metric-heading,
@@ -60,40 +54,48 @@
 
 .metric-heading {
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
+  color: var(--ds-text-2, #646a73);
+
+  .app-icon {
+    color: var(--metric-ink, #3370ff);
+  }
 }
 
 .metric-total {
   margin-top: 7px;
   align-items: baseline;
-  color: var(--ios-text-primary);
-  font-size: 26px;
+  color: var(--ds-text, #1f2329);
+  font-size: 25px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
   line-height: 1.1;
 }
 
 .metric-unit {
   font-size: 12px;
   font-weight: 500;
-  color: var(--ios-text-secondary);
+  color: var(--ds-text-3, #8f959e);
 }
 
 .metric-placeholder {
   display: block;
-  width: 32px;
+  width: 34px;
   height: 24px;
-  border-radius: 5px;
-  background: var(--metric-border);
+  border-radius: 6px;
+  background: var(--ds-surface-muted, #f5f6f8);
 }
 
-.metric-retry {
+.metric-retry,
+taro-button-core.metric-retry {
   margin: 4px 0 0;
-  min-height: 38px;
+  min-height: 36px;
   line-height: 1.5;
   background: transparent;
   font-size: 13px;
-  color: var(--ios-primary);
+  font-weight: 500;
+  color: var(--ds-brand, #3370ff);
 }
 
 /* ReBusinessDirectory */
@@ -108,65 +110,76 @@
 .directory-search {
   gap: 8px;
   padding: 0 12px;
-  margin: 0 0 6px;
-  border: 1px solid var(--ios-glass-border-subtle);
-  border-radius: var(--ios-radius-sm);
-  background: #f3f6fa;
-  color: var(--ios-text-secondary);
+  margin: 0 0 8px;
+  border: none;
+  border-radius: 12px;
+  background: var(--ds-surface-muted, #f5f6f8);
+  color: var(--ds-text-3, #8f959e);
   box-sizing: border-box;
 }
 
-.search-input {
-  height: 44px;
+.search-input,
+taro-input-core.search-input {
+  height: 40px;
   min-width: 0;
   flex: 1;
-  font-size: 15px;
-  color: #0f172a;
+  font-size: 14.5px;
+  color: var(--ds-text, #1f2329);
 }
 
 .clear-search {
   margin: 0;
   padding: 0 7px;
-  min-height: 40px;
+  min-height: 36px;
   background: transparent;
+  color: var(--ds-text-3, #8f959e);
 }
 
 .domain-toggle,
-.domain-page {
+taro-button-core.domain-toggle,
+.domain-page,
+taro-button-core.domain-page {
   margin: 0;
   width: 100%;
-  min-height: 49px;
+  min-height: 48px;
   line-height: 1.45;
   text-align: left;
   background: transparent;
   justify-content: space-between;
-  color: var(--ios-text-primary);
+  color: var(--ds-text, #1f2329);
   box-sizing: border-box;
 }
 
-.domain-toggle {
-  padding: 6px 2px;
+.domain-toggle,
+taro-button-core.domain-toggle {
+  padding: 8px 2px;
   gap: 10px;
   font-size: 15px;
   font-weight: 600;
   border-radius: 0;
-  border-bottom: 1px solid #e8edf3;
+  border-bottom: 0.5px solid var(--ds-divider, rgba(60, 60, 67, 0.09));
+}
+
+.directory-domain:last-child .domain-toggle,
+.directory-domain:last-child taro-button-core.domain-toggle {
+  border-bottom: none;
 }
 
 .domain-toggle .app-icon {
-  color: var(--ios-primary);
+  color: var(--ds-brand, #3370ff);
 }
 
 .domain-count {
   margin-left: auto;
   font-size: 12px;
-  font-weight: 400;
-  color: var(--ios-text-secondary);
+  font-weight: 500;
+  color: var(--ds-text-3, #8f959e);
+  font-variant-numeric: tabular-nums;
 }
 
 .domain-arrow {
   display: flex;
-  color: #62738c;
+  color: #c7c7cc;
   transition: transform 0.16s ease;
 }
 
@@ -175,68 +188,88 @@
 }
 
 .domain-items {
-  padding: 3px 8px 5px 26px;
-  background: #f5f8fc;
-  border-radius: var(--ios-radius-sm);
+  padding: 4px 10px 4px 26px;
+  margin: 6px 0 8px;
+  background: var(--ds-surface-muted, #f5f6f8);
+  border-radius: 12px;
 }
 
-.domain-page {
-  padding: 6px;
+.domain-page,
+taro-button-core.domain-page {
+  padding: 8px 6px;
   font-size: 14px;
+  font-weight: 500;
   gap: 8px;
+  border-bottom: 0.5px solid var(--ds-divider, rgba(60, 60, 67, 0.09));
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  .app-icon {
+    color: #c7c7cc;
+  }
 }
 
 .directory-empty {
   display: block;
-  padding: 22px 4px;
+  padding: 24px 4px;
   text-align: center;
-  color: var(--ios-text-secondary);
-  font-size: 14px;
+  color: var(--ds-text-2, #646a73);
+  font-size: 13.5px;
 }
 
 /* EstateHomeTasks */
 .home-tasks {
-  padding: 16px;
-  margin-bottom: 16px;
-  border-radius: var(--ios-radius-lg);
-  background: var(--ios-glass-bg);
-  border: 1px solid var(--ios-glass-border);
-  box-shadow: var(--ios-glass-shadow);
+  padding: 15px 16px;
+  margin-bottom: 14px;
+  border-radius: 18px;
+  background: var(--ds-surface, #ffffff);
+  border: none;
+  box-shadow: var(--ds-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.025), 0 6px 20px rgba(31, 35, 41, 0.032));
   box-sizing: border-box;
 }
 
 .tasks-title {
   display: block;
-  font-size: 15px;
-  font-weight: 650;
-  color: var(--ios-text-primary);
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--ds-text, #1f2329);
+  letter-spacing: -0.015em;
   margin-bottom: 8px;
 }
 
-.home-task-retry {
+.home-task-retry,
+taro-button-core.home-task-retry {
   background: transparent;
-  color: var(--ios-primary);
+  color: var(--ds-brand, #3370ff);
   font-size: 13px;
+  font-weight: 500;
   margin: 0 0 6px;
   padding: 4px 0;
   text-align: left;
 }
 
-.home-task {
+.home-task,
+taro-button-core.home-task {
   background: transparent;
-  border-bottom: 1px solid var(--ios-glass-border-subtle);
+  border-bottom: 0.5px solid var(--ds-divider, rgba(60, 60, 67, 0.09));
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   width: 100%;
   min-height: 44px;
-  margin: 4px 0;
-  padding: 6px 2px;
+  margin: 0;
+  padding: 8px 2px;
   text-align: left;
   font-size: 14px;
-  color: var(--ios-text-primary);
+  color: var(--ds-text, #1f2329);
   box-sizing: border-box;
+
+  &:last-child {
+    border-bottom: none;
+  }
 }
 
 /* ReAccessNotice */
@@ -245,7 +278,7 @@
   flex-direction: column;
   gap: 14px;
   padding: 28px 20px;
-  color: #293b4a;
+  color: var(--ds-text, #1f2329);
   line-height: 1.6;
 }
 
@@ -253,8 +286,8 @@
   height: 16px;
   width: 68%;
   margin: 10px 0;
-  background: #e6ebf3;
-  border-radius: 4px;
+  background: rgba(118, 118, 128, 0.12);
+  border-radius: 6px;
 }
 
 .access-pending .pending-bar.first {
@@ -264,25 +297,27 @@
 
 .access-notice .heading {
   font-size: 21px;
-  font-weight: 650;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .access-notice button {
   margin: 0;
   min-height: 44px;
-  font-size: 16px;
+  font-size: 15.5px;
 }
 
 .access-notice .company-code {
   padding: 0 12px;
   min-height: 44px;
-  background: #fff;
-  border: 1px solid #9aa8b2;
-  border-radius: 6px;
+  background: var(--ds-surface, #ffffff);
+  border: none;
+  box-shadow: var(--ds-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.025), 0 6px 20px rgba(31, 35, 41, 0.032));
+  border-radius: 12px;
 }
 
 .access-notice .company-err-text {
-  color: #dc2626;
+  color: var(--ds-danger, #f54a45);
   font-size: 13px;
 }
 
@@ -299,7 +334,9 @@
 
 .estate-navbar .ios-nav-title {
   text-align: center;
-  font-size: 16px;
+  font-size: 16.5px;
+  font-weight: 600;
+  color: var(--ds-text, #1f2329);
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -310,8 +347,8 @@
   width: auto;
   flex-shrink: 0;
   line-height: 1.4;
-  font-size: 13px;
-  font-weight: 550;
+  font-size: 13.5px;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -325,8 +362,8 @@
   min-height: 36px;
   height: auto;
   padding: 4px 10px 4px 6px;
-  color: var(--ios-text-primary);
-  border-radius: var(--ios-radius-full);
+  color: var(--ds-text, #1f2329);
+  border-radius: 999px;
 }
 
 .estate-navbar .estate-all {
@@ -339,6 +376,6 @@
   white-space: nowrap;
   padding: 0 3px;
   min-height: 42px;
-  color: var(--ios-primary-dark);
+  color: var(--ds-brand, #3370ff);
   background: transparent;
 }

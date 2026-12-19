@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Input, Text, Textarea, View } from "@tarojs/components";
 import { MobileHeader } from "@/components/MobileHeader";
+import { MobileFormGroup, MobileFormRow } from "@/components/ui/MobileFormGroup";
 import { mobileApi, type MobileWorkflowDefinition } from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
 
@@ -68,68 +69,86 @@ export default function WorkflowApplyPage() {
   return (
     <View className="m-page m-page--inner">
       <MobileHeader title="发起流程审批" showBack />
-      <View className="m-container">
-        <View className="m-card m-col" style={{ gap: "12px" }}>
-          <Text style={{ fontWeight: 600 }}>选择流程模板</Text>
+      <View className="m-container" style={{ gap: "4px" }}>
+        <MobileFormGroup
+          title="选择流程模板"
+          hint={defs.length > 0 ? `${defs.length} 个可用` : undefined}
+        >
           {loadingDefs ? (
-            <View className="m-empty" style={{ padding: "18px 0" }}>
+            <View className="m-empty" style={{ padding: "22px 16px", color: "#8f959e" }}>
               <Text>正在加载流程模板...</Text>
             </View>
           ) : loadError ? (
-            <View className="m-col" style={{ alignItems: "center", gap: "8px", padding: "12px 0" }}>
-              <Text className="m-subtitle" style={{ color: "#dc2626", whiteSpace: "normal", textAlign: "center" }}>
+            <View className="m-col" style={{ alignItems: "center", gap: "10px", padding: "18px 16px" }}>
+              <Text style={{ fontSize: "13px", color: "#f54a45", whiteSpace: "normal", textAlign: "center" }}>
                 {loadError}
               </Text>
-              <View className="m-btn m-btn-soft" onClick={() => void loadDefinitions()}>
+              <View className="ds-soft-pill" onClick={() => void loadDefinitions()}>
                 <Text>重新加载</Text>
               </View>
             </View>
           ) : defs.length === 0 ? (
-            <View className="m-empty" style={{ padding: "18px 0" }}>
+            <View className="m-empty" style={{ padding: "22px 16px", color: "#8f959e" }}>
               <Text>暂无可用流程模板，请联系管理员配置</Text>
             </View>
           ) : (
-            <View style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-              {defs.map((d) => (
-                <View
-                  key={d.id}
-                  className={`m-btn ${selectedDefId === d.id ? "m-btn-primary" : "m-btn-outline"}`}
-                  style={{ maxWidth: "100%", whiteSpace: "normal", textAlign: "center" }}
-                  onClick={() => setSelectedDefId(d.id)}
-                >
-                  <Text>{getDefinitionLabel(d)}</Text>
-                </View>
-              ))}
+            <View style={{ display: "flex", flexWrap: "wrap", gap: "8px", padding: "14px 16px" }}>
+              {defs.map((d) => {
+                const active = selectedDefId === d.id;
+                return (
+                  <View
+                    key={d.id}
+                    style={{
+                      padding: "7px 13px",
+                      borderRadius: "9px",
+                      fontSize: "13px",
+                      fontWeight: active ? 600 : 500,
+                      backgroundColor: active ? "rgba(51, 112, 255, 0.1)" : "#f5f6f8",
+                      color: active ? "#3370ff" : "#646a73",
+                      border: active ? "0.5px solid rgba(51, 112, 255, 0.28)" : "0.5px solid transparent",
+                      maxWidth: "100%",
+                      whiteSpace: "normal",
+                      textAlign: "center",
+                      cursor: "pointer"
+                    }}
+                    onClick={() => setSelectedDefId(d.id)}
+                  >
+                    <Text>{getDefinitionLabel(d)}</Text>
+                  </View>
+                );
+              })}
             </View>
           )}
+        </MobileFormGroup>
 
-          <View className="m-col">
-            <Text style={{ fontSize: "12px", color: "#475569" }}>申请标题</Text>
+        <MobileFormGroup title="申请信息">
+          <MobileFormRow label="申请标题" required>
             <Input
-              className="m-input"
+              className="ds-form-input"
               value={title}
               onInput={(e) => setTitle(e.detail.value)}
               placeholder="如：华东项目差旅费用报销申请"
             />
-          </View>
-          <View className="m-col">
-            <Text style={{ fontSize: "12px", color: "#475569" }}>事由说明</Text>
+          </MobileFormRow>
+          <MobileFormRow label="事由说明" stacked>
             <Textarea
-              className="m-textarea"
+              className="ds-ai-textarea"
+              style={{ height: "96px", marginTop: "4px" }}
               value={reason}
               onInput={(e) => setReason(e.detail.value)}
               placeholder="请填写详细申请事由、金额或日期..."
             />
-          </View>
-          <View
-            className="m-btn m-btn-primary m-btn-block"
-            style={{ opacity: submitting || loadingDefs || defs.length === 0 ? 0.6 : 1 }}
-            onClick={() => {
-              if (!submitting && !loadingDefs && defs.length > 0) void handleSubmit();
-            }}
-          >
-            <Text>{submitting ? "正在提交..." : "提交审批流程"}</Text>
-          </View>
+          </MobileFormRow>
+        </MobileFormGroup>
+
+        <View
+          className="ds-btn-primary-block"
+          style={{ opacity: submitting || loadingDefs || defs.length === 0 ? 0.55 : 1 }}
+          onClick={() => {
+            if (!submitting && !loadingDefs && defs.length > 0) void handleSubmit();
+          }}
+        >
+          <Text>{submitting ? "正在提交..." : "提交审批流程"}</Text>
         </View>
       </View>
     </View>

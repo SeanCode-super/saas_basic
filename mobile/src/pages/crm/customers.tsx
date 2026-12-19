@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { Input, Text, View } from "@tarojs/components";
 import { useDidShow } from "@tarojs/taro";
+import { AppIcon } from "@/components/AppIcon";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi, type MobileCustomer } from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
@@ -66,59 +67,135 @@ export default function CrmCustomersPage() {
           </View>
         </View>
 
-        <View className="m-row">
+        <View
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "8px",
+            height: "42px",
+            padding: "0 6px 0 14px",
+            borderRadius: "9999px",
+            backgroundColor: "#ffffff",
+            boxShadow: "var(--ds-shadow-card)"
+          }}
+        >
+          <AppIcon name="search" size={16} color="#8f959e" />
           <Input
-            className="m-input"
+            style={{
+              flex: 1,
+              minWidth: 0,
+              height: "36px",
+              fontSize: "14px",
+              color: "#1f2329",
+              backgroundColor: "transparent",
+              border: "none"
+            }}
             value={keyword}
             onInput={(e) => setKeyword(e.detail.value)}
             onConfirm={() => void loadData(isPool, keyword)}
             placeholder="搜索客户名称、行业或电话..."
           />
-          <View className="m-btn m-btn-primary" onClick={() => void loadData(isPool, keyword)}>
+          <View
+            style={{
+              height: "30px",
+              padding: "0 14px",
+              borderRadius: "9999px",
+              backgroundColor: "#3370ff",
+              color: "#ffffff",
+              fontSize: "13px",
+              fontWeight: 600,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0
+            }}
+            onClick={() => void loadData(isPool, keyword)}
+          >
             <Text>搜索</Text>
           </View>
         </View>
 
         {loading ? (
-          <View className="m-empty"><Text>正在加载客户列表...</Text></View>
+          <View className="m-card m-empty" style={{ color: "#8f959e" }}>
+            <Text>正在加载客户列表...</Text>
+          </View>
         ) : loadError ? (
-          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px", color: "#646a73" }}>
             <Text>{loadError}</Text>
-            <View className="m-btn m-btn-soft" onClick={() => void loadData(isPool, keyword)}>
+            <View className="ds-soft-pill" onClick={() => void loadData(isPool, keyword)}>
               <Text>重新加载</Text>
             </View>
           </View>
         ) : list.length === 0 ? (
-          <View className="m-card m-empty"><Text>暂无匹配客户档案</Text></View>
+          <View className="m-card m-empty" style={{ color: "#8f959e" }}>
+            <Text>暂无匹配客户档案</Text>
+          </View>
         ) : (
           list.map((c) => (
             <View key={c.id} className="m-card m-col" style={{ gap: "8px" }}>
               <View className="m-row" style={{ alignItems: "flex-start" }}>
-                <Text style={{ fontWeight: 600, fontSize: "15px", flex: 1, minWidth: 0, wordBreak: "break-word" }}>
+                <Text
+                  style={{
+                    fontWeight: 600,
+                    fontSize: "15.5px",
+                    color: "#1f2329",
+                    flex: 1,
+                    minWidth: 0,
+                    wordBreak: "break-word"
+                  }}
+                >
                   {c.name}
                 </Text>
-                <Text className={`m-tag ${c.level === "A" ? "m-tag-danger" : "m-tag-brand"}`}>
+                <Text
+                  style={{
+                    padding: "2px 8px",
+                    borderRadius: "999px",
+                    fontSize: "11px",
+                    fontWeight: 600,
+                    flexShrink: 0,
+                    backgroundColor: c.level === "A" ? "rgba(245, 74, 69, 0.1)" : "rgba(51, 112, 255, 0.09)",
+                    color: c.level === "A" ? "#f54a45" : "#3370ff"
+                  }}
+                >
                   {c.level || "B"}级
                 </Text>
               </View>
-              <Text className="m-subtitle" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>
+              <Text
+                style={{
+                  fontSize: "12.5px",
+                  color: "#646a73",
+                  whiteSpace: "normal",
+                  wordBreak: "break-word"
+                }}
+              >
                 {c.industry ? formatIndustry(c.industry) : "通用行业"} · {c.mobile || "未留电话"} · {formatOwnerName(c.ownerUserName, isPool === 1)}
               </Text>
-              <View className="m-row" style={{ marginTop: "4px" }}>
+              <View
+                className="m-row"
+                style={{
+                  marginTop: "2px",
+                  paddingTop: "10px",
+                  borderTop: "0.5px solid rgba(60, 60, 67, 0.09)",
+                  justifyContent: "flex-end",
+                  gap: "8px"
+                }}
+              >
                 {c.mobile && (
-                  <View className="m-btn m-btn-outline" onClick={() => ui.callPhone(c.mobile!)}>
+                  <View className="ds-ghost-pill" onClick={() => ui.callPhone(c.mobile!)}>
+                    <AppIcon name="phone" size={14} color="#646a73" />
                     <Text>拨打电话</Text>
                   </View>
                 )}
                 {isPool === 1 ? (
-                  <View className="m-btn m-btn-primary" onClick={() => void handleClaim(c)}>
+                  <View className="ds-soft-pill" onClick={() => void handleClaim(c)}>
                     <Text>立即认领</Text>
                   </View>
                 ) : (
                   <View
-                    className="m-btn m-btn-soft"
+                    className="ds-soft-pill"
                     onClick={() => nav.to(`/pages/crm/follow-up?id=${c.id}&name=${encodeURIComponent(c.name)}`)}
                   >
+                    <AppIcon name="edit" size={13} color="#3370ff" />
                     <Text>写跟进记录</Text>
                   </View>
                 )}

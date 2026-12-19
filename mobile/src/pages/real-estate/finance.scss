@@ -1,38 +1,43 @@
 .re-finance-page {
   .re-tabs {
     display: flex;
+    align-items: center;
     flex-wrap: nowrap;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-    gap: 6px;
-    padding: 4px;
-    border-radius: 12px;
-    background: #eaf0f7;
-    margin-bottom: 12px;
+    gap: 2px;
+    padding: 2.5px;
+    border-radius: 10px;
+    background: var(--ds-track, rgba(118, 118, 128, 0.12));
+    margin: 4px 0 12px;
   }
 
-  .re-tab {
+  .re-tab,
+  taro-button-core.re-tab {
     flex: 1 0 auto;
     width: auto;
     white-space: nowrap;
     padding: 0 10px;
     font-size: 13px;
-    height: 36px;
-    min-height: 36px;
-    border-radius: 9px;
-    background: transparent;
-    color: #475569;
-    font-weight: 600;
+    height: 32px;
+    min-height: 32px;
+    border-radius: 8px;
+    background: transparent !important;
+    color: var(--ds-text-2, #646a73);
+    font-weight: 500;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     line-height: 1;
     margin: 0;
+    box-shadow: none !important;
+    transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
 
     &.active {
-      background: #fff;
-      color: #1d4ed8;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+      background: #ffffff !important;
+      color: var(--ds-text, #1f2329) !important;
+      font-weight: 600;
+      box-shadow: var(--ds-shadow-pill, 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 1px rgba(0, 0, 0, 0.04)) !important;
     }
   }
 
@@ -42,73 +47,81 @@
   }
 
   .re-kpi-card {
-    background: linear-gradient(135deg, #eff6ff 0%, #f8fbff 100%);
-    border: 1px solid #bfdbfe;
-    border-radius: 16px;
-    padding: 14px 16px;
+    background: linear-gradient(180deg, #ffffff 0%, #f4f8ff 100%);
+    border: none;
+    border-radius: 18px;
+    padding: 16px 18px;
     margin-bottom: 12px;
-    color: var(--ios-text-primary);
+    box-shadow: var(--ds-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.025), 0 6px 20px rgba(31, 35, 41, 0.032));
+    color: var(--ds-text, #1f2329);
 
     .re-meta {
-      color: #475569;
+      color: var(--ds-text-2, #646a73);
       margin-bottom: 4px;
     }
   }
 
   .re-kpi-val {
-    font-size: 24px;
-    font-weight: 800;
-    color: #1d4ed8;
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--ds-brand, #3370ff);
     display: block;
     margin-top: 2px;
     font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
   }
 
   .re-card {
-    background: #fff;
-    border: 1px solid #e7edf5;
+    background: var(--ds-surface, #ffffff);
+    border: none;
     border-radius: 16px;
-    padding: 14px;
+    padding: 15px 16px;
     margin-bottom: 10px;
-    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.03);
+    box-shadow: var(--ds-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.025), 0 6px 20px rgba(31, 35, 41, 0.032));
   }
 
   .re-card-top {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
     margin-bottom: 6px;
   }
 
   .re-title {
-    font-size: 15px;
-    font-weight: 700;
-    color: #0f172a;
+    font-size: 15.5px;
+    font-weight: 600;
+    color: var(--ds-text, #1f2329);
+    letter-spacing: -0.015em;
   }
 
   .re-badge {
     font-size: 11.5px;
     font-weight: 600;
-    background: #eff6ff;
-    color: #1d4ed8;
-    padding: 2px 8px;
+    background: var(--ds-brand-soft, rgba(51, 112, 255, 0.09));
+    color: var(--ds-brand, #3370ff);
+    padding: 2px 9px;
     border-radius: 999px;
+    flex-shrink: 0;
   }
 
   .re-meta {
     display: block;
     font-size: 13px;
-    color: #64748b;
+    color: var(--ds-text-2, #646a73);
     margin-bottom: 8px;
+    font-variant-numeric: tabular-nums;
   }
 
   .re-actions {
     display: flex;
     gap: 8px;
-    margin-top: 6px;
+    margin-top: 8px;
   }
 
-  .re-btn {
+  .re-btn,
+  taro-button-core.re-btn {
     flex: 1;
     font-size: 13px;
     font-weight: 600;
@@ -120,34 +133,54 @@
     justify-content: center;
     line-height: 1;
     margin: 6px 0 0;
+    border: none;
   }
 
-  .re-primary {
-    background: linear-gradient(135deg, #2563eb, #1d4ed8);
-    color: #fff;
+  .re-dispute-cta,
+  taro-button-core.re-dispute-cta {
+    width: 100%;
+    margin: 0 0 12px;
   }
 
-  .re-secondary {
-    background: #eff6ff;
-    color: #1d4ed8;
-    border: 1px solid #dbeafe;
+  .re-primary,
+  taro-button-core.re-primary {
+    background: var(--ds-brand, #3370ff);
+    color: #ffffff;
+    box-shadow: 0 3px 10px rgba(51, 112, 255, 0.22);
+  }
+
+  .re-secondary,
+  taro-button-core.re-secondary {
+    background: var(--ds-brand-soft, rgba(51, 112, 255, 0.09));
+    color: var(--ds-brand, #3370ff);
+    border: none;
   }
 
   .re-empty {
     text-align: center;
-    color: #64748b;
+    color: var(--ds-text-2, #646a73);
     font-size: 13.5px;
-    background: rgba(255, 255, 255, 0.92);
-    border: 1px solid #e7edf5;
+    background: var(--ds-surface, #ffffff);
+    border: none;
     border-radius: 16px;
+    box-shadow: var(--ds-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.025), 0 6px 20px rgba(31, 35, 41, 0.032));
     padding: 28px 16px;
     margin-top: 10px;
+  }
+
+  .re-error-text {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 12.5px;
+    color: var(--ds-danger, #f54a45);
   }
 
   .re-sheet-mask {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.45);
+    background: rgba(0, 0, 0, 0.36);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
     display: flex;
     align-items: flex-end;
     z-index: 1100;
@@ -159,19 +192,22 @@
     min-height: 0;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
-    background: #fff;
-    border-radius: 20px 20px 0 0;
+    background: var(--ds-surface, #ffffff);
+    border-radius: 22px 22px 0 0;
+    box-shadow: var(--ds-shadow-float, 0 12px 36px rgba(15, 23, 42, 0.14));
     padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
   }
 
-  .re-textarea {
+  .re-textarea,
+  taro-textarea-core.re-textarea {
     width: 100%;
-    border: 1px solid #cbd5e1;
+    border: none;
     border-radius: 10px;
-    padding: 10px;
+    padding: 10px 12px;
     margin-bottom: 12px;
     box-sizing: border-box;
     font-size: 14px;
-    background: #f8fafc;
+    color: var(--ds-text, #1f2329);
+    background: var(--ds-surface-muted, #f5f6f8);
   }
 }

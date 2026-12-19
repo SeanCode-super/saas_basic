@@ -540,10 +540,7 @@ export default function RealEstateTeamPage() {
           </View>
 
           {reassigningOpp && (
-            <View
-              className="re-item-card"
-              style={{ background: "#f8fbff", border: "1px solid #93c5fd", marginBottom: "10px", padding: "10px", borderRadius: "8px" }}
-            >
+            <View className="re-reassign-box">
               <Text className="re-row-main">改派商机：{reassigningOpp.title}</Text>
               <Text className="re-meta" style={{ marginBottom: "8px" }}>
                 当前顾问：{reassigningOpp.ownerUserName}
@@ -555,11 +552,11 @@ export default function RealEstateTeamPage() {
                 placeholder="搜索或选择接办同事"
                 onChange={(v) => setReassignTargetUserId(v)}
               />
-              <View className="re-btn-row" style={{ marginTop: "8px" }}>
+              <View className="re-btn-row">
                 <Button className="re-act-btn" onClick={() => setReassigningOpp(null)}>
                   取消
                 </Button>
-                <Button className="re-act-btn primary" onClick={() => void confirmTeamReassign()}>
+                <Button className="re-act-btn solid" onClick={() => void confirmTeamReassign()}>
                   确认改派
                 </Button>
               </View>

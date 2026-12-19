@@ -66,7 +66,9 @@ export default function RealEstateDirectoryPage() {
         {busy && !directoryState.ready ? (
           <Text className="estate-load-hint">正在读取岗位菜单…</Text>
         ) : issue ? (
-          <Button onClick={() => void load()}>{issue} · 重新加载</Button>
+          <Button className="ds-soft-pill" onClick={() => void load()}>
+            {issue} · 重新加载
+          </Button>
         ) : (
           <ReBusinessDirectory groups={groups} integratedPool={integratedPool} />
         )}

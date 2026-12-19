@@ -776,11 +776,13 @@ export default function RealEstateOpportunitiesPage() {
       <ReMobileNav active="opportunities" title="客户与购房需求" />
 
       <View className="re-mobile-header">
-        <Text className="re-mobile-title">{linkedRecord ? "客户档案" : "我的客户"}</Text>
+        <Text className="re-mobile-subcount">
+          {linkedRecord ? "客户详情档案" : `共 ${filteredList.length} 位客户`}
+        </Text>
         <View className="re-header-actions">
           {!linkedRecord && hasReAction("lead_dispatch") && (
             <Button className="ds-link-btn" onClick={() => go(mobileWorkUrl("customers", "dispatch"))}>
-              客资管理
+              客资派单
             </Button>
           )}
           {linkedRecord ? (
@@ -961,6 +963,7 @@ export default function RealEstateOpportunitiesPage() {
             <MobileFormGroup>
               <MobileFormRow label="客户口头同意联系与选房">
                 <Switch
+                  color="#34c759"
                   checked={form.contactConsent}
                   onChange={(e) => setForm((f) => ({ ...f, contactConsent: Boolean(e.detail.value) }))}
                 />
@@ -1124,6 +1127,7 @@ export default function RealEstateOpportunitiesPage() {
                   )}
                   <MobileFormRow label="向经理仅共享摘要">
                     <Switch
+                      color="#34c759"
                       checked={form.summaryOnly}
                       onChange={(e) => setForm((f) => ({ ...f, summaryOnly: Boolean(e.detail.value) }))}
                     />
@@ -1148,45 +1152,49 @@ export default function RealEstateOpportunitiesPage() {
             </View>
           ) : null}
 
-          {filteredList.map((item) => (
-            <View key={item.id} className="re-card demand-list-item" onClick={() => openDemand(item.id)}>
-              <View className="re-card-top">
-                <View className="re-cust-head">
-                  <View className="re-cust-avatar">
-                    {(item.primaryCustomerName || item.title || "客").slice(0, 1)}
+          {filteredList.map((item, idx) => {
+            const budgetLabel = item.budgetMin || item.budgetMax ? fmtBudget(item.budgetMin, item.budgetMax) : "";
+            return (
+              <View key={item.id} className="re-card demand-list-item" onClick={() => openDemand(item.id)}>
+                <View className="re-card-top">
+                  <View className="re-cust-head">
+                    <View className={`re-cust-avatar av-${idx % 4}`}>
+                      {(item.primaryCustomerName || item.title || "客").slice(0, 1)}
+                    </View>
+                    <View className="re-cust-id">
+                      <View className="re-cust-name-row">
+                        <Text className="re-card-title">{item.primaryCustomerName || item.title}</Text>
+                        <Text className="re-badge is-stage">{opportunityStageLabel(item.stage)}</Text>
+                      </View>
+                      <Text className="re-cust-phone">{item.primaryCustomerPhoneMasked || "未留手机号"}</Text>
+                    </View>
                   </View>
-                  <View className="re-cust-id">
-                    <Text className="re-card-title">{item.primaryCustomerName || item.title}</Text>
-                    <Text className="re-cust-phone">{item.primaryCustomerPhoneMasked || "未留手机号"}</Text>
+                  <View className="re-cust-right">
+                    {budgetLabel ? <Text className="re-budget-hero">{budgetLabel}</Text> : null}
+                    <Text className={`re-badge ${isCompanyLead(item) ? "is-company" : "is-self"}`}>
+                      {String(item.sourceType || "").toUpperCase() === "POOL_CLAIMED"
+                        ? "公海抢入"
+                        : String(item.sourceType || "").toUpperCase() === "COLLEAGUE_TRANSFER"
+                          ? "同事转交"
+                          : isCompanyLead(item)
+                            ? "公司资源"
+                            : "自拓资源"}
+                    </Text>
                   </View>
                 </View>
-                <View className="re-card-badges">
-                  <Text className={`re-badge ${isCompanyLead(item) ? "is-company" : "is-self"}`}>
-                    {isCompanyLead(item) ? "公司资源" : "自拓资源"}
-                  </Text>
-                  {String(item.sourceType || "").toUpperCase() === "POOL_CLAIMED" ? (
-                    <Text
-                      className="re-badge"
-                      style={{ background: "#fff7ed", color: "#c2410c", border: "1px solid #fed7aa" }}
-                    >
-                      公海抢入
-                    </Text>
-                  ) : String(item.sourceType || "").toUpperCase() === "COLLEAGUE_TRANSFER" ? (
-                    <Text className="re-badge" style={{ background: "#f1f5f9", color: "#475569" }}>
-                      同事转交
-                    </Text>
-                  ) : null}
-                  <Text className="re-badge is-stage">{opportunityStageLabel(item.stage)}</Text>
+                <Text className="re-meta re-plan-line">{item.title}</Text>
+                <View className="re-meta-foot">
+                  <Text className="re-meta-owner">顾问 · {item.ownerUserName || "未分配"}</Text>
                 </View>
+                {item.nextAction ? (
+                  <View className="re-next-line">
+                    <View className="re-next-dot" />
+                    <Text className="re-next-text">{item.nextAction}</Text>
+                  </View>
+                ) : null}
               </View>
-              <Text className="re-meta re-plan-line">需求：{item.title}</Text>
-              <Text className="re-meta">
-                责任人：{item.ownerUserName}
-                {item.budgetMin || item.budgetMax ? ` · 预算：${fmtBudget(item.budgetMin, item.budgetMax)}` : ""}
-              </Text>
-              {item.nextAction ? <Text className="re-next-line">下一步：{item.nextAction}</Text> : null}
-            </View>
-          ))}
+            );
+          })}
 
           {hasMore && !listIssue && (
             <Button className="more-demands" disabled={listBusy} onClick={() => void readPage(listPage + 1)}>

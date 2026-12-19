@@ -839,6 +839,15 @@ export default function RealEstateWorkbenchPage() {
       : [])
   ];
 
+  const formatHeroDate = (iso: string) => {
+    const parts = String(iso || "").split("-");
+    if (parts.length !== 3) return iso;
+    const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    const weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    const wd = Number.isNaN(d.getTime()) ? "" : ` ${weekdays[d.getDay()]}`;
+    return `${Number(parts[1])}月${Number(parts[2])}日${wd}`;
+  };
+
   if (estateAccess !== "allowed") {
     return <ReAccessNotice state={estateAccess} onRetry={() => void retryAccess()} />;
   }
@@ -847,48 +856,68 @@ export default function RealEstateWorkbenchPage() {
     <View className="estate-page re-wb-page">
       <ReMobileNav active="workbench" title="销售日程" />
 
-      <View className="re-wb-header">
-        <View style={{ minWidth: 0, flex: 1 }}>
-          <View style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <Text className="re-wb-title">{agendaTitle}</Text>
-            {agendaFilter ? (
-              <Text
-                style={{ fontSize: "12px", color: "#2563eb", fontWeight: 600 }}
-                onClick={() => {
-                  agendaFilterRef.current = "";
-                  setAgendaFilter("");
-                  void loadAll({ filter: "" });
-                }}
-              >
-                查看全部 ›
-              </Text>
-            ) : null}
-          </View>
-          <Text className="re-wb-date">
-            {activeDate}
-            {!agendaState.ready || loadError ? "" : ` · 共 ${agendaItems.length} 项日程`}
-          </Text>
-        </View>
-        <View className="re-date-pills">
-          <Button
-            className={`re-pill-btn ${activeDate === todayStr ? "active" : ""}`}
-            onClick={() => switchDate(todayStr)}
-          >
-            今天
-          </Button>
-          <Button
-            className={`re-pill-btn ${activeDate === tomorrowStr ? "active" : ""}`}
-            onClick={() => switchDate(tomorrowStr)}
-          >
-            明天
-          </Button>
-          <Picker mode="date" value={activeDate} onChange={(e) => switchDate(e.detail.value)}>
-            <View
-              className={`re-pill-btn ${activeDate !== todayStr && activeDate !== tomorrowStr ? "active" : ""}`}
-            >
-              选日期
+      <View className="ds-hero-card">
+        <View className="ds-hero-top">
+          <View style={{ minWidth: 0, flex: 1 }}>
+            <View style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <Text className="ds-hero-date-main">{formatHeroDate(activeDate)}</Text>
+              {agendaFilter ? (
+                <Text
+                  style={{ fontSize: "12.5px", color: "#3370ff", fontWeight: 500 }}
+                  onClick={() => {
+                    agendaFilterRef.current = "";
+                    setAgendaFilter("");
+                    void loadAll({ filter: "" });
+                  }}
+                >
+                  全部 ›
+                </Text>
+              ) : null}
             </View>
-          </Picker>
+            <Text className="ds-hero-date-sub">
+              {agendaFilter ? agendaTitle : activeDate === todayStr ? "今日工作总览" : activeDate}
+            </Text>
+          </View>
+          <View className="ds-seg">
+            <Button
+              className={`ds-seg-btn ${activeDate === todayStr ? "is-active" : ""}`}
+              onClick={() => switchDate(todayStr)}
+            >
+              今天
+            </Button>
+            <Button
+              className={`ds-seg-btn ${activeDate === tomorrowStr ? "is-active" : ""}`}
+              onClick={() => switchDate(tomorrowStr)}
+            >
+              明天
+            </Button>
+            <Picker mode="date" value={activeDate} onChange={(e) => switchDate(e.detail.value)}>
+              <View
+                className={`ds-seg-btn ${activeDate !== todayStr && activeDate !== tomorrowStr ? "is-active" : ""}`}
+              >
+                选日期
+              </View>
+            </Picker>
+          </View>
+        </View>
+
+        <View className="ds-hero-kpis">
+          <View className="ds-hero-kpi" onClick={() => setTab("today")}>
+            <Text className="ds-hero-kpi-val is-brand">
+              {!agendaState.ready || loadError ? "--" : agendaItems.length}
+            </Text>
+            <Text className="ds-hero-kpi-label">当日日程</Text>
+          </View>
+          <View className="ds-hero-kpi" onClick={() => setTab("pool")}>
+            <Text className="ds-hero-kpi-val">{poolCards.length}</Text>
+            <Text className="ds-hero-kpi-label">公海待接</Text>
+          </View>
+          <View className="ds-hero-kpi" onClick={() => setTab("today")}>
+            <Text className={`ds-hero-kpi-val${displayedAssignments.length > 0 ? " is-success" : ""}`}>
+              {displayedAssignments.length}
+            </Text>
+            <Text className="ds-hero-kpi-label">待接派单</Text>
+          </View>
         </View>
       </View>
 
@@ -896,7 +925,7 @@ export default function RealEstateWorkbenchPage() {
         {hasReAction("visit") && (
           <View className="ds-quick-item" onClick={() => openSheet("visit")}>
             <View className="ds-quick-icon tone-blue">
-              <AppIcon name="calendar" size={20} color="#2563eb" />
+              <AppIcon name="calendar" size={20} color="#3370ff" />
             </View>
             <Text className="ds-quick-label">约带看</Text>
           </View>
@@ -904,7 +933,7 @@ export default function RealEstateWorkbenchPage() {
         {hasReAction("create") && (
           <View className="ds-quick-item" onClick={openQuickCreate}>
             <View className="ds-quick-icon tone-indigo">
-              <AppIcon name="user-plus" size={20} color="#4f46e5" />
+              <AppIcon name="user-plus" size={20} color="#5b5ce6" />
             </View>
             <Text className="ds-quick-label">录客户</Text>
           </View>
@@ -912,7 +941,7 @@ export default function RealEstateWorkbenchPage() {
         {hasReAction("followup") && (
           <View className="ds-quick-item" onClick={() => openSheet("followup")}>
             <View className="ds-quick-icon tone-emerald">
-              <AppIcon name="edit" size={19} color="#059669" />
+              <AppIcon name="edit" size={19} color="#00a85d" />
             </View>
             <Text className="ds-quick-label">记跟进</Text>
           </View>
@@ -920,7 +949,7 @@ export default function RealEstateWorkbenchPage() {
         {hasReAction("query") && (
           <View className="ds-quick-item" onClick={openProjectsCalc}>
             <View className="ds-quick-icon tone-amber">
-              <AppIcon name="building" size={19} color="#d97706" />
+              <AppIcon name="building" size={19} color="#e67700" />
             </View>
             <Text className="ds-quick-label">查销控</Text>
           </View>
@@ -928,7 +957,7 @@ export default function RealEstateWorkbenchPage() {
         {moreQuickItems.length > 0 && (
           <View className="ds-quick-item" onClick={() => setMoreActionsOpen(true)}>
             <View className="ds-quick-icon tone-slate">
-              <AppIcon name="more" size={20} color="#475569" />
+              <AppIcon name="more" size={20} color="#646a73" />
             </View>
             <Text className="ds-quick-label">更多</Text>
           </View>

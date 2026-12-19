@@ -68,7 +68,11 @@ export default function ProfileSessionsPage() {
         showBack
         right={
           otherCount > 0 ? (
-            <View className="m-btn m-btn-danger" onClick={() => void handleKickAllOthers()}>
+            <View
+              className="ds-nav-right"
+              style={{ color: "#f54a45" }}
+              onClick={() => void handleKickAllOthers()}
+            >
               <Text>下线其他</Text>
             </View>
           ) : undefined
@@ -76,13 +80,13 @@ export default function ProfileSessionsPage() {
       />
       <View className="m-container">
         {loading && sessions.length === 0 ? (
-          <View className="m-card m-empty">
+          <View className="m-card m-empty" style={{ color: "#8f959e" }}>
             <Text>正在加载活跃设备...</Text>
           </View>
         ) : loadError && sessions.length === 0 ? (
-          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px", color: "#646a73" }}>
             <Text>{loadError}</Text>
-            <View className="m-btn m-btn-soft" onClick={() => void loadSessions()}>
+            <View className="ds-soft-pill" onClick={() => void loadSessions()}>
               <Text>重新加载</Text>
             </View>
           </View>
@@ -90,36 +94,93 @@ export default function ProfileSessionsPage() {
           <>
             {loadError && (
               <View className="m-card m-row">
-                <Text className="m-subtitle" style={{ color: "#dc2626" }}>
+                <Text style={{ fontSize: "12.5px", color: "#f54a45", flex: 1, minWidth: 0 }}>
                   {loadError}
                 </Text>
-                <View className="m-btn m-btn-soft" onClick={() => void loadSessions()}>
+                <View className="ds-soft-pill" onClick={() => void loadSessions()}>
                   <Text>重试</Text>
                 </View>
               </View>
             )}
             {sessions.length === 0 ? (
-              <View className="m-card m-empty">
+              <View className="m-card m-empty" style={{ color: "#8f959e" }}>
                 <Text>暂无活跃设备记录</Text>
               </View>
             ) : (
-              sessions.map((s) => (
-                <View key={s.sessionNo} className="m-card m-row">
-                  <View className="m-col" style={{ gap: "3px", flex: 1, minWidth: 0 }}>
-                    <View style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                      <Text style={{ fontWeight: 600, wordBreak: "break-all" }}>{s.loginIp || "未知 IP"}</Text>
-                      {s.isCurrent && <Text className="m-tag m-tag-success">当前本机</Text>}
+              <View className="m-card" style={{ padding: 0, overflow: "hidden" }}>
+                {sessions.map((s, idx) => (
+                  <View
+                    key={s.sessionNo}
+                    className="m-row"
+                    style={{
+                      padding: "14px 16px",
+                      gap: "12px",
+                      borderBottom: idx === sessions.length - 1 ? "none" : "0.5px solid rgba(60, 60, 67, 0.09)"
+                    }}
+                  >
+                    <View className="m-col" style={{ gap: "3px", flex: 1, minWidth: 0 }}>
+                      <View style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                        <Text
+                          style={{
+                            fontSize: "15px",
+                            fontWeight: 600,
+                            color: "#1f2329",
+                            wordBreak: "break-all"
+                          }}
+                        >
+                          {s.loginIp || "未知 IP"}
+                        </Text>
+                        {s.isCurrent && (
+                          <Text
+                            style={{
+                              padding: "2px 8px",
+                              borderRadius: "999px",
+                              backgroundColor: "rgba(0, 179, 101, 0.1)",
+                              color: "#00b365",
+                              fontSize: "11px",
+                              fontWeight: 600
+                            }}
+                          >
+                            当前本机
+                          </Text>
+                        )}
+                      </View>
+                      <Text style={{ fontSize: "12.5px", color: "#646a73" }}>
+                        {humanizeUserAgent(s.userAgent)}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: "12px",
+                          color: "#8f959e",
+                          fontVariantNumeric: "tabular-nums"
+                        }}
+                      >
+                        {formatMobileTime(s.loginTime, true)}
+                      </Text>
                     </View>
-                    <Text className="m-subtitle">{humanizeUserAgent(s.userAgent)}</Text>
-                    <Text className="m-subtitle">{formatMobileTime(s.loginTime, true)}</Text>
+                    {!s.isCurrent && (
+                      <View
+                        style={{
+                          height: "30px",
+                          padding: "0 12px",
+                          borderRadius: "8px",
+                          backgroundColor: "rgba(245, 74, 69, 0.1)",
+                          color: "#f54a45",
+                          fontSize: "12.5px",
+                          fontWeight: 600,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          flexShrink: 0
+                        }}
+                        onClick={() => void handleRevoke(s.sessionNo)}
+                      >
+                        <Text>下线</Text>
+                      </View>
+                    )}
                   </View>
-                  {!s.isCurrent && (
-                    <View className="m-btn m-btn-danger" onClick={() => void handleRevoke(s.sessionNo)}>
-                      <Text>下线</Text>
-                    </View>
-                  )}
-                </View>
-              ))
+                ))}
+              </View>
             )}
           </>
         )}

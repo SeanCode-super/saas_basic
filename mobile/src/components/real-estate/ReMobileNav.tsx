@@ -34,18 +34,18 @@ export function ReMobileNav({ active, title, backLabel, onReturn }: ReMobileNavP
   };
 
   return (
-    <View className="ios-nav-bar estate-navbar">
-      <Button className="ios-nav-back-pill estate-back" onClick={handleBack}>
-        <AppIcon name="chevron-left" size={17} />
+    <View className="ds-nav-bar">
+      <Button className="ds-nav-back" onClick={handleBack}>
+        <AppIcon name="chevron-left" size={20} color="#1f2329" />
         <Text>{backLabel || "返回"}</Text>
       </Button>
-      <Text className="ios-nav-title">{title}</Text>
+      <Text className="ds-nav-title">{title}</Text>
       {active !== "directory" ? (
-        <Button className="estate-all" onClick={openDirectory}>
+        <Button className="ds-nav-right" onClick={openDirectory}>
           全部业务
         </Button>
       ) : (
-        <View />
+        <View style={{ width: "56px" }} />
       )}
     </View>
   );

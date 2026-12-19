@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Input, Text, View } from "@tarojs/components";
 import { useRouter } from "@tarojs/taro";
+import { AppIcon } from "@/components/AppIcon";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi } from "@/services/api";
 import { ui } from "@/platform/bridge";
@@ -110,7 +111,8 @@ export default function AiAssistantPage() {
         subtitle="Hybrid RAG 混合检索与报告导出"
         showBack
         right={
-          <View className="m-btn m-btn-soft" onClick={() => void queueExportReport()}>
+          <View className="ds-nav-right" onClick={() => void queueExportReport()}>
+            <AppIcon name="download" size={15} color="#3370ff" />
             <Text>导出报告</Text>
           </View>
         }
@@ -142,12 +144,25 @@ export default function AiAssistantPage() {
               minHeight: 0,
               overflowY: "auto",
               paddingTop: "4px",
-              paddingBottom: "12px"
+              paddingBottom: "14px"
             }}
           >
-            <View style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+            <View style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
               {["平台多租户隔离架构是什么？", "如何申请费用报销流程？", "企业数据导出脱敏规范"].map((q) => (
-                <View key={q} className="m-btn m-btn-soft" onClick={() => void handleSend(q)}>
+                <View
+                  key={q}
+                  style={{
+                    padding: "7px 12px",
+                    borderRadius: "999px",
+                    backgroundColor: "#ffffff",
+                    color: "#3370ff",
+                    fontSize: "12.5px",
+                    fontWeight: 500,
+                    boxShadow: "var(--ds-shadow-card)",
+                    cursor: "pointer"
+                  }}
+                  onClick={() => void handleSend(q)}
+                >
                   <Text>{q}</Text>
                 </View>
               ))}
@@ -159,20 +174,43 @@ export default function AiAssistantPage() {
                   key={idx}
                   className="m-card m-col"
                   style={{
-                    backgroundColor: m.role === "user" ? "#1677ff" : "#ffffff",
-                    color: m.role === "user" ? "#ffffff" : "#0f172a"
+                    backgroundColor: m.role === "user" ? "#3370ff" : "#ffffff",
+                    color: m.role === "user" ? "#ffffff" : "#1f2329",
+                    borderRadius: m.role === "user" ? "16px 16px 4px 16px" : "16px 16px 16px 4px",
+                    padding: "13px 15px"
                   }}
                 >
-                  <Text style={{ fontSize: "13px", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                  <Text
+                    style={{
+                      fontSize: "14px",
+                      lineHeight: 1.55,
+                      whiteSpace: "pre-wrap",
+                      wordBreak: "break-word"
+                    }}
+                  >
                     {m.content}
                   </Text>
                   {m.citations && m.citations.length > 0 && (
-                    <View style={{ marginTop: "6px", borderTop: "1px solid #e2e8f0", paddingTop: "6px" }}>
+                    <View
+                      style={{
+                        marginTop: "8px",
+                        borderTop: "0.5px solid rgba(60, 60, 67, 0.09)",
+                        paddingTop: "8px",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "4px"
+                      }}
+                    >
                       {m.citations.map((c) => (
                         <Text
                           key={c.citationNo}
-                          className="m-subtitle"
-                          style={{ display: "block", whiteSpace: "normal", wordBreak: "break-word" }}
+                          style={{
+                            display: "block",
+                            fontSize: "12px",
+                            color: "#646a73",
+                            whiteSpace: "normal",
+                            wordBreak: "break-word"
+                          }}
                         >
                           [{c.citationNo}] {c.docName}：{c.excerpt?.slice(0, 60)}
                         </Text>
@@ -188,22 +226,56 @@ export default function AiAssistantPage() {
             className="m-row"
             style={{
               flexShrink: 0,
-              backgroundColor: "rgba(255, 255, 255, 0.94)",
-              borderTop: "1px solid rgba(226, 232, 240, 0.85)",
-              padding: "10px 14px calc(12px + env(safe-area-inset-bottom))"
+              backgroundColor: "rgba(255, 255, 255, 0.92)",
+              backdropFilter: "blur(20px)",
+              borderTop: "0.5px solid rgba(60, 60, 67, 0.09)",
+              padding: "10px 14px calc(12px + env(safe-area-inset-bottom))",
+              gap: "10px"
             }}
           >
-            <Input
-              className="m-input"
-              style={{ flex: 1, minWidth: 0 }}
-              value={question}
-              onInput={(e) => setQuestion(e.detail.value)}
-              onConfirm={() => void handleSend()}
-              placeholder="输入您的问题..."
-            />
             <View
-              className="m-btn m-btn-primary"
-              style={{ opacity: sending ? 0.65 : 1 }}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                height: "38px",
+                padding: "0 14px",
+                borderRadius: "9999px",
+                backgroundColor: "#f2f2f7",
+                display: "flex",
+                alignItems: "center"
+              }}
+            >
+              <Input
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  height: "36px",
+                  fontSize: "14px",
+                  color: "#1f2329",
+                  backgroundColor: "transparent",
+                  border: "none"
+                }}
+                value={question}
+                onInput={(e) => setQuestion(e.detail.value)}
+                onConfirm={() => void handleSend()}
+                placeholder="输入您的问题..."
+              />
+            </View>
+            <View
+              style={{
+                height: "38px",
+                padding: "0 16px",
+                borderRadius: "9999px",
+                backgroundColor: "#3370ff",
+                color: "#ffffff",
+                fontSize: "13.5px",
+                fontWeight: 600,
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+                opacity: sending ? 0.6 : 1
+              }}
               onClick={() => {
                 if (!sending) void handleSend();
               }}
@@ -224,13 +296,13 @@ export default function AiAssistantPage() {
           }}
         >
           {loadingExports && exportTasks.length === 0 ? (
-            <View className="m-card m-empty">
+            <View className="m-card m-empty" style={{ color: "#8f959e" }}>
               <Text>正在加载导出任务...</Text>
             </View>
           ) : exportsError && exportTasks.length === 0 ? (
-            <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+            <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px", color: "#646a73" }}>
               <Text>{exportsError}</Text>
-              <View className="m-btn m-btn-soft" onClick={() => void loadExports()}>
+              <View className="ds-soft-pill" onClick={() => void loadExports()}>
                 <Text>重新加载</Text>
               </View>
             </View>
@@ -238,34 +310,61 @@ export default function AiAssistantPage() {
             <>
               {exportsError && (
                 <View className="m-card m-row">
-                  <Text className="m-subtitle" style={{ color: "#dc2626", flex: 1, minWidth: 0 }}>
+                  <Text style={{ fontSize: "12.5px", color: "#f54a45", flex: 1, minWidth: 0 }}>
                     {exportsError}
                   </Text>
-                  <View className="m-btn m-btn-soft" onClick={() => void loadExports()}>
+                  <View className="ds-soft-pill" onClick={() => void loadExports()}>
                     <Text>重试</Text>
                   </View>
                 </View>
               )}
               {exportTasks.length === 0 ? (
-                <View className="m-card m-empty">
+                <View className="m-card m-empty" style={{ color: "#8f959e" }}>
                   <Text>暂无异步导出任务</Text>
                 </View>
               ) : (
-                exportTasks.slice(0, 20).map((t) => (
-                  <View key={t.id} className="m-card m-col" style={{ gap: "4px" }}>
-                    <View className="m-row" style={{ alignItems: "flex-start" }}>
-                      <Text style={{ fontWeight: 600, flex: 1, minWidth: 0, wordBreak: "break-word" }}>
-                        {t.taskName}
-                      </Text>
-                      <Text className={`m-tag ${exportStatusTagClass(t.status)}`}>
-                        {localizeExportStatus(t.status)}
+                <View className="m-card" style={{ padding: 0, overflow: "hidden" }}>
+                  {exportTasks.slice(0, 20).map((t, idx, arr) => (
+                    <View
+                      key={t.id}
+                      className="m-col"
+                      style={{
+                        gap: "5px",
+                        padding: "13px 16px",
+                        borderBottom: idx === arr.length - 1 ? "none" : "0.5px solid rgba(60, 60, 67, 0.09)"
+                      }}
+                    >
+                      <View className="m-row" style={{ alignItems: "flex-start" }}>
+                        <Text
+                          style={{
+                            fontWeight: 600,
+                            fontSize: "15px",
+                            color: "#1f2329",
+                            flex: 1,
+                            minWidth: 0,
+                            wordBreak: "break-word"
+                          }}
+                        >
+                          {t.taskName}
+                        </Text>
+                        <Text className={`m-tag ${exportStatusTagClass(t.status)}`}>
+                          {localizeExportStatus(t.status)}
+                        </Text>
+                      </View>
+                      <Text
+                        style={{
+                          fontSize: "12px",
+                          color: "#8f959e",
+                          whiteSpace: "normal",
+                          wordBreak: "break-word",
+                          fontVariantNumeric: "tabular-nums"
+                        }}
+                      >
+                        {t.exportFormat} · {t.traceCode || "-"} · {formatMobileTime(t.createdAt)}
                       </Text>
                     </View>
-                    <Text className="m-subtitle" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>
-                      {t.exportFormat} · {t.traceCode || "-"} · {formatMobileTime(t.createdAt)}
-                    </Text>
-                  </View>
-                ))
+                  ))}
+                </View>
               )}
             </>
           )}

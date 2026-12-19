@@ -278,8 +278,10 @@ export default function RealEstateFinancePage() {
       {loading && !ledgerState.ready && <Text className="estate-load-hint re-meta">正在读取台账…</Text>}
       {loadError ? (
         <View className="re-empty">
-          <Text>{loadError}</Text>
-          <Button onClick={() => void loadAll()}>重新加载</Button>
+          <Text className="re-meta">{loadError}</Text>
+          <Button className="re-btn re-secondary" onClick={() => void loadAll()}>
+            重新加载
+          </Button>
         </View>
       ) : null}
 
@@ -323,7 +325,7 @@ export default function RealEstateFinancePage() {
         <>
           <View>
             {hasReAction("commission_self") && (
-              <Button className="re-btn re-primary" onClick={() => activate("ledgers")}>
+              <Button className="re-btn re-primary re-dispute-cta" onClick={() => activate("ledgers")}>
                 从本人佣金明细发起异议
               </Button>
             )}
@@ -418,11 +420,11 @@ export default function RealEstateFinancePage() {
               placeholder="请写明带看凭证或应分配比例"
               onInput={(e) => setDisputeText(e.detail.value)}
             />
+            {formIssue ? <Text className="re-error-text">{formIssue}</Text> : null}
             <View className="re-actions">
               <Button className="re-btn re-secondary" onClick={() => setDisputeTargetLedgerId(0)}>
                 取消
               </Button>
-              {formIssue ? <Text>{formIssue}</Text> : null}
               <Button className="re-btn re-primary" disabled={submitting} onClick={() => void submitDispute()}>
                 确认提交
               </Button>

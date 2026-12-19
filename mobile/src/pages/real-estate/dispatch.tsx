@@ -219,8 +219,9 @@ export default function RealEstateDispatchPage() {
       <ReMobileNav active="dispatch" title="客资管理" />
 
       <View className="dp-header">
-        <View>
-          <Text className="dp-title">公司客资派单与追踪</Text>
+        <View className="dp-header-meta">
+          <Text className="dp-sub-label">派单追踪</Text>
+          {ledger && <Text className="dp-sub-count">共 {ledger.totalDispatched} 条</Text>}
         </View>
         <Button className="dp-primary-btn" onClick={() => setShowDispatchForm((v) => !v)}>
           {showDispatchForm ? "收起派单" : "+ 下发客资"}

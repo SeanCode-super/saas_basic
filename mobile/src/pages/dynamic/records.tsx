@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Input, Text, View } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
+import { AppIcon } from "@/components/AppIcon";
 import { MobileHeader } from "@/components/MobileHeader";
+import { MobileFormGroup, MobileFormRow } from "@/components/ui/MobileFormGroup";
 import { mobileApi } from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
 import { safeDecodeURIComponent } from "@/utils/mobileFormat";
@@ -82,7 +84,8 @@ export default function DynamicRecordsPage() {
         showBack
         right={
           modelCode ? (
-            <View className="m-btn m-btn-primary" onClick={() => setCreating((v) => !v)}>
+            <View className="ds-nav-right" onClick={() => setCreating((v) => !v)}>
+              <AppIcon name={creating ? "close" : "plus"} size={15} color="#3370ff" />
               <Text>{creating ? "收起" : "新增"}</Text>
             </View>
           ) : undefined
@@ -90,41 +93,42 @@ export default function DynamicRecordsPage() {
       />
       <View className="m-container">
         {!modelCode ? (
-          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px", color: "#646a73" }}>
             <Text>缺少模型编码参数（modelCode），请返回上一页重新进入</Text>
-            <View className="m-btn m-btn-soft" onClick={() => nav.back()}>
+            <View className="ds-soft-pill" onClick={() => nav.back()}>
               <Text>返回上一页</Text>
             </View>
           </View>
         ) : (
           <>
             {creating && (
-              <View className="m-card m-col" style={{ gap: "8px" }}>
-                {fields.map((f) => (
-                  <View key={f.fieldCode} className="m-col" style={{ gap: "4px" }}>
-                    <Text className="m-subtitle">{f.fieldName}</Text>
-                    <Input
-                      className="m-input"
-                      value={form[f.fieldCode] || ""}
-                      onInput={(e) => setForm((prev) => ({ ...prev, [f.fieldCode]: e.detail.value }))}
-                      placeholder={`请输入${f.fieldName}`}
-                    />
-                  </View>
-                ))}
-                <View className="m-btn m-btn-primary m-btn-block" onClick={() => void handleSave()}>
+              <View className="m-col" style={{ gap: "4px" }}>
+                <MobileFormGroup title="新增业务记录">
+                  {fields.map((f) => (
+                    <MobileFormRow key={f.fieldCode} label={f.fieldName}>
+                      <Input
+                        className="ds-form-input"
+                        value={form[f.fieldCode] || ""}
+                        onInput={(e) => setForm((prev) => ({ ...prev, [f.fieldCode]: e.detail.value }))}
+                        placeholder={`请输入${f.fieldName}`}
+                      />
+                    </MobileFormRow>
+                  ))}
+                </MobileFormGroup>
+                <View className="ds-btn-primary-block" onClick={() => void handleSave()}>
                   <Text>提交保存</Text>
                 </View>
               </View>
             )}
 
             {loading && records.length === 0 ? (
-              <View className="m-card m-empty">
+              <View className="m-card m-empty" style={{ color: "#8f959e" }}>
                 <Text>正在加载业务台账...</Text>
               </View>
             ) : loadError && records.length === 0 ? (
-              <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+              <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px", color: "#646a73" }}>
                 <Text>{loadError}</Text>
-                <View className="m-btn m-btn-soft" onClick={() => void refresh()}>
+                <View className="ds-soft-pill" onClick={() => void refresh()}>
                   <Text>重新加载</Text>
                 </View>
               </View>
@@ -132,34 +136,70 @@ export default function DynamicRecordsPage() {
               <>
                 {loadError && (
                   <View className="m-card m-row">
-                    <Text className="m-subtitle" style={{ color: "#dc2626", flex: 1, minWidth: 0 }}>
+                    <Text style={{ fontSize: "12.5px", color: "#f54a45", flex: 1, minWidth: 0 }}>
                       {loadError}
                     </Text>
-                    <View className="m-btn m-btn-soft" onClick={() => void refresh()}>
+                    <View className="ds-soft-pill" onClick={() => void refresh()}>
                       <Text>重试</Text>
                     </View>
                   </View>
                 )}
                 {records.length === 0 ? (
-                  <View className="m-card m-empty">
+                  <View className="m-card m-empty" style={{ color: "#8f959e" }}>
                     <Text>暂无业务台账记录</Text>
                   </View>
                 ) : (
                   records.map((rec, idx) => (
-                    <View key={String(rec.id ?? idx)} className="m-card m-col" style={{ gap: "6px" }}>
-                      {fields.map((f) => (
-                        <View key={f.fieldCode} className="m-row" style={{ alignItems: "flex-start", gap: "12px" }}>
-                          <Text className="m-subtitle" style={{ flexShrink: 0, maxWidth: "40%" }}>
+                    <View key={String(rec.id ?? idx)} className="m-card" style={{ padding: "4px 16px" }}>
+                      {fields.map((f, fieldIdx) => (
+                        <View
+                          key={f.fieldCode}
+                          className="m-row"
+                          style={{
+                            alignItems: "flex-start",
+                            gap: "12px",
+                            padding: "10px 0",
+                            borderBottom:
+                              fieldIdx === fields.length - 1 && !rec.id
+                                ? "none"
+                                : "0.5px solid rgba(60, 60, 67, 0.09)"
+                          }}
+                        >
+                          <Text style={{ fontSize: "13px", color: "#8f959e", flexShrink: 0, maxWidth: "40%" }}>
                             {f.fieldName}
                           </Text>
-                          <Text style={{ fontWeight: 500, flex: 1, minWidth: 0, textAlign: "right", wordBreak: "break-word" }}>
+                          <Text
+                            style={{
+                              fontSize: "14px",
+                              fontWeight: 500,
+                              color: "#1f2329",
+                              flex: 1,
+                              minWidth: 0,
+                              textAlign: "right",
+                              wordBreak: "break-word"
+                            }}
+                          >
                             {rec[f.fieldCode] == null || rec[f.fieldCode] === "" ? "-" : String(rec[f.fieldCode])}
                           </Text>
                         </View>
                       ))}
                       {rec.id ? (
-                        <View className="m-row" style={{ justifyContent: "flex-end", marginTop: "4px" }}>
-                          <View className="m-btn m-btn-danger" onClick={() => void handleDelete(Number(rec.id))}>
+                        <View className="m-row" style={{ justifyContent: "flex-end", padding: "10px 0" }}>
+                          <View
+                            style={{
+                              height: "30px",
+                              padding: "0 12px",
+                              borderRadius: "8px",
+                              backgroundColor: "rgba(245, 74, 69, 0.09)",
+                              color: "#f54a45",
+                              fontSize: "12.5px",
+                              fontWeight: 600,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center"
+                            }}
+                            onClick={() => void handleDelete(Number(rec.id))}
+                          >
                             <Text>删除</Text>
                           </View>
                         </View>

@@ -102,7 +102,17 @@ export function ReMobileDailyActionsCard() {
                 >
                   {cleanUrgencyLabel(item.urgencyCode, item.urgencyLabel)}
                 </Text>
-                <Text className="md-win">{item.winProbabilityPct}%</Text>
+                <View className="ds-prob-wrap">
+                  <Text className={`ds-prob-val${Number(item.winProbabilityPct || 0) >= 70 ? " is-high" : ""}`}>
+                    {item.winProbabilityPct}%
+                  </Text>
+                  <View className="ds-prob-track">
+                    <View
+                      className={`ds-prob-fill${Number(item.winProbabilityPct || 0) >= 70 ? " is-high" : ""}`}
+                      style={{ width: `${Math.min(100, Math.max(8, Number(item.winProbabilityPct || 0)))}%` }}
+                    />
+                  </View>
+                </View>
               </View>
 
               <Text className="md-goal">{cleanActionGoal(item.actionGoal)}</Text>
