@@ -3,15 +3,16 @@ import { Input, Text, View } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi } from "@/services/api";
-import { ui } from "@/platform/bridge";
+import { nav, ui } from "@/platform/bridge";
+import { safeDecodeURIComponent } from "@/utils/mobileFormat";
 
 export default function DynamicRecordsPage() {
   const router = useRouter();
-  const modelCode = router.params.modelCode || "";
+  const modelCode = safeDecodeURIComponent(router.params.modelCode).trim();
   const [title, setTitle] = useState("动态业务台账");
   const [fields, setFields] = useState<Array<{ fieldCode: string; fieldName: string }>>([]);
   const [records, setRecords] = useState<Array<Record<string, unknown>>>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(modelCode));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
@@ -29,7 +30,7 @@ export default function DynamicRecordsPage() {
         mobileApi.dynamicPage(modelCode)
       ]);
       if (meta?.modelName) setTitle(meta.modelName);
-      if (meta?.fields) setFields(meta.fields.slice(0, 6));
+      if (Array.isArray(meta?.fields)) setFields(meta.fields);
       setRecords(page?.records || []);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "加载业务台账失败，请稍后重试");
@@ -74,10 +75,10 @@ export default function DynamicRecordsPage() {
   };
 
   return (
-    <View className="m-page">
+    <View className="m-page m-page--inner">
       <MobileHeader
         title={title}
-        subtitle={`${modelCode || "未指定模型"} · ${records.length} 条`}
+        subtitle={modelCode ? `${modelCode} · ${records.length} 条` : "参数无效"}
         showBack
         right={
           modelCode ? (
@@ -88,70 +89,85 @@ export default function DynamicRecordsPage() {
         }
       />
       <View className="m-container">
-        {creating && (
-          <View className="m-card m-col" style={{ gap: "8px" }}>
-            {fields.map((f) => (
-              <View key={f.fieldCode} className="m-col" style={{ gap: "4px" }}>
-                <Text className="m-subtitle">{f.fieldName}</Text>
-                <Input
-                  className="m-input"
-                  value={form[f.fieldCode] || ""}
-                  onInput={(e) => setForm((prev) => ({ ...prev, [f.fieldCode]: e.detail.value }))}
-                  placeholder={`请输入${f.fieldName}`}
-                />
-              </View>
-            ))}
-            <View className="m-btn m-btn-primary m-btn-block" onClick={() => void handleSave()}>
-              <Text>提交保存</Text>
-            </View>
-          </View>
-        )}
-
-        {loading && records.length === 0 ? (
-          <View className="m-card m-empty">
-            <Text>正在加载业务台账...</Text>
-          </View>
-        ) : loadError && records.length === 0 ? (
+        {!modelCode ? (
           <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
-            <Text>{loadError}</Text>
-            <View className="m-btn m-btn-soft" onClick={() => void refresh()}>
-              <Text>重新加载</Text>
+            <Text>缺少模型编码参数（modelCode），请返回上一页重新进入</Text>
+            <View className="m-btn m-btn-soft" onClick={() => nav.back()}>
+              <Text>返回上一页</Text>
             </View>
           </View>
         ) : (
           <>
-            {loadError && (
-              <View className="m-card m-row">
-                <Text className="m-subtitle" style={{ color: "#dc2626" }}>
-                  {loadError}
-                </Text>
-                <View className="m-btn m-btn-soft" onClick={() => void refresh()}>
-                  <Text>重试</Text>
+            {creating && (
+              <View className="m-card m-col" style={{ gap: "8px" }}>
+                {fields.map((f) => (
+                  <View key={f.fieldCode} className="m-col" style={{ gap: "4px" }}>
+                    <Text className="m-subtitle">{f.fieldName}</Text>
+                    <Input
+                      className="m-input"
+                      value={form[f.fieldCode] || ""}
+                      onInput={(e) => setForm((prev) => ({ ...prev, [f.fieldCode]: e.detail.value }))}
+                      placeholder={`请输入${f.fieldName}`}
+                    />
+                  </View>
+                ))}
+                <View className="m-btn m-btn-primary m-btn-block" onClick={() => void handleSave()}>
+                  <Text>提交保存</Text>
                 </View>
               </View>
             )}
-            {records.length === 0 ? (
+
+            {loading && records.length === 0 ? (
               <View className="m-card m-empty">
-                <Text>暂无业务台账记录</Text>
+                <Text>正在加载业务台账...</Text>
+              </View>
+            ) : loadError && records.length === 0 ? (
+              <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+                <Text>{loadError}</Text>
+                <View className="m-btn m-btn-soft" onClick={() => void refresh()}>
+                  <Text>重新加载</Text>
+                </View>
               </View>
             ) : (
-              records.map((rec, idx) => (
-                <View key={String(rec.id ?? idx)} className="m-card m-col" style={{ gap: "4px" }}>
-                  {fields.slice(0, 4).map((f) => (
-                    <View key={f.fieldCode} className="m-row">
-                      <Text className="m-subtitle">{f.fieldName}</Text>
-                      <Text style={{ fontWeight: 500 }}>{String(rec[f.fieldCode] ?? "-")}</Text>
+              <>
+                {loadError && (
+                  <View className="m-card m-row">
+                    <Text className="m-subtitle" style={{ color: "#dc2626", flex: 1, minWidth: 0 }}>
+                      {loadError}
+                    </Text>
+                    <View className="m-btn m-btn-soft" onClick={() => void refresh()}>
+                      <Text>重试</Text>
                     </View>
-                  ))}
-                  {rec.id ? (
-                    <View className="m-row" style={{ justifyContent: "flex-end", marginTop: "4px" }}>
-                      <View className="m-btn m-btn-danger" onClick={() => void handleDelete(Number(rec.id))}>
-                        <Text>删除</Text>
-                      </View>
+                  </View>
+                )}
+                {records.length === 0 ? (
+                  <View className="m-card m-empty">
+                    <Text>暂无业务台账记录</Text>
+                  </View>
+                ) : (
+                  records.map((rec, idx) => (
+                    <View key={String(rec.id ?? idx)} className="m-card m-col" style={{ gap: "6px" }}>
+                      {fields.map((f) => (
+                        <View key={f.fieldCode} className="m-row" style={{ alignItems: "flex-start", gap: "12px" }}>
+                          <Text className="m-subtitle" style={{ flexShrink: 0, maxWidth: "40%" }}>
+                            {f.fieldName}
+                          </Text>
+                          <Text style={{ fontWeight: 500, flex: 1, minWidth: 0, textAlign: "right", wordBreak: "break-word" }}>
+                            {rec[f.fieldCode] == null || rec[f.fieldCode] === "" ? "-" : String(rec[f.fieldCode])}
+                          </Text>
+                        </View>
+                      ))}
+                      {rec.id ? (
+                        <View className="m-row" style={{ justifyContent: "flex-end", marginTop: "4px" }}>
+                          <View className="m-btn m-btn-danger" onClick={() => void handleDelete(Number(rec.id))}>
+                            <Text>删除</Text>
+                          </View>
+                        </View>
+                      ) : null}
                     </View>
-                  ) : null}
-                </View>
-              ))
+                  ))
+                )}
+              </>
             )}
           </>
         )}

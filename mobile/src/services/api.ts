@@ -35,8 +35,10 @@ export interface MobileWorkflowTask {
 
 export interface MobileWorkflowDefinition {
   id: number;
-  name: string;
+  name?: string;
+  processName?: string;
   code?: string;
+  processCode?: string;
   category?: string;
 }
 
@@ -180,7 +182,18 @@ export const mobileApi = {
   // ERP
   inventory: () => request<MobileInventory[]>({ url: "/api/erp/inventory", silent: true }),
   inventoryRecords: () =>
-    request<Array<{ id: number; productName?: string; warehouseName?: string; recordType?: string; quantity?: number; remark?: string; createdAt?: string }>>({
+    request<
+      Array<{
+        id: number;
+        productName?: string;
+        warehouseName?: string;
+        recordType?: string;
+        changeQuantity?: number;
+        quantity?: number;
+        remark?: string;
+        createdAt?: string;
+      }>
+    >({
       url: "/api/erp/inventory/records",
       silent: true
     }),
@@ -192,11 +205,11 @@ export const mobileApi = {
     request<MobileRagAnswer>({ url: "/api/ai/knowledge/ask", method: "POST", data: { question, topK: 3 } }),
   exportTasks: () =>
     request<Array<{ id: number; taskName: string; exportFormat: string; status: string; traceCode?: string; createdAt?: string }>>({
-      url: "/api/export/tasks",
+      url: "/api/exports/tasks",
       silent: true
     }),
   submitExportTask: (payload: { taskName: string; sourceType: string; sourceCode: string; exportFormat: string; async?: boolean }) =>
-    request<{ traceCode?: string }>({ url: "/api/export/async", method: "POST", data: payload }),
+    request<{ traceCode?: string }>({ url: "/api/exports/async", method: "POST", data: payload }),
 
   // Profile
   profile: () => request<MobileUser>({ url: "/api/iam/profile", silent: true }),

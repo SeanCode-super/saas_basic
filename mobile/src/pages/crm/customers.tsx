@@ -4,20 +4,24 @@ import { useDidShow } from "@tarojs/taro";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi, type MobileCustomer } from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
+import { formatIndustry, formatOwnerName } from "@/utils/dict";
 
 export default function CrmCustomersPage() {
   const [isPool, setIsPool] = useState<number>(0);
   const [keyword, setKeyword] = useState("");
   const [list, setList] = useState<MobileCustomer[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadData = useCallback(async (pool: number, kw: string) => {
     setLoading(true);
+    setLoadError(null);
     try {
       const rows = await mobileApi.customers(pool, kw.trim() || undefined);
       setList(rows || []);
-    } catch {
+    } catch (err) {
       setList([]);
+      setLoadError(err instanceof Error ? err.message : "加载客户列表失败，请稍后重试");
     } finally {
       setLoading(false);
     }
@@ -77,19 +81,28 @@ export default function CrmCustomersPage() {
 
         {loading ? (
           <View className="m-empty"><Text>正在加载客户列表...</Text></View>
+        ) : loadError ? (
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+            <Text>{loadError}</Text>
+            <View className="m-btn m-btn-soft" onClick={() => void loadData(isPool, keyword)}>
+              <Text>重新加载</Text>
+            </View>
+          </View>
         ) : list.length === 0 ? (
           <View className="m-card m-empty"><Text>暂无匹配客户档案</Text></View>
         ) : (
           list.map((c) => (
             <View key={c.id} className="m-card m-col" style={{ gap: "8px" }}>
-              <View className="m-row">
-                <Text style={{ fontWeight: 600, fontSize: "15px" }}>{c.name}</Text>
+              <View className="m-row" style={{ alignItems: "flex-start" }}>
+                <Text style={{ fontWeight: 600, fontSize: "15px", flex: 1, minWidth: 0, wordBreak: "break-word" }}>
+                  {c.name}
+                </Text>
                 <Text className={`m-tag ${c.level === "A" ? "m-tag-danger" : "m-tag-brand"}`}>
                   {c.level || "B"}级
                 </Text>
               </View>
-              <Text className="m-subtitle">
-                {c.industry || "通用行业"} · {c.mobile || "未留电话"} · {c.ownerUserName || "公海池"}
+              <Text className="m-subtitle" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>
+                {c.industry ? formatIndustry(c.industry) : "通用行业"} · {c.mobile || "未留电话"} · {formatOwnerName(c.ownerUserName, isPool === 1)}
               </Text>
               <View className="m-row" style={{ marginTop: "4px" }}>
                 {c.mobile && (

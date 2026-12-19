@@ -80,10 +80,12 @@ export default function ContactPage() {
                 const phone = u.mobile || u.phone || "";
                 return (
                   <View key={u.id} className="m-card m-row">
-                    <View className="m-col" style={{ gap: "2px" }}>
-                      <Text style={{ fontWeight: 600, fontSize: "15px" }}>{u.nickname || u.username}</Text>
+                    <View className="m-col" style={{ gap: "2px", flex: 1, minWidth: 0 }}>
+                      <Text style={{ fontWeight: 600, fontSize: "15px", wordBreak: "break-word" }}>
+                        {u.nickname || u.username}
+                      </Text>
                       <Text className="m-subtitle">
-                        {u.deptName || "企业成员"} {u.positionName ? `· ${u.positionName}` : ""}
+                        {[u.deptName, u.positionName].filter(Boolean).join(" · ") || "企业成员"}
                       </Text>
                       {phone && <Text className="m-subtitle">{phone}</Text>}
                     </View>

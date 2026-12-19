@@ -21,12 +21,12 @@ export function MobileHeader({
             <Text>返回</Text>
           </View>
         )}
-        <View className="m-col" style={{ gap: "2px" }}>
+        <View className="m-header-title-wrap">
           <Text className="m-title">{title}</Text>
           {subtitle && <Text className="m-subtitle">{subtitle}</Text>}
         </View>
       </View>
-      {right ? <View>{right}</View> : null}
+      {right ? <View style={{ flexShrink: 0 }}>{right}</View> : null}
     </View>
   );
 }

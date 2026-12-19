@@ -12,17 +12,17 @@ export function AppSkeleton({ type = "list", count = 3 }: AppSkeletonProps) {
       {type === "stats" ? (
         <View className="skeleton-stats-grid">
           {[1, 2, 3, 4].map((i) => (
-            <View key={i} className="skeleton-box skeleton-stat-cell shimmer" />
+            <View key={i} className="skeleton-stat-cell shimmer" />
           ))}
         </View>
       ) : type === "banner" ? (
-        <View className="skeleton-box skeleton-banner shimmer" />
+        <View className="skeleton-banner shimmer" />
       ) : (
         <View className="skeleton-list">
           {Array.from({ length: count }, (_, i) => i + 1).map((i) => (
             <View key={i} className="skeleton-card shimmer">
               <View className="skeleton-row top-row">
-                <View className="skeleton-circle" />
+                <View className="skeleton-circle" style={{ flexShrink: 0 }} />
                 <View className="skeleton-lines">
                   <View className="skeleton-line w-40" />
                   <View className="skeleton-line w-70" />

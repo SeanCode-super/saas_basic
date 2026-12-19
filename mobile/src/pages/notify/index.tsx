@@ -4,6 +4,7 @@ import Taro, { useDidShow } from "@tarojs/taro";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi, type MobileNotification } from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
+import { formatMobileTime } from "@/utils/mobileFormat";
 
 type CatKey = "ALL" | "WORKFLOW" | "AUDIT" | "SYSTEM";
 
@@ -71,7 +72,7 @@ export default function NotifyPage() {
   };
 
   return (
-    <View className="m-page">
+    <View className="m-page m-page--inner">
       <MobileHeader
         title="消息与业务提醒"
         subtitle={unreadCount > 0 ? `${unreadCount} 条未读` : "已全部阅读"}
@@ -139,14 +140,14 @@ export default function NotifyPage() {
                     style={{ gap: "6px" }}
                     onClick={() => void handleItemClick(n, read)}
                   >
-                    <View className="m-row">
-                      <Text style={{ fontWeight: 600 }}>{n.title}</Text>
+                    <View className="m-row" style={{ alignItems: "flex-start" }}>
+                      <Text style={{ fontWeight: 600, flex: 1, minWidth: 0, wordBreak: "break-word" }}>{n.title}</Text>
                       <Text className={`m-tag ${read ? "m-tag-neutral" : "m-tag-brand"}`}>
                         {read ? "已读" : "未读"}
                       </Text>
                     </View>
-                    {n.content && <Text className="m-subtitle">{n.content}</Text>}
-                    <Text className="m-subtitle">{(n.createdAt || "").slice(0, 16)}</Text>
+                    {n.content && <Text className="m-subtitle" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{n.content}</Text>}
+                    <Text className="m-subtitle">{formatMobileTime(n.createdAt)}</Text>
                   </View>
                 );
               })

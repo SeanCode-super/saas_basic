@@ -4,6 +4,7 @@ import { useDidShow } from "@tarojs/taro";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi, type MobileWorkflowTask } from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
+import { formatMobileTime, localizeWorkflowStatus, workflowStatusTagClass } from "@/utils/mobileFormat";
 
 type WfTab = "pending" | "completed" | "mine";
 
@@ -11,9 +12,11 @@ export default function WorkflowListPage() {
   const [tab, setTab] = useState<WfTab>("pending");
   const [items, setItems] = useState<MobileWorkflowTask[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadList = useCallback(async (target: WfTab) => {
     setLoading(true);
+    setLoadError(null);
     try {
       const data =
         target === "pending"
@@ -22,8 +25,9 @@ export default function WorkflowListPage() {
             ? await mobileApi.completedTasks()
             : await mobileApi.myInstances();
       setItems(data || []);
-    } catch {
+    } catch (err) {
       setItems([]);
+      setLoadError(err instanceof Error ? err.message : "加载审批单据失败，请稍后重试");
     } finally {
       setLoading(false);
     }
@@ -39,9 +43,10 @@ export default function WorkflowListPage() {
   };
 
   const handleAction = async (task: MobileWorkflowTask, action: "AGREE" | "REJECT") => {
+    const label = task.instanceTitle || task.title || task.processTitle || `#${task.id}`;
     const ok = await ui.confirm(
       action === "AGREE" ? "确认同意审批" : "确认驳回审批",
-      `是否${action === "AGREE" ? "同意" : "驳回"}「${task.title || task.processTitle || task.id}」？`
+      `是否${action === "AGREE" ? "同意" : "驳回"}「${label}」？`
     );
     if (!ok) return;
     try {
@@ -83,22 +88,32 @@ export default function WorkflowListPage() {
 
         {loading ? (
           <View className="m-empty"><Text>正在加载审批单据...</Text></View>
+        ) : loadError ? (
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+            <Text>{loadError}</Text>
+            <View className="m-btn m-btn-soft" onClick={() => void loadList(tab)}>
+              <Text>重新加载</Text>
+            </View>
+          </View>
         ) : items.length === 0 ? (
           <View className="m-card m-empty"><Text>暂无相关流程单据</Text></View>
         ) : (
           items.map((item) => (
             <View key={item.id} className="m-card m-col" style={{ gap: "8px" }}>
-              <View className="m-row">
-                <Text style={{ fontWeight: 600, fontSize: "15px" }}>
-                  {item.title || item.processTitle || `审批任务 #${item.id}`}
+              <View className="m-row" style={{ alignItems: "flex-start" }}>
+                <Text style={{ fontWeight: 600, fontSize: "15px", flex: 1, minWidth: 0, wordBreak: "break-word" }}>
+                  {item.instanceTitle || item.title || item.processTitle || `审批任务 #${item.id}`}
                 </Text>
-                <Text className={`m-tag ${tab === "pending" ? "m-tag-warn" : "m-tag-success"}`}>
-                  {item.status || (tab === "pending" ? "待处理" : "已处理")}
+                <Text className={`m-tag ${workflowStatusTagClass(item.status, tab === "pending")}`}>
+                  {localizeWorkflowStatus(item.status, tab === "pending" ? "待处理" : "已处理")}
                 </Text>
               </View>
-              <Text className="m-subtitle">
-                节点：{item.nodeName || "审批中"} · 发起人：{item.applicantName || "-"}
+              <Text className="m-subtitle" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>
+                节点：{item.nodeName || "审批中"} · 发起人：{item.initiatorName || item.applicantName || "-"}
               </Text>
+              {item.createdAt ? (
+                <Text className="m-subtitle">{formatMobileTime(item.createdAt)}</Text>
+              ) : null}
               {tab === "pending" && (
                 <View className="m-row" style={{ marginTop: "4px" }}>
                   <View className="m-btn m-btn-danger" style={{ flex: 1 }} onClick={() => void handleAction(item, "REJECT")}>
