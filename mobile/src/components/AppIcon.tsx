@@ -69,7 +69,12 @@ const WEAPP_GLYPH_MAP: Record<string, string> = {
   "arrow-right": "›",
   "chevron-left": "‹",
   "arrow-left": "‹",
-  back: "‹"
+  back: "‹",
+  more: "⋯",
+  sparkles: "✦",
+  calendar: "日",
+  edit: "记",
+  "user-plus": "录"
 };
 
 export interface AppIconProps {
@@ -327,6 +332,33 @@ export function AppIcon({
         ) : name === "chevron-left" || name === "arrow-left" || name === "back" ? (
           <g>
             <path d="m15 18-6-6 6-6" />
+          </g>
+        ) : name === "more" ? (
+          <g>
+            <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
+            <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+            <circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" />
+          </g>
+        ) : name === "sparkles" ? (
+          <g>
+            <path d="m12 3-1.8 4.6L5.5 9.4l4.7 1.8L12 16l1.8-4.8 4.7-1.8-4.7-1.8L12 3Z" />
+            <path d="M18.5 15.5 17.6 18l-2.5.9 2.5.9.9 2.5.9-2.5 2.5-.9-2.5-.9-.9-2.5Z" />
+          </g>
+        ) : name === "calendar" ? (
+          <g>
+            <rect width="18" height="18" x="3" y="4" rx="2.5" />
+            <path d="M16 2v4M8 2v4M3 10h18" />
+          </g>
+        ) : name === "edit" ? (
+          <g>
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+          </g>
+        ) : name === "user-plus" ? (
+          <g>
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M19 8v6M16 11h6" />
           </g>
         ) : (
           <g>

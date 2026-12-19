@@ -1,0 +1,631 @@
+/* =============================================================================
+   天枢移动轻商务极简设计系统 (Light Executive Minimalism — Feishu / iOS 原生风)
+   ============================================================================= */
+
+:root,
+page {
+  --ds-bg: #f4f6f9;
+  --ds-surface: #ffffff;
+  --ds-surface-muted: #f7f9fc;
+  --ds-divider: #eef1f6;
+  --ds-border-subtle: rgba(15, 23, 42, 0.06);
+  --ds-shadow-card: 0 2px 10px rgba(15, 23, 42, 0.032), 0 1px 2px rgba(15, 23, 42, 0.02);
+  --ds-shadow-float: 0 10px 30px rgba(15, 23, 42, 0.12);
+  --ds-text: #0f172a;
+  --ds-text-2: #475569;
+  --ds-text-3: #94a3b8;
+  --ds-brand: #2563eb;
+  --ds-brand-hover: #1d4ed8;
+  --ds-brand-soft: #eff6ff;
+  --ds-success: #059669;
+  --ds-success-soft: #ecfdf5;
+  --ds-warn: #d97706;
+  --ds-warn-soft: #fffbeb;
+  --ds-danger: #dc2626;
+  --ds-danger-soft: #fef2f2;
+  --ds-radius-lg: 16px;
+  --ds-radius-md: 12px;
+  --ds-radius-sm: 8px;
+}
+
+/* ---------------------------------------------------------------------------
+   无框纯白卡片与分组标题
+   --------------------------------------------------------------------------- */
+.ds-card {
+  background: var(--ds-surface);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-shadow-card);
+  border: none;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  box-sizing: border-box;
+}
+
+.ds-card-flush {
+  padding: 0;
+  overflow: hidden;
+}
+
+.ds-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ds-section-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ds-section-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ds-text);
+  letter-spacing: -0.01em;
+}
+
+.ds-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ds-link-btn,
+taro-button-core.ds-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ds-brand);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ds-ghost-pill,
+taro-button-core.ds-ghost-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ds-soft-pill,
+taro-button-core.ds-soft-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: var(--ds-brand-soft);
+  color: var(--ds-brand);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ds-icon-more,
+taro-button-core.ds-icon-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #475569;
+  flex-shrink: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   单行图标快捷宫格 (取代 8 个灰框文字按钮海)
+   --------------------------------------------------------------------------- */
+.ds-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  background: var(--ds-surface);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-shadow-card);
+  padding: 12px 8px 10px;
+  margin-bottom: 12px;
+}
+
+.ds-quick-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 2px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+
+  &:active {
+    transform: scale(0.95);
+    opacity: 0.85;
+  }
+}
+
+.ds-quick-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+
+  &.tone-blue {
+    background: #eff6ff;
+    color: #2563eb;
+  }
+  &.tone-indigo {
+    background: #eef2ff;
+    color: #4f46e5;
+  }
+  &.tone-emerald {
+    background: #ecfdf5;
+    color: #059669;
+  }
+  &.tone-amber {
+    background: #fffbeb;
+    color: #d97706;
+  }
+  &.tone-slate {
+    background: #f1f5f9;
+    color: #475569;
+  }
+}
+
+.ds-quick-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #334155;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+/* ---------------------------------------------------------------------------
+   极简下划线 Tab 栏 (克制、不与主按钮争色)
+   --------------------------------------------------------------------------- */
+.ds-underline-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-bottom: 1px solid #e6ebf2;
+  margin-bottom: 12px;
+  padding: 0 2px;
+}
+
+.ds-underline-tab,
+taro-button-core.ds-underline-tab {
+  position: relative;
+  flex: 1 0 auto;
+  height: 38px;
+  padding: 0 10px;
+  background: transparent !important;
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  border-radius: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  &.is-active {
+    color: #0f172a;
+    font-weight: 700;
+
+    &::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: 0;
+      transform: translateX(-50%);
+      width: 22px;
+      height: 2.5px;
+      border-radius: 9999px;
+      background: var(--ds-brand);
+    }
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   原生 Inset Grouped 分组表单 (iOS / 飞书移动端标准)
+   --------------------------------------------------------------------------- */
+.ds-form-section {
+  margin-bottom: 14px;
+}
+
+.ds-form-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 4px 7px;
+}
+
+.ds-form-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.ds-form-section-hint {
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+.ds-form-group {
+  background: var(--ds-surface);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-shadow-card);
+  overflow: hidden;
+}
+
+.ds-form-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 16px;
+  box-sizing: border-box;
+
+  &::after {
+    content: "";
+    position: absolute;
+    left: 16px;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: var(--ds-divider);
+    transform: scaleY(0.5);
+  }
+
+  &:last-child::after {
+    display: none;
+  }
+}
+
+.ds-form-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 12px 16px;
+}
+
+.ds-form-label {
+  font-size: 14px;
+  font-weight: 500;
+  color: #1e293b;
+  flex-shrink: 0;
+  min-width: 78px;
+  white-space: nowrap;
+}
+
+.ds-form-req {
+  color: var(--ds-danger);
+  margin-left: 2px;
+}
+
+.ds-form-control {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.ds-form-input,
+taro-input-core.ds-form-input {
+  width: 100%;
+  height: 32px;
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  font-size: 14px;
+  color: var(--ds-text);
+  text-align: right;
+  box-shadow: none !important;
+}
+
+taro-input-core.ds-form-input .weui-input {
+  text-align: right;
+  font-size: 14px;
+  color: var(--ds-text);
+}
+
+.ds-form-unit {
+  font-size: 13px;
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.ds-form-picker-val {
+  font-size: 14px;
+  color: var(--ds-text);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-form-picker-placeholder {
+  color: #94a3b8;
+  font-weight: 400;
+}
+
+.ds-form-arrow {
+  font-size: 16px;
+  color: #cbd5e1;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.ds-form-row taro-switch-core {
+  transform: scale(0.82);
+  transform-origin: right center;
+}
+
+/* ---------------------------------------------------------------------------
+   轻盈 AI 识别触发条 (不喧宾夺主)
+   --------------------------------------------------------------------------- */
+.ds-ai-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #f0f6ff 0%, #eef2ff 100%);
+  cursor: pointer;
+}
+
+.ds-ai-strip-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ds-ai-strip-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: #ffffff;
+  color: var(--ds-brand);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 1px 4px rgba(37, 99, 235, 0.12);
+}
+
+.ds-ai-strip-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #1e40af;
+}
+
+.ds-ai-strip-sub {
+  display: block;
+  font-size: 11.5px;
+  color: #64748b;
+  margin-top: 1px;
+}
+
+.ds-ai-drawer {
+  background: var(--ds-surface);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  box-shadow: var(--ds-shadow-card);
+}
+
+.ds-ai-textarea,
+taro-textarea-core.ds-ai-textarea {
+  width: 100%;
+  height: 82px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ds-text);
+  box-sizing: border-box;
+}
+
+/* ---------------------------------------------------------------------------
+   独立表单抽屉 Sheet (MobileSheet)
+   --------------------------------------------------------------------------- */
+.ds-sheet-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1150;
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(2px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.ds-sheet-panel {
+  width: 100%;
+  height: 92vh;
+  max-height: 92vh;
+  background: var(--ds-bg);
+  border-radius: 20px 20px 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--ds-shadow-float);
+}
+
+.ds-sheet-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  padding: 0 16px;
+  background: var(--ds-surface);
+  border-bottom: 1px solid var(--ds-divider);
+  flex-shrink: 0;
+}
+
+.ds-sheet-title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ds-text);
+  white-space: nowrap;
+}
+
+.ds-sheet-cancel,
+taro-button-core.ds-sheet-cancel {
+  font-size: 14px;
+  font-weight: 500;
+  color: #64748b;
+  background: transparent;
+  padding: 4px 2px;
+  z-index: 1;
+}
+
+.ds-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 14px 24px;
+  box-sizing: border-box;
+}
+
+.ds-sheet-footer {
+  background: var(--ds-surface);
+  border-top: 1px solid var(--ds-divider);
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+  flex-shrink: 0;
+}
+
+.ds-btn-primary-block,
+taro-button-core.ds-btn-primary-block {
+  width: 100%;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--ds-brand);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24);
+}
+
+/* ---------------------------------------------------------------------------
+   原生底部操作菜单 ActionSheet (MobileActionSheet)
+   --------------------------------------------------------------------------- */
+.ds-as-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 42, 0.42);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0 12px calc(12px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.ds-as-group {
+  background: rgba(255, 255, 255, 0.98);
+  border-radius: 16px;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+
+.ds-as-title {
+  padding: 12px 16px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: #94a3b8;
+  border-bottom: 1px solid var(--ds-divider);
+}
+
+.ds-as-item,
+taro-button-core.ds-as-item {
+  width: 100%;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: transparent;
+  color: var(--ds-text);
+  font-size: 15px;
+  font-weight: 500;
+  border-bottom: 1px solid var(--ds-divider);
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &.is-danger {
+    color: var(--ds-danger);
+  }
+}
+
+.ds-as-cancel,
+taro-button-core.ds-as-cancel {
+  width: 100%;
+  height: 50px;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
