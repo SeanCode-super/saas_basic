@@ -8,8 +8,6 @@ import {
   Input,
   Label,
   Picker,
-  Radio,
-  RadioGroup,
   Text,
   Textarea,
   View
@@ -96,6 +94,18 @@ const LEAVE_STATUS_MAP: Record<string, string> = {
 
 function visitStatusLabel(status?: string) {
   return (status && VISIT_STATUS_MAP[status]) || status || "已安排";
+}
+
+function formatOpportunityLabel(o?: any): string {
+  if (!o) return "";
+  const rawTitle = String(o.title || "")
+    .replace(/^REOPP-[A-Z0-9-]+\s*[·\-]\s*/i, "")
+    .trim();
+  const customer = String(o.primaryCustomerName || "").trim();
+  if (customer && rawTitle && !rawTitle.includes(customer)) {
+    return `${customer} · ${rawTitle}`;
+  }
+  return rawTitle || customer || String(o.opportunityCode || "");
 }
 
 function readInitialParams(): Record<string, string | undefined> {
@@ -225,14 +235,14 @@ export default function RealEstateWorkbenchPage() {
   );
   const recapFields = useMemo(() => readRecapFields(draft?.extractedJson), [draft]);
   const opportunityLabels = useMemo(
-    () => opportunities.map((o) => `${o.opportunityCode} · ${o.title}`),
+    () => opportunities.map((o) => formatOpportunityLabel(o)),
     [opportunities]
   );
   const projectLabels = useMemo(() => projects.map((p) => p.projectName), [projects]);
   const teamUserLabels = useMemo(() => teamUsers.map((u) => u.nickname || u.username), [teamUsers]);
   const selectedOpportunityLabel = useMemo(() => {
     const o = opportunities.find((x) => x.id === selectedOppId);
-    return o ? `${o.opportunityCode} · ${o.title}` : "";
+    return formatOpportunityLabel(o);
   }, [opportunities, selectedOppId]);
   const selectedProjectLabel = useMemo(() => {
     const p = projects.find((x) => x.projectCode === selectedProjectCode);
@@ -1299,8 +1309,14 @@ export default function RealEstateWorkbenchPage() {
               value={Math.max(0, opportunities.findIndex((o) => o.id === selectedOppId))}
               onChange={onSelectOppPicker}
             >
-              <View className="re-picker-box">
-                <Text>当前客户：{selectedOpportunityLabel || "点击选择客户"}</Text>
+              <View className="re-picker-box re-picker-kv">
+                <Text className="re-picker-kv-label">当前客户</Text>
+                <View className="re-picker-kv-right">
+                  <Text className={`re-picker-kv-val${selectedOpportunityLabel ? "" : " is-placeholder"}`}>
+                    {selectedOpportunityLabel || "请选择客户"}
+                  </Text>
+                  <Text className="re-sheet-chevron">›</Text>
+                </View>
               </View>
             </Picker>
             {hasReAction("ai") && (
@@ -1361,12 +1377,28 @@ export default function RealEstateWorkbenchPage() {
                       onInput={(e) => setRecapNextAction(e.detail.value)}
                     />
                     <Picker mode="date" value={recapDay} onChange={(e) => setRecapDay(e.detail.value)}>
-                      <View className="re-picker-box">{recapDay || "下次联系日期（选填）"}</View>
+                      <View className="re-picker-box re-picker-kv">
+                        <Text className="re-picker-kv-label">下次联系日期</Text>
+                        <View className="re-picker-kv-right">
+                          <Text className={`re-picker-kv-val${recapDay ? "" : " is-placeholder"}`}>
+                            {recapDay || "选填"}
+                          </Text>
+                          <Text className="re-sheet-chevron">›</Text>
+                        </View>
+                      </View>
                     </Picker>
                     {recapDay && (
                       <>
                         <Picker mode="time" value={recapTime} onChange={(e) => setRecapTime(e.detail.value)}>
-                          <View className="re-picker-box">{recapTime || "选择联系时间"}</View>
+                          <View className="re-picker-box re-picker-kv">
+                            <Text className="re-picker-kv-label">联系时间</Text>
+                            <View className="re-picker-kv-right">
+                              <Text className={`re-picker-kv-val${recapTime ? "" : " is-placeholder"}`}>
+                                {recapTime || "请选择"}
+                              </Text>
+                              <Text className="re-sheet-chevron">›</Text>
+                            </View>
+                          </View>
                         </Picker>
                         <Button
                           className="re-btn re-btn-secondary"
@@ -1435,8 +1467,14 @@ export default function RealEstateWorkbenchPage() {
                 value={Math.max(0, teamUsers.findIndex((u) => u.id === delegateUserId))}
                 onChange={onSelectDelegatePicker}
               >
-                <View className="re-picker-box">
-                  <Text>接手同事：{selectedDelegateLabel || "点击选择代班同事"}</Text>
+                <View className="re-picker-box re-picker-kv">
+                  <Text className="re-picker-kv-label">接手同事</Text>
+                  <View className="re-picker-kv-right">
+                    <Text className={`re-picker-kv-val${selectedDelegateLabel ? "" : " is-placeholder"}`}>
+                      {selectedDelegateLabel || "请选择代班同事"}
+                    </Text>
+                    <Text className="re-sheet-chevron">›</Text>
+                  </View>
                 </View>
               </Picker>
             ) : (
@@ -1447,36 +1485,54 @@ export default function RealEstateWorkbenchPage() {
                 </Button>
               </View>
             )}
-            <View className="re-row-actions">
+            <View className="re-leave-pair">
               <Picker
                 mode="date"
                 value={leaveRange.from}
                 onChange={(e) => setLeaveRange((r) => ({ ...r, from: e.detail.value }))}
               >
-                <View className="re-picker-box">开始 {leaveRange.from}</View>
+                <View className="re-picker-box re-picker-kv">
+                  <Text className="re-picker-kv-label">开始</Text>
+                  <View className="re-picker-kv-right">
+                    <Text className="re-picker-kv-val">{leaveRange.from}</Text>
+                    <Text className="re-sheet-chevron">›</Text>
+                  </View>
+                </View>
               </Picker>
               <Picker
                 mode="time"
                 value={leaveRange.start}
                 onChange={(e) => setLeaveRange((r) => ({ ...r, start: e.detail.value }))}
               >
-                <View className="re-picker-box">{leaveRange.start}</View>
+                <View className="re-picker-box re-picker-kv">
+                  <Text className="re-picker-kv-val">{leaveRange.start}</Text>
+                  <Text className="re-sheet-chevron">›</Text>
+                </View>
               </Picker>
             </View>
-            <View className="re-row-actions">
+            <View className="re-leave-pair">
               <Picker
                 mode="date"
                 value={leaveRange.to}
                 onChange={(e) => setLeaveRange((r) => ({ ...r, to: e.detail.value }))}
               >
-                <View className="re-picker-box">结束 {leaveRange.to}</View>
+                <View className="re-picker-box re-picker-kv">
+                  <Text className="re-picker-kv-label">结束</Text>
+                  <View className="re-picker-kv-right">
+                    <Text className="re-picker-kv-val">{leaveRange.to}</Text>
+                    <Text className="re-sheet-chevron">›</Text>
+                  </View>
+                </View>
               </Picker>
               <Picker
                 mode="time"
                 value={leaveRange.end}
                 onChange={(e) => setLeaveRange((r) => ({ ...r, end: e.detail.value }))}
               >
-                <View className="re-picker-box">{leaveRange.end}</View>
+                <View className="re-picker-box re-picker-kv">
+                  <Text className="re-picker-kv-val">{leaveRange.end}</Text>
+                  <Text className="re-sheet-chevron">›</Text>
+                </View>
               </Picker>
             </View>
             <Input
@@ -1516,266 +1572,411 @@ export default function RealEstateWorkbenchPage() {
         ? (() => {
             const sheetNode = (
               <View className="re-sheet-mask" onClick={() => setActiveSheet("")}>
-                <View className="re-sheet re-sheet-body re-wb-page" onClick={(e) => e.stopPropagation()}>
-            {activeSheet === "visit" && (
-              <>
-                <Text className="re-card-title">约带看</Text>
-                <Picker
-                  mode="selector"
-                  range={opportunityLabels}
-                  value={Math.max(0, opportunities.findIndex((o) => o.id === selectedOppId))}
-                  onChange={onSelectOppPicker}
-                >
-                  <View className="re-picker-box">
-                    <Text>客户：{selectedOpportunityLabel || "点击选择客户"}</Text>
-                  </View>
-                </Picker>
-                <Picker
-                  mode="selector"
-                  range={projectLabels}
-                  value={Math.max(0, projects.findIndex((p) => p.projectCode === selectedProjectCode))}
-                  onChange={onSelectProjectPicker}
-                >
-                  <View className="re-picker-box">
-                    <Text>楼盘：{selectedProjectLabel || "可选：选择在售楼盘"}</Text>
-                  </View>
-                </Picker>
-                <View className="re-row-actions">
-                  <Picker
-                    mode="date"
-                    value={visitForm.date}
-                    onChange={(e) => setVisitForm((f) => ({ ...f, date: e.detail.value }))}
-                  >
-                    <View className="re-picker-box">日期 {visitForm.date || "请选择"} ⌄</View>
-                  </Picker>
-                  <Picker
-                    mode="time"
-                    value={visitForm.time || "10:00"}
-                    onChange={(e) => setVisitForm((f) => ({ ...f, time: e.detail.value }))}
-                  >
-                    <View className="re-picker-box">时间 {visitForm.time || "10:00"} ⌄</View>
-                  </Picker>
-                </View>
-                <View className="re-row-actions">
-                  <Button className="re-btn re-btn-secondary" onClick={() => setActiveSheet("")}>
-                    取消
-                  </Button>
-                  <Button className="re-btn re-btn-primary" onClick={() => void submitVisit()}>
-                    保存带看
-                  </Button>
-                </View>
-              </>
-            )}
+                <View className="re-sheet re-sheet-body" onClick={(e) => e.stopPropagation()}>
+                  <View className="re-sheet-grabber" />
 
-            {activeSheet === "reschedule" && (
-              <>
-                <Text className="re-card-title">修改带看时间</Text>
-                <Text className="re-meta">
-                  {rescheduleForm.opportunityTitle} · 原定 {rescheduleForm.originalTime}
-                </Text>
-                <View className="re-row-actions">
-                  <Picker
-                    mode="date"
-                    value={rescheduleForm.newDate}
-                    onChange={(e) => setRescheduleForm((f) => ({ ...f, newDate: e.detail.value }))}
-                  >
-                    <View className="re-picker-box">新日期 {rescheduleForm.newDate || "请选择"} ⌄</View>
-                  </Picker>
-                  <Picker
-                    mode="time"
-                    value={rescheduleForm.newTime || "14:00"}
-                    onChange={(e) => setRescheduleForm((f) => ({ ...f, newTime: e.detail.value }))}
-                  >
-                    <View className="re-picker-box">新时间 {rescheduleForm.newTime || "14:00"} ⌄</View>
-                  </Picker>
-                </View>
-                <Input
-                  value={rescheduleForm.reason}
-                  className="re-input"
-                  placeholder="改期原因（必填）"
-                  onInput={(e) => setRescheduleForm((f) => ({ ...f, reason: e.detail.value }))}
-                />
-                <View className="re-row-actions">
-                  <Button className="re-btn re-btn-secondary" onClick={() => setActiveSheet("")}>
-                    取消
-                  </Button>
-                  <Button className="re-btn re-btn-primary" onClick={() => void submitReschedule()}>
-                    确认改时间
-                  </Button>
-                </View>
-              </>
-            )}
-
-            {activeSheet === "complete" && (
-              <>
-                <Text className="re-card-title">登记带看结果</Text>
-                <Text className="re-meta">{completeForm.opportunityTitle}</Text>
-                <View className="re-row-actions" style={{ marginBottom: "10px" }}>
-                  {(
-                    [
-                      ["COMPLETED", "实际到场"],
-                      ["NO_SHOW", "未到"],
-                      ["CANCELLED", "双方同意取消"],
-                      ["CLIENT_CANCELLED", "客户单方取消"]
-                    ] as const
-                  ).map(([val, lbl]) => (
-                    <Button
-                      key={val}
-                      className={`re-pill-btn ${completeForm.outcome === val ? "active" : ""}`}
-                      onClick={() => setCompleteForm((f) => ({ ...f, outcome: val }))}
-                    >
-                      {lbl}
-                    </Button>
-                  ))}
-                </View>
-                <Input
-                  value={completeForm.feedbackText}
-                  className="re-input"
-                  placeholder="客户与成员意见（或取消原因）"
-                  onInput={(e) => setCompleteForm((f) => ({ ...f, feedbackText: e.detail.value }))}
-                />
-                <Input
-                  value={completeForm.nextPromise}
-                  className="re-input"
-                  placeholder="下一步跟进安排"
-                  onInput={(e) => setCompleteForm((f) => ({ ...f, nextPromise: e.detail.value }))}
-                />
-                <View className="re-row-actions">
-                  <Button className="re-btn re-btn-secondary" onClick={() => setActiveSheet("")}>
-                    取消
-                  </Button>
-                  <Button className="re-btn re-btn-primary" onClick={() => void submitCompleteVisit()}>
-                    保存结果
-                  </Button>
-                </View>
-              </>
-            )}
-
-            {activeSheet === "followup" && (
-              <>
-                <Text className="re-card-title">记跟进</Text>
-                <Picker
-                  mode="selector"
-                  range={opportunityLabels}
-                  value={Math.max(0, opportunities.findIndex((o) => o.id === selectedOppId))}
-                  onChange={onSelectOppPicker}
-                >
-                  <View className="re-picker-box">
-                    <Text>客户：{selectedOpportunityLabel || "点击选择客户"}</Text>
-                  </View>
-                </Picker>
-                <Textarea
-                  value={followUpForm.quoteOrSummary}
-                  className="re-textarea"
-                  placeholder="记录本次沟通实际结果"
-                  onInput={(e) => setFollowUpForm((f) => ({ ...f, quoteOrSummary: e.detail.value }))}
-                />
-                <Input
-                  value={followUpForm.nextAction}
-                  className="re-input"
-                  placeholder="下次联系事项（选填）"
-                  onInput={(e) => setFollowUpForm((f) => ({ ...f, nextAction: e.detail.value }))}
-                />
-                <View className="re-row-actions">
-                  <Button className="re-btn re-btn-secondary" onClick={() => setActiveSheet("")}>
-                    取消
-                  </Button>
-                  <Button className="re-btn re-btn-primary" onClick={() => void submitFollowUp()}>
-                    保存跟进
-                  </Button>
-                </View>
-              </>
-            )}
-
-            {activeSheet === "plan" && (
-              <>
-                <Text className="re-card-title">加个人计划</Text>
-                <Input
-                  value={planForm.title}
-                  className="re-input"
-                  placeholder="计划内容（如：下午回访陈女士）"
-                  onInput={(e) => setPlanForm((f) => ({ ...f, title: e.detail.value }))}
-                />
-                <Picker
-                  mode="date"
-                  value={planForm.planDate}
-                  onChange={(e) => setPlanForm((f) => ({ ...f, planDate: e.detail.value }))}
-                >
-                  <View className="re-picker-box">计划日期　{planForm.planDate}　⌄</View>
-                </Picker>
-                <RadioGroup
-                  className="plan-time-modes"
-                  onChange={(e) => {
-                    setPlanForm((f) => ({ ...f, timed: e.detail.value === "timed" }));
-                    setPlanTimingIssue("");
-                  }}
-                >
-                  <Label>
-                    <Radio value="date" checked={!planForm.timed} />
-                    不指定时间
-                  </Label>
-                  <Label>
-                    <Radio value="timed" checked={planForm.timed} />
-                    指定时间
-                  </Label>
-                </RadioGroup>
-                {planForm.timed && (
-                  <>
-                    <Picker
-                      mode="time"
-                      value={planForm.startTime || "09:00"}
-                      onChange={(e) => {
-                        setPlanForm((f) => ({ ...f, startTime: e.detail.value }));
-                        setPlanTimingIssue("");
-                      }}
-                    >
-                      <View className="re-picker-box plan-start">
-                        开始时间（必填）　{planForm.startTime || "请选择"}　⌄
-                      </View>
-                    </Picker>
-                    <View className="plan-end-row">
-                      <Picker
-                        mode="time"
-                        value={planForm.endTime || planForm.startTime || "09:00"}
-                        onChange={(e) => {
-                          setPlanForm((f) => ({ ...f, endTime: e.detail.value }));
-                          setPlanTimingIssue("");
-                        }}
-                      >
-                        <View className="re-picker-box plan-end">
-                          结束时间　{planForm.endTime || "选填"}　⌄
-                        </View>
-                      </Picker>
-                      {planForm.endTime && (
-                        <Button
-                          className="clear-plan-end"
-                          onClick={() => {
-                            setPlanForm((f) => ({ ...f, endTime: "" }));
-                            setPlanTimingIssue("");
-                          }}
-                        >
-                          清除
+                  {activeSheet === "visit" && (
+                    <>
+                      <View className="re-sheet-head">
+                        <Text className="re-sheet-title">约带看</Text>
+                        <Button className="re-sheet-close" onClick={() => setActiveSheet("")}>
+                          ×
                         </Button>
+                      </View>
+                      <View className="re-sheet-group">
+                        <Picker
+                          mode="selector"
+                          range={opportunityLabels}
+                          value={Math.max(0, opportunities.findIndex((o) => o.id === selectedOppId))}
+                          onChange={onSelectOppPicker}
+                        >
+                          <View className="re-sheet-row">
+                            <Text className="re-sheet-label">
+                              意向客户<Text className="re-sheet-req">*</Text>
+                            </Text>
+                            <View className="re-sheet-val">
+                              <Text
+                                className={`re-sheet-val-text${selectedOpportunityLabel ? "" : " is-placeholder"}`}
+                              >
+                                {selectedOpportunityLabel || "请选择客户"}
+                              </Text>
+                              <Text className="re-sheet-chevron">›</Text>
+                            </View>
+                          </View>
+                        </Picker>
+                        <Picker
+                          mode="selector"
+                          range={projectLabels}
+                          value={Math.max(0, projects.findIndex((p) => p.projectCode === selectedProjectCode))}
+                          onChange={onSelectProjectPicker}
+                        >
+                          <View className="re-sheet-row">
+                            <Text className="re-sheet-label">在售楼盘</Text>
+                            <View className="re-sheet-val">
+                              <Text className={`re-sheet-val-text${selectedProjectLabel ? "" : " is-placeholder"}`}>
+                                {selectedProjectLabel || "选填 · 选择楼盘"}
+                              </Text>
+                              <Text className="re-sheet-chevron">›</Text>
+                            </View>
+                          </View>
+                        </Picker>
+                      </View>
+                      <View className="re-sheet-group">
+                        <Picker
+                          mode="date"
+                          value={visitForm.date}
+                          onChange={(e) => setVisitForm((f) => ({ ...f, date: e.detail.value }))}
+                        >
+                          <View className="re-sheet-row">
+                            <Text className="re-sheet-label">带看日期</Text>
+                            <View className="re-sheet-val">
+                              <Text className={`re-sheet-val-text${visitForm.date ? "" : " is-placeholder"}`}>
+                                {visitForm.date || "请选择"}
+                              </Text>
+                              <Text className="re-sheet-chevron">›</Text>
+                            </View>
+                          </View>
+                        </Picker>
+                        <Picker
+                          mode="time"
+                          value={visitForm.time || "10:00"}
+                          onChange={(e) => setVisitForm((f) => ({ ...f, time: e.detail.value }))}
+                        >
+                          <View className="re-sheet-row">
+                            <Text className="re-sheet-label">带看时间</Text>
+                            <View className="re-sheet-val">
+                              <Text className="re-sheet-val-text">{visitForm.time || "10:00"}</Text>
+                              <Text className="re-sheet-chevron">›</Text>
+                            </View>
+                          </View>
+                        </Picker>
+                      </View>
+                      <View className="re-sheet-footer">
+                        <Button className="re-sheet-btn-cancel" onClick={() => setActiveSheet("")}>
+                          取消
+                        </Button>
+                        <Button className="re-sheet-btn-primary" onClick={() => void submitVisit()}>
+                          保存带看
+                        </Button>
+                      </View>
+                    </>
+                  )}
+
+                  {activeSheet === "reschedule" && (
+                    <>
+                      <View className="re-sheet-head">
+                        <Text className="re-sheet-title">修改带看时间</Text>
+                        <Button className="re-sheet-close" onClick={() => setActiveSheet("")}>
+                          ×
+                        </Button>
+                      </View>
+                      <Text className="re-sheet-sub">
+                        {rescheduleForm.opportunityTitle} · 原定 {rescheduleForm.originalTime}
+                      </Text>
+                      <View className="re-sheet-group">
+                        <Picker
+                          mode="date"
+                          value={rescheduleForm.newDate}
+                          onChange={(e) => setRescheduleForm((f) => ({ ...f, newDate: e.detail.value }))}
+                        >
+                          <View className="re-sheet-row">
+                            <Text className="re-sheet-label">新带看日期</Text>
+                            <View className="re-sheet-val">
+                              <Text className={`re-sheet-val-text${rescheduleForm.newDate ? "" : " is-placeholder"}`}>
+                                {rescheduleForm.newDate || "请选择"}
+                              </Text>
+                              <Text className="re-sheet-chevron">›</Text>
+                            </View>
+                          </View>
+                        </Picker>
+                        <Picker
+                          mode="time"
+                          value={rescheduleForm.newTime || "14:00"}
+                          onChange={(e) => setRescheduleForm((f) => ({ ...f, newTime: e.detail.value }))}
+                        >
+                          <View className="re-sheet-row">
+                            <Text className="re-sheet-label">新带看时间</Text>
+                            <View className="re-sheet-val">
+                              <Text className="re-sheet-val-text">{rescheduleForm.newTime || "14:00"}</Text>
+                              <Text className="re-sheet-chevron">›</Text>
+                            </View>
+                          </View>
+                        </Picker>
+                        <View className="re-sheet-row">
+                          <Text className="re-sheet-label">
+                            改期原因<Text className="re-sheet-req">*</Text>
+                          </Text>
+                          <Input
+                            value={rescheduleForm.reason}
+                            className="re-sheet-input"
+                            placeholder="请填写改期原因"
+                            onInput={(e) => setRescheduleForm((f) => ({ ...f, reason: e.detail.value }))}
+                          />
+                        </View>
+                      </View>
+                      <View className="re-sheet-footer">
+                        <Button className="re-sheet-btn-cancel" onClick={() => setActiveSheet("")}>
+                          取消
+                        </Button>
+                        <Button className="re-sheet-btn-primary" onClick={() => void submitReschedule()}>
+                          确认改时间
+                        </Button>
+                      </View>
+                    </>
+                  )}
+
+                  {activeSheet === "complete" && (
+                    <>
+                      <View className="re-sheet-head">
+                        <Text className="re-sheet-title">登记带看结果</Text>
+                        <Button className="re-sheet-close" onClick={() => setActiveSheet("")}>
+                          ×
+                        </Button>
+                      </View>
+                      <Text className="re-sheet-sub">{completeForm.opportunityTitle}</Text>
+                      <View className="re-sheet-group-pad">
+                        <Text className="re-sheet-field-label">到场情况</Text>
+                        <View className="re-sheet-chips-grid">
+                          {(
+                            [
+                              ["COMPLETED", "实际到场"],
+                              ["NO_SHOW", "未到"],
+                              ["CANCELLED", "双方同意取消"],
+                              ["CLIENT_CANCELLED", "客户单方取消"]
+                            ] as const
+                          ).map(([val, lbl]) => (
+                            <Button
+                              key={val}
+                              className={`re-sheet-chip ${completeForm.outcome === val ? "is-active" : ""}`}
+                              onClick={() => setCompleteForm((f) => ({ ...f, outcome: val }))}
+                            >
+                              {lbl}
+                            </Button>
+                          ))}
+                        </View>
+                      </View>
+                      <View className="re-sheet-group">
+                        <View className="re-sheet-row">
+                          <Text className="re-sheet-label">现场反馈</Text>
+                          <Input
+                            value={completeForm.feedbackText}
+                            className="re-sheet-input"
+                            placeholder="客户与成员意见（或取消原因）"
+                            onInput={(e) => setCompleteForm((f) => ({ ...f, feedbackText: e.detail.value }))}
+                          />
+                        </View>
+                        <View className="re-sheet-row">
+                          <Text className="re-sheet-label">下一步安排</Text>
+                          <Input
+                            value={completeForm.nextPromise}
+                            className="re-sheet-input"
+                            placeholder="选填，如下次复看或发报价"
+                            onInput={(e) => setCompleteForm((f) => ({ ...f, nextPromise: e.detail.value }))}
+                          />
+                        </View>
+                      </View>
+                      <View className="re-sheet-footer">
+                        <Button className="re-sheet-btn-cancel" onClick={() => setActiveSheet("")}>
+                          取消
+                        </Button>
+                        <Button className="re-sheet-btn-primary" onClick={() => void submitCompleteVisit()}>
+                          保存结果
+                        </Button>
+                      </View>
+                    </>
+                  )}
+
+                  {activeSheet === "followup" && (
+                    <>
+                      <View className="re-sheet-head">
+                        <Text className="re-sheet-title">记跟进</Text>
+                        <Button className="re-sheet-close" onClick={() => setActiveSheet("")}>
+                          ×
+                        </Button>
+                      </View>
+                      <View className="re-sheet-group">
+                        <Picker
+                          mode="selector"
+                          range={opportunityLabels}
+                          value={Math.max(0, opportunities.findIndex((o) => o.id === selectedOppId))}
+                          onChange={onSelectOppPicker}
+                        >
+                          <View className="re-sheet-row">
+                            <Text className="re-sheet-label">
+                              意向客户<Text className="re-sheet-req">*</Text>
+                            </Text>
+                            <View className="re-sheet-val">
+                              <Text
+                                className={`re-sheet-val-text${selectedOpportunityLabel ? "" : " is-placeholder"}`}
+                              >
+                                {selectedOpportunityLabel || "请选择客户"}
+                              </Text>
+                              <Text className="re-sheet-chevron">›</Text>
+                            </View>
+                          </View>
+                        </Picker>
+                      </View>
+                      <View className="re-sheet-group-pad">
+                        <Text className="re-sheet-field-label">
+                          沟通结果<Text className="re-sheet-req">*</Text>
+                        </Text>
+                        <Textarea
+                          value={followUpForm.quoteOrSummary}
+                          className="re-sheet-textarea"
+                          placeholder="记录本次沟通实际结果"
+                          onInput={(e) => setFollowUpForm((f) => ({ ...f, quoteOrSummary: e.detail.value }))}
+                        />
+                      </View>
+                      <View className="re-sheet-group">
+                        <View className="re-sheet-row">
+                          <Text className="re-sheet-label">下次联系</Text>
+                          <Input
+                            value={followUpForm.nextAction}
+                            className="re-sheet-input"
+                            placeholder="选填，如发户型对比"
+                            onInput={(e) => setFollowUpForm((f) => ({ ...f, nextAction: e.detail.value }))}
+                          />
+                        </View>
+                      </View>
+                      <View className="re-sheet-footer">
+                        <Button className="re-sheet-btn-cancel" onClick={() => setActiveSheet("")}>
+                          取消
+                        </Button>
+                        <Button className="re-sheet-btn-primary" onClick={() => void submitFollowUp()}>
+                          保存跟进
+                        </Button>
+                      </View>
+                    </>
+                  )}
+
+                  {activeSheet === "plan" && (
+                    <>
+                      <View className="re-sheet-head">
+                        <Text className="re-sheet-title">加个人计划</Text>
+                        <Button className="re-sheet-close" onClick={() => setActiveSheet("")}>
+                          ×
+                        </Button>
+                      </View>
+                      <View className="re-sheet-group">
+                        <View className="re-sheet-row">
+                          <Text className="re-sheet-label">
+                            计划内容<Text className="re-sheet-req">*</Text>
+                          </Text>
+                          <Input
+                            value={planForm.title}
+                            className="re-sheet-input"
+                            placeholder="如：下午回访陈女士"
+                            onInput={(e) => setPlanForm((f) => ({ ...f, title: e.detail.value }))}
+                          />
+                        </View>
+                        <Picker
+                          mode="date"
+                          value={planForm.planDate}
+                          onChange={(e) => setPlanForm((f) => ({ ...f, planDate: e.detail.value }))}
+                        >
+                          <View className="re-sheet-row">
+                            <Text className="re-sheet-label">计划日期</Text>
+                            <View className="re-sheet-val">
+                              <Text className="re-sheet-val-text">{planForm.planDate}</Text>
+                              <Text className="re-sheet-chevron">›</Text>
+                            </View>
+                          </View>
+                        </Picker>
+                      </View>
+                      <View className="re-sheet-group-pad">
+                        <Text className="re-sheet-field-label">时间安排</Text>
+                        <View className="re-sheet-seg">
+                          <Button
+                            className={`re-sheet-seg-btn ${!planForm.timed ? "is-active" : ""}`}
+                            onClick={() => {
+                              setPlanForm((f) => ({ ...f, timed: false }));
+                              setPlanTimingIssue("");
+                            }}
+                          >
+                            不指定时间
+                          </Button>
+                          <Button
+                            className={`re-sheet-seg-btn ${planForm.timed ? "is-active" : ""}`}
+                            onClick={() => {
+                              setPlanForm((f) => ({ ...f, timed: true }));
+                              setPlanTimingIssue("");
+                            }}
+                          >
+                            指定时间
+                          </Button>
+                        </View>
+                      </View>
+                      {planForm.timed && (
+                        <View className="re-sheet-group">
+                          <Picker
+                            mode="time"
+                            value={planForm.startTime || "09:00"}
+                            onChange={(e) => {
+                              setPlanForm((f) => ({ ...f, startTime: e.detail.value }));
+                              setPlanTimingIssue("");
+                            }}
+                          >
+                            <View className="re-sheet-row plan-start">
+                              <Text className="re-sheet-label">
+                                开始时间<Text className="re-sheet-req">*</Text>
+                              </Text>
+                              <View className="re-sheet-val">
+                                <Text className={`re-sheet-val-text${planForm.startTime ? "" : " is-placeholder"}`}>
+                                  {planForm.startTime || "请选择"}
+                                </Text>
+                                <Text className="re-sheet-chevron">›</Text>
+                              </View>
+                            </View>
+                          </Picker>
+                          <View className="re-sheet-row plan-end">
+                            <Text className="re-sheet-label">结束时间</Text>
+                            <View className="re-sheet-val">
+                              <Picker
+                                mode="time"
+                                value={planForm.endTime || planForm.startTime || "09:00"}
+                                onChange={(e) => {
+                                  setPlanForm((f) => ({ ...f, endTime: e.detail.value }));
+                                  setPlanTimingIssue("");
+                                }}
+                              >
+                                <View className="re-sheet-val">
+                                  <Text className={`re-sheet-val-text${planForm.endTime ? "" : " is-placeholder"}`}>
+                                    {planForm.endTime || "选填"}
+                                  </Text>
+                                  <Text className="re-sheet-chevron">›</Text>
+                                </View>
+                              </Picker>
+                              {planForm.endTime ? (
+                                <Button
+                                  className="re-sheet-clear-btn"
+                                  onClick={() => {
+                                    setPlanForm((f) => ({ ...f, endTime: "" }));
+                                    setPlanTimingIssue("");
+                                  }}
+                                >
+                                  清除
+                                </Button>
+                              ) : null}
+                            </View>
+                          </View>
+                        </View>
                       )}
-                    </View>
-                  </>
-                )}
-                {planTimingIssue ? <Text className="plan-time-error">{planTimingIssue}</Text> : null}
-                <View className="re-row-actions">
-                  <Button className="re-btn re-btn-secondary" onClick={() => setActiveSheet("")}>
-                    取消
-                  </Button>
-                  <Button
-                    className="re-btn re-btn-primary"
-                    disabled={planSaving}
-                    loading={planSaving}
-                    onClick={() => void submitPlan()}
-                  >
-                    添加计划
-                  </Button>
-                </View>
-              </>
-            )}
+                      {planTimingIssue ? <Text className="re-sheet-error">{planTimingIssue}</Text> : null}
+                      <View className="re-sheet-footer">
+                        <Button className="re-sheet-btn-cancel" onClick={() => setActiveSheet("")}>
+                          取消
+                        </Button>
+                        <Button
+                          className="re-sheet-btn-primary"
+                          disabled={planSaving ? true : undefined}
+                          loading={planSaving}
+                          onClick={() => void submitPlan()}
+                        >
+                          添加计划
+                        </Button>
+                      </View>
+                    </>
+                  )}
                 </View>
               </View>
             );

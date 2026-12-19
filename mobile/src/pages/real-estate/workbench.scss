@@ -13,12 +13,12 @@
     font-weight: 700;
     letter-spacing: -0.02em;
     display: block;
-    color: #0f172a;
+    color: #1f2329;
   }
 
   .re-wb-date {
     font-size: 12.5px;
-    color: #64748b;
+    color: #646a73;
     margin-top: 2px;
     display: block;
   }
@@ -29,7 +29,7 @@
     gap: 2px;
     padding: 3px;
     border-radius: 10px;
-    background: #e9eef5;
+    background: #ebedf0;
     flex-wrap: nowrap;
     flex-shrink: 0;
   }
@@ -45,7 +45,7 @@
     padding: 0 10px;
     border-radius: 8px;
     background: transparent !important;
-    color: #475569;
+    color: #646a73;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -54,9 +54,9 @@
 
     &.active {
       background: #ffffff !important;
-      color: #0f172a !important;
+      color: #1f2329 !important;
       font-weight: 600;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
+      box-shadow: 0 1px 3px rgba(31, 35, 41, 0.08) !important;
     }
   }
 
@@ -84,21 +84,21 @@
     height: 36px;
     padding: 0 10px;
     border-radius: 8px;
-    background: #e2e8f0;
-    color: #334155;
+    background: #eef0f3;
+    color: #646a73;
     margin: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
 
     &.active {
-      background: #2563eb;
+      background: #3370ff;
       color: #ffffff;
     }
   }
 
   .re-banner {
-    border-radius: 10px;
+    border-radius: 12px;
     padding: 10px 12px;
     margin-bottom: 10px;
     display: flex;
@@ -108,32 +108,34 @@
   }
 
   .re-banner-warn {
-    background: #fffbeb;
-    border-left: 4px solid #f59e0b;
+    background: #fff8eb;
+    border-left: 3px solid #e67700;
   }
 
   .re-banner-err {
-    background: #fef2f2;
-    border-left: 4px solid #dc2626;
+    background: #fef0f0;
+    border-left: 3px solid #f54a45;
   }
 
   .re-mini-btn {
-    min-height: 36px;
-    font-size: 13px;
+    min-height: 32px;
+    height: 32px;
+    font-size: 12.5px;
+    font-weight: 600;
     padding: 0 12px;
-    background: #fff;
-    border: 1px solid #cbd5e1;
-    border-radius: 6px;
+    background: #ffffff;
+    color: #1f2329;
+    border: 0.5px solid rgba(31, 35, 41, 0.08);
+    border-radius: 8px;
     margin: 0;
   }
 
   .re-card {
     background: #ffffff;
     border: none;
-    box-shadow: var(--ds-shadow-card, 0 2px 10px rgba(15, 23, 42, 0.035));
-    border-radius: 16px;
-    border-radius: 12px;
-    padding: 14px;
+    box-shadow: var(--ds-shadow-card, 0 1px 2px rgba(31, 35, 41, 0.03), 0 4px 12px rgba(31, 35, 41, 0.025));
+    border-radius: 14px;
+    padding: 14px 15px;
     margin-bottom: 10px;
   }
 
@@ -147,27 +149,29 @@
   .re-time-badge {
     font-size: 14px;
     font-weight: 700;
-    color: #1d4ed8;
+    color: #3370ff;
+    font-variant-numeric: tabular-nums;
   }
 
   .re-status-badge {
-    font-size: 12px;
+    font-size: 11.5px;
+    font-weight: 500;
     padding: 2px 8px;
     border-radius: 999px;
-    background: #eff6ff;
-    color: #1d4ed8;
+    background: #eef4ff;
+    color: #3370ff;
   }
 
   .re-card-title {
-    font-size: 16px;
+    font-size: 15.5px;
     font-weight: 600;
     display: block;
-    color: #0f172a;
+    color: #1f2329;
   }
 
   .re-meta {
-    font-size: 13px;
-    color: #64748b;
+    font-size: 12.5px;
+    color: #646a73;
     display: block;
     margin: 4px 0 10px;
   }
@@ -180,61 +184,69 @@
 
   .re-btn {
     flex: 1;
-    font-size: 15px;
-    min-height: 44px;
+    font-size: 13px;
+    font-weight: 600;
+    min-height: 36px;
+    height: 36px;
     padding: 0 12px;
-    border-radius: 8px;
-    display: flex;
+    border-radius: 10px;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     margin: 0;
   }
 
   .re-btn-primary {
-    background: #2563eb;
+    background: #3370ff;
     color: #ffffff;
+    border: none;
+    box-shadow: 0 3px 10px rgba(51, 112, 255, 0.22);
   }
 
   .re-btn-secondary {
-    background: #f1f5f9;
-    color: #0f172a;
-    border: 1px solid #cbd5e1;
+    background: #f2f3f5;
+    color: #1f2329;
+    border: none;
   }
 
   .re-btn-warn {
-    background: #f59e0b;
+    background: #e67700;
     color: #ffffff;
+    border: none;
   }
 
   .re-picker-box {
-    border: 1px solid #cbd5e1;
-    border-radius: 8px;
-    padding: 12px;
     margin-bottom: 10px;
-    font-size: 15px;
-    background: #fff;
   }
 
   .re-input,
   .re-textarea {
     width: 100%;
-    border: 1px solid #cbd5e1;
-    border-radius: 8px;
-    padding: 10px;
     margin-bottom: 10px;
-    font-size: 16px;
     box-sizing: border-box;
-    background: #fff;
   }
 
-  .re-input {
-    height: 44px;
-    padding: 0 12px;
+  .re-leave-pair {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 8px;
+    margin-bottom: 10px;
+
+    picker,
+    taro-picker-core {
+      display: block;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .re-picker-box {
+      margin-bottom: 0;
+    }
   }
 
   .re-draft-box {
     margin-top: 12px;
-    border-top: 1px solid #e2e8f0;
+    border-top: 0.5px solid rgba(31, 35, 41, 0.08);
     padding-top: 10px;
   }
 
@@ -245,81 +257,14 @@
 
   .re-empty {
     text-align: center;
-    color: #94a3b8;
+    color: #8f959e;
     padding: 28px 0;
-    font-size: 15px;
+    font-size: 13.5px;
   }
 
   .re-notif-row {
-    border-top: 1px dashed #e2e8f0;
-    padding-top: 6px;
-    margin-top: 6px;
-  }
-
-  .re-sheet-mask {
-    position: fixed;
-    inset: 0;
-    background: rgba(15, 23, 42, 0.45);
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    z-index: 1150;
-    box-sizing: border-box;
-  }
-
-  .re-sheet,
-  .re-sheet-body {
-    position: relative;
-    z-index: 1151;
-    width: 100%;
-    max-width: 430px;
-    box-sizing: border-box;
-    background: #fff;
-    border-radius: 20px 20px 0 0;
-    padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
-    max-height: 85vh;
-    max-height: 85dvh;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .plan-time-modes,
-  .plan-time-modes label,
-  .plan-end-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .plan-time-modes {
-    margin-bottom: 8px;
-    gap: 18px;
-    flex-wrap: wrap;
-  }
-
-  .plan-time-modes label,
-  .clear-plan-end {
-    min-height: 44px;
-    font-size: 15px;
-  }
-
-  .plan-end-row picker {
-    flex: 1;
-  }
-
-  .clear-plan-end {
-    margin: 0 0 10px;
-    padding: 0 12px;
-    line-height: 44px;
-    color: #355885;
-    background: #f1f5f9;
-  }
-
-  .plan-time-error {
-    display: block;
-    margin: 0 0 10px;
-    color: #a02a23;
+    border-top: 0.5px solid rgba(31, 35, 41, 0.08);
+    padding-top: 8px;
+    margin-top: 8px;
   }
 }

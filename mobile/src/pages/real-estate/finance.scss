@@ -147,13 +147,18 @@
     font-weight: 600;
     height: 38px;
     min-height: 38px;
-    border-radius: 10px;
+    border-radius: 9px;
     display: flex;
     align-items: center;
     justify-content: center;
     line-height: 1;
     margin: 6px 0 0;
     border: none;
+
+    &[disabled="true"],
+    &[disabled=""] {
+      opacity: 0.55;
+    }
   }
 
   .re-dispute-cta,
@@ -208,26 +213,35 @@
 
   .re-sheet-body {
     width: 100%;
-    max-height: 85vh;
+    max-height: 85dvh;
     min-height: 0;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     background: var(--ds-surface, #ffffff);
-    border-radius: 22px 22px 0 0;
-    box-shadow: var(--ds-shadow-float, 0 12px 36px rgba(15, 23, 42, 0.14));
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -4px 24px rgba(31, 35, 41, 0.12);
     padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
   }
 
   .re-textarea,
   taro-textarea-core.re-textarea {
     width: 100%;
-    border: none;
-    border-radius: 10px;
-    padding: 10px 12px;
+    min-height: 84px;
+    border: 0.5px solid rgba(31, 35, 41, 0.06);
+    border-radius: 9px;
+    padding: 9px 12px;
     margin-bottom: 12px;
     box-sizing: border-box;
-    font-size: 14px;
+    font-size: 13.5px;
     color: var(--ds-text, #1f2329);
     background: var(--ds-surface-muted, #f5f6f8);
+    transition: background 0.16s ease, border-color 0.16s ease;
+
+    &:focus,
+    &:focus-within {
+      background: #ffffff;
+      border-color: #3370ff;
+      outline: none;
+    }
   }
 }

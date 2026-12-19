@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Taro, { useLoad } from "@tarojs/taro";
 import { Button, Picker, Text, View } from "@tarojs/components";
+import { AppIcon } from "@/components/AppIcon";
 import ReAccessNotice from "@/components/real-estate/ReAccessNotice";
 import ReInvitationReply from "@/components/real-estate/ReInvitationReply";
 import ReMobileAccounting from "@/components/real-estate/ReMobileAccounting";
@@ -574,7 +575,15 @@ export default function RealEstateQueuePage() {
               value={Math.max(0, opportunities.findIndex((r) => r.id === opp))}
               onChange={selectOpportunity}
             >
-              <View className="choice">{selectedTitle}　›</View>
+              <View className="choice">
+                <Text className="choice-label">当前客户</Text>
+                <View className="choice-val-wrap">
+                  <Text className="choice-val">{selectedTitle}</Text>
+                  <View className="choice-chevron">
+                    <AppIcon name="chevron-right" size={14} />
+                  </View>
+                </View>
+              </View>
             </Picker>
           ) : null}
 
@@ -589,7 +598,15 @@ export default function RealEstateQueuePage() {
                 value={Math.max(0, quoteOptions.findIndex((r) => r.id === left))}
                 onChange={(e) => selectQuote(e, true)}
               >
-                <View className="choice">方案一　{quoteName(left)}</View>
+                <View className="choice">
+                  <Text className="choice-label">方案一</Text>
+                  <View className="choice-val-wrap">
+                    <Text className="choice-val">{quoteName(left)}</Text>
+                    <View className="choice-chevron">
+                      <AppIcon name="chevron-right" size={14} />
+                    </View>
+                  </View>
+                </View>
               </Picker>
               <Picker
                 mode="selector"
@@ -598,7 +615,15 @@ export default function RealEstateQueuePage() {
                 value={Math.max(0, quoteOptions.findIndex((r) => r.id === right))}
                 onChange={(e) => selectQuote(e, false)}
               >
-                <View className="choice">方案二　{quoteName(right)}</View>
+                <View className="choice">
+                  <Text className="choice-label">方案二</Text>
+                  <View className="choice-val-wrap">
+                    <Text className="choice-val">{quoteName(right)}</Text>
+                    <View className="choice-chevron">
+                      <AppIcon name="chevron-right" size={14} />
+                    </View>
+                  </View>
+                </View>
               </Picker>
             </View>
           )}

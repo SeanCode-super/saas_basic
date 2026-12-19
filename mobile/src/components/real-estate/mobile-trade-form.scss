@@ -5,19 +5,19 @@
   margin: 12px 0;
   padding: 16px;
   background: #ffffff;
-  border: 1px solid #e6edf5;
-  border-radius: 16px;
-  color: #0f172a;
-  font-size: 14px;
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.04);
+  border: none;
+  border-radius: 14px;
+  color: #1f2329;
+  font-size: 13.5px;
+  box-shadow: 0 1px 2px rgba(31, 35, 41, 0.03), 0 4px 12px rgba(31, 35, 41, 0.025);
   box-sizing: border-box;
 }
 
 .trade-title {
-  font-size: 18px;
-  font-weight: 750;
-  color: #0f172a;
-  letter-spacing: -0.2px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1f2329;
+  letter-spacing: -0.015em;
 }
 
 .trade-form .tf-field {
@@ -26,7 +26,7 @@
   gap: 5px;
   font-size: 12.5px;
   font-weight: 500;
-  color: #475569;
+  color: #4e5969;
 }
 
 .trade-form input,
@@ -37,24 +37,32 @@
 .trade-form taro-picker-core {
   box-sizing: border-box;
   width: 100%;
-  min-height: 40px;
+  min-height: 38px;
   padding: 0 12px;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  background: #f8fafc;
-  color: #0f172a;
-  font-size: 14px;
+  border: 0.5px solid rgba(31, 35, 41, 0.06);
+  border-radius: 9px;
+  background: #f5f6f8;
+  color: #1f2329;
+  font-size: 13.5px;
+  transition: background 0.16s ease, border-color 0.16s ease;
+
+  &:focus,
+  &:focus-within {
+    background: #ffffff;
+    border-color: #3370ff;
+    outline: none;
+  }
 }
 
 .trade-form input,
 .trade-form taro-input-core {
-  height: 40px;
-  line-height: 40px;
+  height: 38px;
+  line-height: 38px;
 }
 
 .trade-form textarea,
 .trade-form taro-textarea-core {
-  padding: 10px 12px;
+  padding: 9px 12px;
   min-height: 76px;
 }
 
@@ -72,44 +80,78 @@
   align-items: center;
   gap: 6px;
   font-size: 13.5px;
-  color: #0f172a;
+  color: #1f2329;
 }
 
-.trade-actions {
-  display: grid;
-  grid-template-columns: 1fr 1.6fr;
+.trade-form .trade-choice .choice-value,
+.trade-form .trade-choice taro-button-core.choice-value {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between !important;
+  width: 100% !important;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: #f5f6f8;
+  border: 0.5px solid rgba(31, 35, 41, 0.06);
+  color: #1f2329;
+  font-size: 13.5px;
+  text-align: left;
+  box-sizing: border-box;
+}
+
+.trade-form .trade-choice .choice-text.placeholder {
+  color: #b5bac2;
+  font-size: 13px;
+}
+
+.trade-form .trade-choice .choice-arrow {
+  color: #b5bac2;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.trade-actions,
+.estate-page .trade-form .trade-actions {
+  display: grid !important;
+  grid-template-columns: 1fr 1.8fr;
   gap: 10px;
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 .trade-actions button,
 .trade-actions taro-button-core,
+.estate-page .trade-form .trade-actions button,
+.estate-page .trade-form .trade-actions taro-button-core,
 .buyer-block button,
 .buyer-block taro-button-core {
   margin: 0;
-  width: 100%;
-  height: 42px;
-  border-radius: 12px;
-  font-size: 14px;
+  width: 100% !important;
+  height: 40px;
+  min-height: 40px;
+  border-radius: 10px;
+  font-size: 13.5px;
   font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
   line-height: 1;
-  background: #f1f5f9;
-  color: #334155;
-  border: 1px solid #cbd5e1;
+  background: #f2f3f5;
+  color: #1f2329;
+  border: none;
   box-sizing: border-box;
 }
 
 .trade-actions button[type="primary"],
 .trade-actions taro-button-core[type="primary"],
+.estate-page .trade-form .trade-actions button[type="primary"],
+.estate-page .trade-form .trade-actions taro-button-core[type="primary"],
 .trade-actions button.primary,
 .trade-actions taro-button-core.primary {
-  background: linear-gradient(135deg, #2563eb, #1d4ed8);
-  color: #fff;
-  border: 0;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24);
+  background: #3370ff !important;
+  color: #ffffff !important;
+  border: none;
+  box-shadow: 0 2px 8px rgba(51, 112, 255, 0.22);
 }
 
 .trade-actions button::after,
@@ -121,9 +163,9 @@
 
 .trade-error {
   padding: 8px 10px;
-  border-radius: 8px;
-  background: #fef2f2;
-  color: #dc2626;
+  border-radius: 9px;
+  background: rgba(245, 74, 69, 0.08);
+  color: #f54a45;
   font-size: 12.5px;
 }
 
@@ -131,19 +173,19 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  border-top: 1px solid #eef2f7;
+  border-top: 0.5px solid rgba(31, 35, 41, 0.08);
   padding-top: 10px;
 }
 
 .trade-note {
-  font-size: 12.5px;
-  color: #64748b;
+  font-size: 12px;
+  color: #646a73;
   line-height: 1.5;
 }
 
 .qf-callout {
-  background: #fffbeb;
-  border: 1px solid #fde68a;
+  background: #fff9eb;
+  border: none;
   border-radius: 12px;
   padding: 10px 12px;
   display: flex;
@@ -160,7 +202,7 @@
 
 .qf-callout-text {
   font-size: 12.5px;
-  color: #92400e;
+  color: #9a5b00;
   flex: 1;
 }
 
@@ -168,9 +210,10 @@
   margin: 0;
   height: 30px;
   padding: 0 12px;
+  border: none;
   border-radius: 999px;
-  background: #2563eb;
-  color: #fff;
+  background: #3370ff;
+  color: #ffffff;
   font-size: 12px;
   font-weight: 600;
   display: inline-flex;
@@ -190,28 +233,30 @@
   justify-content: space-between;
   padding: 10px 12px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #eff6ff 0%, #f8fbff 100%);
-  border: 1px solid #bfdbfe;
+  background: #f4f8ff;
+  border: none;
 }
 
 .qf-pb-label {
   display: block;
   font-size: 11.5px;
-  color: #475569;
+  color: #646a73;
 }
 
 .qf-pb-val {
   display: block;
   font-size: 16px;
-  font-weight: 750;
-  color: #1d4ed8;
+  font-weight: 700;
+  color: #3370ff;
   margin-top: 2px;
+  font-variant-numeric: tabular-nums;
 }
 
 .qf-pb-wan {
   font-size: 18px;
   font-weight: 800;
-  color: #dc2626;
+  color: #f54a45;
+  font-variant-numeric: tabular-nums;
 }
 
 .qf-radio-block {
@@ -223,20 +268,20 @@
 .qf-radio-label {
   font-size: 12.5px;
   font-weight: 500;
-  color: #475569;
+  color: #4e5969;
 }
 
 .qf-picker-row {
-  height: 40px;
+  height: 38px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-size: 13.5px;
-  color: #475569;
+  color: #4e5969;
 }
 
 .qf-picker-val {
-  color: #0f172a;
+  color: #1f2329;
   font-weight: 600;
 }
 
@@ -246,18 +291,19 @@
   justify-content: space-between;
   padding: 12px 14px;
   border-radius: 12px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: #f5f6f8;
+  border: none;
 }
 
 .qf-pay-label {
   font-size: 13px;
   font-weight: 600;
-  color: #334155;
+  color: #1f2329;
 }
 
 .qf-pay-val {
   font-size: 18px;
   font-weight: 800;
-  color: #dc2626;
+  color: #f54a45;
+  font-variant-numeric: tabular-nums;
 }

@@ -10,6 +10,7 @@ import {
 import { reGet, rePost } from "@/utils/re-queues";
 import { request } from "@/services/request";
 import { hasReAction } from "@/utils/re-navigation";
+import { AppIcon } from "@/components/AppIcon";
 import "./mobile-extra-b.scss";
 
 export interface ReMobileSmartMatchProps {
@@ -327,7 +328,15 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
           }
         }}
       >
-        <View className="sm-picker">当前客户：{selectedOppLabel} ⌄</View>
+        <View className="sm-picker">
+          <Text className="sm-picker-label">当前客户</Text>
+          <View className="sm-picker-val-wrap">
+            <Text className={`sm-picker-val${selectedOppId ? "" : " placeholder"}`}>{selectedOppLabel}</Text>
+            <View className="sm-picker-chevron">
+              <AppIcon name="chevron-right" size={14} />
+            </View>
+          </View>
+        </View>
       </Picker>
 
       {mode === "needs" && detail && (
@@ -377,7 +386,10 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
                 onChange={(e) => setPrefForm((p) => ({ ...p, category: PREF_CATS[Number(e.detail.value)] }))}
               >
                 <View className="sm-picker-mini">
-                  {PREF_CAT_LABELS[PREF_CATS.indexOf(prefForm.category)]} ⌄
+                  <Text className="sm-picker-val">{PREF_CAT_LABELS[PREF_CATS.indexOf(prefForm.category)]}</Text>
+                  <View className="sm-picker-chevron">
+                    <AppIcon name="chevron-right" size={14} />
+                  </View>
                 </View>
               </Picker>
               <Picker
@@ -388,7 +400,12 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
                   setPrefForm((p) => ({ ...p, priority: Number(e.detail.value) === 0 ? "HARD" : "SOFT" }))
                 }
               >
-                <View className="sm-picker-mini">{prefForm.priority === "HARD" ? "硬性必需" : "优先偏好"} ⌄</View>
+                <View className="sm-picker-mini">
+                  <Text className="sm-picker-val">{prefForm.priority === "HARD" ? "硬性必需" : "优先偏好"}</Text>
+                  <View className="sm-picker-chevron">
+                    <AppIcon name="chevron-right" size={14} />
+                  </View>
+                </View>
               </Picker>
             </View>
             <Input
@@ -452,7 +469,12 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
                     value={Math.max(0, LOAN_TYPES.indexOf(calc.loanType))}
                     onChange={(e) => setCalc((p) => ({ ...p, loanType: LOAN_TYPES[Number(e.detail.value)] }))}
                   >
-                    <View className="sm-picker-mini">{LOAN_LABELS[LOAN_TYPES.indexOf(calc.loanType)]} ⌄</View>
+                    <View className="sm-picker-mini">
+                      <Text className="sm-picker-val">{LOAN_LABELS[LOAN_TYPES.indexOf(calc.loanType)]}</Text>
+                      <View className="sm-picker-chevron">
+                        <AppIcon name="chevron-right" size={14} />
+                      </View>
+                    </View>
                   </Picker>
                   <Picker
                     mode="selector"
@@ -463,7 +485,12 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
                     }
                   >
                     <View className="sm-picker-mini">
-                      {REPAY_LABELS[REPAY_TYPES.indexOf(calc.repaymentMethod)]} ⌄
+                      <Text className="sm-picker-val">
+                        {REPAY_LABELS[REPAY_TYPES.indexOf(calc.repaymentMethod)]}
+                      </Text>
+                      <View className="sm-picker-chevron">
+                        <AppIcon name="chevron-right" size={14} />
+                      </View>
                     </View>
                   </Picker>
                   <Button size="mini" onClick={() => setCalc((p) => ({ ...p, firstHome: !p.firstHome }))}>
@@ -583,7 +610,17 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
                 value={Math.max(0, quotes.findIndex((q) => q.id === quoteA))}
                 onChange={(e) => setQuoteA(quotes[Number(e.detail.value)]?.id)}
               >
-                <View className="sm-picker">方案 A：{quoteA ? `#${quoteA}` : "请选择"} ⌄</View>
+                <View className="sm-picker">
+                  <Text className="sm-picker-label">方案 A</Text>
+                  <View className="sm-picker-val-wrap">
+                    <Text className={`sm-picker-val${quoteA ? "" : " placeholder"}`}>
+                      {quoteA ? `#${quoteA}` : "请选择"}
+                    </Text>
+                    <View className="sm-picker-chevron">
+                      <AppIcon name="chevron-right" size={14} />
+                    </View>
+                  </View>
+                </View>
               </Picker>
               <Picker
                 mode="selector"
@@ -592,7 +629,17 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
                 value={Math.max(0, quotes.findIndex((q) => q.id === quoteB))}
                 onChange={(e) => setQuoteB(quotes[Number(e.detail.value)]?.id)}
               >
-                <View className="sm-picker">方案 B：{quoteB ? `#${quoteB}` : "请选择"} ⌄</View>
+                <View className="sm-picker">
+                  <Text className="sm-picker-label">方案 B</Text>
+                  <View className="sm-picker-val-wrap">
+                    <Text className={`sm-picker-val${quoteB ? "" : " placeholder"}`}>
+                      {quoteB ? `#${quoteB}` : "请选择"}
+                    </Text>
+                    <View className="sm-picker-chevron">
+                      <AppIcon name="chevron-right" size={14} />
+                    </View>
+                  </View>
+                </View>
               </Picker>
               <Button className="sm-btn-primary" onClick={() => void runQuoteCompare()}>
                 对比方案差额
@@ -668,7 +715,15 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
                 value={planForm.dueDate}
                 onChange={(e) => setPlanForm((p) => ({ ...p, dueDate: String(e.detail.value) }))}
               >
-                <View className="sm-picker">目标节点日期：{planForm.dueDate} ⌄</View>
+                <View className="sm-picker">
+                  <Text className="sm-picker-label">目标节点日期</Text>
+                  <View className="sm-picker-val-wrap">
+                    <Text className="sm-picker-val">{planForm.dueDate}</Text>
+                    <View className="sm-picker-chevron">
+                      <AppIcon name="chevron-right" size={14} />
+                    </View>
+                  </View>
+                </View>
               </Picker>
               {planForm.kind === "REPLACEMENT" && (
                 <>
@@ -680,7 +735,15 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
                       setPlanForm((p) => ({ ...p, certainty: CERTAINTY_CODES[Number(e.detail.value)] }))
                     }
                   >
-                    <View className="sm-picker">旧房款到账确定度：{certaintyText(planForm.certainty)} ⌄</View>
+                    <View className="sm-picker">
+                      <Text className="sm-picker-label">旧房款到账确定度</Text>
+                      <View className="sm-picker-val-wrap">
+                        <Text className="sm-picker-val">{certaintyText(planForm.certainty)}</Text>
+                        <View className="sm-picker-chevron">
+                          <AppIcon name="chevron-right" size={14} />
+                        </View>
+                      </View>
+                    </View>
                   </Picker>
                   {planForm.certainty !== "UNKNOWN" && (
                     <Picker
@@ -688,7 +751,17 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
                       value={planForm.fundsDate}
                       onChange={(e) => setPlanForm((p) => ({ ...p, fundsDate: String(e.detail.value) }))}
                     >
-                      <View className="sm-picker">旧房款到账日：{planForm.fundsDate || "请选择"} ⌄</View>
+                      <View className="sm-picker">
+                        <Text className="sm-picker-label">旧房款到账日</Text>
+                        <View className="sm-picker-val-wrap">
+                          <Text className={`sm-picker-val${planForm.fundsDate ? "" : " placeholder"}`}>
+                            {planForm.fundsDate || "请选择"}
+                          </Text>
+                          <View className="sm-picker-chevron">
+                            <AppIcon name="chevron-right" size={14} />
+                          </View>
+                        </View>
+                      </View>
                     </Picker>
                   )}
                   {holds.length > 0 && (
@@ -702,7 +775,15 @@ export function ReMobileSmartMatch({ mode }: ReMobileSmartMatchProps) {
                       }
                     >
                       <View className="sm-picker">
-                        关联锁房：{holds.find((h) => h.id === planForm.holdRequestId)?.label || "可选"} ⌄
+                        <Text className="sm-picker-label">关联锁房</Text>
+                        <View className="sm-picker-val-wrap">
+                          <Text className={`sm-picker-val${planForm.holdRequestId ? "" : " placeholder"}`}>
+                            {holds.find((h) => h.id === planForm.holdRequestId)?.label || "可选"}
+                          </Text>
+                          <View className="sm-picker-chevron">
+                            <AppIcon name="chevron-right" size={14} />
+                          </View>
+                        </View>
                       </View>
                     </Picker>
                   )}

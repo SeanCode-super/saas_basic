@@ -8,6 +8,7 @@ import {
   type ReMobileFilingRecord
 } from "@/services/real-estate";
 import { reGet } from "@/utils/re-queues";
+import { AppIcon } from "@/components/AppIcon";
 import { ReMobileFilingSheet } from "./ReMobileFilingSheet";
 import "./mobile-extra-b.scss";
 
@@ -194,7 +195,13 @@ export function ReMobileFilingCenter() {
               if (customers[idx]) setPickedOppId(Number(customers[idx].id));
             }}
           >
-            <View className="fc-opp-picker">报备客户：{selectedOpp?.title || "点击切换客户"} ▾</View>
+            <View className="fc-opp-picker">
+              <Text className="fc-opp-label">报备客户</Text>
+              <View className="fc-opp-val-wrap">
+                <Text className="fc-opp-val">{selectedOpp?.title || "点击切换客户"}</Text>
+                <AppIcon name="chevron-right" size={14} />
+              </View>
+            </View>
           </Picker>
         </View>
       )}

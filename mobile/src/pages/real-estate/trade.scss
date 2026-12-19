@@ -70,6 +70,11 @@
       box-shadow: 0 3px 10px rgba(51, 112, 255, 0.22);
     }
 
+    &[disabled="true"],
+    &[disabled=""] {
+      opacity: 0.55;
+    }
+
     &::after {
       border: none;
     }
@@ -151,13 +156,22 @@
     taro-textarea-core {
       box-sizing: border-box;
       width: 100%;
-      border: none;
-      border-radius: 10px;
-      padding: 10px 12px;
-      min-height: 80px;
+      border: 0.5px solid rgba(31, 35, 41, 0.06);
+      border-radius: 9px;
+      padding: 9px 12px;
+      min-height: 76px;
       margin: 8px 0;
+      font-size: 13.5px;
       background: var(--ds-surface-muted, #f5f6f8);
       color: var(--ds-text, #1f2329);
+      transition: background 0.16s ease, border-color 0.16s ease;
+
+      &:focus,
+      &:focus-within {
+        background: #ffffff;
+        border-color: #3370ff;
+        outline: none;
+      }
     }
   }
 

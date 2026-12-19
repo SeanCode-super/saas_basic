@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Taro, { useLoad } from "@tarojs/taro";
 import { Button, Input, Label, Picker, Switch, Text, Textarea, View } from "@tarojs/components";
 import { AppIcon } from "@/components/AppIcon";
-import AppModal from "@/components/AppModal";
 import { MobileFormGroup, MobileFormRow } from "@/components/ui/MobileFormGroup";
 import { MobileSheet } from "@/components/ui/MobileSheet";
 import ReAccessNotice from "@/components/real-estate/ReAccessNotice";
@@ -1211,7 +1211,11 @@ export default function RealEstateOpportunitiesPage() {
           })}
 
           {hasMore && !listIssue && (
-            <Button className="more-demands" disabled={listBusy} onClick={() => void readPage(listPage + 1)}>
+            <Button
+              className="more-demands"
+              disabled={listBusy ? true : undefined}
+              onClick={() => void readPage(listPage + 1)}
+            >
               {listBusy ? "正在读取…" : "加载更多购房机会"}
             </Button>
           )}
@@ -1316,18 +1320,8 @@ export default function RealEstateOpportunitiesPage() {
           {!selectedDetail.summaryRestricted && detailTab === "followup" && (
             <View className="re-detail-block">
               {hasReAction("followup") && (
-                <View
-                  className="re-member-form"
-                  style={{
-                    background: "#f0f9ff",
-                    border: "1px solid #bae6fd",
-                    borderRadius: "8px",
-                    padding: "10px"
-                  }}
-                >
-                  <Text className="re-card-title" style={{ color: "#0369a1", fontSize: "13px" }}>
-                    一句话速记跟进（自动识别渠道与提醒）
-                  </Text>
+                <View className="re-quick-fu-card">
+                  <Text className="re-quick-fu-title">一句话速记跟进（自动识别渠道与提醒）</Text>
                   <Input
                     value={quickNote}
                     className="re-input"
@@ -1336,8 +1330,7 @@ export default function RealEstateOpportunitiesPage() {
                   />
                   <Button
                     className="re-submit-btn"
-                    style={{ marginTop: "6px", width: "100%" }}
-                    disabled={quickNoteBusy}
+                    disabled={quickNoteBusy ? true : undefined}
                     onClick={() => void submitQuickFollowUp()}
                   >
                     {quickNoteBusy ? "正在保存…" : "一键提交跟进"}
@@ -1397,7 +1390,8 @@ export default function RealEstateOpportunitiesPage() {
                   )}
                 </View>
               ))}
-              <View className="re-member-form">
+              <View className="re-inline-card">
+                <Text className="re-inline-card-title">编辑购房计划</Text>
                 <Input
                   value={editOppTitle}
                   className="re-input"
@@ -1410,11 +1404,12 @@ export default function RealEstateOpportunitiesPage() {
                   placeholder="下一步跟进计划"
                   onInput={(e) => setEditOppNextAction(e.detail.value)}
                 />
-                <Button className="re-toggle-btn" style={{ width: "100%" }} onClick={() => void submitEditOpportunity()}>
+                <Button className="re-toggle-btn" onClick={() => void submitEditOpportunity()}>
                   保存需求修改
                 </Button>
               </View>
-              <View className="re-member-form">
+              <View className="re-inline-card">
+                <Text className="re-inline-card-title">补充同住成员</Text>
                 <Input
                   value={newMemberName}
                   className="re-input"
@@ -1429,22 +1424,27 @@ export default function RealEstateOpportunitiesPage() {
                 />
                 {newMemberMobile.trim() && (
                   <Label className="estate-consent">
-                    <Switch checked={memberConsent} onChange={(e) => setMemberConsent(Boolean(e.detail.value))} />
-                    <Text>该成员本人已同意留存电话并联系</Text>
+                    <Text className="estate-consent-label">该成员本人已同意留存电话并联系</Text>
+                    <Switch
+                      color="#34c759"
+                      checked={memberConsent}
+                      onChange={(e) => setMemberConsent(Boolean(e.detail.value))}
+                    />
                   </Label>
                 )}
-                <Button className="re-toggle-btn" style={{ width: "100%" }} onClick={() => void submitAddMember()}>
+                <Button className="re-toggle-btn" onClick={() => void submitAddMember()}>
                   + 添加成员
                 </Button>
               </View>
-              <View className="re-member-form">
+              <View className="re-inline-card">
+                <Text className="re-inline-card-title">补充购房诉求</Text>
                 <Input
                   value={newPrefContent}
                   className="re-input"
                   placeholder="补充家庭购房要求（如：南北通透低公摊）"
                   onInput={(e) => setNewPrefContent(e.detail.value)}
                 />
-                <Button className="re-toggle-btn" style={{ width: "100%" }} onClick={() => void submitAddPreference()}>
+                <Button className="re-toggle-btn" onClick={() => void submitAddPreference()}>
                   + 记录购房诉求
                 </Button>
               </View>
@@ -1519,77 +1519,169 @@ export default function RealEstateOpportunitiesPage() {
             }}
           />
 
-          <AppModal
-            visible={dropVisible}
-            title="将客户投入公海"
-            confirmText="确认投入公海"
-            loading={dropping}
-            onClose={() => setDropVisible(false)}
-            onCancel={() => setDropVisible(false)}
-            onConfirm={() => void dropToPool()}
-          >
-            <Text>
-              {selectedDetail.title} · {selectedDetail.opportunityCode}
-            </Text>
-            <Text className="re-meta" style={{ display: "block", margin: "4px 0 8px" }}>
-              投入公海后，团队成员将收到抢客提醒，先抢先得并完整保留来源链路。
-            </Text>
-            <Picker
-              mode="selector"
-              range={poolChoices}
-              rangeKey="poolName"
-              value={Math.max(0, poolIndex)}
-              onChange={(e) => setPoolIndex(Number(e.detail.value))}
-            >
-              <View className="re-input">目标公海 · {poolChoices[poolIndex]?.poolName || "请选择"}</View>
-            </Picker>
-            <View style={{ display: "flex", flexWrap: "wrap", gap: "4px", margin: "6px 0" }}>
-              {["客户暂缓购置", "预算区域不符", "多次未接通", "主动释放公海"].map((r) => (
-                <Button key={r} className="re-chip" onClick={() => setDropReason(r)}>
-                  {r}
-                </Button>
-              ))}
-            </View>
-            <Input
-              value={dropReason}
-              className="re-input"
-              placeholder="投入公海原因（必填）"
-              onInput={(e) => setDropReason(e.detail.value)}
-            />
-            <Textarea
-              value={dropNotes}
-              className="re-input"
-              placeholder="待办事项（每行一项）"
-              onInput={(e) => setDropNotes(e.detail.value)}
-            />
-            <ReStaffPicker
-              value={delegateId ? Number(delegateId) : null}
-              options={teamChoices.map((u) => ({ userId: u.id, userName: u.label }))}
-              title="选择预约接办人"
-              placeholder="搜索或选择预约接办人（有未完预约时必填）"
-              clearable
-              onChange={(v) => setDelegateId(v ? String(v) : "")}
-            />
-            {dropError ? <Text style={{ color: "#dc2626", fontSize: "12px" }}>{dropError}</Text> : null}
-          </AppModal>
+          {dropVisible
+            ? (() => {
+                const dropNode = (
+                  <View className="re-sheet-mask" onClick={() => setDropVisible(false)}>
+                    <View className="re-sheet re-sheet-body" onClick={(e) => e.stopPropagation()}>
+                      <View className="re-sheet-grabber" />
+                      <View className="re-sheet-head">
+                        <Text className="re-sheet-title">将客户投入公海</Text>
+                        <Button className="re-sheet-close" onClick={() => setDropVisible(false)}>
+                          ×
+                        </Button>
+                      </View>
+                      <Text className="re-sheet-sub">
+                        {selectedDetail.title} · 投入公海后团队将收到抢客提醒，先抢先得并完整保留来源链路
+                      </Text>
 
-          <AppModal
-            visible={aiModalVisible}
-            title={aiModalTitle}
-            confirmText="复制话术"
-            cancelText="关闭"
-            onClose={() => setAiModalVisible(false)}
-            onCancel={() => setAiModalVisible(false)}
-            onConfirm={copyAiText}
-          >
-            {aiLoading ? (
-              <Text className="re-meta">AI 正在分析客户档案与成交策略…</Text>
-            ) : (
-              <Text style={{ whiteSpace: "pre-wrap", fontSize: "13px", lineHeight: 1.65, color: "#1e293b" }}>
-                {aiModalContent}
-              </Text>
-            )}
-          </AppModal>
+                      <View className="re-sheet-group">
+                        <Picker
+                          mode="selector"
+                          range={poolChoices}
+                          rangeKey="poolName"
+                          value={Math.max(0, poolIndex)}
+                          onChange={(e) => setPoolIndex(Number(e.detail.value))}
+                        >
+                          <View className="re-sheet-row">
+                            <Text className="re-sheet-label">
+                              目标公海<Text className="re-sheet-req">*</Text>
+                            </Text>
+                            <View className="re-sheet-val">
+                              <Text
+                                className={`re-sheet-val-text${poolChoices[poolIndex]?.poolName ? "" : " is-placeholder"}`}
+                              >
+                                {poolChoices[poolIndex]?.poolName || "请选择目标公海"}
+                              </Text>
+                              <Text className="re-sheet-chevron">›</Text>
+                            </View>
+                          </View>
+                        </Picker>
+                      </View>
+
+                      <View className="re-sheet-group-pad">
+                        <Text className="re-sheet-field-label">
+                          投入公海原因<Text className="re-sheet-req">*</Text>
+                        </Text>
+                        <View className="re-sheet-chips-grid">
+                          {["客户暂缓购置", "预算区域不符", "多次未接通", "主动释放公海"].map((r) => (
+                            <Button
+                              key={r}
+                              className={`re-sheet-chip ${dropReason === r ? "is-active" : ""}`}
+                              onClick={() => setDropReason(r)}
+                            >
+                              {r}
+                            </Button>
+                          ))}
+                        </View>
+                        <Input
+                          value={dropReason}
+                          className="re-input"
+                          style={{ marginTop: "10px" }}
+                          placeholder="可点选上方原因或手动输入（必填）"
+                          onInput={(e) => setDropReason(e.detail.value)}
+                        />
+                      </View>
+
+                      <View className="re-sheet-group-pad">
+                        <Text className="re-sheet-field-label">交接待办（选填）</Text>
+                        <Textarea
+                          value={dropNotes}
+                          className="re-sheet-textarea"
+                          placeholder="待办事项（每行一项）"
+                          onInput={(e) => setDropNotes(e.detail.value)}
+                        />
+                      </View>
+
+                      <View className="re-sheet-group-pad">
+                        <Text className="re-sheet-field-label">预约接办人（有未完预约时必填）</Text>
+                        <ReStaffPicker
+                          value={delegateId ? Number(delegateId) : null}
+                          options={teamChoices.map((u) => ({ userId: u.id, userName: u.label }))}
+                          title="选择预约接办人"
+                          placeholder="搜索或选择预约接办人"
+                          clearable
+                          onChange={(v) => setDelegateId(v ? String(v) : "")}
+                        />
+                      </View>
+
+                      {dropError ? <Text className="re-sheet-error">{dropError}</Text> : null}
+
+                      <View className="re-sheet-footer">
+                        <Button className="re-sheet-btn-cancel" onClick={() => setDropVisible(false)}>
+                          取消
+                        </Button>
+                        <Button
+                          className="re-sheet-btn-danger"
+                          disabled={dropping ? true : undefined}
+                          loading={dropping}
+                          onClick={() => void dropToPool()}
+                        >
+                          {dropping ? "提交中…" : "确认投入公海"}
+                        </Button>
+                      </View>
+                    </View>
+                  </View>
+                );
+                if (process.env.TARO_ENV !== "weapp" && typeof document !== "undefined" && document.body) {
+                  return createPortal(dropNode, document.body);
+                }
+                return dropNode;
+              })()
+            : null}
+
+          {aiModalVisible
+            ? (() => {
+                const aiNode = (
+                  <View className="re-sheet-mask" onClick={() => setAiModalVisible(false)}>
+                    <View className="re-sheet re-sheet-body" onClick={(e) => e.stopPropagation()}>
+                      <View className="re-sheet-grabber" />
+                      <View className="re-sheet-head">
+                        <Text className="re-sheet-title">{aiModalTitle}</Text>
+                        <Button className="re-sheet-close" onClick={() => setAiModalVisible(false)}>
+                          ×
+                        </Button>
+                      </View>
+                      <View className="re-sheet-group-pad">
+                        {aiLoading ? (
+                          <Text className="re-meta" style={{ margin: 0 }}>
+                            AI 正在分析客户档案与成交策略…
+                          </Text>
+                        ) : (
+                          <Text
+                            style={{
+                              whiteSpace: "pre-wrap",
+                              fontSize: "13.5px",
+                              lineHeight: 1.65,
+                              color: "#1f2329",
+                              display: "block"
+                            }}
+                          >
+                            {aiModalContent}
+                          </Text>
+                        )}
+                      </View>
+                      <View className="re-sheet-footer">
+                        <Button className="re-sheet-btn-cancel" onClick={() => setAiModalVisible(false)}>
+                          关闭
+                        </Button>
+                        <Button
+                          className="re-sheet-btn-primary"
+                          disabled={aiLoading || !aiModalContent ? true : undefined}
+                          onClick={copyAiText}
+                        >
+                          复制话术
+                        </Button>
+                      </View>
+                    </View>
+                  </View>
+                );
+                if (process.env.TARO_ENV !== "weapp" && typeof document !== "undefined" && document.body) {
+                  return createPortal(aiNode, document.body);
+                }
+                return aiNode;
+              })()
+            : null}
         </View>
       )}
     </View>

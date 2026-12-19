@@ -270,15 +270,20 @@
   taro-button-core.re-act-btn {
     font-size: 12.5px;
     font-weight: 600;
-    height: 30px;
-    min-height: 30px;
-    line-height: 30px;
+    height: 32px;
+    min-height: 32px;
+    line-height: 32px;
     padding: 0 12px;
-    border-radius: 8px;
+    border-radius: 9px;
     margin: 0;
-    background: var(--ds-surface-muted, #f5f6f8);
+    background: #f2f3f5;
     color: var(--ds-text, #1f2329);
     border: none;
+
+    &[disabled="true"],
+    &[disabled=""] {
+      opacity: 0.55;
+    }
 
     &.primary {
       background: var(--ds-brand-soft, rgba(51, 112, 255, 0.09));

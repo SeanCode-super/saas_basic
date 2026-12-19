@@ -1756,8 +1756,27 @@ export default function RealEstateProjectsPage() {
                   if (opportunities[idx]) setDefaultOppId(opportunities[idx].id);
                 }}
               >
-                <View className="opp-picker">
-                  <Text>当前服务客户：{selectedOpportunityLabel || "点击选择客户"}</Text>
+                <View
+                  className="opp-picker"
+                  style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}
+                >
+                  <Text style={{ color: "#4e5969", fontSize: "13px", flexShrink: 0 }}>当前服务客户</Text>
+                  <View
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "4px",
+                      minWidth: 0,
+                      color: "#1f2329",
+                      fontSize: "13.5px",
+                      fontWeight: 600
+                    }}
+                  >
+                    <Text style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {selectedOpportunityLabel || "点击选择客户"}
+                    </Text>
+                    <AppIcon name="chevron-right" size={14} />
+                  </View>
                 </View>
               </Picker>
             </View>

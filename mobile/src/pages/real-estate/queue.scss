@@ -14,15 +14,48 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 14px;
-    height: 44px;
+    gap: 8px;
+    padding: 0 12px;
+    height: 38px;
+    min-height: 38px;
     background: var(--ds-surface, #ffffff);
-    border: none;
-    box-shadow: var(--ds-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.025), 0 6px 20px rgba(31, 35, 41, 0.032));
+    border: 0.5px solid rgba(31, 35, 41, 0.06);
+    box-shadow: 0 1px 2px rgba(31, 35, 41, 0.03), 0 4px 12px rgba(31, 35, 41, 0.025);
     color: var(--ds-text, #1f2329);
-    border-radius: 12px;
+    border-radius: 9px;
     margin-bottom: 10px;
-    font-size: 14px;
+    font-size: 13.5px;
+    box-sizing: border-box;
+  }
+
+  .choice-label {
+    font-size: 13px;
+    color: #4e5969;
+    flex-shrink: 0;
+  }
+
+  .choice-val-wrap {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    color: #1f2329;
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  .choice-val {
+    color: #1f2329;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .choice-chevron {
+    color: #8f959e;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
   }
 
   .message {
