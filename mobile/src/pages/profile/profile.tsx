@@ -44,32 +44,32 @@ export default function ProfilePage() {
       desc: "修改昵称、手机号与联系邮箱",
       url: "/pages/profile/edit",
       icon: "edit",
-      color: "#1e4db7",
-      bg: "#edf2fb"
+      color: "#3370ff",
+      bg: "#eef4ff"
     },
     {
       label: "修改登录密码",
       desc: "定期轮换账号安全密码",
       url: "/pages/profile/password",
       icon: "lock",
-      color: "#5b4b8a",
-      bg: "#f3f0f9"
+      color: "#5b5ce6",
+      bg: "#f2f1ff"
     },
     {
       label: "在线登录设备",
       desc: "查看并管理多端在线会话",
       url: "/pages/profile/sessions",
       icon: "shield-check",
-      color: "#1d7a4e",
-      bg: "#eaf5ef"
+      color: "#00a85d",
+      bg: "#eafaf2"
     },
     {
       label: "消息通知中心",
       desc: "查看待办提醒与系统公告",
       url: "/pages/notify/index",
       icon: "bell",
-      color: "#b86e00",
-      bg: "#fbf3e4"
+      color: "#e67700",
+      bg: "#fff6e8"
     }
   ];
 
@@ -78,10 +78,12 @@ export default function ProfilePage() {
 
   return (
     <View className="ds-tab-page">
-      <View className="ds-tab-hero">
-        <View className="ds-tab-hero-left">
-          <Text className="ds-tab-hero-title">个人中心</Text>
-          <Text className="ds-tab-hero-sub">{user?.tenantName || "平台管理中心"}</Text>
+      <View className="ds-tab-top-zone">
+        <View className="ds-tab-hero">
+          <View className="ds-tab-hero-left">
+            <Text className="ds-tab-hero-title">个人中心</Text>
+            <Text className="ds-tab-hero-sub">{user?.tenantName || "平台管理中心"}</Text>
+          </View>
         </View>
       </View>
       <View className="m-container" style={{ paddingTop: "0" }}>
@@ -94,8 +96,8 @@ export default function ProfilePage() {
               width: "48px",
               height: "48px",
               borderRadius: "15px",
-              background: "#edf2fb",
-              color: "#1e4db7",
+              background: "#eef4ff",
+              color: "#3370ff",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",

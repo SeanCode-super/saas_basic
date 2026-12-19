@@ -1,31 +1,31 @@
 /* =============================================================================
-   天枢移动设计系统 — Warm Stone 温润暖石极简浅色风 (Scheme C)
-   Canvas: #F5F4F0 | Surface: #FFFFFF | Brand: #1E4DB7 | Ink: #1C1B18
+   天枢移动设计系统 — Feishu 飞书标准双段式浅色风 (Scheme B)
+   Top Zone: #FFFFFF | Canvas: #F2F3F5 | Brand: #3370FF | Ink: #1F2329
    ============================================================================= */
 
 :root,
 page {
-  --ds-bg: #f5f4f0;
+  --ds-bg: #f2f3f5;
   --ds-surface: #ffffff;
-  --ds-surface-muted: #f4f3ee;
-  --ds-track: rgba(28, 27, 24, 0.068);
-  --ds-divider: rgba(28, 27, 24, 0.08);
-  --ds-border-subtle: rgba(28, 27, 24, 0.07);
-  --ds-shadow-card: 0 1px 2px rgba(28, 27, 24, 0.03), 0 6px 18px rgba(28, 27, 24, 0.035);
-  --ds-shadow-pill: 0 1px 3px rgba(28, 27, 24, 0.08), 0 1px 1px rgba(28, 27, 24, 0.04);
-  --ds-shadow-float: 0 12px 36px rgba(28, 27, 24, 0.14);
-  --ds-text: #1c1b18;
-  --ds-text-2: #6b675e;
-  --ds-text-3: #9a958a;
-  --ds-brand: #1e4db7;
-  --ds-brand-hover: #163b8e;
-  --ds-brand-soft: rgba(30, 77, 183, 0.09);
-  --ds-success: #1d7a4e;
-  --ds-success-soft: #eaf5ef;
-  --ds-warn: #b86e00;
-  --ds-warn-soft: #fbf3e4;
-  --ds-danger: #c83e3b;
-  --ds-danger-soft: #fdf0ef;
+  --ds-surface-muted: #f5f6f7;
+  --ds-track: rgba(31, 35, 41, 0.068);
+  --ds-divider: rgba(31, 35, 41, 0.08);
+  --ds-border-subtle: rgba(31, 35, 41, 0.07);
+  --ds-shadow-card: 0 1px 2px rgba(31, 35, 41, 0.03), 0 4px 12px rgba(31, 35, 41, 0.025);
+  --ds-shadow-pill: 0 1px 3px rgba(31, 35, 41, 0.08), 0 1px 1px rgba(31, 35, 41, 0.04);
+  --ds-shadow-float: 0 12px 36px rgba(15, 23, 42, 0.14);
+  --ds-text: #1f2329;
+  --ds-text-2: #646a73;
+  --ds-text-3: #8f959e;
+  --ds-brand: #3370ff;
+  --ds-brand-hover: #245bdb;
+  --ds-brand-soft: rgba(51, 112, 255, 0.09);
+  --ds-success: #00a85d;
+  --ds-success-soft: #eafaf2;
+  --ds-warn: #e67700;
+  --ds-warn-soft: #fff6e8;
+  --ds-danger: #f54a45;
+  --ds-danger-soft: #fef0f0;
   --ds-radius-xl: 18px;
   --ds-radius-lg: 14px;
   --ds-radius-md: 11px;
@@ -53,7 +53,7 @@ page {
 }
 
 /* ---------------------------------------------------------------------------
-   一级 TabBar 主页面 — 温润暖石浅灰画布 #F5F4F0 + 炭黑大标题 (零蓝渐变)
+   一级 TabBar 主页面 — 飞书标准双段式 (纯白通栏顶区 + #F2F3F5 冷灰内容区)
    --------------------------------------------------------------------------- */
 .ds-tab-page {
   min-height: 100vh;
@@ -62,6 +62,35 @@ page {
   padding-bottom: calc(108px + env(safe-area-inset-bottom));
   box-sizing: border-box;
   overflow-x: hidden;
+}
+
+.ds-tab-top-zone {
+  background: #ffffff;
+  border-bottom: 0.5px solid rgba(31, 35, 41, 0.08);
+  padding: calc(14px + env(safe-area-inset-top)) 16px 0;
+  margin-bottom: 12px;
+  box-sizing: border-box;
+}
+
+.ds-tab-top-zone .ds-tab-hero {
+  padding: 0 0 12px;
+}
+
+.ds-tab-top-zone .ds-underline-tabs {
+  margin: 0 -4px;
+  border-bottom: none;
+}
+
+.ds-tab-top-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: #f5f6f7;
+  box-sizing: border-box;
 }
 
 .ds-tab-hero {
@@ -132,20 +161,20 @@ taro-button-core.ds-tab-hero-btn.is-primary {
   flex-shrink: 0;
 
   &.av-0 {
-    background: #edf2fb;
-    color: #1e4db7;
+    background: #eef4ff;
+    color: #3370ff;
   }
   &.av-1 {
-    background: #eaf5ef;
-    color: #1d7a4e;
+    background: #eafaf2;
+    color: #00a85d;
   }
   &.av-2 {
-    background: #f3f0f9;
-    color: #5b4b8a;
+    background: #f2f1ff;
+    color: #5b5ce6;
   }
   &.av-3 {
-    background: #fbf3e4;
-    color: #b86e00;
+    background: #fff6e8;
+    color: #e67700;
   }
 }
 
@@ -179,7 +208,7 @@ taro-button-core.ds-nav-back {
   min-height: 32px;
   padding: 0 10px 0 6px;
   border-radius: 9999px;
-  background: #f2f1ec !important;
+  background: #f5f6f7 !important;
   border: 0 !important;
   box-shadow: none !important;
   color: var(--ds-text);
@@ -199,7 +228,7 @@ taro-button-core.ds-nav-back {
   }
 
   &:active {
-    background: #e7e5de !important;
+    background: #e8eaed !important;
     transform: scale(0.94);
   }
 }
@@ -235,7 +264,7 @@ taro-button-core.ds-nav-right {
   min-height: 32px;
   padding: 0 11px;
   border-radius: 9999px;
-  background: #f2f1ec !important;
+  background: #f5f6f7 !important;
   border: 0 !important;
   box-shadow: none !important;
   color: var(--ds-text);
@@ -246,7 +275,7 @@ taro-button-core.ds-nav-right {
   transition: transform 0.14s ease, background 0.14s ease;
 
   &:active {
-    background: #e7e5de !important;
+    background: #e8eaed !important;
     transform: scale(0.94);
   }
 }
@@ -524,24 +553,24 @@ taro-button-core.ds-icon-more {
   flex-shrink: 0;
 
   &.tone-blue {
-    background: #edf2fb;
-    color: #1e4db7;
+    background: #eef4ff;
+    color: #3370ff;
   }
   &.tone-indigo {
-    background: #f3f0f9;
-    color: #5b4b8a;
+    background: #f2f1ff;
+    color: #5b5ce6;
   }
   &.tone-emerald {
-    background: #eaf5ef;
-    color: #1d7a4e;
+    background: #eafaf2;
+    color: #00a85d;
   }
   &.tone-amber {
-    background: #fbf3e4;
-    color: #b86e00;
+    background: #fff6e8;
+    color: #e67700;
   }
   &.tone-slate {
-    background: #f2f1ec;
-    color: #6b675e;
+    background: #f5f6f7;
+    color: #646a73;
   }
 }
 
@@ -799,8 +828,8 @@ taro-input-core.ds-form-input .weui-input {
   padding: 12px 14px;
   margin-bottom: 16px;
   border-radius: var(--ds-radius-lg);
-  background: #edf2fb;
-  border: 0.5px solid rgba(30, 77, 183, 0.14);
+  background: #eef4ff;
+  border: 0.5px solid rgba(51, 112, 255, 0.14);
   cursor: pointer;
   transition: transform 0.14s ease;
 

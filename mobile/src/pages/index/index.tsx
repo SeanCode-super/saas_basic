@@ -364,7 +364,7 @@ export default function WorkbenchPage() {
         </View>
         <View className="header-right" onClick={() => navTo("/pages/notify/index")}>
           <View className="bell-btn">
-            <AppIcon name="bell" size={19} color="#1c1b18" />
+            <AppIcon name="bell" size={19} color="#1f2329" />
             {unreadCount > 0 && <Text className="bell-badge">{unreadCount}</Text>}
           </View>
         </View>

@@ -60,21 +60,21 @@ export default function WorkflowListPage() {
 
   return (
     <View className="ds-tab-page">
-      <View className="ds-tab-hero">
-        <View className="ds-tab-hero-left">
-          <Text className="ds-tab-hero-title">审批中心</Text>
-          <Text className="ds-tab-hero-sub">
-            {tab === "pending" ? `当前 ${items.length} 项待我审批` : tab === "completed" ? `已办理 ${items.length} 项` : `我发起 ${items.length} 项`}
-          </Text>
+      <View className="ds-tab-top-zone">
+        <View className="ds-tab-hero">
+          <View className="ds-tab-hero-left">
+            <Text className="ds-tab-hero-title">审批中心</Text>
+            <Text className="ds-tab-hero-sub">
+              {tab === "pending" ? `当前 ${items.length} 项待我审批` : tab === "completed" ? `已办理 ${items.length} 项` : `我发起 ${items.length} 项`}
+            </Text>
+          </View>
+          <Button className="ds-tab-hero-btn is-primary" onClick={() => nav.to("/pages/workflow/apply")}>
+            <AppIcon name="plus" size={14} color="#ffffff" />
+            <Text>发起申请</Text>
+          </Button>
         </View>
-        <Button className="ds-tab-hero-btn is-primary" onClick={() => nav.to("/pages/workflow/apply")}>
-          <AppIcon name="plus" size={14} color="#ffffff" />
-          <Text>发起申请</Text>
-        </Button>
-      </View>
 
-      <View className="m-container" style={{ paddingTop: "0" }}>
-        <View className="ds-underline-tabs" style={{ marginBottom: "2px" }}>
+        <View className="ds-underline-tabs">
           {[
             { key: "pending" as const, label: "待我审批" },
             { key: "completed" as const, label: "我已办理" },
@@ -89,6 +89,9 @@ export default function WorkflowListPage() {
             </Button>
           ))}
         </View>
+      </View>
+
+      <View className="m-container" style={{ paddingTop: "0" }}>
 
         {loading ? (
           <View className="m-card m-empty" style={{ color: "#8f959e" }}>

@@ -43,17 +43,54 @@ export default function CrmCustomersPage() {
 
   return (
     <View className="ds-tab-page">
-      <View className="ds-tab-hero">
-        <View className="ds-tab-hero-left">
-          <Text className="ds-tab-hero-title">客户外勤</Text>
-          <Text className="ds-tab-hero-sub">
-            {isPool === 0 ? `私海跟进 · 共 ${list.length} 位客户` : `公海待认领 · 共 ${list.length} 位客户`}
-          </Text>
+      <View className="ds-tab-top-zone">
+        <View className="ds-tab-hero">
+          <View className="ds-tab-hero-left">
+            <Text className="ds-tab-hero-title">客户外勤</Text>
+            <Text className="ds-tab-hero-sub">
+              {isPool === 0 ? `私海跟进 · 共 ${list.length} 位客户` : `公海待认领 · 共 ${list.length} 位客户`}
+            </Text>
+          </View>
         </View>
-      </View>
 
-      <View className="m-container" style={{ paddingTop: "0" }}>
-        <View className="ds-underline-tabs" style={{ marginBottom: "2px" }}>
+        <View className="ds-tab-top-search" style={{ paddingRight: "5px" }}>
+          <AppIcon name="search" size={16} color="#8f959e" />
+          <Input
+            style={{
+              flex: 1,
+              minWidth: 0,
+              height: "34px",
+              fontSize: "14px",
+              color: "#1f2329",
+              backgroundColor: "transparent",
+              border: "none"
+            }}
+            value={keyword}
+            onInput={(e) => setKeyword(e.detail.value)}
+            onConfirm={() => void loadData(isPool, keyword)}
+            placeholder="搜索客户名称、行业或电话..."
+          />
+          <View
+            style={{
+              height: "28px",
+              padding: "0 12px",
+              borderRadius: "8px",
+              backgroundColor: "#3370ff",
+              color: "#ffffff",
+              fontSize: "12.5px",
+              fontWeight: 600,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0
+            }}
+            onClick={() => void loadData(isPool, keyword)}
+          >
+            <Text>搜索</Text>
+          </View>
+        </View>
+
+        <View className="ds-underline-tabs">
           <Button
             className={`ds-underline-tab ${isPool === 0 ? "is-active" : ""}`}
             onClick={() => {
@@ -73,54 +110,9 @@ export default function CrmCustomersPage() {
             公海待认领
           </Button>
         </View>
+      </View>
 
-        <View
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            height: "42px",
-            padding: "0 6px 0 14px",
-            borderRadius: "9999px",
-            backgroundColor: "#ffffff",
-            boxShadow: "var(--ds-shadow-card)"
-          }}
-        >
-          <AppIcon name="search" size={16} color="#8f959e" />
-          <Input
-            style={{
-              flex: 1,
-              minWidth: 0,
-              height: "36px",
-              fontSize: "14px",
-              color: "#1f2329",
-              backgroundColor: "transparent",
-              border: "none"
-            }}
-            value={keyword}
-            onInput={(e) => setKeyword(e.detail.value)}
-            onConfirm={() => void loadData(isPool, keyword)}
-            placeholder="搜索客户名称、行业或电话..."
-          />
-          <View
-            style={{
-              height: "30px",
-              padding: "0 14px",
-              borderRadius: "9999px",
-              backgroundColor: "#1e4db7",
-              color: "#ffffff",
-              fontSize: "13px",
-              fontWeight: 600,
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexShrink: 0
-            }}
-            onClick={() => void loadData(isPool, keyword)}
-          >
-            <Text>搜索</Text>
-          </View>
-        </View>
+      <View className="m-container" style={{ paddingTop: "0" }}>
 
         {loading ? (
           <View className="m-card m-empty" style={{ color: "#8f959e" }}>

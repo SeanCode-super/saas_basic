@@ -42,31 +42,20 @@ export default function ContactPage() {
 
   return (
     <View className="ds-tab-page">
-      <View className="ds-tab-hero">
-        <View className="ds-tab-hero-left">
-          <Text className="ds-tab-hero-title">企业通讯录</Text>
-          <Text className="ds-tab-hero-sub">组织架构成员 · 共 {filtered.length} 人</Text>
+      <View className="ds-tab-top-zone">
+        <View className="ds-tab-hero">
+          <View className="ds-tab-hero-left">
+            <Text className="ds-tab-hero-title">企业通讯录</Text>
+            <Text className="ds-tab-hero-sub">组织架构成员 · 共 {filtered.length} 人</Text>
+          </View>
         </View>
-      </View>
-      <View className="m-container" style={{ paddingTop: "0" }}>
-        <View
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            height: "40px",
-            padding: "0 14px",
-            borderRadius: "9999px",
-            backgroundColor: "#ffffff",
-            boxShadow: "var(--ds-shadow-card)"
-          }}
-        >
+        <View className="ds-tab-top-search">
           <AppIcon name="search" size={16} color="#8f959e" />
           <Input
             style={{
               flex: 1,
               minWidth: 0,
-              height: "36px",
+              height: "34px",
               fontSize: "14px",
               color: "#1f2329",
               backgroundColor: "transparent",
@@ -77,6 +66,8 @@ export default function ContactPage() {
             placeholder="搜索姓名、部门或手机号..."
           />
         </View>
+      </View>
+      <View className="m-container" style={{ paddingTop: "0" }}>
         {loading && users.length === 0 ? (
           <View className="m-card m-empty" style={{ color: "#8f959e" }}>
             <Text>正在加载通讯录...</Text>
