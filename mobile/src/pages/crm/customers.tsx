@@ -107,7 +107,7 @@ export default function CrmCustomersPage() {
               height: "30px",
               padding: "0 14px",
               borderRadius: "9999px",
-              backgroundColor: "#3370ff",
+              backgroundColor: "#1e4db7",
               color: "#ffffff",
               fontSize: "13px",
               fontWeight: 600,

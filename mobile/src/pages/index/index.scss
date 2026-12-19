@@ -1,12 +1,7 @@
 .mobile-workbench {
   min-height: 100vh;
-  background-color: #f2f2f7;
-  background-image:
-    radial-gradient(ellipse 85% 240px at 14% -24px, rgba(51, 112, 255, 0.15) 0%, transparent 72%),
-    radial-gradient(ellipse 75% 220px at 88% -12px, rgba(56, 189, 248, 0.12) 0%, transparent 70%),
-    linear-gradient(180deg, #e7f0ff 0%, #eff4fc 120px, #f2f2f7 260px);
-  background-repeat: no-repeat;
-  background-size: 100% 270px;
+  background-color: #f5f4f0;
+  background-image: none;
   padding: calc(16px + env(safe-area-inset-top)) 14px calc(108px + env(safe-area-inset-bottom));
   box-sizing: border-box;
 
@@ -14,7 +9,7 @@
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
     background: transparent;
     border: none;
     border-radius: 0;
@@ -26,34 +21,32 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    background: rgba(255, 255, 255, 0.82);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: #ffffff;
     padding: 4px 11px;
     border-radius: 9999px;
-    border: 0.5px solid rgba(51, 112, 255, 0.14);
+    border: 0.5px solid rgba(28, 27, 24, 0.07);
     margin-bottom: 8px;
-    box-shadow: 0 2px 8px rgba(31, 35, 41, 0.04);
+    box-shadow: 0 1px 4px rgba(28, 27, 24, 0.04);
   }
 
   .tenant-dot {
     width: 6.5px;
     height: 6.5px;
     border-radius: 50%;
-    background: #00b365;
-    box-shadow: 0 0 6px rgba(0, 179, 101, 0.55);
+    background: #1d7a4e;
+    box-shadow: 0 0 6px rgba(29, 122, 78, 0.45);
   }
 
   .tenant-name {
     font-size: 12px;
-    color: #1f2329;
+    color: #1c1b18;
     font-weight: 600;
   }
 
   .greeting-text {
     font-size: 22px;
     font-weight: 700;
-    color: #1f2329;
+    color: #1c1b18;
     letter-spacing: -0.025em;
     line-height: 1.25;
     display: block;
@@ -61,7 +54,7 @@
 
   .greeting-sub {
     font-size: 12.5px;
-    color: #646a73;
+    color: #6b675e;
     margin-top: 3px;
     display: block;
     font-weight: 500;
@@ -71,15 +64,13 @@
     width: 40px;
     height: 40px;
     border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.92);
-    border: 0.5px solid rgba(255, 255, 255, 0.95);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    background: #ffffff;
+    border: 0.5px solid rgba(28, 27, 24, 0.06);
     display: flex;
     align-items: center;
     justify-content: center;
     position: relative;
-    box-shadow: 0 3px 12px rgba(31, 35, 41, 0.07);
+    box-shadow: 0 2px 10px rgba(28, 27, 24, 0.06);
     margin-top: 4px;
     transition: transform 0.16s ease;
   }
