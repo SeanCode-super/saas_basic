@@ -36,6 +36,7 @@ import { useAuthStore } from "@/stores/auth";
 export function SystemLocaleSection() {
   const qc = useQueryClient();
   const tenantId = useAuthStore((s) => s.currentUser?.tenantId ?? 1);
+  const canWrite = useAuthStore((s) => s.hasPermission("system:config:write"));
   const [typeSearch, setTypeSearch] = useState("");
   const [selectedTypeId, setSelectedTypeId] = useState<number | null>(null);
 
@@ -200,6 +201,7 @@ export function SystemLocaleSection() {
       cell: ({ row }) => (
         <Switch
           checked={row.original.status === "ENABLED"}
+          disabled={!canWrite}
           onCheckedChange={() => toggleItemMut.mutate(row.original)}
         />
       )
@@ -209,38 +211,41 @@ export function SystemLocaleSection() {
       header: "操作",
       size: 108,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <div className="inline-flex gap-1">
-          <Button
-            variant="ghost"
-            size="iconSm"
-            onClick={() => {
-              setEditingItem(row.original);
-              setItemForm({
-                itemLabel: row.original.itemLabel,
-                itemValue: row.original.itemValue,
-                itemColor: row.original.itemColor || "",
-                sortNo: row.original.sortNo ?? 10,
-                status: row.original.status,
-                defaultItem: row.original.defaultItem,
-                remark: row.original.remark || ""
-              });
-              setItemModalOpen(true);
-            }}
-            title="编辑"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="iconSm"
-            onClick={() => setDeletingItem(row.original)}
-            title="删除"
-          >
-            <Trash2 className="h-3.5 w-3.5 text-danger" />
-          </Button>
-        </div>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <div className="inline-flex gap-1">
+            <Button
+              variant="ghost"
+              size="iconSm"
+              onClick={() => {
+                setEditingItem(row.original);
+                setItemForm({
+                  itemLabel: row.original.itemLabel,
+                  itemValue: row.original.itemValue,
+                  itemColor: row.original.itemColor || "",
+                  sortNo: row.original.sortNo ?? 10,
+                  status: row.original.status,
+                  defaultItem: row.original.defaultItem,
+                  remark: row.original.remark || ""
+                });
+                setItemModalOpen(true);
+              }}
+              title="编辑"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="iconSm"
+              onClick={() => setDeletingItem(row.original)}
+              title="删除"
+            >
+              <Trash2 className="h-3.5 w-3.5 text-danger" />
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -249,28 +254,30 @@ export function SystemLocaleSection() {
       <SurfaceCard padding="sm" className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between px-1">
           <span className="text-[13px] font-semibold text-fg">字典分类 ({dictTypes.length})</span>
-          <div className="flex gap-1">
-            <Button
-              variant="ghost"
-              size="iconSm"
-              onClick={() => refreshCacheMut.mutate()}
-              title="刷新字典缓存"
-            >
-              <RefreshCw className={cn("h-3.5 w-3.5", refreshCacheMut.isPending && "animate-spin")} />
-            </Button>
-            <Button
-              variant="soft"
-              size="xs"
-              onClick={() => {
-                setEditingType(null);
-                setTypeForm({ dictCode: "", dictName: "", dictScope: "TENANT", status: "ENABLED", cacheable: true, remark: "" });
-                setTypeModalOpen(true);
-              }}
-            >
-              <Plus className="h-3 w-3" />
-              新建
-            </Button>
-          </div>
+          {canWrite && (
+            <div className="flex gap-1">
+              <Button
+                variant="ghost"
+                size="iconSm"
+                onClick={() => refreshCacheMut.mutate()}
+                title="刷新字典缓存"
+              >
+                <RefreshCw className={cn("h-3.5 w-3.5", refreshCacheMut.isPending && "animate-spin")} />
+              </Button>
+              <Button
+                variant="soft"
+                size="xs"
+                onClick={() => {
+                  setEditingType(null);
+                  setTypeForm({ dictCode: "", dictName: "", dictScope: "TENANT", status: "ENABLED", cacheable: true, remark: "" });
+                  setTypeModalOpen(true);
+                }}
+              >
+                <Plus className="h-3 w-3" />
+                新建
+              </Button>
+            </div>
+          )}
         </div>
         <Input
           value={typeSearch}
@@ -307,33 +314,37 @@ export function SystemLocaleSection() {
                     >
                       <Copy className="h-3 w-3" />
                     </button>
-                    <button
-                      type="button"
-                      title="编辑分类"
-                      onClick={() => {
-                        setEditingType(t);
-                        setTypeForm({
-                          dictCode: t.dictCode,
-                          dictName: t.dictName,
-                          dictScope: t.dictScope,
-                          status: t.status,
-                          cacheable: t.cacheable,
-                          remark: t.remark || ""
-                        });
-                        setTypeModalOpen(true);
-                      }}
-                      className="hover:text-fg"
-                    >
-                      <Pencil className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      title="删除分类"
-                      onClick={() => setDeletingType(t)}
-                      className="text-danger opacity-70 hover:opacity-100"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
+                    {canWrite && (
+                      <>
+                        <button
+                          type="button"
+                          title="编辑分类"
+                          onClick={() => {
+                            setEditingType(t);
+                            setTypeForm({
+                              dictCode: t.dictCode,
+                              dictName: t.dictName,
+                              dictScope: t.dictScope,
+                              status: t.status,
+                              cacheable: t.cacheable,
+                              remark: t.remark || ""
+                            });
+                            setTypeModalOpen(true);
+                          }}
+                          className="hover:text-fg"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          title="删除分类"
+                          onClick={() => setDeletingType(t)}
+                          className="text-danger opacity-70 hover:opacity-100"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -351,24 +362,27 @@ export function SystemLocaleSection() {
                 <StatusBadge tone="neutral">{activeType.dictCode}</StatusBadge>
                 <Switch
                   checked={activeType.status === "ENABLED"}
+                  disabled={!canWrite}
                   onCheckedChange={() => toggleTypeMut.mutate(activeType)}
                 />
               </>
             )}
           </div>
-          <Button
-            variant="primary"
-            size="xs"
-            disabled={!activeType}
-            onClick={() => {
-              setEditingItem(null);
-              setItemForm({ itemLabel: "", itemValue: "", itemColor: "", sortNo: 10, status: "ENABLED", defaultItem: false, remark: "" });
-              setItemModalOpen(true);
-            }}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            新增字典项
-          </Button>
+          {canWrite && (
+            <Button
+              variant="primary"
+              size="xs"
+              disabled={!activeType}
+              onClick={() => {
+                setEditingItem(null);
+                setItemForm({ itemLabel: "", itemValue: "", itemColor: "", sortNo: 10, status: "ENABLED", defaultItem: false, remark: "" });
+                setItemModalOpen(true);
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              新增字典项
+            </Button>
+          )}
         </div>
         <ProDataTable
           tableId="system-dict-items"

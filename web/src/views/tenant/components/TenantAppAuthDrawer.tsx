@@ -24,6 +24,7 @@ import {
   WorkspaceDrawer,
   useManualRefresh
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 
 export interface TenantAppAuthDrawerProps {
   tenant: TenantRow | null;
@@ -56,6 +57,9 @@ function getAppStatusMeta(status: TenantAppCatalogItem["status"]) {
 
 export function TenantAppAuthDrawer({ tenant, onClose }: TenantAppAuthDrawerProps) {
   const qc = useQueryClient();
+  const canWrite = useAuthStore(
+    (s) => s.hasPermission("tenant:write") || s.hasPermission("tenant:edit") || s.hasPermission("tenant:toggle")
+  );
   const [keyword, setKeyword] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
@@ -164,10 +168,12 @@ export function TenantAppAuthDrawer({ tenant, onClose }: TenantAppAuthDrawerProp
                   <RefreshCw className="h-3.5 w-3.5" />
                   刷新目录
                 </Button>
-                <Button variant="soft" size="sm" onClick={() => setResetConfirmOpen(true)}>
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  对齐套餐基线
-                </Button>
+                {canWrite && (
+                  <Button variant="soft" size="sm" onClick={() => setResetConfirmOpen(true)}>
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    对齐套餐基线
+                  </Button>
+                )}
               </div>
             </div>
           ) : undefined
@@ -263,11 +269,11 @@ export function TenantAppAuthDrawer({ tenant, onClose }: TenantAppAuthDrawerProp
                     <div className="flex shrink-0 flex-col items-end gap-2">
                       <Switch
                         checked={isAuthorized}
-                        disabled={togglingThis || resetBaselineMut.isPending}
+                        disabled={!canWrite || togglingThis || resetBaselineMut.isPending}
                         onCheckedChange={(checked) => toggleMut.mutate({ app, enabled: checked })}
                         aria-label={`切换 ${app.appName} 授权`}
                       />
-                      {canUpgrade && app.latestRevision != null && (
+                      {canWrite && canUpgrade && app.latestRevision != null && (
                         <Button
                           variant="soft"
                           size="xs"

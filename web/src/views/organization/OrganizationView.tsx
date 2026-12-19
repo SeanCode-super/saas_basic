@@ -28,6 +28,10 @@ export default function OrganizationView() {
   const [activeTab, setActiveTab] = useState<OrganizationTab>("org-tree");
   const tenantIdFromTenant = useTenantStore((s) => s.currentTenant.id);
   const tenantIdFromAuth = useAuthStore((s) => s.currentUser?.tenantId ?? 0);
+  const canWriteOrgTree = useAuthStore(
+    (s) => s.hasPermission("organization:write") || s.hasPermission("iam:user:write")
+  );
+  const canWriteLegalOrg = useAuthStore((s) => s.hasPermission("organization:write"));
   const currentTenantId = tenantIdFromTenant || tenantIdFromAuth || 1;
 
   const orgTreeController = useOrgTreeController(currentTenantId);
@@ -99,32 +103,34 @@ export default function OrganizationView() {
           </Button>
 
           {activeTab === "org-tree" ? (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={orgTreeController.openPositionCreate}
-              >
-                <Briefcase className="h-3.5 w-3.5" />
-                新建岗位
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => orgTreeController.openDeptCreate(0)}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                新建根组织
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => orgTreeController.openEmployeeCreate(0)}
-              >
-                <UserPlus className="h-3.5 w-3.5" />
-                员工入职一表通
-              </Button>
-            </>
+            canWriteOrgTree ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={orgTreeController.openPositionCreate}
+                >
+                  <Briefcase className="h-3.5 w-3.5" />
+                  新建岗位
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => orgTreeController.openDeptCreate(0)}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  新建根组织
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => orgTreeController.openEmployeeCreate(0)}
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  员工入职一表通
+                </Button>
+              </>
+            ) : null
           ) : (
             <>
               <Button
@@ -136,14 +142,16 @@ export default function OrganizationView() {
                 <GitCompare className="h-3.5 w-3.5" />
                 核验迁移状态
               </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={legalController.openCreateOrg}
-              >
-                <Building2 className="h-3.5 w-3.5" />
-                新建法人实体
-              </Button>
+              {canWriteLegalOrg && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={legalController.openCreateOrg}
+                >
+                  <Building2 className="h-3.5 w-3.5" />
+                  新建法人实体
+                </Button>
+              )}
             </>
           )}
         </>

@@ -19,6 +19,7 @@ import {
   StatusBadge,
   SurfaceCard
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 import {
   getIsolationModeMeta,
   getTenantStatusMeta,
@@ -35,6 +36,9 @@ const TIER_ICONS = {
 
 export function TenantIsolationSection() {
   const qc = useQueryClient();
+  const canWrite = useAuthStore(
+    (s) => s.hasPermission("tenant:write") || s.hasPermission("tenant:edit")
+  );
 
   const [search, setSearch] = useState("");
   const [modeFilter, setModeFilter] = useState("ALL");
@@ -167,6 +171,10 @@ export function TenantIsolationSection() {
             return <span className="text-xs text-fg-muted">平台根租户受保护</span>;
           }
 
+          if (!canWrite) {
+            return <span className="text-xs text-fg-muted">只读</span>;
+          }
+
           return (
             <div className="inline-block w-[200px] text-left">
               <Select
@@ -185,7 +193,7 @@ export function TenantIsolationSection() {
         }
       }
     ],
-    [modeOptions, switchIsolationMut.isPending, switchIsolationMut.variables?.id]
+    [canWrite, modeOptions, switchIsolationMut.isPending, switchIsolationMut.variables?.id]
   );
 
   const tierCountMap: Record<IsolationModeCode, number> = {

@@ -34,9 +34,11 @@ import {
   StatusBadge,
   SurfaceCard
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 
 export function SystemInfraSection() {
   const qc = useQueryClient();
+  const canWrite = useAuthStore((s) => s.hasPermission("system:config:write"));
   const [subTab, setSubTab] = useState<"redis" | "jvm" | "slowsql" | "trash">("redis");
   const [keyPattern, setKeyPattern] = useState("*");
   const [thresholdInput, setThresholdInput] = useState("500");
@@ -145,11 +147,14 @@ export function SystemInfraSection() {
       header: "操作",
       size: 76,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <Button variant="ghost" size="iconSm" onClick={() => delKeyMut.mutate(row.original.key)} title="删除 Key">
-          <Trash2 className="h-3.5 w-3.5 text-danger" />
-        </Button>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <Button variant="ghost" size="iconSm" onClick={() => delKeyMut.mutate(row.original.key)} title="删除 Key">
+            <Trash2 className="h-3.5 w-3.5 text-danger" />
+          </Button>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -204,17 +209,20 @@ export function SystemInfraSection() {
       header: "操作",
       size: 136,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <div className="inline-flex gap-1">
-          <Button variant="soft" size="xs" onClick={() => restoreMut.mutate(row.original)}>
-            <RotateCcw className="h-3 w-3" />
-            恢复
-          </Button>
-          <Button variant="ghost" size="iconSm" onClick={() => setPurgingTrash(row.original)} title="彻底销毁">
-            <Trash2 className="h-3.5 w-3.5 text-danger" />
-          </Button>
-        </div>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <div className="inline-flex gap-1">
+            <Button variant="soft" size="xs" onClick={() => restoreMut.mutate(row.original)}>
+              <RotateCcw className="h-3 w-3" />
+              恢复
+            </Button>
+            <Button variant="ghost" size="iconSm" onClick={() => setPurgingTrash(row.original)} title="彻底销毁">
+              <Trash2 className="h-3.5 w-3.5 text-danger" />
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -267,10 +275,12 @@ export function SystemInfraSection() {
                 </div>
               }
               toolbarRight={
-                <Button variant="soft" size="xs" loading={reloadCacheMut.isPending} onClick={() => reloadCacheMut.mutate()}>
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  重载业务缓存
-                </Button>
+                canWrite ? (
+                  <Button variant="soft" size="xs" loading={reloadCacheMut.isPending} onClick={() => reloadCacheMut.mutate()}>
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    重载业务缓存
+                  </Button>
+                ) : undefined
               }
             />
           </SurfaceCard>
@@ -286,23 +296,27 @@ export function SystemInfraSection() {
             loading={slowSqlQuery.isLoading}
             emptyText="当前阈值下未捕获到慢 SQL 查询"
             toolbarLeft={
-              <div className="flex items-center gap-1.5 text-xs">
-                <span className="text-fg-secondary">阈值(ms):</span>
-                <Input
-                  className="w-24"
-                  type="number"
-                  value={thresholdInput}
-                  onChange={(e) => setThresholdInput(e.target.value)}
-                />
-                <Button variant="outline" size="xs" loading={thresholdMut.isPending} onClick={() => thresholdMut.mutate()}>
-                  更新阈值
-                </Button>
-              </div>
+              canWrite ? (
+                <div className="flex items-center gap-1.5 text-xs">
+                  <span className="text-fg-secondary">阈值(ms):</span>
+                  <Input
+                    className="w-24"
+                    type="number"
+                    value={thresholdInput}
+                    onChange={(e) => setThresholdInput(e.target.value)}
+                  />
+                  <Button variant="outline" size="xs" loading={thresholdMut.isPending} onClick={() => thresholdMut.mutate()}>
+                    更新阈值
+                  </Button>
+                </div>
+              ) : undefined
             }
             toolbarRight={
-              <Button variant="dangerOutline" size="xs" loading={clearSlowMut.isPending} onClick={() => clearSlowMut.mutate()}>
-                清空记录
-              </Button>
+              canWrite ? (
+                <Button variant="dangerOutline" size="xs" loading={clearSlowMut.isPending} onClick={() => clearSlowMut.mutate()}>
+                  清空记录
+                </Button>
+              ) : undefined
             }
           />
         </SurfaceCard>

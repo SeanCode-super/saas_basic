@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Text, Textarea, View } from "@tarojs/components";
 import { useRouter } from "@tarojs/taro";
+import { AppIcon } from "@/components/AppIcon";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi, type MobileFollowUp } from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
 import { formatMobileTime, localizeFollowType, safeDecodeURIComponent } from "@/utils/mobileFormat";
+import { hasMobilePermission, useMobileUser } from "@/utils/permissions";
 
 const DEFAULT_PHRASES = [
   "已电话沟通核心需求，客户意向良好",
@@ -15,6 +17,9 @@ const DEFAULT_PHRASES = [
 
 export default function CrmFollowUpPage() {
   const router = useRouter();
+  const user = useMobileUser();
+  const canQuery = hasMobilePermission(user, "crm:customer:query");
+  const canCreate = hasMobilePermission(user, "crm:customer:create");
   const parsedId = Number(router.params.id);
   const customerId = Number.isInteger(parsedId) && parsedId > 0 ? parsedId : 0;
   const customerName = safeDecodeURIComponent(router.params.name, "客户跟进");
@@ -22,12 +27,14 @@ export default function CrmFollowUpPage() {
   const [content, setContent] = useState("");
   const [records, setRecords] = useState<MobileFollowUp[]>([]);
   const [phrases, setPhrases] = useState<string[]>(DEFAULT_PHRASES);
-  const [loading, setLoading] = useState(Boolean(customerId));
+  const [loading, setLoading] = useState(Boolean(customerId && canQuery));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const loadRecords = useCallback(async () => {
-    if (!customerId) {
+    if (!customerId || !canQuery) {
+      setRecords([]);
+      setLoadError(null);
       setLoading(false);
       return;
     }
@@ -36,7 +43,7 @@ export default function CrmFollowUpPage() {
     try {
       const [rows, quick] = await Promise.all([
         mobileApi.followUps(customerId),
-        mobileApi.crmQuickPhrases().catch(() => [])
+        canCreate ? mobileApi.crmQuickPhrases().catch(() => []) : Promise.resolve([])
       ]);
       setRecords(rows || []);
       if (Array.isArray(quick) && quick.length > 0) setPhrases(quick);
@@ -45,13 +52,14 @@ export default function CrmFollowUpPage() {
     } finally {
       setLoading(false);
     }
-  }, [customerId]);
+  }, [customerId, canQuery, canCreate]);
 
   useEffect(() => {
     void loadRecords();
   }, [loadRecords]);
 
   const handleSubmit = async () => {
+    if (!canCreate) return;
     if (!customerId) {
       ui.toast("客户参数无效，请返回重试");
       return;
@@ -77,11 +85,20 @@ export default function CrmFollowUpPage() {
     <View className="m-page m-page--inner">
       <MobileHeader
         title={customerName}
-        subtitle={customerId ? `共 ${records.length} 条跟进记录` : "参数无效"}
+        subtitle={!canQuery ? "暂无访问权限" : customerId ? `共 ${records.length} 条跟进记录` : "参数无效"}
         showBack
       />
       <View className="m-container">
-        {!customerId ? (
+        {!canQuery ? (
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px", color: "#8f959e" }}>
+            <AppIcon name="lock" size={28} color="#94a3b8" />
+            <Text style={{ fontSize: "14px", fontWeight: 500, color: "#646a73" }}>当前账号暂无客户档案查看权限</Text>
+            <Text style={{ fontSize: "12.5px", color: "#8f959e" }}>如需查看或填写客户跟进记录，请联系管理员开通对应权限</Text>
+            <View className="ds-soft-pill" onClick={() => nav.back()}>
+              <Text>返回上一页</Text>
+            </View>
+          </View>
+        ) : !customerId ? (
           <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px", color: "#646a73" }}>
             <Text>缺少有效的客户参数，请返回客户列表重新进入</Text>
             <View className="ds-soft-pill" onClick={() => nav.back()}>
@@ -90,58 +107,60 @@ export default function CrmFollowUpPage() {
           </View>
         ) : (
           <>
-            <View className="m-card m-col" style={{ gap: "12px" }}>
-              <View className="m-seg">
-                {[
-                  { k: "CALL", l: "电话沟通" },
-                  { k: "WECHAT", l: "微信跟进" },
-                  { k: "VISIT", l: "上门拜访" }
-                ].map((t) => (
-                  <View
-                    key={t.k}
-                    className={`m-seg-item ${followType === t.k ? "m-seg-active" : ""}`}
-                    onClick={() => setFollowType(t.k)}
-                  >
-                    <Text>{t.l}</Text>
-                  </View>
-                ))}
+            {canCreate ? (
+              <View className="m-card m-col" style={{ gap: "12px" }}>
+                <View className="m-seg">
+                  {[
+                    { k: "CALL", l: "电话沟通" },
+                    { k: "WECHAT", l: "微信跟进" },
+                    { k: "VISIT", l: "上门拜访" }
+                  ].map((t) => (
+                    <View
+                      key={t.k}
+                      className={`m-seg-item ${followType === t.k ? "m-seg-active" : ""}`}
+                      onClick={() => setFollowType(t.k)}
+                    >
+                      <Text>{t.l}</Text>
+                    </View>
+                  ))}
+                </View>
+                <View style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                  {phrases.slice(0, 6).map((p) => (
+                    <View
+                      key={p}
+                      style={{
+                        padding: "5px 10px",
+                        borderRadius: "8px",
+                        backgroundColor: "#f5f6f8",
+                        color: "#646a73",
+                        fontSize: "12px",
+                        fontWeight: 500,
+                        cursor: "pointer"
+                      }}
+                      onClick={() => setContent((prev) => (prev ? `${prev} ${p}` : p))}
+                    >
+                      <Text>{p.length > 14 ? `${p.slice(0, 14)}…` : p}</Text>
+                    </View>
+                  ))}
+                </View>
+                <Textarea
+                  className="ds-ai-textarea"
+                  style={{ height: "92px" }}
+                  value={content}
+                  onInput={(e) => setContent(e.detail.value)}
+                  placeholder="记录沟通要点、客户意向及下一步跟进计划..."
+                />
+                <View
+                  className="ds-btn-primary-block"
+                  style={{ opacity: submitting ? 0.6 : 1 }}
+                  onClick={() => {
+                    if (!submitting) void handleSubmit();
+                  }}
+                >
+                  <Text>{submitting ? "正在提交..." : "提交跟进记录"}</Text>
+                </View>
               </View>
-              <View style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                {phrases.slice(0, 6).map((p) => (
-                  <View
-                    key={p}
-                    style={{
-                      padding: "5px 10px",
-                      borderRadius: "8px",
-                      backgroundColor: "#f5f6f8",
-                      color: "#646a73",
-                      fontSize: "12px",
-                      fontWeight: 500,
-                      cursor: "pointer"
-                    }}
-                    onClick={() => setContent((prev) => (prev ? `${prev} ${p}` : p))}
-                  >
-                    <Text>{p.length > 14 ? `${p.slice(0, 14)}…` : p}</Text>
-                  </View>
-                ))}
-              </View>
-              <Textarea
-                className="ds-ai-textarea"
-                style={{ height: "92px" }}
-                value={content}
-                onInput={(e) => setContent(e.detail.value)}
-                placeholder="记录沟通要点、客户意向及下一步跟进计划..."
-              />
-              <View
-                className="ds-btn-primary-block"
-                style={{ opacity: submitting ? 0.6 : 1 }}
-                onClick={() => {
-                  if (!submitting) void handleSubmit();
-                }}
-              >
-                <Text>{submitting ? "正在提交..." : "提交跟进记录"}</Text>
-              </View>
-            </View>
+            ) : null}
 
             <View className="m-col" style={{ gap: "10px" }}>
               <View className="ds-section-head" style={{ marginBottom: 0, padding: "0 4px" }}>

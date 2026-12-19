@@ -8,6 +8,7 @@ import { mobileApi, type MobileIndustryEntry, type MobileWorkflowTask } from "@/
 import { getMobileToken, getMobileUserRaw, request, setMobileUserRaw } from "@/services/request";
 import { useAuthStore } from "@/stores/auth";
 import { formatUserDisplayName } from "@/utils/dict";
+import { hasMobileAnyPermission, hasMobilePermission, useMobileUser } from "@/utils/permissions";
 import { getCachedData, sessionGeneration, setCachedData } from "@/utils/warm-cache";
 import "./index.scss";
 
@@ -50,6 +51,12 @@ const TAB_BAR_PAGES = [
 
 export default function WorkbenchPage() {
   const { token, bootstrapped } = useAuthStore();
+  const mobileUser = useMobileUser();
+  const canWorkflowTasks = hasMobilePermission(mobileUser, "workflow:task:query");
+  const canWorkflowHandle = canWorkflowTasks && hasMobilePermission(mobileUser, "workflow:task:write");
+  const canCrmQuery = hasMobilePermission(mobileUser, "crm:customer:query");
+  const canErpQuery = hasMobilePermission(mobileUser, "erp:inventory:query");
+  const canContacts = hasMobilePermission(mobileUser, "iam:user:query");
   const initialKpi = useMemo(
     () =>
       getCachedData("INDEX_KPIS", {
@@ -127,12 +134,19 @@ export default function WorkbenchPage() {
       const flags = syncUserProfile();
       try {
         const generation = sessionGeneration();
+        const u = getMobileUserRaw<Record<string, any>>();
         const [taskList, customers, invList, members, unread] = await Promise.all(
           [
-            hasFeature("workflow", flags) ? mobileApi.pendingTasks() : Promise.resolve(null),
-            hasFeature("crm", flags) ? mobileApi.customers(1) : Promise.resolve(null),
-            hasFeature("erp", flags) ? mobileApi.inventory() : Promise.resolve(null),
-            mobileApi.contacts(),
+            hasFeature("workflow", flags) && hasMobilePermission(u, "workflow:task:query")
+              ? mobileApi.pendingTasks()
+              : Promise.resolve(null),
+            hasFeature("crm", flags) && hasMobilePermission(u, "crm:customer:query")
+              ? mobileApi.customers(1)
+              : Promise.resolve(null),
+            hasFeature("erp", flags) && hasMobilePermission(u, "erp:inventory:query")
+              ? mobileApi.inventory()
+              : Promise.resolve(null),
+            hasMobilePermission(u, "iam:user:query") ? mobileApi.contacts() : Promise.resolve(null),
             mobileApi.unreadCount()
           ].map((p) => p.catch(() => null))
         );
@@ -255,8 +269,21 @@ export default function WorkbenchPage() {
       "team-users": "iam",
       "team-notify": "system"
     };
+    const permFor: Record<string, string[]> = {
+      "export-center": ["file:object:query"],
+      flow: ["workflow:task:query", "workflow:instance:query", "workflow:instance:write"],
+      "crm-pool": ["crm:customer:query"],
+      "crm-visit": ["crm:customer:create"],
+      "erp-stock": ["erp:inventory:query"],
+      "erp-scan": ["erp:inventory:query"],
+      "team-users": ["iam:user:query"]
+    };
     const apps: Array<Record<string, any>> = [
-      ...ALL_HUB_APPS.filter((app) => !moduleFor[app.id] || hasFeature(moduleFor[app.id])),
+      ...ALL_HUB_APPS.filter(
+        (app) =>
+          (!moduleFor[app.id] || hasFeature(moduleFor[app.id])) &&
+          (!permFor[app.id] || hasMobileAnyPermission(mobileUser, permFor[app.id]))
+      ),
       ...installed.map((app) => ({
         id: "industry-" + app.code,
         category: "industry",
@@ -278,7 +305,7 @@ export default function WorkbenchPage() {
     ];
     if (activeAppCategory === "all") return apps;
     return apps.filter((app) => app.category === activeAppCategory);
-  }, [activeAppCategory, hasFeature, installed, modelMenus]);
+  }, [activeAppCategory, hasFeature, installed, mobileUser, modelMenus]);
 
   const categories = useMemo(
     () =>
@@ -349,9 +376,11 @@ export default function WorkbenchPage() {
           </View>
         </View>
         <View className="ds-feishu-actions">
-          <View className="ds-feishu-icon-btn" onClick={() => navTo("/pages/contact/index")}>
-            <AppIcon name="search" size={16} color="#1f2329" />
-          </View>
+          {canContacts ? (
+            <View className="ds-feishu-icon-btn" onClick={() => navTo("/pages/contact/index")}>
+              <AppIcon name="search" size={16} color="#1f2329" />
+            </View>
+          ) : null}
           <View className="ds-feishu-icon-btn" onClick={() => navTo("/pages/notify/index")}>
             <AppIcon name="bell" size={16} color="#1f2329" />
             {unreadCount > 0 ? (
@@ -373,26 +402,34 @@ export default function WorkbenchPage() {
         </View>
       ) : (
         <View className="kpi-grid">
-          <View className="kpi-card bg-blue" onClick={() => navTo("/pages/workflow/list")}>
-            <Text className="kpi-num">{pendingCount}</Text>
-            <Text className="kpi-label">待我审批</Text>
-            <Text className="kpi-badge">待办</Text>
-          </View>
-          <View className="kpi-card bg-indigo" onClick={() => navTo("/pages/crm/customers")}>
-            <Text className="kpi-num">{poolCustomerCount}</Text>
-            <Text className="kpi-label">客户公海</Text>
-            <Text className="kpi-badge">商机</Text>
-          </View>
-          <View className="kpi-card bg-amber" onClick={() => navTo("/pages/erp/inventory")}>
-            <Text className="kpi-num">{lowStockCount}</Text>
-            <Text className="kpi-label">库存预警</Text>
-            <Text className="kpi-badge">物资</Text>
-          </View>
-          <View className="kpi-card bg-emerald" onClick={() => navTo("/pages/contact/index")}>
-            <Text className="kpi-num">{memberCount}</Text>
-            <Text className="kpi-label">在册员工</Text>
-            <Text className="kpi-badge">通讯录</Text>
-          </View>
+          {canWorkflowTasks ? (
+            <View className="kpi-card bg-blue" onClick={() => navTo("/pages/workflow/list")}>
+              <Text className="kpi-num">{pendingCount}</Text>
+              <Text className="kpi-label">待我审批</Text>
+              <Text className="kpi-badge">待办</Text>
+            </View>
+          ) : null}
+          {canCrmQuery ? (
+            <View className="kpi-card bg-indigo" onClick={() => navTo("/pages/crm/customers")}>
+              <Text className="kpi-num">{poolCustomerCount}</Text>
+              <Text className="kpi-label">客户公海</Text>
+              <Text className="kpi-badge">商机</Text>
+            </View>
+          ) : null}
+          {canErpQuery ? (
+            <View className="kpi-card bg-amber" onClick={() => navTo("/pages/erp/inventory")}>
+              <Text className="kpi-num">{lowStockCount}</Text>
+              <Text className="kpi-label">库存预警</Text>
+              <Text className="kpi-badge">物资</Text>
+            </View>
+          ) : null}
+          {canContacts ? (
+            <View className="kpi-card bg-emerald" onClick={() => navTo("/pages/contact/index")}>
+              <Text className="kpi-num">{memberCount}</Text>
+              <Text className="kpi-label">在册员工</Text>
+              <Text className="kpi-badge">通讯录</Text>
+            </View>
+          ) : null}
         </View>
       )}
 
@@ -430,49 +467,53 @@ export default function WorkbenchPage() {
         </View>
       </View>
 
-      <View className="recent-tasks-section">
-        <View className="section-title-row">
-          <Text className="section-title">待处理审批任务</Text>
-          <Text className="more-link" onClick={() => navTo("/pages/workflow/list")}>
-            查看全部 &gt;
-          </Text>
-        </View>
-
-        {loading ? (
-          <AppSkeleton type="list" count={2} />
-        ) : tasks.length === 0 ? (
-          <View className="empty-box">
-            <AppIcon name="workflow" size={32} color="#64748b" />
-            <Text className="empty-text">当前暂无积压待办事项</Text>
+      {canWorkflowTasks ? (
+        <View className="recent-tasks-section">
+          <View className="section-title-row">
+            <Text className="section-title">待处理审批任务</Text>
+            <Text className="more-link" onClick={() => navTo("/pages/workflow/list")}>
+              查看全部 &gt;
+            </Text>
           </View>
-        ) : (
-          <View className="task-list">
-            {tasks.slice(0, 3).map((t) => (
-              <View key={t.id} className="task-item" onClick={() => navTo("/pages/workflow/list")}>
-                <View className="task-top">
-                  <Text className="task-no">{t.instanceNo || `#${t.id}`}</Text>
-                  <Text className="task-node">{t.nodeName || "审批节点"}</Text>
-                </View>
-                <Text className="task-title">{t.instanceTitle || t.title || t.processTitle}</Text>
-                <View className="task-foot">
-                  <Text className="task-initiator">发起人：{t.initiatorName || t.applicantName || "平台管理员"}</Text>
-                  <View className="task-inline-btns">
-                    <Button
-                      className="inline-btn is-agree"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openWorkbenchAgreeModal(t);
-                      }}
-                    >
-                      快速审批
-                    </Button>
+
+          {loading ? (
+            <AppSkeleton type="list" count={2} />
+          ) : tasks.length === 0 ? (
+            <View className="empty-box">
+              <AppIcon name="workflow" size={32} color="#64748b" />
+              <Text className="empty-text">当前暂无积压待办事项</Text>
+            </View>
+          ) : (
+            <View className="task-list">
+              {tasks.slice(0, 3).map((t) => (
+                <View key={t.id} className="task-item" onClick={() => navTo("/pages/workflow/list")}>
+                  <View className="task-top">
+                    <Text className="task-no">{t.instanceNo || `#${t.id}`}</Text>
+                    <Text className="task-node">{t.nodeName || "审批节点"}</Text>
+                  </View>
+                  <Text className="task-title">{t.instanceTitle || t.title || t.processTitle}</Text>
+                  <View className="task-foot">
+                    <Text className="task-initiator">发起人：{t.initiatorName || t.applicantName || "平台管理员"}</Text>
+                    {canWorkflowHandle ? (
+                      <View className="task-inline-btns">
+                        <Button
+                          className="inline-btn is-agree"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openWorkbenchAgreeModal(t);
+                          }}
+                        >
+                          快速审批
+                        </Button>
+                      </View>
+                    ) : null}
                   </View>
                 </View>
-              </View>
-            ))}
-          </View>
-        )}
-      </View>
+              ))}
+            </View>
+          )}
+        </View>
+      ) : null}
 
       <AppModal
         visible={quickModalVisible}

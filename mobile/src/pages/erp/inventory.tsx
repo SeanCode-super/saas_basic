@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Input, Text, View } from "@tarojs/components";
 import { useDidShow } from "@tarojs/taro";
 import { AppIcon } from "@/components/AppIcon";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi, type MobileInventory } from "@/services/api";
+import { nav } from "@/platform/bridge";
 import {
   formatMobileTime,
   inventoryRecordTagClass,
@@ -11,6 +12,7 @@ import {
   isOutboundInventoryType,
   localizeInventoryRecordType
 } from "@/utils/mobileFormat";
+import { getCurrentMobileUser, hasMobilePermission, useMobileUser } from "@/utils/permissions";
 
 interface StockMovementRow {
   id: number;
@@ -32,14 +34,23 @@ function formatMovementQty(recordType?: string, rawQty?: number): string {
 }
 
 export default function ErpInventoryPage() {
+  const user = useMobileUser();
+  const canQuery = hasMobilePermission(user, "erp:inventory:query");
   const [rows, setRows] = useState<MobileInventory[]>([]);
   const [movements, setMovements] = useState<StockMovementRow[]>([]);
   const [tab, setTab] = useState<"all" | "low" | "movements">("all");
   const [kw, setKw] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(canQuery);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
+    if (!hasMobilePermission(getCurrentMobileUser(), "erp:inventory:query")) {
+      setRows([]);
+      setMovements([]);
+      setLoadError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setLoadError(null);
     try {
@@ -56,7 +67,25 @@ export default function ErpInventoryPage() {
     }
   }, []);
 
+  useEffect(() => {
+    if (!canQuery) {
+      setRows([]);
+      setMovements([]);
+      setLoadError(null);
+      setLoading(false);
+      return;
+    }
+    void loadData();
+  }, [canQuery, loadData]);
+
   useDidShow(() => {
+    if (!canQuery) {
+      setRows([]);
+      setMovements([]);
+      setLoadError(null);
+      setLoading(false);
+      return;
+    }
     void loadData();
   });
 
@@ -77,21 +106,36 @@ export default function ErpInventoryPage() {
 
   return (
     <View className="m-page m-page--inner">
-      <MobileHeader title="ERP 实时库存" subtitle={`共 ${rows.length} 项库存 · ${movements.length} 条流水`} showBack />
+      <MobileHeader
+        title="ERP 实时库存"
+        subtitle={canQuery ? `共 ${rows.length} 项库存 · ${movements.length} 条流水` : "暂无访问权限"}
+        showBack
+      />
       <View className="m-container">
-        <View className="m-seg">
-          <View className={`m-seg-item ${tab === "all" ? "m-seg-active" : ""}`} style={{ whiteSpace: "nowrap" }} onClick={() => setTab("all")}>
-            <Text>全部 ({rows.length})</Text>
+        {!canQuery ? (
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px", color: "#8f959e" }}>
+            <AppIcon name="lock" size={28} color="#94a3b8" />
+            <Text style={{ fontSize: "14px", fontWeight: 500, color: "#646a73" }}>当前账号暂无仓储库存查看权限</Text>
+            <Text style={{ fontSize: "12.5px", color: "#8f959e" }}>如需查看库存或出入库流水，请联系管理员开通对应权限</Text>
+            <View className="ds-soft-pill" onClick={() => nav.back()}>
+              <Text>返回上一页</Text>
+            </View>
           </View>
-          <View className={`m-seg-item ${tab === "low" ? "m-seg-active" : ""}`} style={{ whiteSpace: "nowrap" }} onClick={() => setTab("low")}>
-            <Text>预警 ({rows.filter((r) => r.isLowStock).length})</Text>
-          </View>
-          <View className={`m-seg-item ${tab === "movements" ? "m-seg-active" : ""}`} style={{ whiteSpace: "nowrap" }} onClick={() => setTab("movements")}>
-            <Text>流水 ({movements.length})</Text>
-          </View>
-        </View>
+        ) : (
+          <>
+            <View className="m-seg">
+              <View className={`m-seg-item ${tab === "all" ? "m-seg-active" : ""}`} style={{ whiteSpace: "nowrap" }} onClick={() => setTab("all")}>
+                <Text>全部 ({rows.length})</Text>
+              </View>
+              <View className={`m-seg-item ${tab === "low" ? "m-seg-active" : ""}`} style={{ whiteSpace: "nowrap" }} onClick={() => setTab("low")}>
+                <Text>预警 ({rows.filter((r) => r.isLowStock).length})</Text>
+              </View>
+              <View className={`m-seg-item ${tab === "movements" ? "m-seg-active" : ""}`} style={{ whiteSpace: "nowrap" }} onClick={() => setTab("movements")}>
+                <Text>流水 ({movements.length})</Text>
+              </View>
+            </View>
 
-        {loading && !hasData ? (
+            {loading && !hasData ? (
           <View className="m-card m-empty" style={{ color: "#8f959e" }}>
             <Text>正在加载实时库存...</Text>
           </View>
@@ -266,6 +310,8 @@ export default function ErpInventoryPage() {
                 ))}
               </View>
             )}
+          </>
+        )}
           </>
         )}
       </View>

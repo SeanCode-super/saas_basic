@@ -7,20 +7,30 @@ import { MobileFormGroup, MobileFormRow } from "@/components/ui/MobileFormGroup"
 import { mobileApi } from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
 import { safeDecodeURIComponent } from "@/utils/mobileFormat";
+import { hasMobileAnyPermission, useMobileUser } from "@/utils/permissions";
 
 export default function DynamicRecordsPage() {
   const router = useRouter();
+  const user = useMobileUser();
   const modelCode = safeDecodeURIComponent(router.params.modelCode).trim();
+  const canQuery =
+    Boolean(modelCode) &&
+    hasMobileAnyPermission(user, [`dynamic:${modelCode}:query`, "codegen:project:query"]);
+  const canWrite =
+    Boolean(modelCode) &&
+    hasMobileAnyPermission(user, [`dynamic:${modelCode}:write`, "codegen:project:write"]);
   const [title, setTitle] = useState("动态业务台账");
   const [fields, setFields] = useState<Array<{ fieldCode: string; fieldName: string }>>([]);
   const [records, setRecords] = useState<Array<Record<string, unknown>>>([]);
-  const [loading, setLoading] = useState(Boolean(modelCode));
+  const [loading, setLoading] = useState(Boolean(modelCode && canQuery));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
-    if (!modelCode) {
+    if (!modelCode || !canQuery) {
+      setRecords([]);
+      setLoadError(null);
       setLoading(false);
       return;
     }
@@ -39,14 +49,14 @@ export default function DynamicRecordsPage() {
     } finally {
       setLoading(false);
     }
-  }, [modelCode]);
+  }, [modelCode, canQuery]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
   const handleSave = async () => {
-    if (!modelCode) return;
+    if (!modelCode || !canWrite) return;
     try {
       await mobileApi.dynamicCreate(modelCode, form);
       ui.toast("动态记录已创建", "success");
@@ -62,6 +72,7 @@ export default function DynamicRecordsPage() {
   };
 
   const handleDelete = async (id: number) => {
+    if (!modelCode || !canWrite) return;
     const ok = await ui.confirm("删除记录", "确认删除该条业务记录吗？");
     if (!ok) return;
     try {
@@ -80,10 +91,10 @@ export default function DynamicRecordsPage() {
     <View className="m-page m-page--inner">
       <MobileHeader
         title={title}
-        subtitle={modelCode ? `${modelCode} · ${records.length} 条` : "参数无效"}
+        subtitle={!modelCode ? "参数无效" : !canQuery ? "暂无访问权限" : `${modelCode} · ${records.length} 条`}
         showBack
         right={
-          modelCode ? (
+          modelCode && canQuery && canWrite ? (
             <View className="ds-nav-right" onClick={() => setCreating((v) => !v)}>
               <AppIcon name={creating ? "close" : "plus"} size={15} color="#3370ff" />
               <Text>{creating ? "收起" : "新增"}</Text>
@@ -99,9 +110,18 @@ export default function DynamicRecordsPage() {
               <Text>返回上一页</Text>
             </View>
           </View>
+        ) : !canQuery ? (
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px", color: "#8f959e" }}>
+            <AppIcon name="lock" size={28} color="#94a3b8" />
+            <Text style={{ fontSize: "14px", fontWeight: 500, color: "#646a73" }}>当前账号暂无该业务台账查看权限</Text>
+            <Text style={{ fontSize: "12.5px", color: "#8f959e" }}>如需查看或管理该模型记录，请联系管理员开通对应权限</Text>
+            <View className="ds-soft-pill" onClick={() => nav.back()}>
+              <Text>返回上一页</Text>
+            </View>
+          </View>
         ) : (
           <>
-            {creating && (
+            {creating && canWrite && (
               <View className="m-col" style={{ gap: "4px" }}>
                 <MobileFormGroup title="新增业务记录">
                   {fields.map((f) => (
@@ -160,7 +180,7 @@ export default function DynamicRecordsPage() {
                             gap: "12px",
                             padding: "10px 0",
                             borderBottom:
-                              fieldIdx === fields.length - 1 && !rec.id
+                              fieldIdx === fields.length - 1 && !(rec.id && canWrite)
                                 ? "none"
                                 : "0.5px solid rgba(60, 60, 67, 0.09)"
                           }}
@@ -183,7 +203,7 @@ export default function DynamicRecordsPage() {
                           </Text>
                         </View>
                       ))}
-                      {rec.id ? (
+                      {rec.id && canWrite ? (
                         <View className="m-row" style={{ justifyContent: "flex-end", padding: "10px 0" }}>
                           <View
                             style={{

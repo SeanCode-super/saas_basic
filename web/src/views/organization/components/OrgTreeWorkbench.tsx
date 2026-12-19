@@ -51,6 +51,7 @@ import {
   Switch,
   cn
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 import {
   buildDeptTree,
   collectSubtreeDeptIds,
@@ -449,6 +450,18 @@ function copyToClipboard(text: string, label: string) {
 }
 
 export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
+  const canWrite = useAuthStore(
+    (s) => s.hasPermission("organization:write") || s.hasPermission("iam:user:write")
+  );
+  const canLifecycle = useAuthStore(
+    (s) =>
+      s.hasPermission("organization:lifecycle") ||
+      s.hasPermission("organization:write") ||
+      s.hasPermission("iam:user:write")
+  );
+  const canProvisionAccount = useAuthStore(
+    (s) => s.hasPermission("iam:user:write") || s.hasPermission("organization:write")
+  );
   const {
     departments,
     employees,
@@ -812,15 +825,17 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
           return (
             <div className="inline-flex items-center gap-1 whitespace-nowrap">
               <StatusBadge tone="warning" className="whitespace-nowrap">未开通</StatusBadge>
-              <Button
-                variant="soft"
-                size="xs"
-                className="h-6 px-1.5 text-[11px]"
-                onClick={() => setProvisionTarget(emp)}
-              >
-                <KeyRound className="h-3 w-3" />
-                开通
-              </Button>
+              {canProvisionAccount && (
+                <Button
+                  variant="soft"
+                  size="xs"
+                  className="h-6 px-1.5 text-[11px]"
+                  onClick={() => setProvisionTarget(emp)}
+                >
+                  <KeyRound className="h-3 w-3" />
+                  开通
+                </Button>
+              )}
             </div>
           );
         }
@@ -864,26 +879,32 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
               <Button variant="ghost" size="xs" className="px-1.5" onClick={() => setDrawerEmployee(emp)}>
                 档案
               </Button>
-              <Button variant="ghost" size="xs" className="px-1.5" onClick={() => openEmployeeEdit(emp)}>
-                编辑
-              </Button>
-              <Button variant="ghost" size="xs" className="px-1.5" onClick={() => setTransferTarget(emp)}>
-                异动
-              </Button>
-              <Button
-                variant="ghost"
-                size="xs"
-                className={cn("px-1.5", isActive ? "text-danger hover:text-danger" : "text-success hover:text-success")}
-                onClick={() => requestToggleEmployeeStatus(emp)}
-              >
-                {isActive ? "停用" : "启用"}
-              </Button>
+              {canWrite && (
+                <Button variant="ghost" size="xs" className="px-1.5" onClick={() => openEmployeeEdit(emp)}>
+                  编辑
+                </Button>
+              )}
+              {canLifecycle && (
+                <>
+                  <Button variant="ghost" size="xs" className="px-1.5" onClick={() => setTransferTarget(emp)}>
+                    异动
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    className={cn("px-1.5", isActive ? "text-danger hover:text-danger" : "text-success hover:text-success")}
+                    onClick={() => requestToggleEmployeeStatus(emp)}
+                  >
+                    {isActive ? "停用" : "启用"}
+                  </Button>
+                </>
+              )}
             </div>
           );
         }
       }
     ],
-    [boundUsersByEmpId, openEmployeeEdit, requestToggleEmployeeStatus, setDrawerEmployee, setProvisionTarget, setTransferTarget]
+    [boundUsersByEmpId, canLifecycle, canProvisionAccount, canWrite, openEmployeeEdit, requestToggleEmployeeStatus, setDrawerEmployee, setProvisionTarget, setTransferTarget]
   );
 
   const positionColumns = useMemo<ColumnDef<IamPositionRow, unknown>[]>(
@@ -986,23 +1007,28 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
           const enabled = pos.status === "ENABLED";
           return (
             <div className="inline-flex items-center justify-end gap-1">
-              <Button variant="ghost" size="xs" onClick={() => openPositionEdit(pos)}>
-                编辑
-              </Button>
-              <Button
-                variant="ghost"
-                size="xs"
-                className={enabled ? "text-danger hover:text-danger" : "text-success hover:text-success"}
-                onClick={() => requestTogglePositionStatus(pos)}
-              >
-                {enabled ? "停用" : "启用"}
-              </Button>
+              {canWrite && (
+                <Button variant="ghost" size="xs" onClick={() => openPositionEdit(pos)}>
+                  编辑
+                </Button>
+              )}
+              {canLifecycle && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className={enabled ? "text-danger hover:text-danger" : "text-success hover:text-success"}
+                  onClick={() => requestTogglePositionStatus(pos)}
+                >
+                  {enabled ? "停用" : "启用"}
+                </Button>
+              )}
+              {!canWrite && !canLifecycle && <span className="text-xs text-fg-muted">只读</span>}
             </div>
           );
         }
       }
     ],
-    [positionEmployeeCounts, openPositionEdit, requestTogglePositionStatus]
+    [canLifecycle, canWrite, positionEmployeeCounts, openPositionEdit, requestTogglePositionStatus]
   );
 
   const subOrgColumns = useMemo<ColumnDef<IamDepartmentRow, unknown>[]>(
@@ -1107,26 +1133,32 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
               <Button variant="ghost" size="xs" onClick={() => setSelectedDeptId(dept.id)}>
                 进入
               </Button>
-              <Button variant="ghost" size="xs" onClick={() => openDeptCreate(dept.id)}>
-                加下级
-              </Button>
-              <Button variant="ghost" size="xs" onClick={() => openDeptEdit(dept)}>
-                编辑
-              </Button>
-              <Button
-                variant="ghost"
-                size="xs"
-                className={enabled ? "text-danger hover:text-danger" : "text-success hover:text-success"}
-                onClick={() => requestToggleDeptStatus(dept)}
-              >
-                {enabled ? "停用" : "启用"}
-              </Button>
+              {canWrite && (
+                <>
+                  <Button variant="ghost" size="xs" onClick={() => openDeptCreate(dept.id)}>
+                    加下级
+                  </Button>
+                  <Button variant="ghost" size="xs" onClick={() => openDeptEdit(dept)}>
+                    编辑
+                  </Button>
+                </>
+              )}
+              {canLifecycle && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className={enabled ? "text-danger hover:text-danger" : "text-success hover:text-success"}
+                  onClick={() => requestToggleDeptStatus(dept)}
+                >
+                  {enabled ? "停用" : "启用"}
+                </Button>
+              )}
             </div>
           );
         }
       }
     ],
-    [deptTree, userMapById, directMemberCountMap, departments, employees, openDeptCreate, openDeptEdit, requestToggleDeptStatus]
+    [canLifecycle, canWrite, deptTree, userMapById, directMemberCountMap, departments, employees, openDeptCreate, openDeptEdit, requestToggleDeptStatus]
   );
 
   const activeLeaderLabel = useMemo(() => {
@@ -1200,39 +1232,45 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => openEmployeeCreate(activeDept.id)}
-                  >
-                    <UserPlus className="h-3.5 w-3.5" />
-                    员工入职
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openDeptCreate(activeDept.id)}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    新增子部门
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openDeptEdit(activeDept)}
-                  >
-                    <Edit3 className="h-3.5 w-3.5" />
-                    编辑
-                  </Button>
-                  <Button
-                    variant={activeDept.status === "ENABLED" ? "dangerOutline" : "soft"}
-                    size="sm"
-                    loading={deptStatusMut.isPending}
-                    onClick={() => requestToggleDeptStatus(activeDept)}
-                  >
-                    <Power className="h-3.5 w-3.5" />
-                    {activeDept.status === "ENABLED" ? "停用" : "启用"}
-                  </Button>
+                  {canWrite && (
+                    <>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => openEmployeeCreate(activeDept.id)}
+                      >
+                        <UserPlus className="h-3.5 w-3.5" />
+                        员工入职
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => openDeptCreate(activeDept.id)}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        新增子部门
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => openDeptEdit(activeDept)}
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                        编辑
+                      </Button>
+                    </>
+                  )}
+                  {canLifecycle && (
+                    <Button
+                      variant={activeDept.status === "ENABLED" ? "dangerOutline" : "soft"}
+                      size="sm"
+                      loading={deptStatusMut.isPending}
+                      onClick={() => requestToggleDeptStatus(activeDept)}
+                    >
+                      <Power className="h-3.5 w-3.5" />
+                      {activeDept.status === "ENABLED" ? "停用" : "启用"}
+                    </Button>
+                  )}
                 </div>
               </div>
 
@@ -1274,10 +1312,12 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
                 description="请从左侧组织树选择一个节点，或直接新建集团 / 公司根组织开始维护人岗编制。"
                 icon={<Building2 className="h-5 w-5" />}
                 action={
-                  <Button variant="primary" size="sm" onClick={() => openDeptCreate(0)}>
-                    <Plus className="h-3.5 w-3.5" />
-                    新建根组织
-                  </Button>
+                  canWrite ? (
+                    <Button variant="primary" size="sm" onClick={() => openDeptCreate(0)}>
+                      <Plus className="h-3.5 w-3.5" />
+                      新建根组织
+                    </Button>
+                  ) : undefined
                 }
               />
             </SurfaceCard>
@@ -1349,14 +1389,16 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
                   </div>
                 }
                 toolbarRight={
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => openEmployeeCreate(activeDept?.id ?? 0)}
-                  >
-                    <Users className="h-3.5 w-3.5" />
-                    新增成员
-                  </Button>
+                  canWrite ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => openEmployeeCreate(activeDept?.id ?? 0)}
+                    >
+                      <Users className="h-3.5 w-3.5" />
+                      新增成员
+                    </Button>
+                  ) : undefined
                 }
               />
             )}
@@ -1385,10 +1427,12 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
                   />
                 }
                 toolbarRight={
-                  <Button variant="primary" size="sm" onClick={openPositionCreate}>
-                    <Plus className="h-3.5 w-3.5" />
-                    新建岗位
-                  </Button>
+                  canWrite ? (
+                    <Button variant="primary" size="sm" onClick={openPositionCreate}>
+                      <Plus className="h-3.5 w-3.5" />
+                      新建岗位
+                    </Button>
+                  ) : undefined
                 }
               />
             )}
@@ -1408,7 +1452,7 @@ export function OrgTreeWorkbench({ controller }: OrgTreeWorkbenchProps) {
                 onSearchChange={setSubOrgSearch}
                 searchPlaceholder="搜索直接下级组织名称或编码..."
                 toolbarRight={
-                  activeDept ? (
+                  activeDept && canWrite ? (
                     <Button
                       variant="primary"
                       size="sm"

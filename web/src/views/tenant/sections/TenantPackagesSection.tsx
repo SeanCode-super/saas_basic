@@ -26,6 +26,7 @@ import {
   Textarea,
   cn
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 import {
   composePackageCommercialRemark,
   formatStorageFromMb,
@@ -76,6 +77,13 @@ const PACKAGE_TYPE_LABELS: Record<string, string> = {
 
 export function TenantPackagesSection() {
   const qc = useQueryClient();
+  const canCreate = useAuthStore(
+    (s) => s.hasPermission("tenant:write") || s.hasPermission("tenant:create")
+  );
+  const canEdit = useAuthStore(
+    (s) => s.hasPermission("tenant:write") || s.hasPermission("tenant:edit")
+  );
+  const canWrite = useAuthStore((s) => s.hasPermission("tenant:write"));
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -302,25 +310,30 @@ export function TenantPackagesSection() {
           const inUse = (row.original.activeTenantCount ?? 0) > 0;
           return (
             <div className="inline-flex items-center justify-end gap-1">
-              <Button variant="ghost" size="xs" onClick={() => openEditModal(row.original)}>
-                <Edit className="h-3.5 w-3.5" />
-                编辑
-              </Button>
-              <Button
-                variant="ghost"
-                size="iconSm"
-                disabled={inUse}
-                title={inUse ? "仍有活跃租户正在使用该套餐，不可删除" : "删除套餐"}
-                onClick={() => setDeletingPkg(row.original)}
-              >
-                <Trash2 className="h-3.5 w-3.5 text-danger" />
-              </Button>
+              {canEdit && (
+                <Button variant="ghost" size="xs" onClick={() => openEditModal(row.original)}>
+                  <Edit className="h-3.5 w-3.5" />
+                  编辑
+                </Button>
+              )}
+              {canWrite && (
+                <Button
+                  variant="ghost"
+                  size="iconSm"
+                  disabled={inUse}
+                  title={inUse ? "仍有活跃租户正在使用该套餐，不可删除" : "删除套餐"}
+                  onClick={() => setDeletingPkg(row.original)}
+                >
+                  <Trash2 className="h-3.5 w-3.5 text-danger" />
+                </Button>
+              )}
+              {!canEdit && !canWrite && <span className="text-xs text-fg-muted">只读</span>}
             </div>
           );
         }
       }
     ],
-    []
+    [canEdit, canWrite]
   );
 
   return (
@@ -393,10 +406,12 @@ export function TenantPackagesSection() {
                 <RefreshCw className="h-3.5 w-3.5" />
                 刷新
               </Button>
-              <Button variant="primary" size="sm" onClick={openCreateModal}>
-                <Plus className="h-3.5 w-3.5" />
-                新建商业套餐
-              </Button>
+              {canCreate && (
+                <Button variant="primary" size="sm" onClick={openCreateModal}>
+                  <Plus className="h-3.5 w-3.5" />
+                  新建商业套餐
+                </Button>
+              )}
             </>
           }
         />

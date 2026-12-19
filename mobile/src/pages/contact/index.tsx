@@ -1,17 +1,26 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Input, Text, View } from "@tarojs/components";
 import { useDidShow } from "@tarojs/taro";
 import { AppIcon } from "@/components/AppIcon";
 import { mobileApi, type MobileContactUser } from "@/services/api";
 import { ui } from "@/platform/bridge";
+import { getCurrentMobileUser, hasMobilePermission, useMobileUser } from "@/utils/permissions";
 
 export default function ContactPage() {
+  const user = useMobileUser();
+  const canQuery = hasMobilePermission(user, "iam:user:query");
   const [users, setUsers] = useState<MobileContactUser[]>([]);
   const [keyword, setKeyword] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(canQuery);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadContacts = useCallback(async () => {
+    if (!hasMobilePermission(getCurrentMobileUser(), "iam:user:query")) {
+      setUsers([]);
+      setLoadError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setLoadError(null);
     try {
@@ -24,7 +33,23 @@ export default function ContactPage() {
     }
   }, []);
 
+  useEffect(() => {
+    if (!canQuery) {
+      setUsers([]);
+      setLoadError(null);
+      setLoading(false);
+      return;
+    }
+    void loadContacts();
+  }, [canQuery, loadContacts]);
+
   useDidShow(() => {
+    if (!canQuery) {
+      setUsers([]);
+      setLoadError(null);
+      setLoading(false);
+      return;
+    }
     void loadContacts();
   });
 
@@ -46,32 +71,42 @@ export default function ContactPage() {
         <View className="ds-list-bar">
           <View className="ds-list-title-wrap">
             <Text className="ds-list-title">通讯录</Text>
-            <Text className="ds-list-badge is-gray">{filtered.length} 人</Text>
+            {canQuery ? <Text className="ds-list-badge is-gray">{filtered.length} 人</Text> : null}
           </View>
-          <View className="ds-feishu-icon-btn" onClick={() => void loadContacts()}>
-            <AppIcon name="building" size={15} color="#1f2329" />
+          {canQuery ? (
+            <View className="ds-feishu-icon-btn" onClick={() => void loadContacts()}>
+              <AppIcon name="building" size={15} color="#1f2329" />
+            </View>
+          ) : null}
+        </View>
+        {canQuery ? (
+          <View className="ds-tab-top-search">
+            <AppIcon name="search" size={15} color="#8f959e" />
+            <Input
+              style={{
+                flex: 1,
+                minWidth: 0,
+                height: "32px",
+                fontSize: "13.5px",
+                color: "#1f2329",
+                backgroundColor: "transparent",
+                border: "none"
+              }}
+              value={keyword}
+              onInput={(e) => setKeyword(e.detail.value)}
+              placeholder="搜索姓名、部门或手机号..."
+            />
           </View>
-        </View>
-        <View className="ds-tab-top-search">
-          <AppIcon name="search" size={15} color="#8f959e" />
-          <Input
-            style={{
-              flex: 1,
-              minWidth: 0,
-              height: "32px",
-              fontSize: "13.5px",
-              color: "#1f2329",
-              backgroundColor: "transparent",
-              border: "none"
-            }}
-            value={keyword}
-            onInput={(e) => setKeyword(e.detail.value)}
-            placeholder="搜索姓名、部门或手机号..."
-          />
-        </View>
+        ) : null}
       </View>
       <View className="m-container" style={{ paddingTop: "0" }}>
-        {loading && users.length === 0 ? (
+        {!canQuery ? (
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "8px", color: "#8f959e" }}>
+            <AppIcon name="lock" size={28} color="#94a3b8" />
+            <Text style={{ fontSize: "14px", fontWeight: 500, color: "#646a73" }}>当前账号暂无通讯录查看权限</Text>
+            <Text style={{ fontSize: "12.5px", color: "#8f959e" }}>如需查询企业成员联系方式，请联系管理员开通对应权限</Text>
+          </View>
+        ) : loading && users.length === 0 ? (
           <View className="m-card m-empty" style={{ color: "#8f959e" }}>
             <Text>正在加载通讯录...</Text>
           </View>

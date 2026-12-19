@@ -34,6 +34,7 @@ import {
   StatusBadge,
   SurfaceCard
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 
 type ErpTab = "inventory" | "products" | "purchase" | "records";
 
@@ -77,6 +78,9 @@ function labelErpEnum(map: Record<string, string>, raw?: string | null): string 
 
 export default function ErpView() {
   const qc = useQueryClient();
+  const canWrite = useAuthStore((s) => s.hasPermission("erp:purchase:confirm"));
+  const canCreateSupplier = useAuthStore((s) => s.hasPermission("erp:supplier:create"));
+  const canCreateWarehouse = useAuthStore((s) => s.hasPermission("erp:warehouse:create"));
   const [tab, setTab] = useState<ErpTab>("inventory");
 
   const [prodModal, setProdModal] = useState(false);
@@ -229,22 +233,25 @@ export default function ErpView() {
       header: "操作",
       size: 74,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <Button
-          variant="ghost"
-          size="iconSm"
-          title="删除商品"
-          aria-label="删除商品"
-          onClick={() =>
-            void deleteErpProduct(row.original.id).then(() => {
-              toast.success("商品已删除");
-              invalidateErp();
-            })
-          }
-        >
-          <Trash2 className="h-3.5 w-3.5 text-danger" />
-        </Button>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <Button
+            variant="ghost"
+            size="iconSm"
+            title="删除商品"
+            aria-label="删除商品"
+            onClick={() =>
+              void deleteErpProduct(row.original.id).then(() => {
+                toast.success("商品已删除");
+                invalidateErp();
+              })
+            }
+          >
+            <Trash2 className="h-3.5 w-3.5 text-danger" />
+          </Button>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -271,10 +278,14 @@ export default function ErpView() {
       meta: { align: "right" },
       cell: ({ row }) =>
         row.original.status === "PENDING" ? (
-          <Button variant="soft" size="xs" loading={stockInMut.isPending} onClick={() => stockInMut.mutate(row.original.id)}>
-            <PackageCheck className="h-3.5 w-3.5" />
-            确认入库
-          </Button>
+          canWrite ? (
+            <Button variant="soft" size="xs" loading={stockInMut.isPending} onClick={() => stockInMut.mutate(row.original.id)}>
+              <PackageCheck className="h-3.5 w-3.5" />
+              确认入库
+            </Button>
+          ) : (
+            <span className="text-xs text-fg-muted">待入库</span>
+          )
         ) : (
           <span className="text-xs text-fg-muted">已入库</span>
         )
@@ -333,14 +344,18 @@ export default function ErpView() {
               searchPlaceholder="搜索商品名称、编码或仓库..."
               toolbarRight={
                 <>
-                  <Button variant="outline" size="xs" onClick={() => setOptionModal("warehouses")}>
-                    <Plus className="h-3.5 w-3.5" />
-                    新增仓库
-                  </Button>
-                  <Button variant="outline" size="xs" onClick={() => setOptionModal("suppliers")}>
-                    <Plus className="h-3.5 w-3.5" />
-                    新增供应商
-                  </Button>
+                  {canCreateWarehouse && (
+                    <Button variant="outline" size="xs" onClick={() => setOptionModal("warehouses")}>
+                      <Plus className="h-3.5 w-3.5" />
+                      新增仓库
+                    </Button>
+                  )}
+                  {canCreateSupplier && (
+                    <Button variant="outline" size="xs" onClick={() => setOptionModal("suppliers")}>
+                      <Plus className="h-3.5 w-3.5" />
+                      新增供应商
+                    </Button>
+                  )}
                   <Button variant="outline" size="xs" onClick={() => setExportOpen(true)}>
                     <Download className="h-3.5 w-3.5" />
                     安全导出
@@ -359,10 +374,12 @@ export default function ErpView() {
               columns={prodCols}
               loading={productsQ.isLoading}
               toolbarRight={
-                <Button variant="primary" size="xs" onClick={() => setProdModal(true)}>
-                  <Plus className="h-3.5 w-3.5" />
-                  新增 SKU 商品
-                </Button>
+                canWrite ? (
+                  <Button variant="primary" size="xs" onClick={() => setProdModal(true)}>
+                    <Plus className="h-3.5 w-3.5" />
+                    新增 SKU 商品
+                  </Button>
+                ) : undefined
               }
             />
           </SurfaceCard>
@@ -376,10 +393,12 @@ export default function ErpView() {
               columns={poCols}
               loading={poQ.isLoading}
               toolbarRight={
-                <Button variant="primary" size="xs" onClick={() => setPoModal(true)}>
-                  <Plus className="h-3.5 w-3.5" />
-                  新建采购单
-                </Button>
+                canWrite ? (
+                  <Button variant="primary" size="xs" onClick={() => setPoModal(true)}>
+                    <Plus className="h-3.5 w-3.5" />
+                    新建采购单
+                  </Button>
+                ) : undefined
               }
             />
           </SurfaceCard>

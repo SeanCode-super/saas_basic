@@ -6,6 +6,7 @@ import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi } from "@/services/api";
 import { ui } from "@/platform/bridge";
 import { exportStatusTagClass, formatMobileTime, localizeExportStatus } from "@/utils/mobileFormat";
+import { getCurrentMobileUser, hasMobilePermission, useMobileUser } from "@/utils/permissions";
 
 interface ChatTurn {
   role: "user" | "assistant";
@@ -24,19 +25,27 @@ interface ExportTaskSummary {
 
 export default function AiAssistantPage() {
   const router = useRouter();
+  const user = useMobileUser();
+  const canQueryExports = hasMobilePermission(user, "file:object:query");
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState(false);
   const [subTab, setSubTab] = useState<"chat" | "exports">(
     router.params?.tab === "exports" ? "exports" : "chat"
   );
   const [exportTasks, setExportTasks] = useState<ExportTaskSummary[]>([]);
-  const [loadingExports, setLoadingExports] = useState(true);
+  const [loadingExports, setLoadingExports] = useState(canQueryExports);
   const [exportsError, setExportsError] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatTurn[]>([
     { role: "assistant", content: "您好，我是企业 RAG 智能助手，可直接询问规章制度、项目知识或流程规范。" }
   ]);
 
   const loadExports = useCallback(async () => {
+    if (!hasMobilePermission(getCurrentMobileUser(), "file:object:query")) {
+      setExportTasks([]);
+      setExportsError(null);
+      setLoadingExports(false);
+      return;
+    }
     setLoadingExports(true);
     setExportsError(null);
     try {
@@ -50,8 +59,14 @@ export default function AiAssistantPage() {
   }, []);
 
   useEffect(() => {
+    if (!canQueryExports) {
+      setExportTasks([]);
+      setExportsError(null);
+      setLoadingExports(false);
+      return;
+    }
     void loadExports();
-  }, [loadExports]);
+  }, [canQueryExports, loadExports]);
 
   const handleSend = async (raw?: string) => {
     const q = (raw ?? question).trim();
@@ -78,6 +93,7 @@ export default function AiAssistantPage() {
   };
 
   const queueExportReport = async () => {
+    if (!canQueryExports) return;
     try {
       const res = await mobileApi.submitExportTask({
         taskName: "移动端AI问答摘要报告",
@@ -111,10 +127,12 @@ export default function AiAssistantPage() {
         subtitle="Hybrid RAG 混合检索与报告导出"
         showBack
         right={
-          <View className="ds-nav-right" onClick={() => void queueExportReport()}>
-            <AppIcon name="download" size={15} color="#3370ff" />
-            <Text>导出报告</Text>
-          </View>
+          canQueryExports ? (
+            <View className="ds-nav-right" onClick={() => void queueExportReport()}>
+              <AppIcon name="download" size={15} color="#3370ff" />
+              <Text>导出报告</Text>
+            </View>
+          ) : undefined
         }
       />
 
@@ -127,10 +145,10 @@ export default function AiAssistantPage() {
             className={`m-seg-item ${subTab === "exports" ? "m-seg-active" : ""}`}
             onClick={() => {
               setSubTab("exports");
-              void loadExports();
+              if (canQueryExports) void loadExports();
             }}
           >
-            <Text>报告下载 ({exportTasks.length})</Text>
+            <Text>{canQueryExports ? `报告下载 (${exportTasks.length})` : "报告下载"}</Text>
           </View>
         </View>
       </View>
@@ -295,7 +313,13 @@ export default function AiAssistantPage() {
             paddingBottom: "calc(24px + env(safe-area-inset-bottom))"
           }}
         >
-          {loadingExports && exportTasks.length === 0 ? (
+          {!canQueryExports ? (
+            <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "8px", color: "#8f959e" }}>
+              <AppIcon name="lock" size={28} color="#94a3b8" />
+              <Text style={{ fontSize: "14px", fontWeight: 500, color: "#646a73" }}>当前账号暂无报告导出与下载权限</Text>
+              <Text style={{ fontSize: "12.5px", color: "#8f959e" }}>如需导出或查看异步报告任务，请联系管理员开通对应权限</Text>
+            </View>
+          ) : loadingExports && exportTasks.length === 0 ? (
             <View className="m-card m-empty" style={{ color: "#8f959e" }}>
               <Text>正在加载导出任务...</Text>
             </View>

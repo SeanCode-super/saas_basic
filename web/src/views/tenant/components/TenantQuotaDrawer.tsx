@@ -12,6 +12,7 @@ import {
   useManualRefresh,
   cn
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 import { formatDateOnly, getTenantStatusMeta, TENANT_QUERY_KEYS } from "../tenantHelpers";
 
 export interface TenantQuotaDrawerProps {
@@ -27,6 +28,9 @@ function getQuotaTone(status: TenantQuotaItem["status"]) {
 }
 
 export function TenantQuotaDrawer({ tenant, onClose, onRequestUpgradePlan }: TenantQuotaDrawerProps) {
+  const canEdit = useAuthStore(
+    (s) => s.hasPermission("tenant:write") || s.hasPermission("tenant:edit")
+  );
   const quotaQuery = useQuery({
     queryKey: TENANT_QUERY_KEYS.quotas(tenant?.id),
     queryFn: () => fetchTenantQuotas(tenant!.id),
@@ -67,17 +71,19 @@ export function TenantQuotaDrawer({ tenant, onClose, onRequestUpgradePlan }: Ten
               <RefreshCw className="h-3.5 w-3.5" />
               刷新水位
             </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                onClose();
-                onRequestUpgradePlan(tenant);
-              }}
-            >
-              <ArrowUpCircle className="h-3.5 w-3.5" />
-              升级订阅套餐
-            </Button>
+            {canEdit && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  onClose();
+                  onRequestUpgradePlan(tenant);
+                }}
+              >
+                <ArrowUpCircle className="h-3.5 w-3.5" />
+                升级订阅套餐
+              </Button>
+            )}
           </>
         ) : undefined
       }

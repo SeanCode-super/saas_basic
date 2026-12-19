@@ -73,11 +73,13 @@ import {
   Textarea,
   WorkspaceDrawer
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 
 type ModelGatewayTab = "providers" | "prompts" | "mcp" | "governance";
 
 export default function AiModelConfigView() {
   const qc = useQueryClient();
+  const canWrite = useAuthStore((s) => s.hasPermission("system:config:write"));
   const [tab, setTab] = useState<ModelGatewayTab>("providers");
   const [selectedProviderId, setSelectedProviderId] = useState<number | undefined>();
 
@@ -456,39 +458,42 @@ export default function AiModelConfigView() {
       header: "操作",
       size: 96,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <div className="inline-flex items-center justify-end gap-0.5 whitespace-nowrap">
-          <Button
-            variant="ghost"
-            size="xs"
-            className="px-1.5"
-            onClick={() => {
-              setEditingModel(row.original);
-              setModelForm({
-                providerId: row.original.providerId,
-                modelId: row.original.modelId,
-                modelName: row.original.modelName,
-                category: row.original.category,
-                contextWindow: row.original.contextWindow || "128K",
-                maxTokens: row.original.maxTokens || 4096,
-                temperature: row.original.temperature ?? 0.7,
-                isDefault: row.original.isDefault ?? 0,
-                status: row.original.status
-              });
-              setModelModalOpen(true);
-            }}
-          >
-            编辑
-          </Button>
-          <Button
-            variant="ghost"
-            size="iconSm"
-            onClick={() => setDeletingTarget({ kind: "model", id: row.original.id, name: row.original.modelName })}
-          >
-            <Trash2 className="h-3.5 w-3.5 text-danger" />
-          </Button>
-        </div>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <div className="inline-flex items-center justify-end gap-0.5 whitespace-nowrap">
+            <Button
+              variant="ghost"
+              size="xs"
+              className="px-1.5"
+              onClick={() => {
+                setEditingModel(row.original);
+                setModelForm({
+                  providerId: row.original.providerId,
+                  modelId: row.original.modelId,
+                  modelName: row.original.modelName,
+                  category: row.original.category,
+                  contextWindow: row.original.contextWindow || "128K",
+                  maxTokens: row.original.maxTokens || 4096,
+                  temperature: row.original.temperature ?? 0.7,
+                  isDefault: row.original.isDefault ?? 0,
+                  status: row.original.status
+                });
+                setModelModalOpen(true);
+              }}
+            >
+              编辑
+            </Button>
+            <Button
+              variant="ghost"
+              size="iconSm"
+              onClick={() => setDeletingTarget({ kind: "model", id: row.original.id, name: row.original.modelName })}
+            >
+              <Trash2 className="h-3.5 w-3.5 text-danger" />
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -522,25 +527,27 @@ export default function AiModelConfigView() {
           <Button variant="ghost" size="xs" onClick={() => setPromptHistoryTarget(row.original)}>
             版本历史
           </Button>
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => {
-              setPromptForm({
-                promptCode: row.original.promptCode,
-                promptName: row.original.promptName,
-                category: row.original.category,
-                systemPrompt: row.original.systemPrompt,
-                userTemplate: row.original.userTemplate || "",
-                modelHint: row.original.modelHint || "",
-                changelog: "新版本迭代",
-                publishImmediately: true
-              });
-              setPromptModalOpen(true);
-            }}
-          >
-            新版本
-          </Button>
+          {canWrite && (
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => {
+                setPromptForm({
+                  promptCode: row.original.promptCode,
+                  promptName: row.original.promptName,
+                  category: row.original.category,
+                  systemPrompt: row.original.systemPrompt,
+                  userTemplate: row.original.userTemplate || "",
+                  modelHint: row.original.modelHint || "",
+                  changelog: "新版本迭代",
+                  publishImmediately: true
+                });
+                setPromptModalOpen(true);
+              }}
+            >
+              新版本
+            </Button>
+          )}
         </div>
       )
     }
@@ -574,46 +581,49 @@ export default function AiModelConfigView() {
       header: "操作",
       size: 150,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <div className="inline-flex gap-1">
-          <Button
-            variant="ghost"
-            size="xs"
-            loading={probeMcpMut.isPending}
-            onClick={() => probeMcpMut.mutate(row.original.id)}
-          >
-            <Plug className="h-3 w-3" />
-            探测
-          </Button>
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => {
-              setEditingMcp(row.original);
-              setMcpForm({
-                serverCode: row.original.serverCode,
-                serverName: row.original.serverName,
-                transportType: row.original.transportType,
-                endpointUrl: row.original.endpointUrl,
-                authHeaderName: row.original.authHeaderName || "Authorization",
-                authToken: "",
-                status: row.original.status,
-                remark: row.original.remark || ""
-              });
-              setMcpModalOpen(true);
-            }}
-          >
-            编辑
-          </Button>
-          <Button
-            variant="ghost"
-            size="iconSm"
-            onClick={() => setDeletingTarget({ kind: "mcp", id: row.original.id, name: row.original.serverName })}
-          >
-            <Trash2 className="h-3.5 w-3.5 text-danger" />
-          </Button>
-        </div>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <div className="inline-flex gap-1">
+            <Button
+              variant="ghost"
+              size="xs"
+              loading={probeMcpMut.isPending}
+              onClick={() => probeMcpMut.mutate(row.original.id)}
+            >
+              <Plug className="h-3 w-3" />
+              探测
+            </Button>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => {
+                setEditingMcp(row.original);
+                setMcpForm({
+                  serverCode: row.original.serverCode,
+                  serverName: row.original.serverName,
+                  transportType: row.original.transportType,
+                  endpointUrl: row.original.endpointUrl,
+                  authHeaderName: row.original.authHeaderName || "Authorization",
+                  authToken: "",
+                  status: row.original.status,
+                  remark: row.original.remark || ""
+                });
+                setMcpModalOpen(true);
+              }}
+            >
+              编辑
+            </Button>
+            <Button
+              variant="ghost"
+              size="iconSm"
+              onClick={() => setDeletingTarget({ kind: "mcp", id: row.original.id, name: row.original.serverName })}
+            >
+              <Trash2 className="h-3.5 w-3.5 text-danger" />
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -648,7 +658,7 @@ export default function AiModelConfigView() {
       cell: ({ row }) => (
         <Switch
           checked={row.original.whitelisted}
-          disabled={toggleToolMut.isPending}
+          disabled={!canWrite || toggleToolMut.isPending}
           onCheckedChange={(v) => toggleToolMut.mutate({ id: row.original.id, whitelisted: v })}
         />
       )
@@ -711,7 +721,7 @@ export default function AiModelConfigView() {
     >
       {tab === "providers" && (
         <div className="flex flex-col gap-4">
-          {presets.length > 0 && (
+          {canWrite && presets.length > 0 && (
             <SurfaceCard padding="sm" className="flex flex-col gap-2.5">
               <div className="text-xs font-semibold text-fg-muted">主流厂商一键接入预设（含 Embedding / Rerank 模板）</div>
               <div className="flex flex-wrap gap-2">
@@ -730,27 +740,29 @@ export default function AiModelConfigView() {
             <SurfaceCard padding="sm" className="flex flex-col gap-2">
               <div className="flex items-center justify-between px-1">
                 <span className="text-[13px] font-semibold text-fg">接入供应商 ({providers.length})</span>
-                <Button
-                  variant="soft"
-                  size="xs"
-                  onClick={() => {
-                    setEditingProvider(null);
-                    setProviderForm({
-                      providerCode: "",
-                      providerName: "",
-                      providerType: "OPENAI_COMPATIBLE",
-                      baseUrl: "",
-                      apiKey: "",
-                      status: "ENABLED",
-                      isDefault: 0,
-                      remark: ""
-                    });
-                    setProviderModalOpen(true);
-                  }}
-                >
-                  <Plus className="h-3 w-3" />
-                  新增
-                </Button>
+                {canWrite && (
+                  <Button
+                    variant="soft"
+                    size="xs"
+                    onClick={() => {
+                      setEditingProvider(null);
+                      setProviderForm({
+                        providerCode: "",
+                        providerName: "",
+                        providerType: "OPENAI_COMPATIBLE",
+                        baseUrl: "",
+                        apiKey: "",
+                        status: "ENABLED",
+                        isDefault: 0,
+                        remark: ""
+                      });
+                      setProviderModalOpen(true);
+                    }}
+                  >
+                    <Plus className="h-3 w-3" />
+                    新增
+                  </Button>
+                )}
               </div>
 
               <button
@@ -786,34 +798,36 @@ export default function AiModelConfigView() {
                     <div className="truncate font-mono text-[11px] text-fg-muted">{prov.baseUrl}</div>
                     <div className="flex items-center justify-between pt-1">
                       <span className="text-[11px] text-fg-muted">{prov.providerType}</span>
-                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                        <Button variant="ghost" size="xs" onClick={() => testConnMut.mutate(prov)}>
-                          测试
-                        </Button>
-                        <Button variant="ghost" size="xs" onClick={() => discoverMut.mutate(prov.id)}>
-                          探测
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          onClick={() => {
-                            setEditingProvider(prov);
-                            setProviderForm({
-                              providerCode: prov.providerCode,
-                              providerName: prov.providerName,
-                              providerType: prov.providerType,
-                              baseUrl: prov.baseUrl,
-                              apiKey: "",
-                              status: prov.status,
-                              isDefault: prov.isDefault,
-                              remark: prov.remark || ""
-                            });
-                            setProviderModalOpen(true);
-                          }}
-                        >
-                          编辑
-                        </Button>
-                      </div>
+                      {canWrite && (
+                        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                          <Button variant="ghost" size="xs" onClick={() => testConnMut.mutate(prov)}>
+                            测试
+                          </Button>
+                          <Button variant="ghost" size="xs" onClick={() => discoverMut.mutate(prov.id)}>
+                            探测
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => {
+                              setEditingProvider(prov);
+                              setProviderForm({
+                                providerCode: prov.providerCode,
+                                providerName: prov.providerName,
+                                providerType: prov.providerType,
+                                baseUrl: prov.baseUrl,
+                                apiKey: "",
+                                status: prov.status,
+                                isDefault: prov.isDefault,
+                                remark: prov.remark || ""
+                              });
+                              setProviderModalOpen(true);
+                            }}
+                          >
+                            编辑
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -836,29 +850,31 @@ export default function AiModelConfigView() {
                   </span>
                 }
                 toolbarRight={
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={providers.length === 0}
-                    onClick={() => {
-                      setEditingModel(null);
-                      setModelForm({
-                        providerId: selectedProviderId || providers[0]?.id || 0,
-                        modelId: "",
-                        modelName: "",
-                        category: "CHAT",
-                        contextWindow: "128K",
-                        maxTokens: 4096,
-                        temperature: 0.7,
-                        isDefault: 0,
-                        status: "ENABLED"
-                      });
-                      setModelModalOpen(true);
-                    }}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    添加模型
-                  </Button>
+                  canWrite ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={providers.length === 0}
+                      onClick={() => {
+                        setEditingModel(null);
+                        setModelForm({
+                          providerId: selectedProviderId || providers[0]?.id || 0,
+                          modelId: "",
+                          modelName: "",
+                          category: "CHAT",
+                          contextWindow: "128K",
+                          maxTokens: 4096,
+                          temperature: 0.7,
+                          isDefault: 0,
+                          status: "ENABLED"
+                        });
+                        setModelModalOpen(true);
+                      }}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      添加模型
+                    </Button>
+                  ) : undefined
                 }
               />
             </SurfaceCard>
@@ -876,26 +892,28 @@ export default function AiModelConfigView() {
             enableColumnToggle={false}
             emptyText="暂无提示词模板"
             toolbarRight={
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => {
-                  setPromptForm({
-                    promptCode: "",
-                    promptName: "",
-                    category: "GENERAL",
-                    systemPrompt: "",
-                    userTemplate: "",
-                    modelHint: "",
-                    changelog: "初始版本",
-                    publishImmediately: true
-                  });
-                  setPromptModalOpen(true);
-                }}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                新建提示词
-              </Button>
+              canWrite ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    setPromptForm({
+                      promptCode: "",
+                      promptName: "",
+                      category: "GENERAL",
+                      systemPrompt: "",
+                      userTemplate: "",
+                      modelHint: "",
+                      changelog: "初始版本",
+                      publishImmediately: true
+                    });
+                    setPromptModalOpen(true);
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  新建提示词
+                </Button>
+              ) : undefined
             }
           />
         </SurfaceCard>
@@ -928,27 +946,29 @@ export default function AiModelConfigView() {
                 </span>
               }
               toolbarRight={
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => {
-                    setEditingMcp(null);
-                    setMcpForm({
-                      serverCode: "",
-                      serverName: "",
-                      transportType: "STREAMABLE_HTTP",
-                      endpointUrl: "",
-                      authHeaderName: "Authorization",
-                      authToken: "",
-                      status: "ENABLED",
-                      remark: ""
-                    });
-                    setMcpModalOpen(true);
-                  }}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  注册 MCP 服务
-                </Button>
+                canWrite ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      setEditingMcp(null);
+                      setMcpForm({
+                        serverCode: "",
+                        serverName: "",
+                        transportType: "STREAMABLE_HTTP",
+                        endpointUrl: "",
+                        authHeaderName: "Authorization",
+                        authToken: "",
+                        status: "ENABLED",
+                        remark: ""
+                      });
+                      setMcpModalOpen(true);
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    注册 MCP 服务
+                  </Button>
+                ) : undefined
               }
             />
           </SurfaceCard>
@@ -1004,9 +1024,11 @@ export default function AiModelConfigView() {
             <SurfaceCard className="flex flex-col gap-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-fg">租户 Token 与限流配额</span>
-                <Button variant="primary" size="xs" loading={saveQuotaMut.isPending} onClick={() => saveQuotaMut.mutate()}>
-                  保存配额
-                </Button>
+                {canWrite && (
+                  <Button variant="primary" size="xs" loading={saveQuotaMut.isPending} onClick={() => saveQuotaMut.mutate()}>
+                    保存配额
+                  </Button>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
@@ -1034,10 +1056,12 @@ export default function AiModelConfigView() {
                   <KeyRound className="h-4 w-4 text-brand" />
                   KMS 信封密钥 Vault 轮换
                 </span>
-                <Button variant="outline" size="xs" loading={rotateVaultMut.isPending} onClick={() => rotateVaultMut.mutate()}>
-                  <RotateCw className="h-3 w-3" />
-                  一键全量轮换主密钥
-                </Button>
+                {canWrite && (
+                  <Button variant="outline" size="xs" loading={rotateVaultMut.isPending} onClick={() => rotateVaultMut.mutate()}>
+                    <RotateCw className="h-3 w-3" />
+                    一键全量轮换主密钥
+                  </Button>
+                )}
               </div>
               <div className="divide-y divide-line-subtle text-xs">
                 {(credentialsQuery.data ?? []).slice(0, 4).map((c) => (
@@ -1068,16 +1092,18 @@ export default function AiModelConfigView() {
                       </div>
                       <div className="mt-0.5 text-fg-muted">{call.argumentsSummary}</div>
                     </div>
-                    <div className="flex gap-1.5">
-                      <Button variant="primary" size="xs" onClick={() => approveCallMut.mutate(call.id)}>
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        批准
-                      </Button>
-                      <Button variant="dangerOutline" size="xs" onClick={() => rejectCallMut.mutate(call.id)}>
-                        <XCircle className="h-3.5 w-3.5" />
-                        驳回
-                      </Button>
-                    </div>
+                    {canWrite && (
+                      <div className="flex gap-1.5">
+                        <Button variant="primary" size="xs" onClick={() => approveCallMut.mutate(call.id)}>
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          批准
+                        </Button>
+                        <Button variant="dangerOutline" size="xs" onClick={() => rejectCallMut.mutate(call.id)}>
+                          <XCircle className="h-3.5 w-3.5" />
+                          驳回
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1278,7 +1304,7 @@ export default function AiModelConfigView() {
                   </StatusBadge>
                   <span className="text-fg-muted">{v.changelog}</span>
                 </div>
-                {v.isPublished !== 1 && promptHistoryTarget && (
+                {canWrite && v.isPublished !== 1 && promptHistoryTarget && (
                   <Button
                     variant="soft"
                     size="xs"

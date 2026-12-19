@@ -39,6 +39,7 @@ import {
   SurfaceCard,
   Switch
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 
 type ExportTab = "tasks" | "templates" | "schedules";
 
@@ -70,6 +71,8 @@ function localizeExportFrequency(freq?: string | null): string {
 
 export default function DownloadCenterView() {
   const qc = useQueryClient();
+  const canWrite = useAuthStore((s) => s.hasPermission("file:storage:write"));
+  const canExport = useAuthStore((s) => s.hasPermission("file:object:query"));
   const [tab, setTab] = useState<ExportTab>("tasks");
 
   const [exportModalOpen, setExportModalOpen] = useState(false);
@@ -264,7 +267,7 @@ export default function DownloadCenterView() {
       meta: { align: "right" },
       cell: ({ row }) => (
         <div className="inline-flex gap-1">
-          {row.original.status === "PENDING_APPROVAL" && (
+          {canWrite && row.original.status === "PENDING_APPROVAL" && (
             <>
               <Button variant="ghost" size="iconSm" onClick={() => approveMut.mutate(row.original.id)} title="批准">
                 <Check className="h-3.5 w-3.5 text-success" />
@@ -274,7 +277,7 @@ export default function DownloadCenterView() {
               </Button>
             </>
           )}
-          {row.original.status === "COMPLETED" && (
+          {canExport && row.original.status === "COMPLETED" && (
             <Button
               variant="soft"
               size="xs"
@@ -284,9 +287,11 @@ export default function DownloadCenterView() {
               下载
             </Button>
           )}
-          <Button variant="ghost" size="iconSm" onClick={() => deleteTaskMut.mutate(row.original.id)} title="删除">
-            <Trash2 className="h-3.5 w-3.5 text-danger" />
-          </Button>
+          {canWrite && (
+            <Button variant="ghost" size="iconSm" onClick={() => deleteTaskMut.mutate(row.original.id)} title="删除">
+              <Trash2 className="h-3.5 w-3.5 text-danger" />
+            </Button>
+          )}
         </div>
       )
     }
@@ -301,20 +306,23 @@ export default function DownloadCenterView() {
       header: "操作",
       size: 76,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <Button
-          variant="ghost"
-          size="iconSm"
-          onClick={() =>
-            void deleteExportTemplate(row.original.id).then(() => {
-              toast.success("模板已删除");
-              void qc.invalidateQueries({ queryKey: ["export", "templates"] });
-            })
-          }
-        >
-          <Trash2 className="h-3.5 w-3.5 text-danger" />
-        </Button>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <Button
+            variant="ghost"
+            size="iconSm"
+            onClick={() =>
+              void deleteExportTemplate(row.original.id).then(() => {
+                toast.success("模板已删除");
+                void qc.invalidateQueries({ queryKey: ["export", "templates"] });
+              })
+            }
+          >
+            <Trash2 className="h-3.5 w-3.5 text-danger" />
+          </Button>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -334,26 +342,29 @@ export default function DownloadCenterView() {
       header: "操作",
       size: 132,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <div className="inline-flex gap-1">
-          <Button variant="soft" size="xs" onClick={() => triggerSchedMut.mutate(row.original.id)}>
-            <Play className="h-3 w-3" />
-            立即跑
-          </Button>
-          <Button
-            variant="ghost"
-            size="iconSm"
-            onClick={() =>
-              void deleteReportSchedule(row.original.id).then(() => {
-                toast.success("定时任务已删除");
-                void qc.invalidateQueries({ queryKey: ["export", "schedules"] });
-              })
-            }
-          >
-            <Trash2 className="h-3.5 w-3.5 text-danger" />
-          </Button>
-        </div>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <div className="inline-flex gap-1">
+            <Button variant="soft" size="xs" onClick={() => triggerSchedMut.mutate(row.original.id)}>
+              <Play className="h-3 w-3" />
+              立即跑
+            </Button>
+            <Button
+              variant="ghost"
+              size="iconSm"
+              onClick={() =>
+                void deleteReportSchedule(row.original.id).then(() => {
+                  toast.success("定时任务已删除");
+                  void qc.invalidateQueries({ queryKey: ["export", "schedules"] });
+                })
+              }
+            >
+              <Trash2 className="h-3.5 w-3.5 text-danger" />
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -399,10 +410,12 @@ export default function DownloadCenterView() {
                     <RefreshCw className="h-3.5 w-3.5" />
                     刷新
                   </Button>
-                  <Button variant="primary" size="xs" onClick={() => setExportModalOpen(true)}>
-                    <Plus className="h-3.5 w-3.5" />
-                    发起数据导出
-                  </Button>
+                  {canExport && (
+                    <Button variant="primary" size="xs" onClick={() => setExportModalOpen(true)}>
+                      <Plus className="h-3.5 w-3.5" />
+                      发起数据导出
+                    </Button>
+                  )}
                 </>
               }
             />
@@ -417,10 +430,12 @@ export default function DownloadCenterView() {
               columns={tplCols}
               loading={templatesQ.isLoading}
               toolbarRight={
-                <Button variant="primary" size="xs" onClick={() => setTplModalOpen(true)}>
-                  <Plus className="h-3.5 w-3.5" />
-                  新建模板
-                </Button>
+                canWrite ? (
+                  <Button variant="primary" size="xs" onClick={() => setTplModalOpen(true)}>
+                    <Plus className="h-3.5 w-3.5" />
+                    新建模板
+                  </Button>
+                ) : undefined
               }
             />
           </SurfaceCard>
@@ -434,10 +449,12 @@ export default function DownloadCenterView() {
               columns={schedCols}
               loading={schedulesQ.isLoading}
               toolbarRight={
-                <Button variant="primary" size="xs" onClick={() => setSchedModalOpen(true)}>
-                  <Plus className="h-3.5 w-3.5" />
-                  新建定时订阅
-                </Button>
+                canWrite ? (
+                  <Button variant="primary" size="xs" onClick={() => setSchedModalOpen(true)}>
+                    <Plus className="h-3.5 w-3.5" />
+                    新建定时订阅
+                  </Button>
+                ) : undefined
               }
             />
           </SurfaceCard>

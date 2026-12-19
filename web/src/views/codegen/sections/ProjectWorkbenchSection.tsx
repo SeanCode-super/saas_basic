@@ -17,6 +17,10 @@ import { useAuthStore } from "@/stores/auth";
 
 export function ProjectWorkbenchSection() {
   const tenantId = useAuthStore((s) => s.currentUser?.tenantId ?? 1);
+  const canWrite = useAuthStore((s) => s.hasPermission("codegen:project:write"));
+  const canInstallTenant = useAuthStore(
+    (s) => s.hasPermission("codegen:project:write") && s.hasPermission("tenant:write")
+  );
   const [sourceSpec, setSourceSpec] = useState(
     "业务名称：智慧园区访客与车辆通行管理\n核心角色：安保值班员、园区管理员\n核心页面：访客预约登记、出入核验记录、黑名单车辆\n核心流程：预约提交 -> 审核放行 -> 核销离场"
   );
@@ -88,28 +92,32 @@ export function ProjectWorkbenchSection() {
             <Layers className="h-4 w-4 text-brand" />
             多源全栈项目工程工坊（Project Workbench）
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="primary" size="xs" loading={analyzeMut.isPending} onClick={() => analyzeMut.mutate()}>
-              <Sparkles className="h-3.5 w-3.5" />
-              分析需求生成蓝图
-            </Button>
-            {design && (
-              <>
-                <Button variant="outline" size="xs" loading={previewMut.isPending} onClick={() => previewMut.mutate()}>
-                  <Code2 className="h-3.5 w-3.5" />
-                  预览代码
-                </Button>
-                <Button variant="outline" size="xs" loading={downloadMut.isPending} onClick={() => downloadMut.mutate()}>
-                  <Download className="h-3.5 w-3.5" />
-                  下载 ZIP
-                </Button>
-                <Button variant="soft" size="xs" loading={installMut.isPending} onClick={() => installMut.mutate()}>
-                  <Rocket className="h-3.5 w-3.5" />
-                  热安装到当前租户
-                </Button>
-              </>
-            )}
-          </div>
+          {canWrite && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary" size="xs" loading={analyzeMut.isPending} onClick={() => analyzeMut.mutate()}>
+                <Sparkles className="h-3.5 w-3.5" />
+                分析需求生成蓝图
+              </Button>
+              {design && (
+                <>
+                  <Button variant="outline" size="xs" loading={previewMut.isPending} onClick={() => previewMut.mutate()}>
+                    <Code2 className="h-3.5 w-3.5" />
+                    预览代码
+                  </Button>
+                  <Button variant="outline" size="xs" loading={downloadMut.isPending} onClick={() => downloadMut.mutate()}>
+                    <Download className="h-3.5 w-3.5" />
+                    下载 ZIP
+                  </Button>
+                  {canInstallTenant && (
+                    <Button variant="soft" size="xs" loading={installMut.isPending} onClick={() => installMut.mutate()}>
+                      <Rocket className="h-3.5 w-3.5" />
+                      热安装到当前租户
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          )}
         </div>
         <Textarea
           rows={5}

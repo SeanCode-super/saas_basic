@@ -47,6 +47,7 @@ import {
   Textarea,
   gateOpen
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 import { TenantCredentialsModal } from "../components/TenantCredentialsModal";
 import { TenantQuotaDrawer } from "../components/TenantQuotaDrawer";
 import { TenantAppAuthDrawer } from "../components/TenantAppAuthDrawer";
@@ -106,12 +107,27 @@ export function TenantLedgerSection({
   onClearCreateIntent
 }: TenantLedgerSectionProps) {
   const qc = useQueryClient();
+  const canCreate = useAuthStore(
+    (s) => s.hasPermission("tenant:write") || s.hasPermission("tenant:create")
+  );
+  const canEdit = useAuthStore(
+    (s) => s.hasPermission("tenant:write") || s.hasPermission("tenant:edit")
+  );
+  const canToggle = useAuthStore(
+    (s) => s.hasPermission("tenant:write") || s.hasPermission("tenant:toggle")
+  );
+  const canSnapshot = useAuthStore(
+    (s) =>
+      s.hasPermission("tenant:snapshot:export") ||
+      s.hasPermission("tenant:snapshot:restore") ||
+      s.hasPermission("tenant:write")
+  );
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
 
   // Create & Credentials Receipt
-  const [createOpen, setCreateOpen] = useState(() => initialOpenCreate);
+  const [createOpen, setCreateOpen] = useState(() => initialOpenCreate && canCreate);
   const [createForm, setCreateForm] = useState<TenantFormState>(() => buildEmptyTenantForm());
   const [createdReceipt, setCreatedReceipt] = useState<TenantCreateReceipt | null>(null);
 
@@ -398,7 +414,7 @@ export function TenantLedgerSection({
             <div className="flex items-center gap-2">
               <Switch
                 checked={active}
-                disabled={busy || (row.original.id === 1 && active)}
+                disabled={!canToggle || busy || (row.original.id === 1 && active)}
                 onCheckedChange={(checked) => requestStatusToggle(row.original, checked)}
                 aria-label={`切换租户 ${row.original.tenantName} 启停状态`}
               />
@@ -492,31 +508,41 @@ export function TenantLedgerSection({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuLabel>{row.original.tenantCode}</DropdownMenuLabel>
-                  <DropdownMenuItem onSelect={() => openEditModal(row.original)}>
-                    <Edit className="h-3.5 w-3.5" />
-                    编辑租户档案
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => openPlanModal(row.original)}>
-                    <ArrowUpCircle className="h-3.5 w-3.5" />
-                    升级 / 续期套餐
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setSnapshotTenant(row.original)}>
-                    <Archive className="h-3.5 w-3.5" />
-                    ZIP 快照备份与恢复
-                  </DropdownMenuItem>
+                  {canEdit && (
+                    <>
+                      <DropdownMenuItem onSelect={() => openEditModal(row.original)}>
+                        <Edit className="h-3.5 w-3.5" />
+                        编辑租户档案
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => openPlanModal(row.original)}>
+                        <ArrowUpCircle className="h-3.5 w-3.5" />
+                        升级 / 续期套餐
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  {canSnapshot && (
+                    <DropdownMenuItem onSelect={() => setSnapshotTenant(row.original)}>
+                      <Archive className="h-3.5 w-3.5" />
+                      ZIP 快照备份与恢复
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem onSelect={() => void handleCopySubdomain(row.original)}>
                     <Link2 className="h-3.5 w-3.5" />
                     复制专属子域名
                   </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    danger={active}
-                    disabled={row.original.id === 1 && active}
-                    onSelect={() => requestStatusToggle(row.original, !active)}
-                  >
-                    <Power className="h-3.5 w-3.5" />
-                    {active ? "停用租户空间" : "启用租户空间"}
-                  </DropdownMenuItem>
+                  {canToggle && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        danger={active}
+                        disabled={row.original.id === 1 && active}
+                        onSelect={() => requestStatusToggle(row.original, !active)}
+                      >
+                        <Power className="h-3.5 w-3.5" />
+                        {active ? "停用租户空间" : "启用租户空间"}
+                      </DropdownMenuItem>
+                    </>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -525,6 +551,9 @@ export function TenantLedgerSection({
       }
     ],
     [
+      canEdit,
+      canSnapshot,
+      canToggle,
       handleCopySubdomain,
       openEditModal,
       openPlanModal,
@@ -552,10 +581,12 @@ export function TenantLedgerSection({
             <span>
               标准交付流程：填写全局唯一租户编码与商业套餐 → 自动初始化配额水位与应用授权基线 → 签发一次性管理员初始凭据。
             </span>
-            <Button variant="primary" size="xs" onClick={openCreateModal}>
-              <Plus className="h-3.5 w-3.5" />
-              立即开通新租户
-            </Button>
+            {canCreate && (
+              <Button variant="primary" size="xs" onClick={openCreateModal}>
+                <Plus className="h-3.5 w-3.5" />
+                立即开通新租户
+              </Button>
+            )}
           </div>
         </InlineAlert>
       )}
@@ -604,10 +635,12 @@ export function TenantLedgerSection({
                 <RefreshCw className="h-3.5 w-3.5" />
                 刷新
               </Button>
-              <Button variant="primary" size="sm" onClick={openCreateModal}>
-                <Plus className="h-3.5 w-3.5" />
-                新建租户空间
-              </Button>
+              {canCreate && (
+                <Button variant="primary" size="sm" onClick={openCreateModal}>
+                  <Plus className="h-3.5 w-3.5" />
+                  新建租户空间
+                </Button>
+              )}
             </>
           }
         />

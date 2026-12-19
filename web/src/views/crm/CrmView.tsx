@@ -59,6 +59,7 @@ import {
   gateOpen
 } from "@saas-basics/ui";
 import { useEChart } from "@/app/useEChart";
+import { useAuthStore } from "@/stores/auth";
 
 type CrmTab = "customers" | "clues" | "businesses" | "contracts" | "receivables";
 
@@ -122,6 +123,9 @@ const STAGE_LABEL: Record<string, string> = {
 
 export default function CrmView() {
   const qc = useQueryClient();
+  const canWrite = useAuthStore((s) => s.hasPermission("crm:customer:create"));
+  const canClaim = useAuthStore((s) => s.hasPermission("crm:customer:claim"));
+  const canReturn = useAuthStore((s) => s.hasPermission("crm:customer:return"));
   const [searchParams] = useSearchParams();
   const poolParam = searchParams.get("pool");
   const customerIdParam = searchParams.get("customerId");
@@ -423,61 +427,69 @@ export default function CrmView() {
             跟进
           </Button>
           {poolFilter === 1 ? (
+            canClaim && (
+              <Button
+                variant="soft"
+                size="xs"
+                onClick={() =>
+                  void claimCrmCustomer(row.original.id).then(() => {
+                    toast.success("已成功认领至私海客户");
+                    invalidateCrm();
+                  })
+                }
+              >
+                认领
+              </Button>
+            )
+          ) : (
+            <>
+              {canReturn && (
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={() =>
+                    void returnCustomerToPool(row.original.id).then(() => {
+                      toast.success("已退回公海池");
+                      invalidateCrm();
+                    })
+                  }
+                >
+                  退公海
+                </Button>
+              )}
+              {canWrite && (
+                <Button
+                  variant="ghost"
+                  size="iconSm"
+                  onClick={() =>
+                    void toggleCustomerLock(row.original.id).then(() => {
+                      toast.success("客户锁定状态已更新");
+                      invalidateCrm();
+                    })
+                  }
+                  title="锁定/解锁"
+                >
+                  {row.original.lockStatus === 1 ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                </Button>
+              )}
+            </>
+          )}
+          {canWrite && (
             <Button
-              variant="soft"
-              size="xs"
+              variant="ghost"
+              size="iconSm"
+              title="删除客户"
+              aria-label="删除客户"
               onClick={() =>
-                void claimCrmCustomer(row.original.id).then(() => {
-                  toast.success("已成功认领至私海客户");
+                void deleteCrmCustomer(row.original.id).then(() => {
+                  toast.success("客户已移入回收站");
                   invalidateCrm();
                 })
               }
             >
-              认领
+              <Trash2 className="h-3.5 w-3.5 text-danger" />
             </Button>
-          ) : (
-            <>
-              <Button
-                variant="outline"
-                size="xs"
-                onClick={() =>
-                  void returnCustomerToPool(row.original.id).then(() => {
-                    toast.success("已退回公海池");
-                    invalidateCrm();
-                  })
-                }
-              >
-                退公海
-              </Button>
-              <Button
-                variant="ghost"
-                size="iconSm"
-                onClick={() =>
-                  void toggleCustomerLock(row.original.id).then(() => {
-                    toast.success("客户锁定状态已更新");
-                    invalidateCrm();
-                  })
-                }
-                title="锁定/解锁"
-              >
-                {row.original.lockStatus === 1 ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-              </Button>
-            </>
           )}
-          <Button
-            variant="ghost"
-            size="iconSm"
-            title="删除客户"
-            aria-label="删除客户"
-            onClick={() =>
-              void deleteCrmCustomer(row.original.id).then(() => {
-                toast.success("客户已移入回收站");
-                invalidateCrm();
-              })
-            }
-          >
-            <Trash2 className="h-3.5 w-3.5 text-danger" />
-          </Button>
         </div>
       )
     }
@@ -513,39 +525,42 @@ export default function CrmView() {
       header: "操作",
       size: 162,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <div className="inline-flex gap-1">
-          {row.original.status !== "CONVERTED" && (
+      cell: ({ row }) =>
+        canWrite ? (
+          <div className="inline-flex gap-1">
+            {row.original.status !== "CONVERTED" && (
+              <Button
+                variant="soft"
+                size="xs"
+                onClick={() =>
+                  void convertClueToCustomer(row.original.id).then(() => {
+                    toast.success("线索已转化为正式客户");
+                    invalidateCrm();
+                  })
+                }
+              >
+                <ArrowRightLeft className="h-3 w-3" />
+                转客户
+              </Button>
+            )}
             <Button
-              variant="soft"
-              size="xs"
+              variant="ghost"
+              size="iconSm"
+              title="删除线索"
+              aria-label="删除线索"
               onClick={() =>
-                void convertClueToCustomer(row.original.id).then(() => {
-                  toast.success("线索已转化为正式客户");
+                void deleteCrmClue(row.original.id).then(() => {
+                  toast.success("线索已删除");
                   invalidateCrm();
                 })
               }
             >
-              <ArrowRightLeft className="h-3 w-3" />
-              转客户
+              <Trash2 className="h-3.5 w-3.5 text-danger" />
             </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="iconSm"
-            title="删除线索"
-            aria-label="删除线索"
-            onClick={() =>
-              void deleteCrmClue(row.original.id).then(() => {
-                toast.success("线索已删除");
-                invalidateCrm();
-              })
-            }
-          >
-            <Trash2 className="h-3.5 w-3.5 text-danger" />
-          </Button>
-        </div>
-      )
+          </div>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -568,38 +583,41 @@ export default function CrmView() {
       header: "操作",
       size: 146,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <div className="inline-flex gap-1">
-          {row.original.stage !== "WON" && (
+      cell: ({ row }) =>
+        canWrite ? (
+          <div className="inline-flex gap-1">
+            {row.original.stage !== "WON" && (
+              <Button
+                variant="soft"
+                size="xs"
+                onClick={() =>
+                  void updateCrmBusinessStage(row.original.id, { stage: "WON", winRate: 100 }).then(() => {
+                    toast.success("商机已标记赢单");
+                    invalidateCrm();
+                  })
+                }
+              >
+                赢单
+              </Button>
+            )}
             <Button
-              variant="soft"
-              size="xs"
+              variant="ghost"
+              size="iconSm"
+              title="删除商机"
+              aria-label="删除商机"
               onClick={() =>
-                void updateCrmBusinessStage(row.original.id, { stage: "WON", winRate: 100 }).then(() => {
-                  toast.success("商机已标记赢单");
+                void deleteCrmBusiness(row.original.id).then(() => {
+                  toast.success("商机已删除");
                   invalidateCrm();
                 })
               }
             >
-              赢单
+              <Trash2 className="h-3.5 w-3.5 text-danger" />
             </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="iconSm"
-            title="删除商机"
-            aria-label="删除商机"
-            onClick={() =>
-              void deleteCrmBusiness(row.original.id).then(() => {
-                toast.success("商机已删除");
-                invalidateCrm();
-              })
-            }
-          >
-            <Trash2 className="h-3.5 w-3.5 text-danger" />
-          </Button>
-        </div>
-      )
+          </div>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -631,39 +649,42 @@ export default function CrmView() {
       header: "操作",
       size: 138,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <div className="inline-flex gap-1">
-          {row.original.status !== "APPROVED" && (
+      cell: ({ row }) =>
+        canWrite ? (
+          <div className="inline-flex gap-1">
+            {row.original.status !== "APPROVED" && (
+              <Button
+                variant="soft"
+                size="xs"
+                onClick={() =>
+                  void approveCrmContract(row.original.id, true).then(() => {
+                    toast.success("合同已审核生效");
+                    invalidateCrm();
+                  })
+                }
+              >
+                <Check className="h-3 w-3" />
+                审核
+              </Button>
+            )}
             <Button
-              variant="soft"
-              size="xs"
+              variant="ghost"
+              size="iconSm"
+              title="删除合同"
+              aria-label="删除合同"
               onClick={() =>
-                void approveCrmContract(row.original.id, true).then(() => {
-                  toast.success("合同已审核生效");
+                void deleteCrmContract(row.original.id).then(() => {
+                  toast.success("合同已删除");
                   invalidateCrm();
                 })
               }
             >
-              <Check className="h-3 w-3" />
-              审核
+              <Trash2 className="h-3.5 w-3.5 text-danger" />
             </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="iconSm"
-            title="删除合同"
-            aria-label="删除合同"
-            onClick={() =>
-              void deleteCrmContract(row.original.id).then(() => {
-                toast.success("合同已删除");
-                invalidateCrm();
-              })
-            }
-          >
-            <Trash2 className="h-3.5 w-3.5 text-danger" />
-          </Button>
-        </div>
-      )
+          </div>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -687,39 +708,42 @@ export default function CrmView() {
       header: "操作",
       size: 138,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <div className="inline-flex gap-1">
-          {row.original.status !== "APPROVED" && (
+      cell: ({ row }) =>
+        canWrite ? (
+          <div className="inline-flex gap-1">
+            {row.original.status !== "APPROVED" && (
+              <Button
+                variant="soft"
+                size="xs"
+                onClick={() =>
+                  void approveCrmReceivable(row.original.id).then(() => {
+                    toast.success("回款已确认到账");
+                    invalidateCrm();
+                  })
+                }
+              >
+                <Check className="h-3 w-3" />
+                核销
+              </Button>
+            )}
             <Button
-              variant="soft"
-              size="xs"
+              variant="ghost"
+              size="iconSm"
+              title="删除回款单"
+              aria-label="删除回款单"
               onClick={() =>
-                void approveCrmReceivable(row.original.id).then(() => {
-                  toast.success("回款已确认到账");
+                void deleteCrmReceivable(row.original.id).then(() => {
+                  toast.success("回款单已删除");
                   invalidateCrm();
                 })
               }
             >
-              <Check className="h-3 w-3" />
-              核销
+              <Trash2 className="h-3.5 w-3.5 text-danger" />
             </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="iconSm"
-            title="删除回款单"
-            aria-label="删除回款单"
-            onClick={() =>
-              void deleteCrmReceivable(row.original.id).then(() => {
-                toast.success("回款单已删除");
-                invalidateCrm();
-              })
-            }
-          >
-            <Trash2 className="h-3.5 w-3.5 text-danger" />
-          </Button>
-        </div>
-      )
+          </div>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -777,10 +801,12 @@ export default function CrmView() {
                     <Download className="h-3.5 w-3.5" />
                     安全导出
                   </Button>
-                  <Button variant="primary" size="xs" onClick={() => setCustModal(true)}>
-                    <Plus className="h-3.5 w-3.5" />
-                    新建客户
-                  </Button>
+                  {canWrite && (
+                    <Button variant="primary" size="xs" onClick={() => setCustModal(true)}>
+                      <Plus className="h-3.5 w-3.5" />
+                      新建客户
+                    </Button>
+                  )}
                 </>
               }
             />
@@ -795,10 +821,12 @@ export default function CrmView() {
               columns={clueCols}
               loading={cluesQ.isLoading}
               toolbarRight={
-                <Button variant="primary" size="xs" onClick={() => setClueModal(true)}>
-                  <Plus className="h-3.5 w-3.5" />
-                  录入线索
-                </Button>
+                canWrite ? (
+                  <Button variant="primary" size="xs" onClick={() => setClueModal(true)}>
+                    <Plus className="h-3.5 w-3.5" />
+                    录入线索
+                  </Button>
+                ) : undefined
               }
             />
           </SurfaceCard>
@@ -819,10 +847,12 @@ export default function CrmView() {
                 columns={bizCols}
                 loading={businessesQ.isLoading}
                 toolbarRight={
-                  <Button variant="primary" size="xs" onClick={() => setBizModal(true)}>
-                    <Plus className="h-3.5 w-3.5" />
-                    新建商机
-                  </Button>
+                  canWrite ? (
+                    <Button variant="primary" size="xs" onClick={() => setBizModal(true)}>
+                      <Plus className="h-3.5 w-3.5" />
+                      新建商机
+                    </Button>
+                  ) : undefined
                 }
               />
             </SurfaceCard>
@@ -837,10 +867,12 @@ export default function CrmView() {
               columns={contractCols}
               loading={contractsQ.isLoading}
               toolbarRight={
-                <Button variant="primary" size="xs" onClick={() => setContractModal(true)}>
-                  <Plus className="h-3.5 w-3.5" />
-                  登记合同
-                </Button>
+                canWrite ? (
+                  <Button variant="primary" size="xs" onClick={() => setContractModal(true)}>
+                    <Plus className="h-3.5 w-3.5" />
+                    登记合同
+                  </Button>
+                ) : undefined
               }
             />
           </SurfaceCard>
@@ -854,10 +886,12 @@ export default function CrmView() {
               columns={recvCols}
               loading={receivablesQ.isLoading}
               toolbarRight={
-                <Button variant="primary" size="xs" onClick={() => setRecvModal(true)}>
-                  <Plus className="h-3.5 w-3.5" />
-                  录入回款
-                </Button>
+                canWrite ? (
+                  <Button variant="primary" size="xs" onClick={() => setRecvModal(true)}>
+                    <Plus className="h-3.5 w-3.5" />
+                    录入回款
+                  </Button>
+                ) : undefined
               }
             />
           </SurfaceCard>
@@ -907,51 +941,53 @@ export default function CrmView() {
             )}
           </div>
 
-          <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface-subtle p-3">
-            <Select
-              value={followForm.followType}
-              onValueChange={(v) => setFollowForm({ ...followForm, followType: v })}
-              options={[
-                { value: "CALL", label: "电话沟通" },
-                { value: "WECHAT", label: "微信跟进" },
-                { value: "VISIT", label: "上门拜访" }
-              ]}
-            />
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(quickPhrasesQ.data ?? []).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setFollowForm((f) => ({ ...f, content: f.content ? `${f.content} ${p}` : p }))}
-                  className="rounded-full border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-secondary hover:border-brand hover:text-brand-text cursor-pointer"
-                >
-                  {p}
-                </button>
-              ))}
-              <input
-                value={newPhrase}
-                onChange={(e) => setNewPhrase(e.target.value)}
-                placeholder="+ 新增常用语"
-                className="h-6 w-28 rounded-full border border-dashed border-line bg-surface px-2 text-[11px] text-fg focus:border-brand focus:outline-none"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && newPhrase.trim()) {
-                    savePhrasesMut.mutate([...(quickPhrasesQ.data ?? []), newPhrase.trim()]);
-                  }
-                }}
+          {canWrite && (
+            <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface-subtle p-3">
+              <Select
+                value={followForm.followType}
+                onValueChange={(v) => setFollowForm({ ...followForm, followType: v })}
+                options={[
+                  { value: "CALL", label: "电话沟通" },
+                  { value: "WECHAT", label: "微信跟进" },
+                  { value: "VISIT", label: "上门拜访" }
+                ]}
               />
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(quickPhrasesQ.data ?? []).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setFollowForm((f) => ({ ...f, content: f.content ? `${f.content} ${p}` : p }))}
+                    className="rounded-full border border-line bg-surface px-2 py-0.5 text-[11px] text-fg-secondary hover:border-brand hover:text-brand-text cursor-pointer"
+                  >
+                    {p}
+                  </button>
+                ))}
+                <input
+                  value={newPhrase}
+                  onChange={(e) => setNewPhrase(e.target.value)}
+                  placeholder="+ 新增常用语"
+                  className="h-6 w-28 rounded-full border border-dashed border-line bg-surface px-2 text-[11px] text-fg focus:border-brand focus:outline-none"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && newPhrase.trim()) {
+                      savePhrasesMut.mutate([...(quickPhrasesQ.data ?? []), newPhrase.trim()]);
+                    }
+                  }}
+                />
+              </div>
+              <Textarea
+                rows={3}
+                value={followForm.content}
+                onChange={(e) => setFollowForm({ ...followForm, content: e.target.value })}
+                placeholder="记录沟通纪要与下一步推进计划..."
+              />
+              <div className="flex justify-end">
+                <Button variant="primary" size="xs" loading={addFollowMut.isPending} onClick={() => addFollowMut.mutate()}>
+                  提交跟进
+                </Button>
+              </div>
             </div>
-            <Textarea
-              rows={3}
-              value={followForm.content}
-              onChange={(e) => setFollowForm({ ...followForm, content: e.target.value })}
-              placeholder="记录沟通纪要与下一步推进计划..."
-            />
-            <div className="flex justify-end">
-              <Button variant="primary" size="xs" loading={addFollowMut.isPending} onClick={() => addFollowMut.mutate()}>
-                提交跟进
-              </Button>
-            </div>
-          </div>
+          )}
           <div className="flex flex-col gap-2">
             {(followQ.data ?? []).map((rec) => (
               <div key={rec.id} className="rounded-xl border border-line bg-surface p-3 text-xs">

@@ -24,9 +24,17 @@ import {
   SurfaceCard,
   Switch
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 
 export function SystemPortalSection() {
   const qc = useQueryClient();
+  const canWrite = useAuthStore((s) => s.hasPermission("system:config:write"));
+  const canWriteBaseline = useAuthStore(
+    (s) =>
+      s.hasPermission("system:config:write") ||
+      s.hasPermission("iam:password-policy:write") ||
+      s.hasPermission("iam:login-policy:write")
+  );
   const [subTab, setSubTab] = useState<"clients" | "terminals" | "baseline">("clients");
   const [clientDialogOpen, setClientDialogOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<PortalClientRow | null>(null);
@@ -173,7 +181,7 @@ export function SystemPortalSection() {
             { value: "baseline", label: "全局安全基线" }
           ]}
         />
-        {subTab === "clients" && (
+        {subTab === "clients" && canWrite && (
           <Button variant="primary" size="xs" onClick={openCreateClient}>
             <Plus className="h-3.5 w-3.5" />
             新增门户客户端
@@ -209,9 +217,11 @@ export function SystemPortalSection() {
               </div>
               <div className="flex items-center justify-between pt-1">
                 <span className="text-[11px] text-fg-muted">{client.filingInfo || "未配置备案号"}</span>
-                <Button variant="outline" size="xs" onClick={() => openEditClient(client)}>
-                  编辑品牌与门户
-                </Button>
+                {canWrite && (
+                  <Button variant="outline" size="xs" onClick={() => openEditClient(client)}>
+                    编辑品牌与门户
+                  </Button>
+                )}
               </div>
             </SurfaceCard>
           ))}
@@ -263,15 +273,17 @@ export function SystemPortalSection() {
               <ShieldCheck className="h-4 w-4 text-brand" />
               租户认证与口令安全基线
             </div>
-            <Button
-              variant="primary"
-              size="xs"
-              loading={saveBaselineMut.isPending}
-              onClick={() => saveBaselineMut.mutate()}
-            >
-              <Save className="h-3.5 w-3.5" />
-              保存安全基线
-            </Button>
+            {canWriteBaseline && (
+              <Button
+                variant="primary"
+                size="xs"
+                loading={saveBaselineMut.isPending}
+                onClick={() => saveBaselineMut.mutate()}
+              >
+                <Save className="h-3.5 w-3.5" />
+                保存安全基线
+              </Button>
+            )}
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
             <label className="space-y-1">
@@ -320,6 +332,7 @@ export function SystemPortalSection() {
               <span>强制包含特殊字符</span>
               <Switch
                 checked={baseline.requireSpecial}
+                disabled={!canWriteBaseline}
                 onCheckedChange={(v) => setBaseline({ ...baseline, requireSpecial: v })}
               />
             </div>
@@ -327,6 +340,7 @@ export function SystemPortalSection() {
               <span>强制全员启用 MFA 多因子认证</span>
               <Switch
                 checked={baseline.forceMfa}
+                disabled={!canWriteBaseline}
                 onCheckedChange={(v) => setBaseline({ ...baseline, forceMfa: v })}
               />
             </div>
@@ -334,6 +348,7 @@ export function SystemPortalSection() {
               <span>强制区分大小写与数字</span>
               <Switch
                 checked={Boolean(baseline.requireUppercase && baseline.requireNumber)}
+                disabled={!canWriteBaseline}
                 onCheckedChange={(v) =>
                   setBaseline({ ...baseline, requireUppercase: v, requireLowercase: v, requireNumber: v })
                 }

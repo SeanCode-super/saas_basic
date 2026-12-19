@@ -40,6 +40,7 @@ export type SchedulerTabKey = "overview" | "pipeline" | "strategy" | "log" | "al
 export function SchedulerView({ initialTab = "overview" }: { initialTab?: SchedulerTabKey }) {
   const qc = useQueryClient();
   const tenantId = useAuthStore((s) => s.currentUser?.tenantId ?? 1);
+  const canWrite = useAuthStore((s) => s.hasPermission("scheduler:job:write"));
   const [tab, setTab] = useState<SchedulerTabKey>(initialTab);
   const [logPage, setLogPage] = useState(1);
   const LOG_PAGE_SIZE = 20;
@@ -166,7 +167,11 @@ export function SchedulerView({ initialTab = "overview" }: { initialTab?: Schedu
       size: 76,
       meta: { align: "center" },
       cell: ({ row }) => (
-        <Switch checked={row.original.status === "ENABLED"} onCheckedChange={() => toggleJobMut.mutate(row.original)} />
+        <Switch
+          checked={row.original.status === "ENABLED"}
+          disabled={!canWrite}
+          onCheckedChange={() => toggleJobMut.mutate(row.original)}
+        />
       )
     },
     {
@@ -174,37 +179,40 @@ export function SchedulerView({ initialTab = "overview" }: { initialTab?: Schedu
       header: "操作",
       size: 168,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <div className="inline-flex gap-1">
-          <Button variant="soft" size="xs" onClick={() => triggerMut.mutate(row.original.id)}>
-            <Play className="h-3 w-3" />
-            触发
-          </Button>
-          <Button variant="outline" size="xs" onClick={() => retryMut.mutate(row.original.id)}>
-            <RotateCcw className="h-3 w-3" />
-            重试
-          </Button>
-          <Button
-            variant="ghost"
-            size="iconSm"
-            onClick={() => {
-              setEditingJob(row.original);
-              setJobForm({
-                code: row.original.code,
-                name: row.original.name,
-                jobType: row.original.jobType,
-                executorId: row.original.executorId,
-                handlerName: row.original.handlerName,
-                status: row.original.status,
-                remark: row.original.remark || ""
-              });
-              setJobModalOpen(true);
-            }}
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <div className="inline-flex gap-1">
+            <Button variant="soft" size="xs" onClick={() => triggerMut.mutate(row.original.id)}>
+              <Play className="h-3 w-3" />
+              触发
+            </Button>
+            <Button variant="outline" size="xs" onClick={() => retryMut.mutate(row.original.id)}>
+              <RotateCcw className="h-3 w-3" />
+              重试
+            </Button>
+            <Button
+              variant="ghost"
+              size="iconSm"
+              onClick={() => {
+                setEditingJob(row.original);
+                setJobForm({
+                  code: row.original.code,
+                  name: row.original.name,
+                  jobType: row.original.jobType,
+                  executorId: row.original.executorId,
+                  handlerName: row.original.handlerName,
+                  status: row.original.status,
+                  remark: row.original.remark || ""
+                });
+                setJobModalOpen(true);
+              }}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -255,28 +263,31 @@ export function SchedulerView({ initialTab = "overview" }: { initialTab?: Schedu
       header: "操作",
       size: 76,
       meta: { align: "right" },
-      cell: ({ row }) => (
-        <Button
-          variant="ghost"
-          size="iconSm"
-          onClick={() => {
-            setEditingAlarm(row.original);
-            setAlarmForm({
-              jobId: row.original.jobId,
-              alarmCode: row.original.alarmCode,
-              alarmName: row.original.alarmName,
-              channelType: row.original.channelType,
-              triggerRule: row.original.triggerRule,
-              silenceMinutes: row.original.silenceMinutes,
-              status: row.original.status,
-              remark: row.original.remark || ""
-            });
-            setAlarmModalOpen(true);
-          }}
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </Button>
-      )
+      cell: ({ row }) =>
+        canWrite ? (
+          <Button
+            variant="ghost"
+            size="iconSm"
+            onClick={() => {
+              setEditingAlarm(row.original);
+              setAlarmForm({
+                jobId: row.original.jobId,
+                alarmCode: row.original.alarmCode,
+                alarmName: row.original.alarmName,
+                channelType: row.original.channelType,
+                triggerRule: row.original.triggerRule,
+                silenceMinutes: row.original.silenceMinutes,
+                status: row.original.status,
+                remark: row.original.remark || ""
+              });
+              setAlarmModalOpen(true);
+            }}
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </Button>
+        ) : (
+          <span className="text-xs text-fg-muted">只读</span>
+        )
     }
   ];
 
@@ -331,18 +342,20 @@ export function SchedulerView({ initialTab = "overview" }: { initialTab?: Schedu
                     <RefreshCw className="h-3.5 w-3.5" />
                     刷新
                   </Button>
-                  <Button
-                    variant="primary"
-                    size="xs"
-                    onClick={() => {
-                      setEditingJob(null);
-                      setJobForm({ code: "", name: "", jobType: "CRON", executorId: 1, handlerName: "", status: "ENABLED", remark: "" });
-                      setJobModalOpen(true);
-                    }}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    新建调度任务
-                  </Button>
+                  {canWrite && (
+                    <Button
+                      variant="primary"
+                      size="xs"
+                      onClick={() => {
+                        setEditingJob(null);
+                        setJobForm({ code: "", name: "", jobType: "CRON", executorId: 1, handlerName: "", status: "ENABLED", remark: "" });
+                        setJobModalOpen(true);
+                      }}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      新建调度任务
+                    </Button>
+                  )}
                 </>
               }
             />
@@ -402,27 +415,29 @@ export function SchedulerView({ initialTab = "overview" }: { initialTab?: Schedu
               columns={alarmCols}
               loading={alarmsQ.isLoading}
               toolbarRight={
-                <Button
-                  variant="primary"
-                  size="xs"
-                  onClick={() => {
-                    setEditingAlarm(null);
-                    setAlarmForm({
-                      jobId: jobs[0]?.id ?? 1,
-                      alarmCode: "",
-                      alarmName: "",
-                      channelType: "INBOX",
-                      triggerRule: "ON_FAILURE",
-                      silenceMinutes: 15,
-                      status: "ENABLED",
-                      remark: ""
-                    });
-                    setAlarmModalOpen(true);
-                  }}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  新建告警策略
-                </Button>
+                canWrite ? (
+                  <Button
+                    variant="primary"
+                    size="xs"
+                    onClick={() => {
+                      setEditingAlarm(null);
+                      setAlarmForm({
+                        jobId: jobs[0]?.id ?? 1,
+                        alarmCode: "",
+                        alarmName: "",
+                        channelType: "INBOX",
+                        triggerRule: "ON_FAILURE",
+                        silenceMinutes: 15,
+                        status: "ENABLED",
+                        remark: ""
+                      });
+                      setAlarmModalOpen(true);
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    新建告警策略
+                  </Button>
+                ) : undefined
               }
             />
           </SurfaceCard>

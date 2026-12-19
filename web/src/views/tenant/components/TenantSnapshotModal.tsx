@@ -20,6 +20,7 @@ import {
   SegmentedTabs,
   StatusBadge
 } from "@saas-basics/ui";
+import { useAuthStore } from "@/stores/auth";
 
 export interface TenantSnapshotModalProps {
   tenant: TenantRow | null;
@@ -30,6 +31,12 @@ type SnapshotTab = "export" | "restore";
 
 export function TenantSnapshotModal({ tenant, onClose }: TenantSnapshotModalProps) {
   const qc = useQueryClient();
+  const canExportSnapshot = useAuthStore(
+    (s) => s.hasPermission("tenant:snapshot:export") || s.hasPermission("tenant:write")
+  );
+  const canRestoreSnapshot = useAuthStore(
+    (s) => s.hasPermission("tenant:snapshot:restore") || s.hasPermission("tenant:write")
+  );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [tab, setTab] = useState<SnapshotTab>("export");
@@ -132,16 +139,18 @@ export function TenantSnapshotModal({ tenant, onClose }: TenantSnapshotModalProp
               </InlineAlert>
 
               <div className="flex items-center gap-2">
-                <Button
-                  variant="primary"
-                  size="md"
-                  loading={exportMut.isPending}
-                  onClick={() => exportMut.mutate()}
-                >
-                  <Archive className="h-4 w-4" />
-                  {exportResult ? "重新生成最新快照" : "立即生成 ZIP 快照"}
-                </Button>
-                {exportResult?.snapshotId && (
+                {canExportSnapshot && (
+                  <Button
+                    variant="primary"
+                    size="md"
+                    loading={exportMut.isPending}
+                    onClick={() => exportMut.mutate()}
+                  >
+                    <Archive className="h-4 w-4" />
+                    {exportResult ? "重新生成最新快照" : "立即生成 ZIP 快照"}
+                  </Button>
+                )}
+                {canExportSnapshot && exportResult?.snapshotId && (
                   <Button
                     variant="soft"
                     size="md"
@@ -247,31 +256,37 @@ export function TenantSnapshotModal({ tenant, onClose }: TenantSnapshotModalProp
                 )}
               </button>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="md"
-                  disabled={!selectedFile}
-                  loading={restoreMut.isPending && !restoreMut.variables?.apply}
-                  onClick={() => {
-                    if (!selectedFile) return;
-                    restoreMut.mutate({ file: selectedFile, apply: false });
-                  }}
-                >
-                  <Upload className="h-3.5 w-3.5" />
-                  仅演练校验 (Dry-Run)
-                </Button>
-                <Button
-                  variant="danger"
-                  size="md"
-                  disabled={!selectedFile}
-                  loading={restoreMut.isPending && Boolean(restoreMut.variables?.apply)}
-                  onClick={() => setApplyConfirmOpen(true)}
-                >
-                  <ShieldAlert className="h-3.5 w-3.5" />
-                  执行正式覆盖恢复
-                </Button>
-              </div>
+              {canRestoreSnapshot ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="md"
+                    disabled={!selectedFile}
+                    loading={restoreMut.isPending && !restoreMut.variables?.apply}
+                    onClick={() => {
+                      if (!selectedFile) return;
+                      restoreMut.mutate({ file: selectedFile, apply: false });
+                    }}
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    仅演练校验 (Dry-Run)
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="md"
+                    disabled={!selectedFile}
+                    loading={restoreMut.isPending && Boolean(restoreMut.variables?.apply)}
+                    onClick={() => setApplyConfirmOpen(true)}
+                  >
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                    执行正式覆盖恢复
+                  </Button>
+                </div>
+              ) : (
+                <InlineAlert tone="info" title="只读模式">
+                  当前账号缺少租户快照恢复权限（tenant:snapshot:restore）。
+                </InlineAlert>
+              )}
 
               {restoreResult && (
                 <div className="rounded-xl border border-line bg-surface-subtle p-4 flex flex-col gap-2.5 text-xs">

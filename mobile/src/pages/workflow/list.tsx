@@ -1,27 +1,70 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Text, View } from "@tarojs/components";
 import { useDidShow } from "@tarojs/taro";
 import { AppIcon } from "@/components/AppIcon";
 import { mobileApi, type MobileWorkflowTask } from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
 import { formatMobileTime, localizeWorkflowStatus, workflowStatusTagClass } from "@/utils/mobileFormat";
+import { getCurrentMobileUser, useMobileUser } from "@/utils/permissions";
+import { workflowAccess } from "@/utils/workflow-access";
 
 type WfTab = "pending" | "completed" | "mine";
 
 export default function WorkflowListPage() {
-  const [tab, setTab] = useState<WfTab>("pending");
+  const user = useMobileUser();
+  const wf = useMemo(() => workflowAccess(user), [user]);
+  const allowedTabs = useMemo<Array<{ key: WfTab; label: string }>>(() => {
+    const tabs: Array<{ key: WfTab; label: string }> = [];
+    if (wf.tasks) {
+      tabs.push({ key: "pending", label: "待我审批" });
+      tabs.push({ key: "completed", label: "我已办理" });
+    }
+    if (wf.mine) {
+      tabs.push({ key: "mine", label: "我发起的" });
+    }
+    return tabs;
+  }, [wf.tasks, wf.mine]);
+  const canView = wf.tasks || wf.mine;
+
+  const [tab, setTab] = useState<WfTab>(() => {
+    const initialWf = workflowAccess(getCurrentMobileUser());
+    return initialWf.tasks ? "pending" : "mine";
+  });
   const [items, setItems] = useState<MobileWorkflowTask[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  const activeTab: WfTab = allowedTabs.some((t) => t.key === tab)
+    ? tab
+    : (allowedTabs[0]?.key ?? "pending");
+
+  useEffect(() => {
+    if (allowedTabs.length > 0 && !allowedTabs.some((t) => t.key === tab)) {
+      setTab(allowedTabs[0].key);
+    }
+  }, [allowedTabs, tab]);
+
   const loadList = useCallback(async (target: WfTab) => {
+    const currentWf = workflowAccess(getCurrentMobileUser());
+    if (!currentWf.tasks && !currentWf.mine) {
+      setItems([]);
+      setLoadError(null);
+      setLoading(false);
+      return;
+    }
+    const resolvedTarget: WfTab =
+      (target === "pending" || target === "completed") && !currentWf.tasks
+        ? "mine"
+        : target === "mine" && !currentWf.mine
+          ? "pending"
+          : target;
     setLoading(true);
     setLoadError(null);
     try {
       const data =
-        target === "pending"
+        resolvedTarget === "pending"
           ? await mobileApi.pendingTasks()
-          : target === "completed"
+          : resolvedTarget === "completed"
             ? await mobileApi.completedTasks()
             : await mobileApi.myInstances();
       setItems(data || []);
@@ -33,16 +76,32 @@ export default function WorkflowListPage() {
     }
   }, []);
 
+  useEffect(() => {
+    if (!canView) {
+      setItems([]);
+      setLoadError(null);
+      setLoading(false);
+      return;
+    }
+    void loadList(activeTab);
+  }, [canView, activeTab, loadList]);
+
   useDidShow(() => {
-    void loadList(tab);
+    if (!canView) {
+      setItems([]);
+      setLoadError(null);
+      setLoading(false);
+      return;
+    }
+    void loadList(activeTab);
   });
 
   const handleTabChange = (next: WfTab) => {
     setTab(next);
-    void loadList(next);
   };
 
   const handleAction = async (task: MobileWorkflowTask, action: "AGREE" | "REJECT") => {
+    if (!wf.handle) return;
     const label = task.instanceTitle || task.title || task.processTitle || `#${task.id}`;
     const ok = await ui.confirm(
       action === "AGREE" ? "确认同意审批" : "确认驳回审批",
@@ -52,7 +111,7 @@ export default function WorkflowListPage() {
     try {
       await mobileApi.handleTask(task.taskId ?? task.id, action, action === "AGREE" ? "移动端审批同意" : "移动端审批驳回");
       ui.toast("审批已处理", "success");
-      void loadList(tab);
+      void loadList(activeTab);
     } catch (err) {
       ui.toast(err instanceof Error ? err.message : "处理失败");
     }
@@ -64,43 +123,54 @@ export default function WorkflowListPage() {
         <View className="ds-list-bar">
           <View className="ds-list-title-wrap">
             <Text className="ds-list-title">待办审批</Text>
-            <Text className="ds-list-badge is-blue">
-              {tab === "pending" ? `${items.length} 待办` : tab === "completed" ? `${items.length} 已办` : `${items.length} 发起`}
-            </Text>
+            {canView ? (
+              <Text className="ds-list-badge is-blue">
+                {activeTab === "pending"
+                  ? `${items.length} 待办`
+                  : activeTab === "completed"
+                    ? `${items.length} 已办`
+                    : `${items.length} 发起`}
+              </Text>
+            ) : null}
           </View>
-          <Button className="ds-list-action-pill is-primary" onClick={() => nav.to("/pages/workflow/apply")}>
-            <AppIcon name="plus" size={13} color="#ffffff" />
-            <Text>发起审批</Text>
-          </Button>
+          {wf.apply ? (
+            <Button className="ds-list-action-pill is-primary" onClick={() => nav.to("/pages/workflow/apply")}>
+              <AppIcon name="plus" size={13} color="#ffffff" />
+              <Text>发起审批</Text>
+            </Button>
+          ) : null}
         </View>
 
-        <View className="ds-underline-tabs">
-          {[
-            { key: "pending" as const, label: "待我审批" },
-            { key: "completed" as const, label: "我已办理" },
-            { key: "mine" as const, label: "我发起的" }
-          ].map((t) => (
-            <Button
-              key={t.key}
-              className={`ds-underline-tab ${tab === t.key ? "is-active" : ""}`}
-              onClick={() => handleTabChange(t.key)}
-            >
-              {t.label}
-            </Button>
-          ))}
-        </View>
+        {allowedTabs.length > 0 ? (
+          <View className="ds-underline-tabs">
+            {allowedTabs.map((t) => (
+              <Button
+                key={t.key}
+                className={`ds-underline-tab ${activeTab === t.key ? "is-active" : ""}`}
+                onClick={() => handleTabChange(t.key)}
+              >
+                {t.label}
+              </Button>
+            ))}
+          </View>
+        ) : null}
       </View>
 
       <View className="m-container" style={{ paddingTop: "0" }}>
-
-        {loading ? (
+        {!canView ? (
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "8px", color: "#8f959e" }}>
+            <AppIcon name="lock" size={28} color="#94a3b8" />
+            <Text style={{ fontSize: "14px", fontWeight: 500, color: "#646a73" }}>当前账号暂无审批查看权限</Text>
+            <Text style={{ fontSize: "12.5px", color: "#8f959e" }}>如需查看或处理审批流程，请联系管理员开通对应权限</Text>
+          </View>
+        ) : loading ? (
           <View className="m-card m-empty" style={{ color: "#8f959e" }}>
             <Text>正在加载审批单据...</Text>
           </View>
         ) : loadError ? (
           <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px", color: "#646a73" }}>
             <Text>{loadError}</Text>
-            <View className="ds-soft-pill" onClick={() => void loadList(tab)}>
+            <View className="ds-soft-pill" onClick={() => void loadList(activeTab)}>
               <Text>重新加载</Text>
             </View>
           </View>
@@ -124,8 +194,8 @@ export default function WorkflowListPage() {
                 >
                   {item.instanceTitle || item.title || item.processTitle || `审批任务 #${item.id}`}
                 </Text>
-                <Text className={`m-tag ${workflowStatusTagClass(item.status, tab === "pending")}`}>
-                  {localizeWorkflowStatus(item.status, tab === "pending" ? "待处理" : "已处理")}
+                <Text className={`m-tag ${workflowStatusTagClass(item.status, activeTab === "pending")}`}>
+                  {localizeWorkflowStatus(item.status, activeTab === "pending" ? "待处理" : "已处理")}
                 </Text>
               </View>
               <Text
@@ -149,7 +219,7 @@ export default function WorkflowListPage() {
                   {formatMobileTime(item.createdAt)}
                 </Text>
               ) : null}
-              {tab === "pending" && (
+              {activeTab === "pending" && wf.handle && (
                 <View
                   className="m-row"
                   style={{

@@ -26,9 +26,11 @@ import {
 } from "@saas-basics/ui";
 import { ApiRulePickerDialog, type RuleTargetKind } from "../components/ApiRulePickerDialog";
 import { TransportKeyManagerDialog } from "../components/TransportKeyManagerDialog";
+import { useAuthStore } from "@/stores/auth";
 
 export function SystemSecuritySection() {
   const qc = useQueryClient();
+  const canWrite = useAuthStore((s) => s.hasPermission("system:config:write"));
   const [probeText, setProbeText] = useState("SM2+SM4-Enterprise-Transport-Probe");
   const [probeResult, setProbeResult] = useState<TransportRoundtripResult | null>(null);
   const [pickerTarget, setPickerTarget] = useState<RuleTargetKind | null>(null);
@@ -158,9 +160,11 @@ export function SystemSecuritySection() {
               <ShieldCheck className="h-4 w-4 text-brand" />
               全链路国密传输策略 ({ov?.algorithm || "SM2/SM4-GCM"})
             </div>
-            <Button variant="primary" size="xs" loading={savePolicyMut.isPending} onClick={() => savePolicyMut.mutate()}>
-              保存并发布策略
-            </Button>
+            {canWrite && (
+              <Button variant="primary" size="xs" loading={savePolicyMut.isPending} onClick={() => savePolicyMut.mutate()}>
+                保存并发布策略
+              </Button>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -201,6 +205,7 @@ export function SystemSecuritySection() {
                 <span className="text-fg-secondary">{item.label}</span>
                 <Switch
                   checked={form[item.key]}
+                  disabled={!canWrite}
                   onCheckedChange={(v) => setForm({ ...form, [item.key]: v })}
                 />
               </div>
@@ -230,10 +235,12 @@ export function SystemSecuritySection() {
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-medium text-fg-secondary">敏感强加密路径（每行一条 Ant Pattern）</label>
-                <Button variant="ghost" size="xs" onClick={() => setPickerTarget("sensitive")}>
-                  <ListFilter className="h-3 w-3" />
-                  从接口目录勾选
-                </Button>
+                {canWrite && (
+                  <Button variant="ghost" size="xs" onClick={() => setPickerTarget("sensitive")}>
+                    <ListFilter className="h-3 w-3" />
+                    从接口目录勾选
+                  </Button>
+                )}
               </div>
               <Textarea
                 rows={3}
@@ -246,10 +253,12 @@ export function SystemSecuritySection() {
               <div className="flex flex-col gap-1">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-medium text-fg-secondary">白名单加密路径 (Include)</label>
-                  <Button variant="ghost" size="xs" onClick={() => setPickerTarget("include")}>
-                    <ListFilter className="h-3 w-3" />
-                    勾选
-                  </Button>
+                  {canWrite && (
+                    <Button variant="ghost" size="xs" onClick={() => setPickerTarget("include")}>
+                      <ListFilter className="h-3 w-3" />
+                      勾选
+                    </Button>
+                  )}
                 </div>
                 <Textarea
                   rows={2}
@@ -261,10 +270,12 @@ export function SystemSecuritySection() {
               <div className="flex flex-col gap-1">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-medium text-fg-secondary">豁免明文路径 (Exclude)</label>
-                  <Button variant="ghost" size="xs" onClick={() => setPickerTarget("exclude")}>
-                    <ListFilter className="h-3 w-3" />
-                    勾选
-                  </Button>
+                  {canWrite && (
+                    <Button variant="ghost" size="xs" onClick={() => setPickerTarget("exclude")}>
+                      <ListFilter className="h-3 w-3" />
+                      勾选
+                    </Button>
+                  )}
                 </div>
                 <Textarea
                   rows={2}
@@ -288,10 +299,12 @@ export function SystemSecuritySection() {
                 <Button variant="outline" size="xs" onClick={() => setKeyManagerOpen(true)}>
                   密钥环托管
                 </Button>
-                <Button variant="soft" size="xs" loading={rotateKeyMut.isPending} onClick={() => rotateKeyMut.mutate()}>
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  立即轮换密钥
-                </Button>
+                {canWrite && (
+                  <Button variant="soft" size="xs" loading={rotateKeyMut.isPending} onClick={() => rotateKeyMut.mutate()}>
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    立即轮换密钥
+                  </Button>
+                )}
               </div>
             </div>
             <div className="flex flex-col gap-2">
@@ -310,7 +323,7 @@ export function SystemSecuritySection() {
                       SHA-256: {k.fingerprintSha256}
                     </div>
                   </div>
-                  {!k.active && (
+                  {canWrite && !k.active && (
                     <Button
                       variant="outline"
                       size="xs"
