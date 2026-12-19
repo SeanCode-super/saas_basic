@@ -20,6 +20,7 @@ import {
 } from "@/services/real-estate";
 import { hasReAction } from "@/utils/re-navigation";
 import { useEstatePageAccess } from "@/utils/re-page-access";
+import { formatUserDisplayName } from "@/utils/dict";
 import { opportunityStageLabel } from "../../../../shared/real-estate/follow-up-history";
 import "./team.scss";
 
@@ -157,6 +158,10 @@ export default function RealEstateTeamPage() {
   overdueRef.current = overdueOnly;
 
   const canTeam = hasReAction("team");
+  const formattedPeers = useMemo(
+    () => peers.map((p: any) => ({ ...p, userName: formatUserDisplayName(p?.userName, "同事") })),
+    [peers]
+  );
 
   const scopeQuery = useCallback(
     (override?: { userId?: number; deptId?: number; periodType?: MobileSubtreePeriod }) => {
@@ -279,7 +284,7 @@ export default function RealEstateTeamPage() {
   const focusUser = (userId: number, userName: string) => {
     userRef.current = userId;
     setSelectedUserId(userId);
-    setSelectedTargetName(`${userName}（个人）`);
+    setSelectedTargetName(`${formatUserDisplayName(userName, "团队成员")}（个人）`);
     void loadAll({ userId });
   };
 
@@ -470,7 +475,7 @@ export default function RealEstateTeamPage() {
               <View key={m.userId} className="re-list-row" onClick={() => focusUser(m.userId, m.userName)}>
                 <View>
                   <Text className="re-row-main">
-                    {m.userName} · {m.deptName}
+                    {formatUserDisplayName(m.userName, "团队成员")} · {m.deptName}
                   </Text>
                   <Text className="re-meta">
                     活跃 {m.activeOpportunities ?? 0} · 逾期 {m.overdueOpportunities ?? 0} · {formatQuadrant(m.quadrantTag)}
@@ -494,7 +499,7 @@ export default function RealEstateTeamPage() {
             <View key={`${ap.itemType}-${ap.itemId}`} className="re-item-card">
               <Text className="re-row-main">{ap.title}</Text>
               <Text className="re-meta">
-                申请人：{ap.applicantName} · {ap.deptName}
+                申请人：{formatUserDisplayName(ap.applicantName, "经办人员")} · {ap.deptName}
               </Text>
               <Text className="re-meta">{ap.summary}</Text>
               {canTeam && (
@@ -543,11 +548,11 @@ export default function RealEstateTeamPage() {
             <View className="re-reassign-box">
               <Text className="re-row-main">改派商机：{reassigningOpp.title}</Text>
               <Text className="re-meta" style={{ marginBottom: "8px" }}>
-                当前顾问：{reassigningOpp.ownerUserName}
+                当前顾问：{formatUserDisplayName(reassigningOpp.ownerUserName, "未分配")}
               </Text>
               <ReStaffPicker
                 value={reassignTargetUserId}
-                options={peers}
+                options={formattedPeers}
                 title="选择接办同事"
                 placeholder="搜索或选择接办同事"
                 onChange={(v) => setReassignTargetUserId(v)}
@@ -570,7 +575,7 @@ export default function RealEstateTeamPage() {
                 {o.title} {o.overdue ? <Text className="re-danger-tag">[已逾期]</Text> : null}
               </Text>
               <Text className="re-meta">
-                顾问：{o.ownerUserName} · 阶段：{opportunityStageLabel(o.stage)}
+                顾问：{formatUserDisplayName(o.ownerUserName, "未分配")} · 阶段：{opportunityStageLabel(o.stage)}
               </Text>
               {canTeam && (
                 <View className="re-btn-row">
@@ -612,7 +617,7 @@ export default function RealEstateTeamPage() {
                 {s.projectName} · {s.orderNo}
               </Text>
               <Text className="re-meta">
-                顾问：{s.ownerName} · 未收 {money(s.unpaidAmount)} · 逾期 {s.overdueDays} 天
+                顾问：{formatUserDisplayName(s.ownerName, "未分配")} · 未收 {money(s.unpaidAmount)} · 逾期 {s.overdueDays} 天
               </Text>
             </View>
           ))}
@@ -638,7 +643,7 @@ export default function RealEstateTeamPage() {
                 {formatAuditAction(ev.actionLabel || ev.actionType)}
               </Text>
               <Text className="re-meta">
-                操作人：{ev.actorUserName} · {fmtIsoDate(ev.createdAt)}
+                操作人：{formatUserDisplayName(ev.actorUserName, "系统")} · {fmtIsoDate(ev.createdAt)}
               </Text>
             </View>
           ))}

@@ -89,6 +89,7 @@ const CRM_AUDIT_STATUS_LABEL: Record<string, string> = {
 };
 
 const CRM_INDUSTRY_LABEL: Record<string, string> = {
+  DEFAULT: "通用行业",
   REAL_ESTATE: "房地产",
   IT: "信息技术",
   INTERNET: "互联网",
@@ -98,7 +99,9 @@ const CRM_INDUSTRY_LABEL: Record<string, string> = {
   EDUCATION: "教育培训",
   HEALTHCARE: "医疗健康",
   ENERGY: "新能源",
+  NEW_ENERGY: "新能源",
   LOGISTICS: "物流供应链",
+  SUPPLY_CHAIN: "供应链物流",
   GOVERNMENT: "政企服务",
   OTHER: "其他行业"
 };

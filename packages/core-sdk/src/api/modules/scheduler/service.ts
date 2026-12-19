@@ -1,6 +1,7 @@
 import { http } from "../../../http";
 import type { ApiResponse } from "../../../types/http";
 import type {
+  JobLogPageResult,
   SchedulerJobAlarmRow,
   SchedulerJobAlarmSavePayload,
   SchedulerJobLogRow,
@@ -26,8 +27,21 @@ export async function updateSchedulerJob(id: number, payload: SchedulerJobSavePa
   return response.data.data;
 }
 
-export async function fetchSchedulerLogs(): Promise<SchedulerJobLogRow[]> {
-  const response = await http.get<ApiResponse<SchedulerJobLogRow[]>>("/scheduler/logs");
+export async function fetchSchedulerLogs(limit?: number): Promise<SchedulerJobLogRow[]> {
+  const response = await http.get<ApiResponse<SchedulerJobLogRow[]>>("/scheduler/logs", {
+    params: limit !== undefined ? { limit } : undefined
+  });
+  return response.data.data;
+}
+
+export async function fetchSchedulerLogsPage(params?: {
+  jobId?: number;
+  page?: number;
+  size?: number;
+}): Promise<JobLogPageResult> {
+  const response = await http.get<ApiResponse<JobLogPageResult>>("/scheduler/logs/page", {
+    params
+  });
   return response.data.data;
 }
 

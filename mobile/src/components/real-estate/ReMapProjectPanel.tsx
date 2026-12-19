@@ -184,7 +184,7 @@ export function ReMapProjectPanel({
           />
         ) : state.tab === "nearby" ? (
           <ReMobileProjectNearby
-            key={project.projectId}
+            key={`nearby-${project.projectId}`}
             project={project}
             panorama={details?.panoramaUrl}
             selected={state.poiId}
@@ -204,8 +204,8 @@ export function ReMapProjectPanel({
 
             {details && state.tab === "list" && (
               <>
-                {shownFacts.map(([key, value]) => (
-                  <View key={key} className="profile-row">
+                {shownFacts.map(([key, value], idx) => (
+                  <View key={`fact-${key}-${idx}`} className="profile-row">
                     <Text>{key}</Text>
                     <Text>{value}</Text>
                   </View>
@@ -216,7 +216,7 @@ export function ReMapProjectPanel({
                   </Button>
                 )}
                 {(details.contacts || []).map((c, i) => (
-                  <View key={i} className="profile-row">
+                  <View key={`contact-${i}`} className="profile-row">
                     <Text>{c.role || "项目联系人"}</Text>
                     <Text selectable>{[c.name, c.phone].filter(Boolean).join("　")}</Text>
                   </View>
@@ -242,7 +242,7 @@ export function ReMapProjectPanel({
             {state.tab === "materials" && !loading && !issue && (
               project.hasModel && details?.sandtable ? (
                 <ReMobileModel
-                  key={project.projectId}
+                  key={`model-${project.projectId}`}
                   model={details.sandtable}
                   buildings={details.dossier?.buildings}
                   compact

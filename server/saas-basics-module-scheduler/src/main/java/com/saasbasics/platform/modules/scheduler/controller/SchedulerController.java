@@ -5,6 +5,7 @@ import com.saasbasics.platform.common.auth.RequirePermission;
 import com.saasbasics.platform.common.auth.RequireTenantFeature;
 import com.saasbasics.platform.modules.scheduler.dto.JobAlarmResponse;
 import com.saasbasics.platform.modules.scheduler.dto.JobAlarmSaveRequest;
+import com.saasbasics.platform.modules.scheduler.dto.JobLogPageResponse;
 import com.saasbasics.platform.modules.scheduler.dto.JobLogResponse;
 import com.saasbasics.platform.modules.scheduler.dto.JobResponse;
 import com.saasbasics.platform.modules.scheduler.dto.JobRetryRequest;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -66,8 +68,17 @@ public class SchedulerController {
 
     @GetMapping("/logs")
     @RequirePermission("scheduler:job:query")
-    public ApiResponse<List<JobLogResponse>> logs() {
-        return ApiResponse.success(schedulerService.listLogs());
+    public ApiResponse<List<JobLogResponse>> logs(@RequestParam(defaultValue = "50") int limit) {
+        return ApiResponse.success(schedulerService.listLogs(limit));
+    }
+
+    @GetMapping("/logs/page")
+    @RequirePermission("scheduler:job:query")
+    public ApiResponse<JobLogPageResponse> logsPage(
+            @RequestParam(required = false) Long jobId,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.success(schedulerService.listLogsPage(jobId, page, size));
     }
 
     @PostMapping("/jobs/{id}/trigger")

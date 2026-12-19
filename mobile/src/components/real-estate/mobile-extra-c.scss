@@ -53,14 +53,17 @@
 
 /* Project Nearby */
 .nb-root { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; color: #0f172a; }
-.nb-top-bar { display: flex; flex-wrap: wrap; gap: 8px; }
-.nb-nav-btn { margin: 0; width: auto; flex-shrink: 0; white-space: nowrap; height: 34px; padding: 0 12px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
-.nb-nav-btn.primary { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; }
+.nb-top-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.nb-root .nb-nav-btn,
+.nb-root taro-button-core.nb-nav-btn { margin: 0; width: auto; flex-shrink: 0; white-space: nowrap; height: 34px; min-height: 34px; padding: 0 13px; border: 1px solid #bfdbfe; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.nb-root .nb-nav-btn.primary,
+.nb-root taro-button-core.nb-nav-btn.primary { background: linear-gradient(135deg, #2563eb, #1d4ed8); border-color: transparent; color: #fff; }
 .nb-nav-btn::after, .nb-close::after, .nb-btn::after, .nb-act::after { border: none; }
 .nb-editor { background: #f8fbff; border: 1px solid #bfdbfe; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .nb-editor-head { display: flex; align-items: center; justify-content: space-between; }
 .nb-editor-title { font-size: 15px; font-weight: 700; color: #0f172a; }
-.nb-close { margin: 0; padding: 0 10px; height: 26px; border-radius: 999px; background: #e2e8f0; color: #475569; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+.nb-root .nb-close,
+.nb-root taro-button-core.nb-close { margin: 0; padding: 0 10px; height: 26px; min-height: 26px; border: 0; border-radius: 999px; background: #e2e8f0; color: #475569; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
 .nb-field { display: flex; flex-direction: column; gap: 4px; }
 .nb-label { font-size: 12px; color: #64748b; font-weight: 500; }
 .nb-input { width: 100%; height: 38px; min-height: 38px; line-height: 38px; padding: 0 10px; border-radius: 9px; background: #fff; border: 1px solid #cbd5e1; font-size: 13.5px; box-sizing: border-box; }
@@ -70,9 +73,12 @@
 .nb-hint { font-size: 12px; color: #475569; }
 .nb-err { font-size: 12px; color: #dc2626; }
 .nb-footer { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; }
-.nb-btn { margin: 0; height: 38px; border-radius: 10px; font-size: 13.5px; font-weight: 600; display: flex; align-items: center; justify-content: center; line-height: 1; }
-.nb-btn.cancel { background: #e2e8f0; color: #334155; }
-.nb-btn.primary { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; }
+.nb-root .nb-btn,
+.nb-root taro-button-core.nb-btn { margin: 0; height: 38px; min-height: 38px; border: 0; border-radius: 10px; font-size: 13.5px; font-weight: 600; display: flex; align-items: center; justify-content: center; line-height: 1; }
+.nb-root .nb-btn.cancel,
+.nb-root taro-button-core.nb-btn.cancel { background: #e2e8f0; color: #334155; }
+.nb-root .nb-btn.primary,
+.nb-root taro-button-core.nb-btn.primary { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; }
 .nb-empty { text-align: center; padding: 24px 12px; color: #94a3b8; font-size: 13px; }
 .nb-tip { font-size: 11.5px; color: #64748b; }
 .nb-card { background: #fff; border: 1px solid #e7edf5; border-radius: 14px; padding: 13px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03); }
@@ -84,10 +90,13 @@
 .nb-name { font-size: 14.5px; font-weight: 700; color: #0f172a; }
 .nb-dist { font-size: 12.5px; font-weight: 700; color: #2563eb; flex-shrink: 0; }
 .nb-note { display: block; margin-top: 6px; font-size: 12px; color: #64748b; line-height: 1.5; }
-.nb-card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #f1f5f9; }
-.nb-act { margin: 0; width: auto; flex-shrink: 0; white-space: nowrap; height: 28px; padding: 0 10px; border-radius: 8px; background: #f1f5f9; color: #334155; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
-.nb-act.soft { background: #eff6ff; color: #1d4ed8; }
-.nb-act.danger { background: #fef2f2; color: #dc2626; }
+.nb-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #f1f5f9; }
+.nb-root .nb-act,
+.nb-root taro-button-core.nb-act { margin: 0; width: auto; flex-shrink: 0; white-space: nowrap; height: 28px; min-height: 28px; padding: 0 10px; border: 1px solid #e2e8f0; border-radius: 999px; background: #f1f5f9; color: #334155; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.nb-root .nb-act.soft,
+.nb-root taro-button-core.nb-act.soft { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+.nb-root .nb-act.danger,
+.nb-root taro-button-core.nb-act.danger { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
 
 /* Project Ledger Entry */
 .le-root { margin-top: 12px; }

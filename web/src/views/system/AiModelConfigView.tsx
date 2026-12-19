@@ -401,36 +401,41 @@ export default function AiModelConfigView() {
     {
       accessorKey: "modelName",
       header: "模型名称 / ID",
+      size: 210,
       cell: ({ row }) => (
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 font-medium text-fg">
-            <span className="truncate">{row.original.modelName}</span>
-            {row.original.isDefault === 1 && <StatusBadge tone="primary">默认</StatusBadge>}
+        <div className="min-w-0 max-w-[210px]">
+          <div className="flex items-center gap-1.5 font-medium text-fg min-w-0">
+            <span className="truncate" title={row.original.modelName}>{row.original.modelName}</span>
+            {row.original.isDefault === 1 && <StatusBadge tone="primary" className="shrink-0">默认</StatusBadge>}
           </div>
-          <div className="font-mono text-[11px] text-fg-muted">{row.original.modelId}</div>
+          <div className="truncate font-mono text-[11px] text-fg-muted" title={row.original.modelId}>{row.original.modelId}</div>
         </div>
       )
     },
     {
       accessorKey: "providerName",
       header: "供应商",
-      size: 130,
-      cell: ({ row }) => <span className="text-xs text-fg-secondary">{row.original.providerName || "-"}</span>
+      size: 108,
+      cell: ({ row }) => (
+        <span className="block max-w-[100px] truncate text-xs text-fg-secondary" title={row.original.providerName || "-"}>
+          {row.original.providerName || "-"}
+        </span>
+      )
     },
     {
       accessorKey: "category",
       header: "能力类别",
-      size: 108,
+      size: 92,
       meta: { align: "center" },
-      cell: ({ row }) => <StatusBadge tone="neutral">{row.original.category}</StatusBadge>
+      cell: ({ row }) => <StatusBadge tone="neutral" className="whitespace-nowrap">{row.original.category}</StatusBadge>
     },
     {
       id: "params",
       header: "窗口 / MaxTokens",
-      size: 130,
+      size: 112,
       meta: { align: "center" },
       cell: ({ row }) => (
-        <span className="tabular-nums text-xs text-fg-secondary">
+        <span className="whitespace-nowrap tabular-nums text-xs text-fg-secondary">
           {row.original.contextWindow || "-"} · {row.original.maxTokens}
         </span>
       )
@@ -438,10 +443,10 @@ export default function AiModelConfigView() {
     {
       accessorKey: "status",
       header: "状态",
-      size: 84,
+      size: 74,
       meta: { align: "center" },
       cell: ({ row }) => (
-        <StatusBadge tone={row.original.status === "ENABLED" ? "success" : "neutral"} dot>
+        <StatusBadge tone={row.original.status === "ENABLED" ? "success" : "neutral"} dot className="whitespace-nowrap">
           {row.original.status === "ENABLED" ? "启用" : "停用"}
         </StatusBadge>
       )
@@ -449,13 +454,14 @@ export default function AiModelConfigView() {
     {
       id: "actions",
       header: "操作",
-      size: 112,
+      size: 96,
       meta: { align: "right" },
       cell: ({ row }) => (
-        <div className="inline-flex items-center gap-1">
+        <div className="inline-flex items-center justify-end gap-0.5 whitespace-nowrap">
           <Button
             variant="ghost"
             size="xs"
+            className="px-1.5"
             onClick={() => {
               setEditingModel(row.original);
               setModelForm({
@@ -719,7 +725,7 @@ export default function AiModelConfigView() {
             </SurfaceCard>
           )}
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[290px_minmax(0,1fr)] items-start">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[272px_minmax(0,1fr)] items-start">
             {/* Left Provider List */}
             <SurfaceCard padding="sm" className="flex flex-col gap-2">
               <div className="flex items-center justify-between px-1">
@@ -815,7 +821,7 @@ export default function AiModelConfigView() {
             </SurfaceCard>
 
             {/* Right Model Table */}
-            <SurfaceCard>
+            <SurfaceCard className="min-w-0">
               <ProDataTable
                 tableId="ai-model-configs"
                 data={filteredModels}

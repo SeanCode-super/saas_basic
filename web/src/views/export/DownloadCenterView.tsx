@@ -42,6 +42,32 @@ import {
 
 type ExportTab = "tasks" | "templates" | "schedules";
 
+const EXPORT_STATUS_LABEL: Record<string, string> = {
+  COMPLETED: "已完成",
+  RUNNING: "生成中",
+  PENDING: "排队中",
+  FAILED: "失败",
+  PENDING_APPROVAL: "待审批",
+  REJECTED: "已驳回",
+  CANCELLED: "已取消"
+};
+
+const EXPORT_FREQUENCY_LABEL: Record<string, string> = {
+  DAILY: "每日",
+  WEEKLY: "每周",
+  MONTHLY: "每月"
+};
+
+function localizeExportStatus(status?: string | null): string {
+  if (!status) return "-";
+  return EXPORT_STATUS_LABEL[status.trim().toUpperCase()] ?? status;
+}
+
+function localizeExportFrequency(freq?: string | null): string {
+  if (!freq) return "-";
+  return EXPORT_FREQUENCY_LABEL[freq.trim().toUpperCase()] ?? freq;
+}
+
 export default function DownloadCenterView() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<ExportTab>("tasks");
@@ -221,7 +247,7 @@ export default function DownloadCenterView() {
                 : "warning"
           }
         >
-          {row.original.status}
+          {localizeExportStatus(row.original.status)}
         </StatusBadge>
       )
     },
@@ -295,7 +321,13 @@ export default function DownloadCenterView() {
   const schedCols: ColumnDef<ReportScheduleRow, unknown>[] = [
     { accessorKey: "scheduleName", header: "订阅报表名称" },
     { accessorKey: "sourceCode", header: "数据集", size: 145 },
-    { accessorKey: "frequency", header: "频率", size: 96, meta: { align: "center" } },
+    {
+      accessorKey: "frequency",
+      header: "频率",
+      size: 96,
+      meta: { align: "center" },
+      cell: ({ row }) => <span>{localizeExportFrequency(row.original.frequency)}</span>
+    },
     { accessorKey: "nextRunAt", header: "下次生成", size: 155, cell: ({ row }) => <span className="tabular-nums text-xs text-fg-muted">{formatDateTime(row.original.nextRunAt)}</span> },
     {
       id: "ops",

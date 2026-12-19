@@ -465,7 +465,7 @@ export function FullRealEstateDataScreen() {
           borderWidth: 1,
           textStyle: { color: pal.tooltipText, fontSize: 12 }
         },
-        grid: { left: 96, right: 24, top: 10, bottom: 22 },
+        grid: { containLabel: true, left: 16, right: 20, top: 20, bottom: 20 },
         xAxis: {
           type: "value",
           splitLine: { lineStyle: { color: pal.splitLine, type: "dashed" } },

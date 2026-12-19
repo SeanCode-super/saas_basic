@@ -353,7 +353,7 @@
 
 .exec-quota-bars { display: flex; flex-direction: column; gap: 6px; }
 .exec-quota-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); }
-.exec-quota-row span { width: 56px; flex: 0 0 56px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.exec-quota-row span { width: 64px; flex: 0 0 64px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 @media (max-width: 1180px) {
   .exec-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }

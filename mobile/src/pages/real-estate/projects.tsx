@@ -1420,8 +1420,8 @@ export default function RealEstateProjectsPage() {
                 </Button>
               </View>
               {placeSearch.message ? <Text className="location-message">{placeSearch.message}</Text> : null}
-              {placeSearch.items.map((c) => (
-                <View key={[c.source, c.name, c.longitude, c.latitude].join("/")} className="re-comm-item">
+              {placeSearch.items.map((c, idx) => (
+                <View key={`${[c.source, c.name, c.longitude, c.latitude].join("/")}-${idx}`} className="re-comm-item">
                   <Button className="community-choice" onClick={() => pickCommunity(c)}>
                     <Text className="unit-name">{c.name}</Text>
                     <Text className="reason">{[c.city, c.district, c.address].filter(Boolean).join(" · ")}</Text>
@@ -1684,9 +1684,9 @@ export default function RealEstateProjectsPage() {
 
               {!detailView && (
                 <ScrollView scrollX showScrollbar={false} className="proj-tabs">
-                  {projects.map((p) => (
+                  {projects.map((p, idx) => (
                     <View
-                      key={p.id}
+                      key={`proj-${p.id}-${idx}`}
                       className={`proj-pill ${selectedProjectId === p.id ? "active" : ""}`}
                       onClick={() => void selectProject(p.id)}
                     >
@@ -1752,8 +1752,8 @@ export default function RealEstateProjectsPage() {
                         {activeProject.businessHours || "接待时间待补"}
                       </Text>
                     </View>
-                    {(activeProject.contacts || []).map((c: any) => (
-                      <View key={c.name} className="proj-meta-row">
+                    {(activeProject.contacts || []).map((c: any, idx: number) => (
+                      <View key={`contact-${c.name || ""}-${idx}`} className="proj-meta-row">
                         <Text className="proj-meta-key">{c.role}</Text>
                         <Text className="proj-meta-val">
                           {c.name} · {c.phone}
@@ -1790,7 +1790,7 @@ export default function RealEstateProjectsPage() {
 
                   {!snapshotOnly && !matchMode && (
                     <ReProjectLedgerEntry
-                      key={activeProject.id}
+                      key={`ledger-${activeProject.id}`}
                       project={activeProject}
                       onSaved={() => void refreshLedgerEntry()}
                     />
@@ -1800,7 +1800,7 @@ export default function RealEstateProjectsPage() {
                   )}
                   {activeProject.sandtable && projectLeaf === "materials" ? (
                     <ReMobileModel
-                      key={activeProject.id}
+                      key={`model-${activeProject.id}`}
                       model={activeProject.sandtable}
                       buildings={activeProject.dossier?.buildings}
                       onBuilding={showBuildingRooms}
@@ -1870,8 +1870,8 @@ export default function RealEstateProjectsPage() {
                   {aiResult && (
                     <View className="ai-summary">
                       <Text className="ai-title">{aiResult.summary}</Text>
-                      {(aiResult.candidates || []).map((item: any) => (
-                        <View key={item.unit.id} className="ai-item">
+                      {(aiResult.candidates || []).map((item: any, idx: number) => (
+                        <View key={`ai-unit-${item.unit?.id ?? "x"}-${idx}`} className="ai-item">
                           <Text className="unit-name">
                             {item.projectName} · {item.unit.unitLabel} · {formatExactMoney(item.unit.totalPrice)}
                           </Text>
@@ -1932,8 +1932,8 @@ export default function RealEstateProjectsPage() {
                     </View>
                   ) : null}
 
-                  {displayedRooms.slice(0, roomLimit).map((u) => (
-                    <View key={u.id} className="unit-card">
+                  {displayedRooms.slice(0, roomLimit).map((u, idx) => (
+                    <View key={`unit-${u.id}-${idx}`} className="unit-card">
                       <View className="unit-top">
                         <View className="unit-title-group">
                           <Text className="unit-code">{u.unitLabel}</Text>
@@ -2003,8 +2003,8 @@ export default function RealEstateProjectsPage() {
                           {roomDetailsIssue ? (
                             <Text className="conflict-warn">{roomDetailsIssue}</Text>
                           ) : roomDetails ? (
-                            roomDossierRows(activeProject?.dossier, roomDetails).map((item) => (
-                              <View key={item.label} className="unit-dossier-row">
+                            roomDossierRows(activeProject?.dossier, roomDetails).map((item, idx) => (
+                              <View key={`dossier-${item.label}-${idx}`} className="unit-dossier-row">
                                 <Text className="ud-key">{item.label}</Text>
                                 <Text className="ud-val">{item.value}</Text>
                               </View>

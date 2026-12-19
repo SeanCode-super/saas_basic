@@ -686,7 +686,7 @@ export function ReCityProjectMap({
 
         {selected && listOpen && status === "ready" ? (
           <ReMapProjectPanel
-            key={selected.projectId}
+            key={`panel-${selected.projectId}`}
             project={selected}
             state={preview}
             visible={visible}
@@ -730,9 +730,9 @@ export function ReCityProjectMap({
                   </Button>
                 )}
                 {!points.length && <Text className="atlas-note">本市这些楼盘的位置待补，可在下方打开资料。</Text>}
-                {listed.slice(0, listLimit).map((row) => (
+                {listed.slice(0, listLimit).map((row, idx) => (
                   <Button
-                    key={row.projectId}
+                    key={`city-proj-${row.projectId}-${idx}`}
                     className="project-choice"
                     onClick={() => selectProject(row.projectId, true)}
                   >
@@ -824,9 +824,9 @@ export function ReCityProjectMap({
                   </Text>
                 )}
                 <ScrollView scrollY className="city-options">
-                  {availableCities.map((row) => (
+                  {availableCities.map((row, idx) => (
                     <Button
-                      key={row.city}
+                      key={`city-${row.city}-${idx}`}
                       className={`city-option${cityKey(row.city) === cityKey(city) ? " is-active" : ""}`}
                       onClick={() => chooseCity(row.city)}
                     >

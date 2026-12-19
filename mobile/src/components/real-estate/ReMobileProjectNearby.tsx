@@ -184,8 +184,8 @@ export function ReMobileProjectNearby({
   return (
     <View className="nb-root">
       <View className="nb-top-bar">
-        {projectLinks.map((l) => (
-          <Button key={l.label} className="nb-nav-btn" onClick={() => openMapLink(l.url)}>
+        {projectLinks.map((l, idx) => (
+          <Button key={`proj-link-${l.label}-${idx}`} className="nb-nav-btn" onClick={() => openMapLink(l.url)}>
             {l.label}
           </Button>
         ))}
@@ -285,8 +285,8 @@ export function ReMobileProjectNearby({
       ) : (
         <>
           <Text className="nb-tip">直线距离仅供参考，实际通勤路线请点击导航查看</Text>
-          {ordered.map((p) => (
-            <View key={p.id} className={`nb-card${p.id === selected ? " active" : ""}`}>
+          {ordered.map((p, idx) => (
+            <View key={`poi-${p.id}-${idx}`} className={`nb-card${p.id === selected ? " active" : ""}`}>
               <View className="nb-card-top">
                 <View className="nb-title-wrap">
                   <Text className={`nb-kind-pill${p.adverseFlag || p.poiType === "ADVERSE" ? " adverse" : ""}`}>
@@ -303,8 +303,8 @@ export function ReMobileProjectNearby({
                     地图定位
                   </Button>
                 )}
-                {buildLinks(p.poiName, p).map((l) => (
-                  <Button key={l.label} className="nb-act" onClick={() => openMapLink(l.url)}>
+                {buildLinks(p.poiName, p).map((l, linkIdx) => (
+                  <Button key={`poi-link-${p.id}-${l.label}-${linkIdx}`} className="nb-act" onClick={() => openMapLink(l.url)}>
                     {l.label}
                   </Button>
                 ))}

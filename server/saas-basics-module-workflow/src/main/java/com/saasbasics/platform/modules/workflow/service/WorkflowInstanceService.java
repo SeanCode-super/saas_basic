@@ -247,7 +247,8 @@ public class WorkflowInstanceService {
                     .like(ProcessInstanceEntity::getInitiatorName, keyword));
         }
 
-        wrapper.orderByDesc(ProcessInstanceEntity::getId);
+        wrapper.orderByDesc(ProcessInstanceEntity::getId)
+                .last("LIMIT 200");
 
         return instanceMapper.selectList(wrapper).stream()
                 .map(this::toResponse)

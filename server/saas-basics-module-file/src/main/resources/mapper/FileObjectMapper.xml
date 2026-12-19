@@ -31,5 +31,6 @@
         FROM file_object
         WHERE deleted = 0 AND COALESCE(biz_type,'') NOT IN ('RE_BUYER_DOCUMENT_PRIVATE','RE_VISIT_PROTECTED')
         ORDER BY created_at DESC, id DESC
+        LIMIT 200
     </select>
 </mapper>

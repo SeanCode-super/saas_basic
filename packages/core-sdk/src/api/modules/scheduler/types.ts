@@ -36,6 +36,14 @@ export interface SchedulerJobLogRow {
   traceId?: string;
 }
 
+export interface JobLogPageResult {
+  records: SchedulerJobLogRow[];
+  total: number;
+  page: number;
+  size: number;
+  hasMore: boolean;
+}
+
 export interface SchedulerJobTriggerPayload {
   tenantId: number;
   remark?: string;

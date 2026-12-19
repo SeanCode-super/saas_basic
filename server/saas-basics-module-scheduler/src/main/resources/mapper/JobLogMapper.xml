@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.saasbasics.platform.modules.scheduler.mapper.JobLogMapper">
-    <select id="selectLogList" resultType="com.saasbasics.platform.modules.scheduler.dto.JobLogResponse">
-        SELECT
+    <sql id="logColumns">
           l.id,
           l.tenant_id AS tenantId,
           l.job_id AS jobId,
@@ -16,8 +15,53 @@
           l.retry_count AS retryCount,
           l.error_message AS errorMessage,
           l.trace_id AS traceId
+    </sql>
+
+    <select id="selectLogList" resultType="com.saasbasics.platform.modules.scheduler.dto.JobLogResponse">
+        SELECT
+          <include refid="logColumns" />
         FROM sched_job_log l
         LEFT JOIN sched_job j ON j.id = l.job_id
         ORDER BY l.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectLogPage" resultType="com.saasbasics.platform.modules.scheduler.dto.JobLogResponse">
+        SELECT
+          <include refid="logColumns" />
+        FROM sched_job_log l
+        LEFT JOIN sched_job j ON j.id = l.job_id
+        <where>
+            <if test="jobId != null">
+                AND l.job_id = #{jobId}
+            </if>
+        </where>
+        ORDER BY l.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countLogs" resultType="long">
+        SELECT COUNT(*)
+        FROM sched_job_log l
+        <where>
+            <if test="jobId != null">
+                AND l.job_id = #{jobId}
+            </if>
+        </where>
+    </select>
+
+    <select id="selectLogById" resultType="com.saasbasics.platform.modules.scheduler.dto.JobLogResponse">
+        SELECT
+          <include refid="logColumns" />
+        FROM sched_job_log l
+        LEFT JOIN sched_job j ON j.id = l.job_id
+        WHERE l.id = #{id}
+        LIMIT 1
+    </select>
+
+    <select id="selectMaxRetryCountByJobId" resultType="java.lang.Integer">
+        SELECT COALESCE(MAX(retry_count), 0)
+        FROM sched_job_log
+        WHERE job_id = #{jobId}
     </select>
 </mapper>

@@ -254,20 +254,40 @@ export function ReExecutiveDashboard({ ctx }: { ctx: PluginSlotContext }) {
     : 0;
 
   const quotaBars = useMemo(() => {
+    const QUOTA_SHORT_LABELS: Record<string, string> = {
+      USER_COUNT: "账号席位",
+      DEPT_COUNT: "组织部门",
+      STORAGE_MB: "文件存储",
+      AI_TOKENS: "AI 额度",
+      API_CALLS: "接口调用"
+    };
+    const normalizeQuotaLabel = (code?: string, name?: string): string => {
+      const upperCode = String(code || "").trim().toUpperCase();
+      if (upperCode && QUOTA_SHORT_LABELS[upperCode]) {
+        return QUOTA_SHORT_LABELS[upperCode];
+      }
+      const rawName = String(name || code || "配额").trim();
+      if (rawName.includes("账号席位")) return "账号席位";
+      if (rawName.includes("组织部门")) return "组织部门";
+      if (rawName.includes("文件存储")) return "文件存储";
+      return rawName.replace(/(上限|容量\(MB\)|空间\(MB\))$/u, "") || rawName;
+    };
     const list = tenantQuotaOverview?.quotas || [];
     if (!list.length) {
       return [
-        { label: "席位配额", percent: 0 },
-        { label: "组织部门", percent: 0 },
-        { label: "存储容量", percent: 0 }
+        { label: "账号席位", fullLabel: "账号席位", percent: 0 },
+        { label: "组织部门", fullLabel: "组织部门", percent: 0 },
+        { label: "文件存储", fullLabel: "文件存储", percent: 0 }
       ];
     }
     return list.slice(0, 3).map((q) => {
       const rec = q as unknown as { quotaName?: string; quotaCode?: string; usagePercent?: number; usedValue?: number; limitValue?: number };
       const limit = Number(rec.limitValue ?? 0);
       const used = Number(rec.usedValue ?? 0);
+      const fullLabel = String(rec.quotaName || rec.quotaCode || "配额");
       return {
-        label: String(rec.quotaName || rec.quotaCode || "配额"),
+        label: normalizeQuotaLabel(rec.quotaCode, rec.quotaName),
+        fullLabel,
         percent: Math.min(100, Math.round(Number(rec.usagePercent ?? (limit > 0 ? (used / limit) * 100 : 0))))
       };
     });
@@ -706,7 +726,7 @@ export function ReExecutiveDashboard({ ctx }: { ctx: PluginSlotContext }) {
             <div className="exec-quota-bars">
               {quotaBars.map((q) => (
                 <div key={q.label} className="exec-quota-row">
-                  <span>{q.label}</span>
+                  <span title={q.fullLabel}>{q.label}</span>
                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-hover">
                     <div className="h-full rounded-full bg-brand" style={{ width: `${q.percent}%` }} />
                   </div>

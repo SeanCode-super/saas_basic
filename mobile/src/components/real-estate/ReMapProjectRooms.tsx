@@ -248,8 +248,8 @@ export function ReMapProjectRooms({
                     : "暂无房号。"}
             </Text>
           )}
-          {displayed.map((room) => (
-            <View key={room.id} className={`map-room-row${room.id === state.roomId ? " selected" : ""}`}>
+          {displayed.map((room, idx) => (
+            <View key={`room-${room.id}-${idx}`} className={`map-room-row${room.id === state.roomId ? " selected" : ""}`}>
               <Button
                 className="room-choice"
                 onClick={() => onState({ roomId: room.id === state.roomId ? undefined : room.id })}
@@ -277,8 +277,8 @@ export function ReMapProjectRooms({
               </Button>
               {checkedRoom?.id === room.id && (
                 <View className="room-facts">
-                  {selectedFacts(room).map(([k, v]) => (
-                    <View key={String(k)} className="room-fact">
+                  {selectedFacts(room).map(([k, v], factIdx) => (
+                    <View key={`fact-${String(k)}-${factIdx}`} className="room-fact">
                       <Text>{k}</Text>
                       <Text>{v}</Text>
                     </View>

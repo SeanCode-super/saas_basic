@@ -193,7 +193,7 @@ export default function IndexPage() {
 
   const loadData = useCallback(async (_isRefresh = false) => {
     if (!getMobileToken()) {
-      Taro.stopPullDownRefresh();
+      void Promise.resolve(Taro.stopPullDownRefresh()).catch(() => {});
       return;
     }
     const u = syncUserProfile();
@@ -245,7 +245,7 @@ export default function IndexPage() {
       }
     } finally {
       setLoading(false);
-      Taro.stopPullDownRefresh();
+      void Promise.resolve(Taro.stopPullDownRefresh()).catch(() => {});
     }
   }, [syncUserProfile]);
 

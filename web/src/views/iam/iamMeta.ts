@@ -183,6 +183,8 @@ export const USER_TYPE_OPTIONS = [
 export const ROLE_TYPE_OPTIONS = [
   { label: "租户角色", value: "TENANT" },
   { label: "平台角色", value: "PLATFORM" },
+  { label: "业务角色", value: "BUSINESS" },
+  { label: "租户自定义角色", value: "TENANT_CUSTOM" },
   { label: "系统角色", value: "SYSTEM" },
   { label: "自定义角色", value: "CUSTOM" }
 ] as const;
@@ -308,11 +310,15 @@ export function userTypeTone(value?: string): "danger" | "primary" | "success" |
 }
 
 export function localizeRoleType(value?: string): string {
-  switch (value) {
+  switch ((value || "").trim().toUpperCase()) {
     case "PLATFORM":
       return "平台角色";
     case "TENANT":
       return "租户角色";
+    case "BUSINESS":
+      return "业务角色";
+    case "TENANT_CUSTOM":
+      return "租户自定义角色";
     case "SYSTEM":
       return "系统角色";
     case "CUSTOM":

@@ -62,7 +62,8 @@ public class WorkflowTaskService {
                 .eq(WorkflowTaskEntity::getStatus, "PENDING")
                 .eq(WorkflowTaskEntity::getNodeType, "APPROVER")
                 .eq(WorkflowTaskEntity::getDeleted, 0)
-                .orderByDesc(WorkflowTaskEntity::getId));
+                .orderByDesc(WorkflowTaskEntity::getId)
+                .last("LIMIT 200"));
 
         return enrichTasks(tasks);
     }
@@ -77,7 +78,8 @@ public class WorkflowTaskService {
                 .in(WorkflowTaskEntity::getStatus, "COMPLETED", "REJECTED", "TRANSFERRED")
                 .eq(WorkflowTaskEntity::getNodeType, "APPROVER")
                 .eq(WorkflowTaskEntity::getDeleted, 0)
-                .orderByDesc(WorkflowTaskEntity::getFinishTime));
+                .orderByDesc(WorkflowTaskEntity::getFinishTime)
+                .last("LIMIT 200"));
 
         return enrichTasks(tasks);
     }
@@ -91,7 +93,8 @@ public class WorkflowTaskService {
                 .eq(WorkflowTaskEntity::getAssigneeId, userId)
                 .eq(WorkflowTaskEntity::getNodeType, "CC")
                 .eq(WorkflowTaskEntity::getDeleted, 0)
-                .orderByDesc(WorkflowTaskEntity::getId));
+                .orderByDesc(WorkflowTaskEntity::getId)
+                .last("LIMIT 200"));
 
         return enrichTasks(tasks);
     }

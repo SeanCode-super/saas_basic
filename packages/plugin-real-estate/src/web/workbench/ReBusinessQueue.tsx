@@ -378,6 +378,23 @@ interface PromptConfirmState {
   action: string;
 }
 
+function formatCurrencyWan(value: unknown): string {
+  if (value == null || value === "") return "—";
+  const num = Number(value);
+  if (Number.isNaN(num)) return String(value);
+  if (Math.abs(num) >= 10000) {
+    const wan = (num / 10000).toLocaleString("zh-CN", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+    return `¥${wan}万`;
+  }
+  return `¥${num.toLocaleString("zh-CN", {
+    minimumFractionDigits: Number.isInteger(num) ? 0 : 2,
+    maximumFractionDigits: 2
+  })}`;
+}
+
 function displayValue(value: unknown): string {
   if (value == null || value === "") return "待补充";
   const raw = String(value).trim();
@@ -563,6 +580,7 @@ export const ReBusinessQueue = forwardRef<ReBusinessQueueRef, ReBusinessQueuePro
         return "—";
       }
       if (column === "employee") return formatUserDisplay(row[column] as string);
+      if (column === "saleableValue") return formatCurrencyWan(row[column]);
       return displayValue(row[column]);
     };
 

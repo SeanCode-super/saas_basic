@@ -213,10 +213,12 @@ export function ReLocationMap({
       const map = L.map(host, {
         scrollWheelZoom: false,
         zoomAnimation: false,
+        zoomControl: false,
         attributionControl: true,
         minZoom: 0,
         maxZoom: 19
       });
+      L.control.zoom({ position: "bottomright" }).addTo(map);
       mapRef.current = map;
       const basemap = cityBasemap(
         L,

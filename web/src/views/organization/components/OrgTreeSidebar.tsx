@@ -179,18 +179,19 @@ export function OrgTreeSidebar({
 
   return (
     <SurfaceCard padding="none" className="flex flex-col lg:sticky lg:top-0 lg:min-h-[calc(100vh-300px)] lg:max-h-[calc(100vh-140px)]">
-      <div className="flex items-center justify-between gap-2 border-b border-line-subtle px-3.5 py-3">
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center justify-between gap-1.5 border-b border-line-subtle px-3 py-2.5">
+        <div className="flex items-center gap-1.5 min-w-0">
           <Building2 className="h-4 w-4 text-brand shrink-0" />
-          <span className="text-[13.5px] font-semibold text-fg truncate">组织架构树</span>
-          <span className="rounded-full bg-surface-subtle px-1.5 py-0.5 text-[11px] text-fg-muted tabular-nums">
+          <span className="text-[13px] font-semibold text-fg whitespace-nowrap shrink-0">组织架构</span>
+          <span className="shrink-0 rounded-full bg-surface-subtle px-1.5 py-0.5 text-[11px] text-fg-muted tabular-nums">
             {totalCount}
           </span>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5 shrink-0">
           <Button
             variant="ghost"
             size="iconSm"
+            className="h-6 w-6"
             title="展开全部"
             aria-label="展开全部"
             onClick={handleExpandAll}
@@ -200,6 +201,7 @@ export function OrgTreeSidebar({
           <Button
             variant="ghost"
             size="iconSm"
+            className="h-6 w-6"
             title="收起全部"
             aria-label="收起全部"
             onClick={handleCollapseAll}
@@ -209,6 +211,7 @@ export function OrgTreeSidebar({
           <Button
             variant="soft"
             size="xs"
+            className="px-2 gap-1 whitespace-nowrap"
             onClick={() => onCreateDept(0)}
           >
             <Plus className="h-3.5 w-3.5" />
