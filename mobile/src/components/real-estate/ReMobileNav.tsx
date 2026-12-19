@@ -33,19 +33,26 @@ export function ReMobileNav({ active, title, backLabel, onReturn }: ReMobileNavP
     }
   };
 
+  const hasCustomBack = Boolean(backLabel && backLabel !== "返回");
+
   return (
     <View className="ds-nav-bar">
-      <Button className="ds-nav-back" onClick={handleBack}>
-        <AppIcon name="chevron-left" size={20} color="#1f2329" />
-        <Text>{backLabel || "返回"}</Text>
+      <Button
+        className={`ds-nav-back${hasCustomBack ? " is-pill" : " is-circle"}`}
+        aria-label={backLabel || "返回"}
+        onClick={handleBack}
+      >
+        <AppIcon name="chevron-left" size={18} strokeWidth={2.2} color="#1f2329" />
+        {hasCustomBack ? <Text className="ds-nav-back-label">{backLabel}</Text> : null}
       </Button>
       <Text className="ds-nav-title">{title}</Text>
       {active !== "directory" ? (
         <Button className="ds-nav-right" onClick={openDirectory}>
-          全部业务
+          <AppIcon name="grid" size={14} strokeWidth={1.9} color="#1f2329" />
+          <Text>业务</Text>
         </Button>
       ) : (
-        <View style={{ width: "56px" }} />
+        <View style={{ width: "34px" }} />
       )}
     </View>
   );

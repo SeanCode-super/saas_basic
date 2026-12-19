@@ -5,7 +5,7 @@
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
-  padding: calc(10px + env(safe-area-inset-top)) 14px calc(26px + env(safe-area-inset-bottom));
+  padding: 0 14px calc(26px + env(safe-area-inset-bottom));
   background: transparent;
   color: var(--ios-text-primary);
   font-size: 15px;
@@ -103,16 +103,26 @@
 .estate-page .trade-menu,
 .estate-page .proj-sections {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   flex-wrap: nowrap;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
-  gap: 2px;
-  padding: 2.5px;
-  margin: 4px 0 12px;
-  background: rgba(118, 118, 128, 0.12);
-  border-radius: 10px;
+  scrollbar-width: none;
+  gap: 4px;
+  height: 42px;
+  padding: 0 8px;
+  margin: -12px -14px 12px;
+  background: rgba(255, 255, 255, 0.96);
+  border-bottom: 0.5px solid rgba(15, 23, 42, 0.08);
+  border-radius: 0;
   box-sizing: border-box;
+}
+
+.estate-page .re-wb-tabs::-webkit-scrollbar,
+.estate-page .re-tabs::-webkit-scrollbar,
+.estate-page .trade-menu::-webkit-scrollbar,
+.estate-page .proj-sections::-webkit-scrollbar {
+  display: none;
 }
 
 .estate-page .re-wb-tabs button,
@@ -123,21 +133,23 @@
 .estate-page .re-tabs taro-button-core,
 .estate-page .trade-menu taro-button-core,
 .estate-page .proj-sections taro-button-core {
+  position: relative;
   flex: 1 0 auto;
   width: auto;
   min-width: 0;
   white-space: nowrap;
-  min-height: 32px;
-  height: 32px;
+  min-height: 42px;
+  height: 42px;
   margin: 0;
   padding: 0 10px;
-  line-height: 32px;
-  font-size: 13px;
+  line-height: 42px;
+  font-size: 14px;
   font-weight: 500;
-  border-radius: 8px;
+  border-radius: 0;
   border: 0;
   background: transparent;
   color: #646a73;
+  box-shadow: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -148,10 +160,25 @@
 .estate-page .re-tabs .active,
 .estate-page .trade-menu .selected,
 .estate-page .proj-sections .chosen {
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 1px rgba(0, 0, 0, 0.04);
+  background: transparent;
+  box-shadow: none;
   color: #1f2329;
   font-weight: 600;
+}
+
+.estate-page .re-wb-tabs .active::before,
+.estate-page .re-tabs .active::before,
+.estate-page .trade-menu .selected::before,
+.estate-page .proj-sections .chosen::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 22px;
+  height: 3px;
+  border-radius: 9999px;
+  background: #3370ff;
 }
 
 .estate-page .field,

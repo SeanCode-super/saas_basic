@@ -28,8 +28,8 @@
 /* City Project Atlas */
 .city-editor { box-sizing: border-box; width: 100%; height: 128px; margin: 12px 0; padding: 10px; border: 1px solid var(--ios-glass-border); border-radius: var(--ios-radius-sm); background: var(--ios-bg-secondary, #f5f7fa); font-size: 15px; }
 .city-edit-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
-.project-atlas { --atlas-gap: 12px; height: 100vh; height: 100dvh; position: relative; min-height: 320px; display: flex; flex-direction: column; gap: var(--atlas-gap); padding: calc(8px + max(env(safe-area-inset-top), var(--status-bar-height, 0px))) 14px calc(12px + env(safe-area-inset-bottom)); color: var(--ios-text-primary); box-sizing: border-box; }
-.project-atlas .estate-navbar { flex: none; margin: 0; }
+.project-atlas { --atlas-gap: 10px; height: 100vh; height: 100dvh; position: relative; min-height: 320px; display: flex; flex-direction: column; gap: var(--atlas-gap); padding: 0 14px calc(12px + env(safe-area-inset-bottom)); color: var(--ios-text-primary); box-sizing: border-box; }
+.project-atlas .ds-nav-bar { flex: none; margin: 0 -14px 2px; }
 .atlas-map-card, .project-sheet { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--ios-glass-border); border-radius: var(--ios-radius-lg); background: var(--ios-glass-bg); box-shadow: var(--ios-glass-shadow); }
 .atlas-map-card { flex: 1 1 auto; min-height: 180px; }
 .atlas-canvas { position: relative; isolation: isolate; flex: 1; min-height: 0; background: #e7eef3; }

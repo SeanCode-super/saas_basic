@@ -3,15 +3,22 @@
 
   .trade-menu {
     display: flex;
-    align-items: center;
-    gap: 2px;
-    padding: 2.5px;
-    margin: 4px 0 12px;
-    border-radius: 10px;
-    background: var(--ds-track, rgba(118, 118, 128, 0.12));
+    align-items: stretch;
+    gap: 4px;
+    height: 42px;
+    padding: 0 8px;
+    margin: -12px -14px 12px;
+    border-radius: 0;
+    background: rgba(255, 255, 255, 0.96);
+    border-bottom: 0.5px solid rgba(15, 23, 42, 0.08);
     flex-wrap: nowrap;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
   }
 
   .trade-actions,
@@ -70,25 +77,38 @@
 
   .trade-menu button,
   .trade-menu taro-button-core {
+    position: relative;
     flex: 1 0 auto;
     width: auto;
     white-space: nowrap;
-    height: 32px;
-    min-height: 32px;
+    height: 42px;
+    min-height: 42px;
     padding: 0 10px;
-    border-radius: 8px;
+    border-radius: 0;
     background: transparent !important;
     color: var(--ds-text-2, #646a73);
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 500;
     box-shadow: none !important;
-    transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+    transition: color 0.16s ease;
 
     &.selected {
-      background: #ffffff !important;
+      background: transparent !important;
       color: var(--ds-text, #1f2329) !important;
       font-weight: 600;
-      box-shadow: var(--ds-shadow-pill, 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 1px rgba(0, 0, 0, 0.04)) !important;
+      box-shadow: none !important;
+
+      &::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        bottom: 0;
+        transform: translateX(-50%);
+        width: 22px;
+        height: 3px;
+        border-radius: 9999px;
+        background: var(--ds-brand, #3370ff);
+      }
     }
   }
 
