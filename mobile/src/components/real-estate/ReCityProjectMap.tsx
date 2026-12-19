@@ -53,7 +53,16 @@ const COUNTRY_VIEW: MapPoint = { lng: 104, lat: 35 };
 type Bounds = [MapPoint, MapPoint];
 
 function locationText(p: ProjectDirectoryItem) {
-  return [p.district, p.address].filter(Boolean).join(" · ") || displayProjectCity(p.city);
+  const district = (p.district || "").trim();
+  const address = (p.address || "").trim();
+  if (district && address) {
+    if (address.startsWith(district)) {
+      const rest = address.slice(district.length).replace(/^[\s·\-—、,，]+/, "");
+      return rest ? `${district} · ${rest}` : district;
+    }
+    return `${district} · ${address}`;
+  }
+  return district || address || displayProjectCity(p.city);
 }
 
 async function loadLinkedProject(id: number): Promise<ProjectDirectoryItem> {
@@ -585,40 +594,7 @@ export function ReCityProjectMap({
     <View className={`project-atlas${visible ? " atlas-visible" : ""}`}>
       <ReMobileNav active="projects" title="在售项目" onReturn={handleExitMap} />
 
-      <View className="atlas-map-card">
-        <View className="atlas-search">
-          <Button
-            className="city-control"
-            onClick={() => {
-              setCityKeyword("");
-              setEditingCities(false);
-              setChoosingCity(true);
-              void loadCities();
-            }}
-          >
-            <Text>{city || "选择城市"}</Text>
-            <AppIcon name="chevron-down" size={14} />
-          </Button>
-          <View className="search-field">
-            <Input
-              value={draftKeyword}
-              onInput={(e) => setDraftKeyword(e.detail.value)}
-              maxlength={120}
-              placeholder="楼盘名、区域或地址"
-              confirmType="search"
-              onConfirm={submitSearch}
-            />
-            {(draftKeyword || keyword) && (
-              <Button className="atlas-clear" onClick={clearSearch}>
-                <AppIcon name="close" size={15} />
-              </Button>
-            )}
-          </View>
-          <Button className="search-submit" onClick={submitSearch}>
-            搜索
-          </Button>
-        </View>
-
+      <View className="atlas-stage">
         <View className="atlas-canvas">
           <ReLocationMap
             center={camera.center}
@@ -651,20 +627,60 @@ export function ReCityProjectMap({
               viewportRef.current = view;
             }}
           />
+
+          <View className="atlas-search-float">
+            <View className="atlas-search">
+              <Button
+                className="city-control"
+                onClick={() => {
+                  setCityKeyword("");
+                  setEditingCities(false);
+                  setChoosingCity(true);
+                  void loadCities();
+                }}
+              >
+                <Text className="city-control-text">{city || "选择城市"}</Text>
+                <AppIcon name="chevron-down" size={12} />
+              </Button>
+              <View className="atlas-search-sep" />
+              <View className="search-field">
+                <Input
+                  value={draftKeyword}
+                  onInput={(e) => setDraftKeyword(e.detail.value)}
+                  maxlength={120}
+                  placeholder="搜楼盘名、板块或地址"
+                  confirmType="search"
+                  onConfirm={submitSearch}
+                />
+                {(draftKeyword || keyword) && (
+                  <Button className="atlas-clear" onClick={clearSearch}>
+                    <AppIcon name="close" size={13} />
+                  </Button>
+                )}
+              </View>
+              <Button className="search-submit" onClick={submitSearch}>
+                搜索
+              </Button>
+            </View>
+          </View>
+
           <Button className="city-reset" onClick={showWholeCity}>
-            <AppIcon name="locate" size={16} />
-            全市视图
+            <AppIcon name="locate" size={13} />
+            <Text>全市视图</Text>
           </Button>
           {nationalView && <Text className="viewport-note">该城市暂无楼盘位置，地图显示全国范围。</Text>}
         </View>
       </View>
 
       <View className={`project-sheet${!listOpen ? " closed" : ""}${selected ? " viewing" : ""}`}>
+        <View className="sheet-grabber-wrap" onClick={() => setListOpen((v) => !v)}>
+          <View className="sheet-grabber" />
+        </View>
         <View className="sheet-heading">
           {selected && (
             <Button className="back-list" onClick={showList}>
-              <AppIcon name="chevron-left" size={16} />
-              列表
+              <AppIcon name="chevron-left" size={15} />
+              <Text>列表</Text>
             </Button>
           )}
           <Button className="sheet-toggle" onClick={() => setListOpen((v) => !v)}>
@@ -673,7 +689,7 @@ export function ReCityProjectMap({
             </Text>
             {!selected && status === "ready" && <Text className="sheet-count">{listed.length}</Text>}
             <View className={`sheet-chevron${listOpen ? " expanded" : ""}`}>
-              <AppIcon name="chevron-down" size={14} />
+              <AppIcon name="chevron-down" size={13} />
             </View>
           </Button>
           {selected ? (
@@ -681,21 +697,21 @@ export function ReCityProjectMap({
               className="open-project-details"
               onClick={() => onDetail(preview.tab, selected.projectId, currentState())}
             >
-              进入详情
-              <AppIcon name="chevron-right" size={14} />
+              <Text>详情</Text>
+              <AppIcon name="chevron-right" size={12} />
             </Button>
           ) : (
-            <>
+            <View className="sheet-head-actions">
               <Button className="atlas-link archive-link" onClick={() => onArchive(currentState())}>
-                项目台账
+                台账
               </Button>
               {canCreate && (
                 <Button className="create-project" onClick={() => onCreate(currentState())}>
-                  <AppIcon name="plus" size={15} />
-                  新建项目
+                  <AppIcon name="plus" size={12} />
+                  <Text>新建</Text>
                 </Button>
               )}
-            </>
+            </View>
           )}
         </View>
 
@@ -749,31 +765,35 @@ export function ReCityProjectMap({
                 )}
                 {!points.length && <Text className="atlas-note">本市这些楼盘的位置待补，可在下方打开资料。</Text>}
                 {listed.slice(0, listLimit).map((row, idx) => (
-                  <Button
+                  <View
                     key={`city-proj-${row.projectId}-${idx}`}
                     className="project-choice"
                     onClick={() => selectProject(row.projectId, true)}
                   >
                     <View className="choice-icon">
-                      <AppIcon name="building" size={21} />
+                      <AppIcon name="building" size={18} />
                     </View>
                     <View className="choice-main">
-                      <Text className="project-name">{row.projectName}</Text>
+                      <View className="choice-title-row">
+                        <Text className="project-name">{row.projectName}</Text>
+                        <View className="choice-badges">
+                          <Text className="choice-stock-badge">{projectInventoryLabel(row)}</Text>
+                          {!projectHasMapPoint(row) ? (
+                            <Text className="choice-tag warn">待定位</Text>
+                          ) : (
+                            <Text className="choice-tag">{projectSaleModeLabel(row.saleMode)}</Text>
+                          )}
+                        </View>
+                      </View>
                       <Text className="project-location">{locationText(row)}</Text>
                       {projectMapPriceLabel(row) && (
                         <Text className="choice-price">{projectMapPriceLabel(row)}</Text>
                       )}
                     </View>
-                    <View className="choice-side">
-                      <Text>{projectInventoryLabel(row)}</Text>
-                      {!projectHasMapPoint(row) ? (
-                        <Text className="unmapped">待定位</Text>
-                      ) : (
-                        <Text className="choice-method">{projectSaleModeLabel(row.saleMode)}</Text>
-                      )}
+                    <View className="row-chevron">
+                      <AppIcon name="chevron-right" size={14} />
                     </View>
-                    <AppIcon className="row-chevron" name="chevron-right" size={16} />
-                  </Button>
+                  </View>
                 ))}
                 {listed.length > listLimit && (
                   <Button className="atlas-link more" onClick={() => setListLimit((l) => l + 30)}>

@@ -146,19 +146,34 @@ export function ReMapProjectPanel({
   return (
     <View className="inline-project">
       <View className="map-project-summary">
-        <View className={`summary-status${project.saleStatus === "ON_SALE" ? " on-sale" : ""}`}>
-          <Text className="status-dot" />
-          <Text>{projectSaleStatusLabel(project.saleStatus)}</Text>
-          {saleMode && <Text className="sale-method">{saleMode}</Text>}
-          {!projectHasMapPoint(project) && <Text className="unmapped">位置待补</Text>}
+        <View className="summary-top-row">
+          <View className={`summary-status-pill${project.saleStatus === "ON_SALE" ? " on-sale" : ""}`}>
+            <Text className="status-dot" />
+            <Text>{projectSaleStatusLabel(project.saleStatus)}</Text>
+          </View>
+          {saleMode && <Text className="sale-method-pill">{saleMode}</Text>}
+          {!projectHasMapPoint(project) && <Text className="unmapped-pill">位置待补</Text>}
+          <View className="summary-metrics-inline">
+            <Text className="summary-stock">{projectInventoryLabel(project)}</Text>
+            {projectMapPriceLabel(project) && (
+              <Text className="summary-price">{projectMapPriceLabel(project)}</Text>
+            )}
+          </View>
         </View>
         <Text className="map-address">
-          {[project.district, project.address].filter(Boolean).join(" · ") || project.city}
+          {(() => {
+            const d = (project.district || "").trim();
+            const a = (project.address || "").trim();
+            if (d && a) {
+              if (a.startsWith(d)) {
+                const rest = a.slice(d.length).replace(/^[\s·\-—、,，]+/, "");
+                return rest ? `${d} · ${rest}` : d;
+              }
+              return `${d} · ${a}`;
+            }
+            return d || a || project.city;
+          })()}
         </Text>
-        <View className="summary-numbers">
-          <Text>{projectInventoryLabel(project)}</Text>
-          {projectMapPriceLabel(project) && <Text>{projectMapPriceLabel(project)}</Text>}
-        </View>
       </View>
 
       <View className="preview-tabs">

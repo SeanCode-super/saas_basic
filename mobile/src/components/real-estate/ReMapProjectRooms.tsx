@@ -11,7 +11,19 @@ import {
 import { roomTypes } from "../../../../shared/real-estate/project";
 import { apiMapInventory } from "@/services/real-estate";
 import type { MapProjectPreview } from "@/utils/re-city-map";
+import AppIcon from "@/components/AppIcon";
 import "./mobile-maps.scss";
+
+function formatCompactRoomPrice(room: Pick<ProjectInventoryRoom, "totalPrice" | "currency">): string {
+  if (room.totalPrice == null || !Number.isFinite(room.totalPrice)) return "待录价";
+  if (room.totalPrice <= 0) return "待核价";
+  if ((!room.currency || room.currency === "CNY") && room.totalPrice >= 10000) {
+    const wan = Math.round((room.totalPrice / 10000) * 100) / 100;
+    const text = Number.isInteger(wan) ? String(wan) : String(wan).replace(/\.?0+$/, "");
+    return `${text} 万`;
+  }
+  return roomPriceLabel(room);
+}
 
 export interface ReMapProjectRoomsProps {
   projectId: number;
@@ -194,18 +206,22 @@ export function ReMapProjectRooms({
           }}
         >
           <View className="building-filter">
-            {state.building || "全部楼栋"} <Text>⌄</Text>
+            <Text>{state.building || "全部楼栋"}</Text>
+            <AppIcon name="chevron-down" size={12} />
           </View>
         </Picker>
-        <Button
+        <View
           className={`stock-filter${state.saleableOnly ? " active" : ""}`}
           onClick={() => onState({ saleableOnly: !state.saleableOnly, roomId: undefined })}
         >
-          {state.saleableOnly ? "✓ 仅看可售" : "全部房态"}
-        </Button>
+          <Text>{state.saleableOnly ? "✓ 仅看可售" : "全部房态"}</Text>
+        </View>
       </View>
 
       <View className="room-keyword">
+        <View className="room-keyword-icon">
+          <AppIcon name="search" size={13} />
+        </View>
         <Input
           value={draft}
           onInput={(e) => setDraft(e.detail.value)}
@@ -214,16 +230,22 @@ export function ReMapProjectRooms({
           onConfirm={() => onState({ roomKeyword: draft.trim(), roomId: undefined })}
         />
         {(draft || state.roomKeyword) && (
-          <Button
+          <View
+            className="room-keyword-clear"
             onClick={() => {
               setDraft("");
               onState({ roomKeyword: "", roomId: undefined });
             }}
           >
-            清空
-          </Button>
+            <AppIcon name="close" size={12} />
+          </View>
         )}
-        <Button onClick={() => onState({ roomKeyword: draft.trim(), roomId: undefined })}>查找</Button>
+        <View
+          className="room-keyword-submit"
+          onClick={() => onState({ roomKeyword: draft.trim(), roomId: undefined })}
+        >
+          <Text>查找</Text>
+        </View>
       </View>
 
       {issue && (
@@ -250,7 +272,7 @@ export function ReMapProjectRooms({
           )}
           {displayed.map((room, idx) => (
             <View key={`room-${room.id}-${idx}`} className={`map-room-row${room.id === state.roomId ? " selected" : ""}`}>
-              <Button
+              <View
                 className="room-choice"
                 onClick={() => onState({ roomId: room.id === state.roomId ? undefined : room.id })}
               >
@@ -271,10 +293,10 @@ export function ReMapProjectRooms({
                   </Text>
                 </View>
                 <View className="room-caption secondary">
-                  <Text>{roomDescription(room)}</Text>
-                  <Text className="room-price">{roomPriceLabel(room)}</Text>
+                  <Text className="room-spec">{roomDescription(room)}</Text>
+                  <Text className="room-price">{formatCompactRoomPrice(room)}</Text>
                 </View>
-              </Button>
+              </View>
               {checkedRoom?.id === room.id && (
                 <View className="room-facts">
                   {selectedFacts(room).map(([k, v], factIdx) => (

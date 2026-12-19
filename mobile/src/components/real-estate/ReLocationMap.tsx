@@ -79,6 +79,10 @@ export function ReLocationMap({
   const leafletRef = useRef<any>(null);
   const centerKeyRef = useRef("");
   const propsRef = useRef({
+    center,
+    zoom,
+    fitBounds,
+    cameraRevision,
     points,
     nearby,
     activePoi,
@@ -94,6 +98,10 @@ export function ReLocationMap({
     onPoi
   });
   propsRef.current = {
+    center,
+    zoom,
+    fitBounds,
+    cameraRevision,
     points,
     nearby,
     activePoi,
@@ -210,6 +218,7 @@ export function ReLocationMap({
       leafletRef.current = L;
       const host = document.getElementById(mapDomId);
       if (!host) return;
+      const latest = propsRef.current;
       const map = L.map(host, {
         scrollWheelZoom: false,
         zoomAnimation: false,
@@ -220,6 +229,29 @@ export function ReLocationMap({
       });
       L.control.zoom({ position: "bottomright" }).addTo(map);
       mapRef.current = map;
+      dotsRef.current = L.layerGroup().addTo(map);
+      selectionRef.current = L.layerGroup().addTo(map);
+      poiLayerRef.current = L.layerGroup().addTo(map);
+
+      if (latest.fitBounds) {
+        map.fitBounds(
+          [
+            [latest.fitBounds[0].lat, latest.fitBounds[0].lng],
+            [latest.fitBounds[1].lat, latest.fitBounds[1].lng]
+          ],
+          { padding: [36, 36], maxZoom: latest.zoom, animate: false }
+        );
+      } else {
+        map.setView([latest.center.lat, latest.center.lng], latest.zoom, { animate: false });
+      }
+      centerKeyRef.current = JSON.stringify([
+        latest.center.lng,
+        latest.center.lat,
+        latest.zoom,
+        latest.fitBounds,
+        latest.cameraRevision
+      ]);
+
       const basemap = cityBasemap(
         L,
         map,
@@ -233,24 +265,22 @@ export function ReLocationMap({
       basemap.configure(
         () => [L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: OSM_CREDIT })],
         "provider-only",
-        propsRef.current.city
+        latest.city
       );
-      dotsRef.current = L.layerGroup().addTo(map);
-      selectionRef.current = L.layerGroup().addTo(map);
-      poiLayerRef.current = L.layerGroup().addTo(map);
       map.on("moveend", () => {
-        if (!propsRef.current.fill) return;
-        const c = map.getCenter();
-        const b = map.getBounds();
-        propsRef.current.onViewport?.({
-          lng: c.lng,
-          lat: c.lat,
-          zoom: map.getZoom(),
-          west: b.getWest(),
-          east: b.getEast(),
-          south: b.getSouth(),
-          north: b.getNorth()
-        });
+        if (propsRef.current.fill) {
+          const c = map.getCenter();
+          const b = map.getBounds();
+          propsRef.current.onViewport?.({
+            lng: c.lng,
+            lat: c.lat,
+            zoom: map.getZoom(),
+            west: b.getWest(),
+            east: b.getEast(),
+            south: b.getSouth(),
+            north: b.getNorth()
+          });
+        }
         basemap.sync(propsRef.current.city);
       });
       map.on("zoomend", () => drawPins());
@@ -260,22 +290,29 @@ export function ReLocationMap({
         }
       });
       if (typeof ResizeObserver === "function") {
-        resizeObserver = new ResizeObserver(() => map.invalidateSize());
+        resizeObserver = new ResizeObserver(() => {
+          map.invalidateSize();
+          basemap.sync(propsRef.current.city);
+        });
         resizeObserver.observe(host);
       }
-      if (fitBounds) {
-        map.fitBounds(
-          [
-            [fitBounds[0].lat, fitBounds[0].lng],
-            [fitBounds[1].lat, fitBounds[1].lng]
-          ],
-          { padding: [35, 35], maxZoom: zoom, animate: false }
-        );
-      } else {
-        map.setView([center.lat, center.lng], zoom, { animate: false });
-      }
-      centerKeyRef.current = JSON.stringify([center.lng, center.lat, zoom, fitBounds, cameraRevision]);
       drawPins();
+      if (latest.selectedPoint && selectionRef.current) {
+        L.circleMarker([latest.selectedPoint.lat, latest.selectedPoint.lng], {
+          radius: 8,
+          color: "white",
+          weight: 3,
+          fillColor: "#3370ff",
+          fillOpacity: 1,
+          interactive: false
+        }).addTo(selectionRef.current);
+      }
+      setTimeout(() => {
+        if (!cancelled && mapRef.current) {
+          mapRef.current.invalidateSize();
+          basemapRef.current?.sync(propsRef.current.city);
+        }
+      }, 80);
     };
 
     void boot();
