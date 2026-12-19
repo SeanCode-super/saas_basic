@@ -74,7 +74,8 @@ const WEAPP_GLYPH_MAP: Record<string, string> = {
   sparkles: "✦",
   calendar: "日",
   edit: "记",
-  "user-plus": "录"
+  "user-plus": "录",
+  grid: "⊞"
 };
 
 export interface AppIconProps {
@@ -359,6 +360,13 @@ export function AppIcon({
             <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
             <circle cx="9" cy="7" r="4" />
             <path d="M19 8v6M16 11h6" />
+          </g>
+        ) : name === "grid" ? (
+          <g>
+            <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.6" />
+            <rect x="14" y="3.5" width="6.5" height="6.5" rx="1.6" />
+            <rect x="3.5" y="14" width="6.5" height="6.5" rx="1.6" />
+            <rect x="14" y="14" width="6.5" height="6.5" rx="1.6" />
           </g>
         ) : (
           <g>

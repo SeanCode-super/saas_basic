@@ -53,7 +53,7 @@ page {
 }
 
 /* ---------------------------------------------------------------------------
-   Apple 吸顶毛玻璃导航栏 (边缘齐平、极简无胶囊负担)
+   Apple iOS 26 × Feishu 纯白通栏毛玻璃导航栏 (零顶缝、雕塑感左右胶囊)
    --------------------------------------------------------------------------- */
 .ds-nav-bar {
   position: sticky;
@@ -62,13 +62,13 @@ page {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 46px;
-  margin: calc(-10px - env(safe-area-inset-top)) -14px 12px;
-  padding: calc(10px + env(safe-area-inset-top)) 14px 9px;
-  background: rgba(242, 242, 247, 0.86);
-  backdrop-filter: saturate(180%) blur(22px);
-  -webkit-backdrop-filter: saturate(180%) blur(22px);
-  border-bottom: 0.5px solid rgba(60, 60, 67, 0.11);
+  min-height: 48px;
+  margin: 0 -14px 12px;
+  padding: calc(8px + env(safe-area-inset-top)) 14px 8px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  border-bottom: 0.5px solid rgba(15, 23, 42, 0.07);
   box-sizing: border-box;
 }
 
@@ -76,24 +76,49 @@ page {
 taro-button-core.ds-nav-back {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 2px;
   height: 32px;
-  padding: 0 4px 0 0;
-  background: transparent !important;
+  min-height: 32px;
+  padding: 0 10px 0 6px;
+  border-radius: 9999px;
+  background: #f2f3f5 !important;
   border: 0 !important;
   box-shadow: none !important;
   color: var(--ds-text);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
+  transition: transform 0.14s ease, background 0.14s ease;
+
+  &.is-circle {
+    width: 32px;
+    padding: 0;
+  }
+
+  &.is-pill {
+    padding: 0 11px 0 6px;
+  }
+
+  &:active {
+    background: #e5e6eb !important;
+    transform: scale(0.94);
+  }
+}
+
+.ds-nav-back-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ds-text);
+  line-height: 1;
 }
 
 .ds-nav-title {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  max-width: 56%;
+  max-width: 52%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -107,17 +132,26 @@ taro-button-core.ds-nav-back {
 taro-button-core.ds-nav-right {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
   height: 32px;
-  padding: 0 2px;
-  background: transparent !important;
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 9999px;
+  background: #f2f3f5 !important;
   border: 0 !important;
   box-shadow: none !important;
-  color: var(--ds-brand);
-  font-size: 14px;
+  color: var(--ds-text);
+  font-size: 12.5px;
   font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
+  transition: transform 0.14s ease, background 0.14s ease;
+
+  &:active {
+    background: #e5e6eb !important;
+    transform: scale(0.94);
+  }
 }
 
 /* ---------------------------------------------------------------------------
