@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Text, View } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
+import { AppIcon } from "@/components/AppIcon";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi, type MobileNotification } from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
@@ -78,7 +79,8 @@ export default function NotifyPage() {
         subtitle={unreadCount > 0 ? `${unreadCount} 条未读` : "已全部阅读"}
         showBack
         right={
-          <View className="m-btn m-btn-soft" onClick={() => void handleMarkAll()}>
+          <View className="ds-nav-right" onClick={() => void handleMarkAll()}>
+            <AppIcon name="check-circle" size={15} color="#3370ff" />
             <Text>全部已读</Text>
           </View>
         }
@@ -104,13 +106,13 @@ export default function NotifyPage() {
         </View>
 
         {loading && list.length === 0 ? (
-          <View className="m-card m-empty">
+          <View className="m-card m-empty" style={{ color: "#8f959e" }}>
             <Text>正在加载通知消息...</Text>
           </View>
         ) : loadError && list.length === 0 ? (
-          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px", color: "#646a73" }}>
             <Text>{loadError}</Text>
-            <View className="m-btn m-btn-soft" onClick={() => void loadList()}>
+            <View className="ds-soft-pill" onClick={() => void loadList()}>
               <Text>重新加载</Text>
             </View>
           </View>
@@ -118,39 +120,94 @@ export default function NotifyPage() {
           <>
             {loadError && (
               <View className="m-card m-row">
-                <Text className="m-subtitle" style={{ color: "#dc2626" }}>
+                <Text style={{ fontSize: "12.5px", color: "#f54a45", flex: 1, minWidth: 0 }}>
                   {loadError}
                 </Text>
-                <View className="m-btn m-btn-soft" onClick={() => void loadList()}>
+                <View className="ds-soft-pill" onClick={() => void loadList()}>
                   <Text>重试</Text>
                 </View>
               </View>
             )}
             {filtered.length === 0 ? (
-              <View className="m-card m-empty">
+              <View className="m-card m-empty" style={{ color: "#8f959e" }}>
                 <Text>当前分类暂无通知消息</Text>
               </View>
             ) : (
-              filtered.map((n) => {
-                const read = Boolean(n.isRead ?? n.read);
-                return (
-                  <View
-                    key={n.id}
-                    className="m-card m-col"
-                    style={{ gap: "6px" }}
-                    onClick={() => void handleItemClick(n, read)}
-                  >
-                    <View className="m-row" style={{ alignItems: "flex-start" }}>
-                      <Text style={{ fontWeight: 600, flex: 1, minWidth: 0, wordBreak: "break-word" }}>{n.title}</Text>
-                      <Text className={`m-tag ${read ? "m-tag-neutral" : "m-tag-brand"}`}>
-                        {read ? "已读" : "未读"}
+              <View className="m-card" style={{ padding: 0, overflow: "hidden" }}>
+                {filtered.map((n, idx) => {
+                  const read = Boolean(n.isRead ?? n.read);
+                  return (
+                    <View
+                      key={n.id}
+                      className="m-col"
+                      style={{
+                        gap: "5px",
+                        padding: "13px 16px",
+                        borderBottom: idx === filtered.length - 1 ? "none" : "0.5px solid rgba(60, 60, 67, 0.09)",
+                        cursor: "pointer"
+                      }}
+                      onClick={() => void handleItemClick(n, read)}
+                    >
+                      <View className="m-row" style={{ alignItems: "flex-start" }}>
+                        <View style={{ display: "flex", alignItems: "center", gap: "7px", flex: 1, minWidth: 0 }}>
+                          {!read && (
+                            <View
+                              style={{
+                                width: "7px",
+                                height: "7px",
+                                borderRadius: "999px",
+                                backgroundColor: "#3370ff",
+                                flexShrink: 0
+                              }}
+                            />
+                          )}
+                          <Text
+                            style={{
+                              fontWeight: read ? 500 : 600,
+                              fontSize: "15px",
+                              color: read ? "#646a73" : "#1f2329",
+                              flex: 1,
+                              minWidth: 0,
+                              wordBreak: "break-word"
+                            }}
+                          >
+                            {n.title}
+                          </Text>
+                        </View>
+                        <Text
+                          style={{
+                            padding: "2px 8px",
+                            borderRadius: "999px",
+                            fontSize: "11px",
+                            fontWeight: 600,
+                            flexShrink: 0,
+                            backgroundColor: read ? "#f5f6f8" : "rgba(51, 112, 255, 0.09)",
+                            color: read ? "#8f959e" : "#3370ff"
+                          }}
+                        >
+                          {read ? "已读" : "未读"}
+                        </Text>
+                      </View>
+                      {n.content && (
+                        <Text
+                          style={{
+                            fontSize: "13px",
+                            color: "#646a73",
+                            lineHeight: 1.5,
+                            whiteSpace: "normal",
+                            wordBreak: "break-word"
+                          }}
+                        >
+                          {n.content}
+                        </Text>
+                      )}
+                      <Text style={{ fontSize: "12px", color: "#8f959e", fontVariantNumeric: "tabular-nums" }}>
+                        {formatMobileTime(n.createdAt)}
                       </Text>
                     </View>
-                    {n.content && <Text className="m-subtitle" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{n.content}</Text>}
-                    <Text className="m-subtitle">{formatMobileTime(n.createdAt)}</Text>
-                  </View>
-                );
-              })
+                  );
+                })}
+              </View>
             )}
           </>
         )}

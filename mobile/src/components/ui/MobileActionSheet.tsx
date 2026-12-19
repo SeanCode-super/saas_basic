@@ -19,7 +19,7 @@ export function MobileActionSheet({ visible, title, items, onClose }: MobileActi
 
   return (
     <View className="ds-as-mask" onClick={onClose}>
-      <View onClick={(e) => e.stopPropagation()}>
+      <View className="ds-as-wrap" onClick={(e) => e.stopPropagation()}>
         <View className="ds-as-group">
           {title ? (
             <View className="ds-as-title">

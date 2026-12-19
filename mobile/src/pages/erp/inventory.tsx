@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Input, Text, View } from "@tarojs/components";
 import { useDidShow } from "@tarojs/taro";
+import { AppIcon } from "@/components/AppIcon";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi, type MobileInventory } from "@/services/api";
 import {
@@ -91,13 +92,13 @@ export default function ErpInventoryPage() {
         </View>
 
         {loading && !hasData ? (
-          <View className="m-card m-empty">
+          <View className="m-card m-empty" style={{ color: "#8f959e" }}>
             <Text>正在加载实时库存...</Text>
           </View>
         ) : loadError && !hasData ? (
-          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px", color: "#646a73" }}>
             <Text>{loadError}</Text>
-            <View className="m-btn m-btn-soft" onClick={() => void loadData()}>
+            <View className="ds-soft-pill" onClick={() => void loadData()}>
               <Text>重新加载</Text>
             </View>
           </View>
@@ -105,42 +106,109 @@ export default function ErpInventoryPage() {
           <>
             {loadError && (
               <View className="m-card m-row">
-                <Text className="m-subtitle" style={{ color: "#dc2626", flex: 1, minWidth: 0 }}>
+                <Text style={{ fontSize: "12.5px", color: "#f54a45", flex: 1, minWidth: 0 }}>
                   {loadError}
                 </Text>
-                <View className="m-btn m-btn-soft" onClick={() => void loadData()}>
+                <View className="ds-soft-pill" onClick={() => void loadData()}>
                   <Text>重试</Text>
                 </View>
               </View>
             )}
             {tab !== "movements" ? (
               <>
-                <Input
-                  className="m-input"
-                  value={kw}
-                  onInput={(e) => setKw(e.detail.value)}
-                  placeholder="搜索商品名称、SKU 或仓库..."
-                />
+                <View
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    height: "40px",
+                    padding: "0 14px",
+                    borderRadius: "9999px",
+                    backgroundColor: "#ffffff",
+                    boxShadow: "var(--ds-shadow-card)"
+                  }}
+                >
+                  <AppIcon name="search" size={16} color="#8f959e" />
+                  <Input
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      height: "36px",
+                      fontSize: "14px",
+                      color: "#1f2329",
+                      backgroundColor: "transparent",
+                      border: "none"
+                    }}
+                    value={kw}
+                    onInput={(e) => setKw(e.detail.value)}
+                    placeholder="搜索商品名称、SKU 或仓库..."
+                  />
+                </View>
                 {filtered.length === 0 ? (
-                  <View className="m-card m-empty">
+                  <View className="m-card m-empty" style={{ color: "#8f959e" }}>
                     <Text>暂无符合条件的库存记录</Text>
                   </View>
                 ) : (
                   filtered.map((item) => (
-                    <View key={item.id} className="m-card m-col" style={{ gap: "6px" }}>
+                    <View key={item.id} className="m-card m-col" style={{ gap: "8px" }}>
                       <View className="m-row" style={{ alignItems: "flex-start" }}>
-                        <Text style={{ fontWeight: 600, flex: 1, minWidth: 0, wordBreak: "break-word" }}>
+                        <Text
+                          style={{
+                            fontWeight: 600,
+                            fontSize: "15px",
+                            color: "#1f2329",
+                            flex: 1,
+                            minWidth: 0,
+                            wordBreak: "break-word"
+                          }}
+                        >
                           {item.productName}
                         </Text>
-                        <Text className={`m-tag ${item.isLowStock ? "m-tag-danger" : "m-tag-success"}`}>
+                        <Text
+                          style={{
+                            padding: "2px 8px",
+                            borderRadius: "999px",
+                            fontSize: "11px",
+                            fontWeight: 600,
+                            flexShrink: 0,
+                            backgroundColor: item.isLowStock ? "rgba(245, 74, 69, 0.1)" : "rgba(0, 179, 101, 0.1)",
+                            color: item.isLowStock ? "#f54a45" : "#00b365"
+                          }}
+                        >
                           {item.isLowStock ? "低库存预警" : "库存充足"}
                         </Text>
                       </View>
-                      <View className="m-row" style={{ flexWrap: "wrap", rowGap: "4px" }}>
-                        <Text className="m-subtitle" style={{ flex: 1, minWidth: "140px", whiteSpace: "normal", wordBreak: "break-word" }}>
+                      <View
+                        className="m-row"
+                        style={{
+                          flexWrap: "wrap",
+                          rowGap: "4px",
+                          paddingTop: "8px",
+                          borderTop: "0.5px solid rgba(60, 60, 67, 0.09)"
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: "12.5px",
+                            color: "#646a73",
+                            flex: 1,
+                            minWidth: "140px",
+                            whiteSpace: "normal",
+                            wordBreak: "break-word"
+                          }}
+                        >
                           {item.warehouseName || "默认仓"} · {item.productCode || "-"}
                         </Text>
-                        <Text style={{ fontWeight: 700, color: "#1677ff", flexShrink: 0, whiteSpace: "nowrap" }}>
+                        <Text
+                          style={{
+                            fontWeight: 700,
+                            fontSize: "14px",
+                            color: "#3370ff",
+                            flexShrink: 0,
+                            whiteSpace: "nowrap",
+                            fontVariantNumeric: "tabular-nums"
+                          }}
+                        >
                           可用 {item.availableQuantity} / {item.stockQuantity} {item.unit || ""}
                         </Text>
                       </View>
@@ -149,26 +217,54 @@ export default function ErpInventoryPage() {
                 )}
               </>
             ) : movements.length === 0 ? (
-              <View className="m-card m-empty">
+              <View className="m-card m-empty" style={{ color: "#8f959e" }}>
                 <Text>暂无库存变动流水</Text>
               </View>
             ) : (
-              movements.slice(0, 40).map((m) => (
-                <View key={m.id} className="m-card m-col" style={{ gap: "4px" }}>
-                  <View className="m-row" style={{ alignItems: "flex-start" }}>
-                    <Text style={{ fontWeight: 600, flex: 1, minWidth: 0, wordBreak: "break-word" }}>
-                      {m.productName || "库存调整"}
+              <View className="m-card" style={{ padding: 0, overflow: "hidden" }}>
+                {movements.slice(0, 40).map((m, idx, arr) => (
+                  <View
+                    key={m.id}
+                    className="m-col"
+                    style={{
+                      gap: "4px",
+                      padding: "13px 16px",
+                      borderBottom: idx === arr.length - 1 ? "none" : "0.5px solid rgba(60, 60, 67, 0.09)"
+                    }}
+                  >
+                    <View className="m-row" style={{ alignItems: "flex-start" }}>
+                      <Text
+                        style={{
+                          fontWeight: 600,
+                          fontSize: "15px",
+                          color: "#1f2329",
+                          flex: 1,
+                          minWidth: 0,
+                          wordBreak: "break-word"
+                        }}
+                      >
+                        {m.productName || "库存调整"}
+                      </Text>
+                      <Text className={`m-tag ${inventoryRecordTagClass(m.recordType)}`}>
+                        {localizeInventoryRecordType(m.recordType)} {formatMovementQty(m.recordType, m.changeQuantity ?? m.quantity)}
+                      </Text>
+                    </View>
+                    <Text
+                      style={{
+                        fontSize: "12.5px",
+                        color: "#646a73",
+                        whiteSpace: "normal",
+                        wordBreak: "break-word"
+                      }}
+                    >
+                      {m.warehouseName || "默认仓"} · {m.remark || "-"}
                     </Text>
-                    <Text className={`m-tag ${inventoryRecordTagClass(m.recordType)}`}>
-                      {localizeInventoryRecordType(m.recordType)} {formatMovementQty(m.recordType, m.changeQuantity ?? m.quantity)}
+                    <Text style={{ fontSize: "12px", color: "#8f959e", fontVariantNumeric: "tabular-nums" }}>
+                      {formatMobileTime(m.createdAt)}
                     </Text>
                   </View>
-                  <Text className="m-subtitle" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>
-                    {m.warehouseName || "默认仓"} · {m.remark || "-"}
-                  </Text>
-                  <Text className="m-subtitle">{formatMobileTime(m.createdAt)}</Text>
-                </View>
-              ))
+                ))}
+              </View>
             )}
           </>
         )}

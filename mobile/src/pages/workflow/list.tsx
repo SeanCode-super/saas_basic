@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { Text, View } from "@tarojs/components";
 import { useDidShow } from "@tarojs/taro";
+import { AppIcon } from "@/components/AppIcon";
 import { MobileHeader } from "@/components/MobileHeader";
 import { mobileApi, type MobileWorkflowTask } from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
@@ -63,7 +64,8 @@ export default function WorkflowListPage() {
       <MobileHeader
         title="审批中心"
         right={
-          <View className="m-btn m-btn-primary" onClick={() => nav.to("/pages/workflow/apply")}>
+          <View className="ds-nav-right" onClick={() => nav.to("/pages/workflow/apply")}>
+            <AppIcon name="plus" size={16} color="#3370ff" />
             <Text>发起申请</Text>
           </View>
         }
@@ -87,39 +89,103 @@ export default function WorkflowListPage() {
         </View>
 
         {loading ? (
-          <View className="m-empty"><Text>正在加载审批单据...</Text></View>
+          <View className="m-card m-empty" style={{ color: "#8f959e" }}>
+            <Text>正在加载审批单据...</Text>
+          </View>
         ) : loadError ? (
-          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px", color: "#646a73" }}>
             <Text>{loadError}</Text>
-            <View className="m-btn m-btn-soft" onClick={() => void loadList(tab)}>
+            <View className="ds-soft-pill" onClick={() => void loadList(tab)}>
               <Text>重新加载</Text>
             </View>
           </View>
         ) : items.length === 0 ? (
-          <View className="m-card m-empty"><Text>暂无相关流程单据</Text></View>
+          <View className="m-card m-empty" style={{ color: "#8f959e" }}>
+            <Text>暂无相关流程单据</Text>
+          </View>
         ) : (
           items.map((item) => (
-            <View key={item.id} className="m-card m-col" style={{ gap: "8px" }}>
+            <View key={item.id} className="m-card m-col" style={{ gap: "7px" }}>
               <View className="m-row" style={{ alignItems: "flex-start" }}>
-                <Text style={{ fontWeight: 600, fontSize: "15px", flex: 1, minWidth: 0, wordBreak: "break-word" }}>
+                <Text
+                  style={{
+                    fontWeight: 600,
+                    fontSize: "15.5px",
+                    color: "#1f2329",
+                    flex: 1,
+                    minWidth: 0,
+                    wordBreak: "break-word"
+                  }}
+                >
                   {item.instanceTitle || item.title || item.processTitle || `审批任务 #${item.id}`}
                 </Text>
                 <Text className={`m-tag ${workflowStatusTagClass(item.status, tab === "pending")}`}>
                   {localizeWorkflowStatus(item.status, tab === "pending" ? "待处理" : "已处理")}
                 </Text>
               </View>
-              <Text className="m-subtitle" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>
+              <Text
+                style={{
+                  fontSize: "12.5px",
+                  color: "#646a73",
+                  whiteSpace: "normal",
+                  wordBreak: "break-word"
+                }}
+              >
                 节点：{item.nodeName || "审批中"} · 发起人：{item.initiatorName || item.applicantName || "-"}
               </Text>
               {item.createdAt ? (
-                <Text className="m-subtitle">{formatMobileTime(item.createdAt)}</Text>
+                <Text
+                  style={{
+                    fontSize: "12px",
+                    color: "#8f959e",
+                    fontVariantNumeric: "tabular-nums"
+                  }}
+                >
+                  {formatMobileTime(item.createdAt)}
+                </Text>
               ) : null}
               {tab === "pending" && (
-                <View className="m-row" style={{ marginTop: "4px" }}>
-                  <View className="m-btn m-btn-danger" style={{ flex: 1 }} onClick={() => void handleAction(item, "REJECT")}>
+                <View
+                  className="m-row"
+                  style={{
+                    marginTop: "4px",
+                    paddingTop: "10px",
+                    borderTop: "0.5px solid rgba(60, 60, 67, 0.09)",
+                    gap: "10px"
+                  }}
+                >
+                  <View
+                    style={{
+                      flex: 1,
+                      height: "36px",
+                      borderRadius: "10px",
+                      backgroundColor: "rgba(245, 74, 69, 0.09)",
+                      color: "#f54a45",
+                      fontSize: "13.5px",
+                      fontWeight: 600,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center"
+                    }}
+                    onClick={() => void handleAction(item, "REJECT")}
+                  >
                     <Text>驳回</Text>
                   </View>
-                  <View className="m-btn m-btn-primary" style={{ flex: 1 }} onClick={() => void handleAction(item, "AGREE")}>
+                  <View
+                    style={{
+                      flex: 1,
+                      height: "36px",
+                      borderRadius: "10px",
+                      backgroundColor: "rgba(51, 112, 255, 0.1)",
+                      color: "#3370ff",
+                      fontSize: "13.5px",
+                      fontWeight: 600,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center"
+                    }}
+                    onClick={() => void handleAction(item, "AGREE")}
+                  >
                     <Text>同意通过</Text>
                   </View>
                 </View>

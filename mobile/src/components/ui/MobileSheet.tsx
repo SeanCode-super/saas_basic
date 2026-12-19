@@ -16,6 +16,9 @@ export function MobileSheet({ visible, title, onClose, right, footer, children }
   return (
     <View className="ds-sheet-mask" onClick={onClose}>
       <View className="ds-sheet-panel" onClick={(e) => e.stopPropagation()}>
+        <View className="ds-sheet-grabber-row">
+          <View className="ds-sheet-grabber" />
+        </View>
         <View className="ds-sheet-head">
           <Button className="ds-sheet-cancel" onClick={onClose}>
             取消

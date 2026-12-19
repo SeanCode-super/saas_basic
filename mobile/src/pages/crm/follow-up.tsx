@@ -82,16 +82,16 @@ export default function CrmFollowUpPage() {
       />
       <View className="m-container">
         {!customerId ? (
-          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+          <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px", color: "#646a73" }}>
             <Text>缺少有效的客户参数，请返回客户列表重新进入</Text>
-            <View className="m-btn m-btn-soft" onClick={() => nav.back()}>
+            <View className="ds-soft-pill" onClick={() => nav.back()}>
               <Text>返回上一页</Text>
             </View>
           </View>
         ) : (
           <>
-            <View className="m-card m-col" style={{ gap: "10px" }}>
-              <View style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <View className="m-card m-col" style={{ gap: "12px" }}>
+              <View className="m-seg">
                 {[
                   { k: "CALL", l: "电话沟通" },
                   { k: "WECHAT", l: "微信跟进" },
@@ -99,7 +99,7 @@ export default function CrmFollowUpPage() {
                 ].map((t) => (
                   <View
                     key={t.k}
-                    className={`m-btn ${followType === t.k ? "m-btn-primary" : "m-btn-outline"}`}
+                    className={`m-seg-item ${followType === t.k ? "m-seg-active" : ""}`}
                     onClick={() => setFollowType(t.k)}
                   >
                     <Text>{t.l}</Text>
@@ -110,7 +110,15 @@ export default function CrmFollowUpPage() {
                 {phrases.slice(0, 6).map((p) => (
                   <View
                     key={p}
-                    className="m-btn m-btn-soft"
+                    style={{
+                      padding: "5px 10px",
+                      borderRadius: "8px",
+                      backgroundColor: "#f5f6f8",
+                      color: "#646a73",
+                      fontSize: "12px",
+                      fontWeight: 500,
+                      cursor: "pointer"
+                    }}
                     onClick={() => setContent((prev) => (prev ? `${prev} ${p}` : p))}
                   >
                     <Text>{p.length > 14 ? `${p.slice(0, 14)}…` : p}</Text>
@@ -118,13 +126,15 @@ export default function CrmFollowUpPage() {
                 ))}
               </View>
               <Textarea
-                className="m-textarea"
+                className="ds-ai-textarea"
+                style={{ height: "92px" }}
                 value={content}
                 onInput={(e) => setContent(e.detail.value)}
                 placeholder="记录沟通要点、客户意向及下一步跟进计划..."
               />
               <View
-                className="m-btn m-btn-primary m-btn-block"
+                className="ds-btn-primary-block"
+                style={{ opacity: submitting ? 0.6 : 1 }}
                 onClick={() => {
                   if (!submitting) void handleSubmit();
                 }}
@@ -134,14 +144,20 @@ export default function CrmFollowUpPage() {
             </View>
 
             <View className="m-col" style={{ gap: "10px" }}>
+              <View className="ds-section-head" style={{ marginBottom: 0, padding: "0 4px" }}>
+                <View className="ds-section-title-wrap">
+                  <Text className="ds-section-title">历史跟进</Text>
+                  <Text className="ds-count-pill">{records.length}</Text>
+                </View>
+              </View>
               {loading && records.length === 0 ? (
-                <View className="m-card m-empty">
+                <View className="m-card m-empty" style={{ color: "#8f959e" }}>
                   <Text>正在加载跟进记录...</Text>
                 </View>
               ) : loadError && records.length === 0 ? (
-                <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px" }}>
+                <View className="m-card m-empty m-col" style={{ alignItems: "center", gap: "10px", color: "#646a73" }}>
                   <Text>{loadError}</Text>
-                  <View className="m-btn m-btn-soft" onClick={() => void loadRecords()}>
+                  <View className="ds-soft-pill" onClick={() => void loadRecords()}>
                     <Text>重新加载</Text>
                   </View>
                 </View>
@@ -149,30 +165,69 @@ export default function CrmFollowUpPage() {
                 <>
                   {loadError && (
                     <View className="m-card m-row">
-                      <Text className="m-subtitle" style={{ color: "#dc2626", flex: 1, minWidth: 0 }}>
+                      <Text style={{ fontSize: "12.5px", color: "#f54a45", flex: 1, minWidth: 0 }}>
                         {loadError}
                       </Text>
-                      <View className="m-btn m-btn-soft" onClick={() => void loadRecords()}>
+                      <View className="ds-soft-pill" onClick={() => void loadRecords()}>
                         <Text>重试</Text>
                       </View>
                     </View>
                   )}
                   {records.length === 0 ? (
-                    <View className="m-card m-empty">
+                    <View className="m-card m-empty" style={{ color: "#8f959e" }}>
                       <Text>暂无历史跟进记录</Text>
                     </View>
                   ) : (
-                    records.map((r) => (
-                      <View key={r.id} className="m-card m-col" style={{ gap: "6px" }}>
-                        <View className="m-row" style={{ flexWrap: "wrap", rowGap: "4px" }}>
-                          <Text className="m-tag m-tag-brand">{localizeFollowType(r.followType)}</Text>
-                          <Text className="m-subtitle" style={{ flex: 1, minWidth: 0, textAlign: "right" }}>
-                            {r.contactUserName || "-"} · {formatMobileTime(r.createdAt)}
+                    <View className="m-card" style={{ padding: 0, overflow: "hidden" }}>
+                      {records.map((r, idx) => (
+                        <View
+                          key={r.id}
+                          className="m-col"
+                          style={{
+                            gap: "7px",
+                            padding: "13px 16px",
+                            borderBottom: idx === records.length - 1 ? "none" : "0.5px solid rgba(60, 60, 67, 0.09)"
+                          }}
+                        >
+                          <View className="m-row" style={{ flexWrap: "wrap", rowGap: "4px" }}>
+                            <Text
+                              style={{
+                                padding: "2px 8px",
+                                borderRadius: "999px",
+                                backgroundColor: "rgba(51, 112, 255, 0.09)",
+                                color: "#3370ff",
+                                fontSize: "11px",
+                                fontWeight: 600
+                              }}
+                            >
+                              {localizeFollowType(r.followType)}
+                            </Text>
+                            <Text
+                              style={{
+                                fontSize: "12px",
+                                color: "#8f959e",
+                                flex: 1,
+                                minWidth: 0,
+                                textAlign: "right",
+                                fontVariantNumeric: "tabular-nums"
+                              }}
+                            >
+                              {r.contactUserName || "-"} · {formatMobileTime(r.createdAt)}
+                            </Text>
+                          </View>
+                          <Text
+                            style={{
+                              fontSize: "14px",
+                              color: "#1f2329",
+                              lineHeight: 1.55,
+                              wordBreak: "break-word"
+                            }}
+                          >
+                            {r.content}
                           </Text>
                         </View>
-                        <Text style={{ wordBreak: "break-word" }}>{r.content}</Text>
-                      </View>
-                    ))
+                      ))}
+                    </View>
                   )}
                 </>
               )}

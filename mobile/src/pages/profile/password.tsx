@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Input, Text, View } from "@tarojs/components";
 import { MobileHeader } from "@/components/MobileHeader";
+import { MobileFormGroup, MobileFormRow } from "@/components/ui/MobileFormGroup";
 import { mobileApi } from "@/services/api";
 import { nav, ui } from "@/platform/bridge";
 
@@ -34,14 +35,43 @@ export default function ProfilePasswordPage() {
   return (
     <View className="m-page m-page--inner">
       <MobileHeader title="修改安全密码" showBack />
-      <View className="m-container">
-        <View className="m-card m-col" style={{ gap: "12px" }}>
-          <Input className="m-input" password value={oldPassword} onInput={(e) => setOldPassword(e.detail.value)} placeholder="原密码" />
-          <Input className="m-input" password value={newPassword} onInput={(e) => setNewPassword(e.detail.value)} placeholder="新密码（至少 8 位）" />
-          <Input className="m-input" password value={confirmPwd} onInput={(e) => setConfirmPwd(e.detail.value)} placeholder="确认新密码" />
-          <View className="m-btn m-btn-primary m-btn-block" onClick={() => { if (!saving) void handleSave(); }}>
-            <Text>{saving ? "提交中..." : "确认修改密码"}</Text>
-          </View>
+      <View className="m-container" style={{ gap: "4px" }}>
+        <MobileFormGroup title="安全密码设置" hint="新密码至少 8 位">
+          <MobileFormRow label="原密码" required>
+            <Input
+              className="ds-form-input"
+              password
+              value={oldPassword}
+              onInput={(e) => setOldPassword(e.detail.value)}
+              placeholder="请输入原密码"
+            />
+          </MobileFormRow>
+          <MobileFormRow label="新密码" required>
+            <Input
+              className="ds-form-input"
+              password
+              value={newPassword}
+              onInput={(e) => setNewPassword(e.detail.value)}
+              placeholder="新密码（至少 8 位）"
+            />
+          </MobileFormRow>
+          <MobileFormRow label="确认新密码" required>
+            <Input
+              className="ds-form-input"
+              password
+              value={confirmPwd}
+              onInput={(e) => setConfirmPwd(e.detail.value)}
+              placeholder="请再次输入新密码"
+            />
+          </MobileFormRow>
+        </MobileFormGroup>
+
+        <View
+          className="ds-btn-primary-block"
+          style={{ opacity: saving ? 0.6 : 1 }}
+          onClick={() => { if (!saving) void handleSave(); }}
+        >
+          <Text>{saving ? "提交中..." : "确认修改密码"}</Text>
         </View>
       </View>
     </View>
