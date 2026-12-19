@@ -925,7 +925,7 @@ export default function RealEstateWorkbenchPage() {
         {hasReAction("visit") && (
           <View className="ds-quick-item" onClick={() => openSheet("visit")}>
             <View className="ds-quick-icon tone-blue">
-              <AppIcon name="calendar" size={20} color="#3370ff" />
+              <AppIcon name="calendar" size={20} color="#1e4db7" />
             </View>
             <Text className="ds-quick-label">约带看</Text>
           </View>
@@ -933,7 +933,7 @@ export default function RealEstateWorkbenchPage() {
         {hasReAction("create") && (
           <View className="ds-quick-item" onClick={openQuickCreate}>
             <View className="ds-quick-icon tone-indigo">
-              <AppIcon name="user-plus" size={20} color="#5b5ce6" />
+              <AppIcon name="user-plus" size={20} color="#5b4b8a" />
             </View>
             <Text className="ds-quick-label">录客户</Text>
           </View>
@@ -941,7 +941,7 @@ export default function RealEstateWorkbenchPage() {
         {hasReAction("followup") && (
           <View className="ds-quick-item" onClick={() => openSheet("followup")}>
             <View className="ds-quick-icon tone-emerald">
-              <AppIcon name="edit" size={19} color="#00a85d" />
+              <AppIcon name="edit" size={19} color="#1d7a4e" />
             </View>
             <Text className="ds-quick-label">记跟进</Text>
           </View>
@@ -949,7 +949,7 @@ export default function RealEstateWorkbenchPage() {
         {hasReAction("query") && (
           <View className="ds-quick-item" onClick={openProjectsCalc}>
             <View className="ds-quick-icon tone-amber">
-              <AppIcon name="building" size={19} color="#e67700" />
+              <AppIcon name="building" size={19} color="#b86e00" />
             </View>
             <Text className="ds-quick-label">查销控</Text>
           </View>
@@ -957,7 +957,7 @@ export default function RealEstateWorkbenchPage() {
         {moreQuickItems.length > 0 && (
           <View className="ds-quick-item" onClick={() => setMoreActionsOpen(true)}>
             <View className="ds-quick-icon tone-slate">
-              <AppIcon name="more" size={20} color="#646a73" />
+              <AppIcon name="more" size={20} color="#6b675e" />
             </View>
             <Text className="ds-quick-label">更多</Text>
           </View>
