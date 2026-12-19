@@ -93,28 +93,13 @@ export default function IndexPage() {
   );
 
   const userName = userProfile?.nickname || userProfile?.username || "用户";
+  const avatarText = userName.slice(0, 1).toUpperCase();
   const currentTenantCode = userProfile?.tenantCode || getMobileTenantCode() || "";
   const currentTenantName = useMemo(() => {
     if (!currentTenantCode) return "企业空间";
     if (currentTenantCode === "platform") return "平台管理中心";
     return userProfile?.tenantName || `${currentTenantCode.toUpperCase()} 企业空间`;
   }, [currentTenantCode, userProfile?.tenantName]);
-
-  const greetingPrefix = useMemo(() => {
-    const h = new Date().getHours();
-    if (h < 6) return "夜深了";
-    if (h < 9) return "早上好";
-    if (h < 12) return "上午好";
-    if (h < 14) return "中午好";
-    if (h < 18) return "下午好";
-    return "晚上好";
-  }, []);
-
-  const currentDateStr = useMemo(() => {
-    const d = new Date();
-    const weeks = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-    return `${d.getMonth() + 1}月${d.getDate()}日 ${weeks[d.getDay()]}`;
-  }, []);
 
   const estatePaths = useMemo(
     () => groups.flatMap((g) => g.pages.map((p) => `${g.key}/${p.key}`)),
@@ -363,23 +348,26 @@ export default function IndexPage() {
 
   return (
     <View className="mobile-workbench">
-      {/* 顶部品牌与租户问候栏 */}
-      <View className="workbench-header">
-        <View className="header-left">
-          <View className="tenant-pill" onClick={() => navTo("/pages/profile/profile")}>
-            <View className="tenant-dot" />
-            <Text className="tenant-name">{currentTenantName}</Text>
+      {/* 方案 1 · 飞书原生 56px 单行白底顶栏 */}
+      <View className="ds-feishu-bar workbench-header">
+        <View className="ds-feishu-bar-left" onClick={() => navTo("/pages/profile/profile")}>
+          <View className="ds-feishu-avatar">
+            <Text>{avatarText}</Text>
+            <View className="ds-feishu-online-dot" />
           </View>
-          <Text className="greeting-text">
-            {greetingPrefix}，{userName}
-          </Text>
-          <Text className="greeting-sub">{currentDateStr}</Text>
+          <View className="ds-feishu-titles">
+            <Text className="ds-feishu-title">工作台</Text>
+            <Text className="ds-feishu-sub">{currentTenantName}</Text>
+          </View>
         </View>
-        <View className="header-right" onClick={() => navTo("/pages/notify/index")}>
-          <View className="bell-btn">
-            <AppIcon name="bell" size={19} color="#1f2329" />
+        <View className="ds-feishu-actions">
+          <View className="ds-feishu-icon-btn" onClick={() => navTo("/pages/contact/index")}>
+            <AppIcon name="search" size={16} color="#1f2329" />
+          </View>
+          <View className="ds-feishu-icon-btn" onClick={() => navTo("/pages/notify/index")}>
+            <AppIcon name="bell" size={16} color="#1f2329" />
             {unreadCount > 0 ? (
-              <Text className="bell-badge">{unreadCount > 99 ? "99+" : unreadCount}</Text>
+              <Text className="ds-feishu-badge">{unreadCount > 99 ? "99+" : unreadCount}</Text>
             ) : null}
           </View>
         </View>

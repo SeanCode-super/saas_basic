@@ -43,20 +43,23 @@ export default function ContactPage() {
   return (
     <View className="ds-tab-page">
       <View className="ds-tab-top-zone">
-        <View className="ds-tab-hero">
-          <View className="ds-tab-hero-left">
-            <Text className="ds-tab-hero-title">企业通讯录</Text>
-            <Text className="ds-tab-hero-sub">组织架构成员 · 共 {filtered.length} 人</Text>
+        <View className="ds-list-bar">
+          <View className="ds-list-title-wrap">
+            <Text className="ds-list-title">通讯录</Text>
+            <Text className="ds-list-badge is-gray">{filtered.length} 人</Text>
+          </View>
+          <View className="ds-feishu-icon-btn" onClick={() => void loadContacts()}>
+            <AppIcon name="building" size={15} color="#1f2329" />
           </View>
         </View>
         <View className="ds-tab-top-search">
-          <AppIcon name="search" size={16} color="#8f959e" />
+          <AppIcon name="search" size={15} color="#8f959e" />
           <Input
             style={{
               flex: 1,
               minWidth: 0,
-              height: "34px",
-              fontSize: "14px",
+              height: "32px",
+              fontSize: "13.5px",
               color: "#1f2329",
               backgroundColor: "transparent",
               border: "none"

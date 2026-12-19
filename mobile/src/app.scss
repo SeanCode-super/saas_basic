@@ -313,10 +313,26 @@ taro-tabbar .weui-tabbar__item {
   padding: 0 !important;
   margin: 0 2px !important;
   text-decoration: none !important;
+  outline: none !important;
+  -webkit-tap-highlight-color: transparent !important;
+}
+
+taro-tabbar .weui-tabbar__item:focus,
+taro-tabbar .weui-tabbar__item:focus-visible,
+taro-tabbar a:focus,
+taro-tabbar a:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 taro-tabbar .weui-tabbar__item.weui-bar__item_on {
   background: rgba(51, 112, 255, 0.09) !important;
+  box-shadow: inset 0 1px 1.5px rgba(51, 112, 255, 0.14) !important;
+}
+
+taro-tabbar .weui-tabbar__item.weui-bar__item_on:focus,
+taro-tabbar .weui-tabbar__item.weui-bar__item_on:focus-visible {
+  outline: none !important;
   box-shadow: inset 0 1px 1.5px rgba(51, 112, 255, 0.14) !important;
 }
 
