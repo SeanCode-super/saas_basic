@@ -23,9 +23,12 @@ import com.saasbasics.platform.modules.ai.infrastructure.persistence.mapper.AiMc
 import com.saasbasics.platform.modules.ai.infrastructure.persistence.mapper.AiToolMapper;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,7 +44,26 @@ public class AiMcpGovernanceService {
     private final McpClientAdapter mcpClientAdapter;
     private final CredentialResolver credentialResolver;
     private final ObjectMapper objectMapper;
-    private final Map<String, AiToolHandler> internalHandlerMap;
+    private final ObjectProvider<AiToolHandler> internalHandlersProvider;
+    private final List<AiToolHandler> staticInternalHandlers;
+
+    @Autowired
+    public AiMcpGovernanceService(
+            AiMcpServerMapper mcpServerMapper,
+            AiToolMapper toolMapper,
+            McpClientAdapter mcpClientAdapter,
+            CredentialResolver credentialResolver,
+            ObjectMapper objectMapper,
+            ObjectProvider<AiToolHandler> internalHandlersProvider
+    ) {
+        this.mcpServerMapper = mcpServerMapper;
+        this.toolMapper = toolMapper;
+        this.mcpClientAdapter = mcpClientAdapter;
+        this.credentialResolver = credentialResolver;
+        this.objectMapper = objectMapper;
+        this.internalHandlersProvider = internalHandlersProvider;
+        this.staticInternalHandlers = List.of();
+    }
 
     public AiMcpGovernanceService(
             AiMcpServerMapper mcpServerMapper,
@@ -56,10 +78,18 @@ public class AiMcpGovernanceService {
         this.mcpClientAdapter = mcpClientAdapter;
         this.credentialResolver = credentialResolver;
         this.objectMapper = objectMapper;
-        this.internalHandlerMap = internalHandlers == null
-                ? Map.of()
-                : internalHandlers.stream().collect(java.util.stream.Collectors.toMap(
-                AiToolHandler::toolCode, h -> h, (a, b) -> a));
+        this.internalHandlersProvider = null;
+        this.staticInternalHandlers = internalHandlers != null ? List.copyOf(internalHandlers) : List.of();
+    }
+
+    private Map<String, AiToolHandler> resolveInternalHandlerMap() {
+        Map<String, AiToolHandler> map = new LinkedHashMap<>();
+        if (internalHandlersProvider != null) {
+            internalHandlersProvider.orderedStream().forEach(h -> map.putIfAbsent(h.toolCode(), h));
+        } else {
+            staticInternalHandlers.forEach(h -> map.putIfAbsent(h.toolCode(), h));
+        }
+        return map;
     }
 
     public List<AiMcpServerDTO> listMcpServers() {
@@ -169,19 +199,20 @@ public class AiMcpGovernanceService {
     }
 
     public List<AiToolHandler> listInternalHandlers() {
-        return List.copyOf(internalHandlerMap.values());
+        return List.copyOf(resolveInternalHandlerMap().values());
     }
 
     public AiToolHandler findInternalHandler(String toolCode) {
-        return internalHandlerMap.get(toolCode);
+        return resolveInternalHandlerMap().get(toolCode);
     }
 
     private void ensureInternalToolsSynced() {
-        if (internalHandlerMap.isEmpty()) {
+        Map<String, AiToolHandler> handlers = resolveInternalHandlerMap();
+        if (handlers.isEmpty()) {
             return;
         }
         Long tenantId = currentTenantId();
-        for (AiToolHandler handler : internalHandlerMap.values()) {
+        for (AiToolHandler handler : handlers.values()) {
             try {
                 AiToolEntity existing = toolMapper.selectOne(
                         new LambdaQueryWrapper<AiToolEntity>()
@@ -267,7 +298,7 @@ public class AiMcpGovernanceService {
             );
         }
 
-        AiToolHandler handler = internalHandlerMap.get(tool.getToolCode());
+        AiToolHandler handler = resolveInternalHandlerMap().get(tool.getToolCode());
         if (handler == null) {
             return AiToolExecutionResult.error("未找到对应的平台内部 Facade 工具实现: " + tool.getToolCode());
         }
