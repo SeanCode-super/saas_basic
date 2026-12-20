@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { EChartsOption } from "echarts";
@@ -57,12 +58,14 @@ const CHART_MODES: Array<{ value: ChartMode; label: string }> = [
 
 export default function AiDataCopilotView() {
   const qc = useQueryClient();
-  const [question, setQuestion] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [question, setQuestion] = useState(() => searchParams.get("q") || "");
   const [result, setResult] = useState<Nl2SqlQueryResponse | null>(null);
   const [chartMode, setChartMode] = useState<ChartMode>("AUTO");
   const [drillFilterValue, setDrillFilterValue] = useState<string | null>(null);
   const [showSql, setShowSql] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const autoRanQueryRef = useRef<string>("");
 
   const schemasQuery = useQuery({
     queryKey: ["ai", "nl2sql", "schemas"],
@@ -105,6 +108,18 @@ export default function AiDataCopilotView() {
     setQuestion(q);
     queryMut.mutate(q);
   };
+
+  useEffect(() => {
+    const qParam = (searchParams.get("q") || "").trim();
+    if (qParam && autoRanQueryRef.current !== qParam) {
+      autoRanQueryRef.current = qParam;
+      setQuestion(qParam);
+      queryMut.mutate(qParam);
+      const next = new URLSearchParams(searchParams);
+      next.delete("q");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, queryMut]);
 
   const effectiveChartType = useMemo(() => {
     if (chartMode !== "AUTO") return chartMode;
