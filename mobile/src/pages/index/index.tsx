@@ -10,6 +10,12 @@ import { useAuthStore } from "@/stores/auth";
 import { formatUserDisplayName } from "@/utils/dict";
 import { hasMobileAnyPermission, hasMobilePermission, useMobileUser } from "@/utils/permissions";
 import { getCachedData, sessionGeneration, setCachedData } from "@/utils/warm-cache";
+import {
+  buildMobileHubApps,
+  fetchCurrentMobileMenus,
+  openMobileMenuRoute,
+  type MobileMenuRow
+} from "@/utils/mobile-menus";
 import "./index.scss";
 
 interface AppMenu {
@@ -84,6 +90,7 @@ export default function WorkbenchPage() {
   const [activeAppCategory, setActiveAppCategory] = useState("all");
   const [installed, setInstalled] = useState<MobileIndustryEntry[]>([]);
   const [modelMenus, setModelMenus] = useState<AppMenu[]>([]);
+  const [mobileMenus, setMobileMenus] = useState<MobileMenuRow[]>([]);
   const [directoryError, setDirectoryError] = useState("");
 
   const [quickModalVisible, setQuickModalVisible] = useState(false);
@@ -205,6 +212,7 @@ export default function WorkbenchPage() {
     if (directorySessionRef.current !== session || !getMobileToken()) {
       setInstalled([]);
       setModelMenus([]);
+      setMobileMenus([]);
       setDirectoryError("");
       directorySessionRef.current = session;
     }
@@ -213,6 +221,9 @@ export default function WorkbenchPage() {
     const changes = await Promise.allSettled([
       mobileApi.industryEntries().then((entries) => {
         if (isCurrent()) setInstalled(entries || []);
+      }),
+      fetchCurrentMobileMenus().then((menus) => {
+        if (isCurrent()) setMobileMenus(menus || []);
       }),
       request<AppMenu[]>({ url: "/api/iam/menus/current", silent: true }).then((menus) => {
         if (isCurrent()) {
@@ -257,6 +268,8 @@ export default function WorkbenchPage() {
     void loadData(true);
   });
 
+  const dynamicHubApps = useMemo(() => buildMobileHubApps(mobileMenus), [mobileMenus]);
+
   const filteredHubApps = useMemo(() => {
     const moduleFor: Record<string, string> = {
       "ai-copilot": "integration",
@@ -278,12 +291,25 @@ export default function WorkbenchPage() {
       "erp-scan": ["erp:inventory:query"],
       "team-users": ["iam:user:query"]
     };
+    const coreApps: Array<Record<string, any>> =
+      dynamicHubApps.length > 0
+        ? dynamicHubApps.map((app) => ({
+            id: app.id,
+            category: app.category,
+            label: app.label,
+            icon: app.icon,
+            iconColor: app.iconColor,
+            iconClass: app.tone,
+            url: app.url,
+            isLink: app.isLink
+          }))
+        : ALL_HUB_APPS.filter(
+            (app) =>
+              (!moduleFor[app.id] || hasFeature(moduleFor[app.id])) &&
+              (!permFor[app.id] || hasMobileAnyPermission(mobileUser, permFor[app.id]))
+          );
     const apps: Array<Record<string, any>> = [
-      ...ALL_HUB_APPS.filter(
-        (app) =>
-          (!moduleFor[app.id] || hasFeature(moduleFor[app.id])) &&
-          (!permFor[app.id] || hasMobileAnyPermission(mobileUser, permFor[app.id]))
-      ),
+      ...coreApps,
       ...installed.map((app) => ({
         id: "industry-" + app.code,
         category: "industry",
@@ -305,7 +331,7 @@ export default function WorkbenchPage() {
     ];
     if (activeAppCategory === "all") return apps;
     return apps.filter((app) => app.category === activeAppCategory);
-  }, [activeAppCategory, hasFeature, installed, mobileUser, modelMenus]);
+  }, [activeAppCategory, dynamicHubApps, hasFeature, installed, mobileUser, modelMenus]);
 
   const categories = useMemo(
     () =>
@@ -338,7 +364,7 @@ export default function WorkbenchPage() {
 
   const handleAppItemClick = (app: Record<string, any>) => {
     if (app.isScan) handleScanCode();
-    else if (app.url) navTo(app.url);
+    else if (app.url) openMobileMenuRoute(app.url, Boolean(app.isLink));
   };
 
   const openWorkbenchAgreeModal = (t: MobileWorkflowTask) => {

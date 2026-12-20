@@ -5,14 +5,18 @@
         INSERT INTO plat_tenant_app (tenant_id, app_code, app_name, status, remark, created_by, updated_by)
         SELECT #{tenantId}, app_code, app_name, 'ENABLED', 'tenant bootstrap (all)', 1, 1
         FROM plat_tenant_app
-        WHERE tenant_id = 1 AND deleted = 0 AND app_code != 'tenant'
+        WHERE tenant_id = 1 AND deleted = 0 AND app_code != 'tenant' AND installed_revision IS NULL
+          AND NOT EXISTS (SELECT 1 FROM iam_menu e WHERE e.tenant_id=1 AND e.deleted=0
+                          AND e.menu_code=CONCAT('ext_',plat_tenant_app.app_code))
         ON DUPLICATE KEY UPDATE status = 'ENABLED'
     </insert>
 
     <select id="selectTemplateApps" resultType="map">
         SELECT app_code, app_name
         FROM plat_tenant_app
-        WHERE tenant_id = 1 AND deleted = 0 AND app_code != 'tenant'
+        WHERE tenant_id = 1 AND deleted = 0 AND app_code != 'tenant' AND installed_revision IS NULL
+          AND NOT EXISTS (SELECT 1 FROM iam_menu e WHERE e.tenant_id=1 AND e.deleted=0
+                          AND e.menu_code=CONCAT('ext_',plat_tenant_app.app_code))
     </select>
 
     <insert id="upsertPackageApp">
@@ -110,9 +114,12 @@
         )
         SELECT #{tenantId}, resource_code, resource_name, http_method, url_pattern, auth_required, status,
                1, NOW(3), 1, NOW(3), 0, 0, 'tenant bootstrap'
-        FROM iam_api_resource
-        WHERE tenant_id = 1
-          AND deleted = 0
+        FROM iam_api_resource a
+        WHERE a.tenant_id = 1
+          AND a.deleted = 0
+          AND NOT EXISTS (SELECT 1 FROM iam_menu e WHERE e.tenant_id=1 AND e.deleted=0
+                AND e.menu_code=CONCAT('ext_',e.app_code)
+                AND SUBSTRING_INDEX(a.resource_code,':',1)=CONCAT('biz_',e.app_code))
     </insert>
 
     <insert id="assignRoleApis">
@@ -127,10 +134,10 @@
 
     <insert id="cloneMenus">
         INSERT INTO iam_menu (
-          tenant_id, parent_id, menu_type, menu_code, app_code, menu_name, route_path, component_path, permission_code, icon,
+          tenant_id, parent_id, menu_type, client_type, menu_code, app_code, menu_name, route_path, component_path, permission_code, icon,
           visible, keep_alive, sort_no, status, meta_json, created_by, created_at, updated_by, updated_at, deleted, version, remark
         )
-        SELECT #{tenantId}, 0, menu_type, menu_code, app_code,
+        SELECT #{tenantId}, 0, menu_type, COALESCE(client_type, 'PC'), menu_code, app_code,
                CASE WHEN menu_code = 'dashboard' AND menu_name = '平台总览' THEN '工作台' ELSE menu_name END,
                route_path, component_path, permission_code, icon,
                visible, keep_alive, sort_no, status, meta_json, 1, NOW(3), 1, NOW(3), 0, 0, 'tenant bootstrap'
@@ -139,6 +146,8 @@
           AND deleted = 0
           AND menu_code NOT LIKE 'dyn\_%'
           AND app_code != 'tenant'
+          AND NOT EXISTS (SELECT 1 FROM iam_menu e WHERE e.tenant_id=1 AND e.deleted=0
+                          AND e.menu_code=CONCAT('ext_',iam_menu.app_code))
     </insert>
 
     <update id="restoreMenuParents">

@@ -4,12 +4,15 @@ export interface IamOverview {
   counters: Record<string, number>;
 }
 
+export type MenuClientType = "PC" | "MOBILE";
+
 export interface IamMenuRow {
   id: number;
   tenantId: number;
   parentId: number;
   appCode?: string;
   menuType: string;
+  clientType?: MenuClientType;
   menuCode: string;
   menuName: string;
   routePath?: string;
@@ -35,6 +38,7 @@ export interface IamMenuSavePayload {
   parentId?: number;
   appCode?: string;
   menuType: string;
+  clientType?: MenuClientType;
   menuCode: string;
   menuName: string;
   routePath?: string;

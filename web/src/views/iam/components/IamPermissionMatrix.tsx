@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { Check, Grid3x3, Minus, Search } from "lucide-react";
+import { Check, Grid3x3, Minus, Monitor, Search, Smartphone } from "lucide-react";
 import {
   fetchIamDataPermissionRules,
   fetchIamMenus,
@@ -9,7 +9,8 @@ import {
   type IamMenuRow,
   type IamRoleRow
 } from "@saas-basics/core-sdk/api/iam";
-import { Input, StatusBadge, SurfaceCard, cn } from "@saas-basics/ui";
+import { Input, SegmentedTabs, StatusBadge, SurfaceCard, cn } from "@saas-basics/ui";
+import { resolveClientType } from "./mobileMenuMeta";
 
 export interface IamPermissionMatrixProps {
   onSelectRole?: (role: IamRoleRow) => void;
@@ -27,6 +28,7 @@ const SCOPE_LABELS: Record<string, string> = {
 export function IamPermissionMatrix({ onSelectRole }: IamPermissionMatrixProps) {
   const [keyword, setKeyword] = useState("");
   const [onlyActiveRoles, setOnlyActiveRoles] = useState(true);
+  const [clientFilter, setClientFilter] = useState<"ALL" | "PC" | "MOBILE">("ALL");
 
   const rolesQ = useQuery({ queryKey: ["iam", "roles"], queryFn: fetchIamRoles });
   const menusQ = useQuery({ queryKey: ["iam", "menus"], queryFn: () => fetchIamMenus() });
@@ -66,7 +68,9 @@ export function IamPermissionMatrix({ onSelectRole }: IamPermissionMatrixProps) 
 
   // Group leaf menus by top-level directory/root module
   const moduleGroups = useMemo(() => {
-    const menus = menusQ.data ?? [];
+    const menus = (menusQ.data ?? []).filter(
+      (m) => clientFilter === "ALL" || resolveClientType(m) === clientFilter
+    );
     const byId = new Map<number, IamMenuRow>();
     menus.forEach((m) => byId.set(m.id, m));
 
@@ -104,7 +108,7 @@ export function IamPermissionMatrix({ onSelectRole }: IamPermissionMatrixProps) 
         );
       })
       .sort((a, b) => (a.root.sortNo ?? 0) - (b.root.sortNo ?? 0));
-  }, [keyword, menusQ.data]);
+  }, [clientFilter, keyword, menusQ.data]);
 
   return (
     <SurfaceCard className="space-y-3.5">
@@ -117,6 +121,32 @@ export function IamPermissionMatrix({ onSelectRole }: IamPermissionMatrixProps) 
           </StatusBadge>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          <SegmentedTabs
+            size="sm"
+            value={clientFilter}
+            onChange={(val) => setClientFilter(val as "ALL" | "PC" | "MOBILE")}
+            options={[
+              { value: "ALL", label: "全部终端" },
+              {
+                value: "PC",
+                label: (
+                  <span className="inline-flex items-center gap-1">
+                    <Monitor className="h-3 w-3" />
+                    PC 端
+                  </span>
+                )
+              },
+              {
+                value: "MOBILE",
+                label: (
+                  <span className="inline-flex items-center gap-1">
+                    <Smartphone className="h-3 w-3" />
+                    移动端 App
+                  </span>
+                )
+              }
+            ]}
+          />
           <label className="inline-flex items-center gap-1.5 text-xs text-fg-secondary cursor-pointer">
             <input
               type="checkbox"

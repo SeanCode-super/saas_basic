@@ -16,6 +16,7 @@ import type {
   IamLoginPolicySavePayload,
   IamMenuRow,
   IamMenuSavePayload,
+  MenuClientType,
   IamMenuPermissionRow,
   IamMenuPermissionSavePayload,
   IamMenuSubjectGrantSavePayload,
@@ -51,18 +52,30 @@ export async function fetchIamUsers(): Promise<IamUserRow[]> {
   return response.data.data;
 }
 
-export async function fetchIamMenus(options?: { timeout?: number }): Promise<IamMenuRow[]> {
+export async function fetchIamMenus(options?: {
+  timeout?: number;
+  clientType?: MenuClientType | "ALL";
+}): Promise<IamMenuRow[]> {
   const response = await http.get<ApiResponse<IamMenuRow[]>>("/iam/menus", {
-    timeout: options?.timeout
+    timeout: options?.timeout,
+    params: options?.clientType ? { clientType: options.clientType } : undefined
   });
   return response.data.data;
 }
 
-export async function fetchCurrentIamMenus(options?: { timeout?: number }): Promise<IamMenuRow[]> {
+export async function fetchCurrentIamMenus(options?: {
+  timeout?: number;
+  clientType?: MenuClientType | "ALL";
+}): Promise<IamMenuRow[]> {
   const response = await http.get<ApiResponse<IamMenuRow[]>>("/iam/menus/current", {
-    timeout: options?.timeout
+    timeout: options?.timeout,
+    params: options?.clientType ? { clientType: options.clientType } : undefined
   });
   return response.data.data;
+}
+
+export async function deleteIamMenu(id: number): Promise<void> {
+  await http.delete<ApiResponse<void>>(`/iam/menus/${id}`);
 }
 
 export async function createIamMenu(payload: IamMenuSavePayload): Promise<IamMenuRow> {

@@ -62,6 +62,7 @@ import { useAuthStore } from "@/stores/auth";
 import { useMenuStore } from "@/stores/menu";
 import { useTenantStore } from "@/stores/tenant";
 import { RoleMobileAppAuthPanel } from "../components/RoleMobileAppAuthPanel";
+import { resolveClientType } from "../components/mobileMenuMeta";
 import {
   CANONICAL_DATA_RESOURCES,
   MENU_TYPE_LABELS,
@@ -241,6 +242,8 @@ export function IamRolesSection() {
 
   const roles = useMemo(() => rolesQuery.data ?? [], [rolesQuery.data]);
   const menus = useMemo(() => menusQuery.data ?? [], [menusQuery.data]);
+  const pcMenus = useMemo(() => menus.filter((m) => resolveClientType(m) === "PC"), [menus]);
+  const mobileMenus = useMemo(() => menus.filter((m) => resolveClientType(m) === "MOBILE"), [menus]);
   const apiResources = useMemo(() => apiResourcesQuery.data ?? [], [apiResourcesQuery.data]);
   const rules = useMemo(() => rulesQuery.data ?? [], [rulesQuery.data]);
   const departments = useMemo(() => departmentsQuery.data ?? [], [departmentsQuery.data]);
@@ -260,13 +263,13 @@ export function IamRolesSection() {
     });
   }, [roles, search, roleTypeFilter, statusFilter]);
 
-  // Menu Tree for Drawer
+  // Menu Tree for Drawer (PC menus)
   const menuById = useMemo(() => new Map(menus.map((m) => [m.id, m])), [menus]);
 
   const menuTree = useMemo<MenuTreeNode[]>(() => {
     const kw = menuSearch.trim().toLowerCase();
     const map = new Map<number, MenuTreeNode>();
-    for (const m of menus) {
+    for (const m of pcMenus) {
       map.set(m.id, { ...m, children: [] });
     }
     const roots: MenuTreeNode[] = [];
@@ -295,13 +298,21 @@ export function IamRolesSection() {
         });
     };
     return sortAndFilter(roots);
-  }, [menus, menuSearch]);
+  }, [pcMenus, menuSearch]);
 
   const effectiveMenuIds = useMemo(
     () => menuDraftIds ?? roleMenuIdsQuery.data ?? [],
     [menuDraftIds, roleMenuIdsQuery.data]
   );
   const effectiveMenuIdSet = useMemo(() => new Set(effectiveMenuIds), [effectiveMenuIds]);
+  const selectedPcCount = useMemo(
+    () => pcMenus.filter((m) => effectiveMenuIdSet.has(m.id)).length,
+    [pcMenus, effectiveMenuIdSet]
+  );
+  const selectedMobileCount = useMemo(
+    () => mobileMenus.filter((m) => effectiveMenuIdSet.has(m.id)).length,
+    [mobileMenus, effectiveMenuIdSet]
+  );
 
   const effectiveApiIds = useMemo(
     () => apiDraftIds ?? roleApisQuery.data?.apiResourceIds ?? [],
@@ -806,7 +817,7 @@ export function IamRolesSection() {
       return (
         <>
           <span className="mr-auto text-xs text-fg-muted tabular-nums">
-            已勾选 {effectiveMenuIds.length} 项菜单与 App 权限节点
+            已勾选 PC {selectedPcCount} 项 · 移动端 App {selectedMobileCount} 项
           </span>
           <Button variant="outline" onClick={() => setAuthRole(null)}>
             关闭
@@ -1035,10 +1046,10 @@ export function IamRolesSection() {
                 label: (
                   <span className="inline-flex items-center gap-1.5">
                     <Lock className="h-3.5 w-3.5" />
-                    菜单与操作权限
+                    PC 菜单权限
                   </span>
                 ),
-                badge: effectiveMenuIds.length
+                badge: selectedPcCount
               },
               {
                 value: "mobileApp",
@@ -1047,7 +1058,8 @@ export function IamRolesSection() {
                     <Smartphone className="h-3.5 w-3.5" />
                     移动端 App 权限
                   </span>
-                )
+                ),
+                badge: selectedMobileCount
               },
               {
                 value: "apis",
@@ -1087,7 +1099,7 @@ export function IamRolesSection() {
                   <Button
                     variant="outline"
                     size="xs"
-                    onClick={() => setExpandedMenuIds(new Set(menus.map((m) => m.id)))}
+                    onClick={() => setExpandedMenuIds(new Set(pcMenus.map((m) => m.id)))}
                   >
                     全部展开
                   </Button>
@@ -1103,12 +1115,16 @@ export function IamRolesSection() {
                       <Button
                         variant="soft"
                         size="xs"
-                        onClick={() => setMenuDraftIds(menus.map((m) => m.id))}
+                        onClick={() => toggleMenuBatchIds(pcMenus.map((m) => m.id), true)}
                       >
-                        全选
+                        全选 PC
                       </Button>
-                      <Button variant="ghost" size="xs" onClick={() => setMenuDraftIds([])}>
-                        清空
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => toggleMenuBatchIds(pcMenus.map((m) => m.id), false)}
+                      >
+                        清空 PC
                       </Button>
                     </>
                   )}
@@ -1134,10 +1150,14 @@ export function IamRolesSection() {
           {/* Drawer Tab 2: Mobile App Permissions */}
           {drawerTab === "mobileApp" && (
             <RoleMobileAppAuthPanel
-              menus={menus}
+              menus={mobileMenus}
               effectiveMenuIdSet={effectiveMenuIdSet}
               canWrite={canWriteMenu}
               onToggleIds={toggleMenuBatchIds}
+              onOpenMobileMenuCenter={() => {
+                setAuthRole(null);
+                navigate("/iam/menu?clientType=MOBILE");
+              }}
               onOpenTenantApps={() => {
                 setAuthRole(null);
                 navigate("/tenant/apps");

@@ -209,6 +209,75 @@ class MenuResourcePolicyTest {
                 .containsExactly("crm_customers");
     }
 
+    @Test
+    void separatesCurrentMenusByClientType() {
+        MenuMapper menuMapper = mock(MenuMapper.class);
+        MenuPermissionMapper permissionMapper = mock(MenuPermissionMapper.class);
+        MenuResponse pcMenu = new MenuResponse(
+                301L, 1L, 0L, "MENU", "PC", "dashboard", "dashboard", "平台总览", "/dashboard",
+                null, null, null, null, null, null, true, true, false, null, false, 1, "ENABLED", null, null
+        );
+        MenuResponse mobileMenu = new MenuResponse(
+                302L, 1L, 0L, "MENU", "MOBILE", "mob_app_workflow", "workflow", "待办审批", "/pages/workflow/list",
+                null, null, null, null, null, "Stamp", true, false, false, null, false, 10, "ENABLED", null, null
+        );
+        when(menuMapper.selectMenuList()).thenReturn(List.of(pcMenu, mobileMenu));
+
+        MenuPermissionService service = permissionService(menuMapper, permissionMapper);
+        AuthPrincipal superAdmin = new AuthPrincipal(
+                1L, 1L, "platform", 1L, "admin", "Platform Admin", "PLATFORM",
+                "ACTIVE", LocalDateTime.now().plusHours(1), List.of("*:*:*"), List.of(), List.of(1L), List.of()
+        );
+
+        assertThat(service.listCurrentMenus(superAdmin))
+                .extracting(MenuResponse::menuCode)
+                .containsExactly("dashboard");
+        assertThat(service.listCurrentMenus(superAdmin, "MOBILE"))
+                .extracting(MenuResponse::menuCode)
+                .containsExactly("mob_app_workflow");
+        assertThat(service.listCurrentMenus(superAdmin, "ALL"))
+                .extracting(MenuResponse::menuCode)
+                .containsExactly("dashboard", "mob_app_workflow");
+    }
+
+    @Test
+    void rejectsCrossTerminalHierarchy() {
+        MenuMapper mapper = mock(MenuMapper.class);
+        MenuEntity pcDirectory = menuEntity(70L, 1L, "DIRECTORY");
+        pcDirectory.setClientType("PC");
+        when(mapper.selectById(70L)).thenReturn(pcDirectory);
+        MenuService service = new MenuService(provider(mapper));
+        setPrincipal();
+
+        MenuSaveRequest mobileChild = new MenuSaveRequest(
+                1L, 70L, "MENU", "MOBILE", "platform", "mob_child", "移动端页", "/pages/workflow/list",
+                null, null, null, null, null, "Stamp", true, false, false, null, false, 10, "ENABLED", null, null
+        );
+
+        assertThatThrownBy(() -> service.createMenu(mobileChild))
+                .isInstanceOf(BizException.class)
+                .extracting(exception -> ((BizException) exception).getCode())
+                .isEqualTo("IAM_MENU_CLIENT_TYPE_MISMATCH");
+        verify(mapper, never()).insert(any(MenuEntity.class));
+    }
+
+    @Test
+    void rejectsDeletingMenuWithActiveChildren() {
+        MenuMapper mapper = mock(MenuMapper.class);
+        MenuEntity directory = menuEntity(80L, 1L, "DIRECTORY");
+        MenuEntity child = menuEntity(81L, 1L, "MENU");
+        when(mapper.selectById(80L)).thenReturn(directory);
+        when(mapper.selectList(any())).thenReturn(List.of(child));
+        MenuService service = new MenuService(provider(mapper));
+        setPrincipal();
+
+        assertThatThrownBy(() -> service.deleteMenu(80L))
+                .isInstanceOf(BizException.class)
+                .extracting(exception -> ((BizException) exception).getCode())
+                .isEqualTo("IAM_MENU_HAS_CHILDREN");
+        verify(mapper, never()).updateById(any(MenuEntity.class));
+    }
+
     private MenuPermissionService permissionService(MenuMapper menuMapper, MenuPermissionMapper permissionMapper) {
         return new MenuPermissionService(
                 provider(permissionMapper),

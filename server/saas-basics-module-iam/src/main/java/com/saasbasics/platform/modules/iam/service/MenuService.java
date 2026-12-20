@@ -1,23 +1,30 @@
 package com.saasbasics.platform.modules.iam.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.saasbasics.platform.common.auth.AuthContext;
 import com.saasbasics.platform.common.auth.AuthPrincipal;
 import com.saasbasics.platform.common.exception.BizException;
+import com.saasbasics.platform.common.tenant.TenantFeatureProvider;
 import com.saasbasics.platform.modules.iam.dto.MenuResponse;
 import com.saasbasics.platform.modules.iam.dto.MenuSaveRequest;
 import com.saasbasics.platform.modules.iam.dto.StatusUpdateRequest;
 import com.saasbasics.platform.modules.iam.entity.MenuEntity;
 import com.saasbasics.platform.modules.iam.mapper.MenuMapper;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
-import com.saasbasics.platform.common.tenant.TenantFeatureProvider;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
 public class MenuService {
+
+    public static final String CLIENT_TYPE_PC = "PC";
+    public static final String CLIENT_TYPE_MOBILE = "MOBILE";
+    public static final String CLIENT_TYPE_ALL = "ALL";
 
     private final ObjectProvider<MenuMapper> menuMapperProvider;
     private final ObjectProvider<TenantFeatureProvider> tenantFeatureProvider;
@@ -34,10 +41,15 @@ public class MenuService {
     }
 
     public List<MenuResponse> listMenus() {
+        return listMenus(null);
+    }
+
+    public List<MenuResponse> listMenus(String clientType) {
         MenuMapper mapper = menuMapperProvider.getIfAvailable();
         if (mapper == null) {
             return List.of();
         }
+        String normalizedFilter = normalizeFilterClientType(clientType);
         Long tenantId = requiredTenantId();
         TenantFeatureProvider featureProvider = tenantFeatureProvider != null ? tenantFeatureProvider.getIfAvailable() : null;
         Set<String> effectiveFeatures = (featureProvider != null && tenantId != null)
@@ -47,7 +59,37 @@ public class MenuService {
         return mapper.selectMenuList().stream()
                 .filter(menu -> menu.tenantId() == null || Long.valueOf(0L).equals(menu.tenantId()) || tenantId.equals(menu.tenantId()))
                 .filter(menu -> isMenuAllowedForTenant(menu, effectiveFeatures, tenantId))
+                .filter(menu -> normalizedFilter == null || normalizedFilter.equalsIgnoreCase(resolveClientType(menu.clientType())))
                 .toList();
+    }
+
+    public static String normalizeClientType(String value) {
+        if (value == null || value.isBlank()) {
+            return CLIENT_TYPE_PC;
+        }
+        String upper = value.trim().toUpperCase(Locale.ROOT);
+        if (!CLIENT_TYPE_PC.equals(upper) && !CLIENT_TYPE_MOBILE.equals(upper)) {
+            throw new BizException("IAM_MENU_CLIENT_TYPE_INVALID", "不支持的菜单终端类型，仅支持 PC 或 MOBILE");
+        }
+        return upper;
+    }
+
+    public static String normalizeFilterClientType(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String upper = value.trim().toUpperCase(Locale.ROOT);
+        if (CLIENT_TYPE_ALL.equals(upper)) {
+            return null;
+        }
+        return normalizeClientType(upper);
+    }
+
+    public static String resolveClientType(String value) {
+        if (value == null || value.isBlank()) {
+            return CLIENT_TYPE_PC;
+        }
+        return value.trim().toUpperCase(Locale.ROOT);
     }
 
     private boolean isMenuAllowedForTenant(MenuResponse menu, Set<String> effectiveFeatures, Long tenantId) {
@@ -58,12 +100,14 @@ public class MenuService {
         if (effectiveFeatures.contains("*")) {
             return true;
         }
-        if (appCode == null || appCode.isBlank() || "dashboard".equalsIgnoreCase(appCode.trim())) {
+        if (appCode == null || appCode.isBlank()
+                || "dashboard".equalsIgnoreCase(appCode.trim())
+                || "platform".equalsIgnoreCase(appCode.trim())) {
             return true;
         }
-        String target = appCode.trim().toLowerCase(java.util.Locale.ROOT);
+        String target = appCode.trim().toLowerCase(Locale.ROOT);
         for (String eff : effectiveFeatures) {
-            String low = eff.toLowerCase(java.util.Locale.ROOT);
+            String low = eff.toLowerCase(Locale.ROOT);
             if ("*".equals(low)) {
                 return true;
             }
@@ -123,17 +167,52 @@ public class MenuService {
         return getMenu(id);
     }
 
+    public void deleteMenu(Long id) {
+        MenuMapper mapper = requiredMapper();
+        MenuEntity entity = mapper.selectById(id);
+        Long tenantId = requiredTenantId();
+        if (entity == null
+                || (entity.getDeleted() != null && entity.getDeleted() == 1)
+                || !tenantId.equals(entity.getTenantId())) {
+            throw new BizException("IAM_MENU_NOT_FOUND", "IAM menu not found");
+        }
+        List<MenuEntity> children = mapper.selectList(new LambdaQueryWrapper<MenuEntity>()
+                .eq(MenuEntity::getTenantId, tenantId)
+                .eq(MenuEntity::getParentId, id)
+                .eq(MenuEntity::getDeleted, 0));
+        if (children != null && !children.isEmpty()) {
+            throw new BizException("IAM_MENU_HAS_CHILDREN", "该菜单下仍存在子节点，请先删除或移动子菜单后再删除");
+        }
+        mapper.update(null, new LambdaUpdateWrapper<MenuEntity>()
+                .eq(MenuEntity::getTenantId, tenantId)
+                .eq(MenuEntity::getId, id)
+                .eq(MenuEntity::getDeleted, 0)
+                .set(MenuEntity::getDeleted, 1)
+                .set(MenuEntity::getDeletedAt, LocalDateTime.now())
+                .set(MenuEntity::getUpdatedBy, AuthContext.getUserId() == null ? 0L : AuthContext.getUserId()));
+    }
+
     private void apply(MenuEntity entity, MenuSaveRequest request) {
         Long tenantId = requiredTenantId();
-        String menuType = request.menuType().trim().toUpperCase();
+        String menuType = request.menuType().trim().toUpperCase(Locale.ROOT);
         if (!List.of("DIRECTORY", "MENU", "BUTTON", "LINK").contains(menuType)) {
             throw new BizException("IAM_MENU_TYPE_INVALID", "Unsupported menu resource type");
         }
+        String clientType = normalizeClientType(
+                request.clientType() != null && !request.clientType().isBlank()
+                        ? request.clientType()
+                        : entity.getClientType()
+        );
         Long parentId = request.parentId() == null ? 0L : request.parentId();
-        validateHierarchy(entity, tenantId, parentId, menuType);
+        validateHierarchy(entity, tenantId, parentId, menuType, clientType);
         entity.setTenantId(tenantId);
         entity.setParentId(parentId);
         entity.setMenuType(menuType);
+        entity.setClientType(clientType);
+        if (request.appCode() != null) {
+            String trimmedAppCode = request.appCode().trim();
+            entity.setAppCode(trimmedAppCode.isEmpty() ? null : trimmedAppCode);
+        }
         entity.setMenuCode(request.menuCode());
         entity.setMenuName(request.menuName());
         entity.setRoutePath(Set.of("MENU", "LINK").contains(menuType) ? request.routePath() : null);
@@ -154,7 +233,7 @@ public class MenuService {
         entity.setRemark(request.remark());
     }
 
-    private void validateHierarchy(MenuEntity entity, Long tenantId, Long parentId, String menuType) {
+    private void validateHierarchy(MenuEntity entity, Long tenantId, Long parentId, String menuType, String clientType) {
         MenuMapper mapper = requiredMapper();
         if (entity.getId() != null && entity.getId().equals(parentId)) {
             throw new BizException("IAM_MENU_PARENT_INVALID", "资源不能选择自身作为上级");
@@ -170,6 +249,10 @@ public class MenuService {
                     || (parent.getDeleted() != null && parent.getDeleted() == 1)
                     || !tenantId.equals(parent.getTenantId())) {
                 throw new BizException("IAM_MENU_PARENT_NOT_FOUND", "上级资源不存在");
+            }
+            String parentClientType = resolveClientType(parent.getClientType());
+            if (!clientType.equalsIgnoreCase(parentClientType)) {
+                throw new BizException("IAM_MENU_CLIENT_TYPE_MISMATCH", "上下级菜单必须属于同一终端类型（PC 或移动端）");
             }
             String requiredParentType = "BUTTON".equals(menuType) ? "MENU" : "DIRECTORY";
             if (!requiredParentType.equalsIgnoreCase(parent.getMenuType())) {
@@ -187,6 +270,11 @@ public class MenuService {
         List<MenuEntity> children = mapper.selectList(new LambdaQueryWrapper<MenuEntity>()
                 .eq(MenuEntity::getParentId, entity.getId())
                 .eq(MenuEntity::getDeleted, 0));
+        boolean hasCrossClientChildren = children.stream()
+                .anyMatch(child -> !clientType.equalsIgnoreCase(resolveClientType(child.getClientType())));
+        if (hasCrossClientChildren) {
+            throw new BizException("IAM_MENU_CLIENT_TYPE_MISMATCH", "当前节点存在其他终端类型的子菜单，无法切换终端类型");
+        }
         boolean hasActions = children.stream().anyMatch(child -> "BUTTON".equalsIgnoreCase(child.getMenuType()));
         boolean hasNavigationChildren = children.stream().anyMatch(child -> !"BUTTON".equalsIgnoreCase(child.getMenuType()));
         if (("BUTTON".equals(menuType) || "LINK".equals(menuType)) && !children.isEmpty()) {
