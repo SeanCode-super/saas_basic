@@ -196,7 +196,7 @@ export function IamMenusSection() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
-  const [expandedIds, setExpandedIds] = useState<Set<number> | null>(null);
+  const [expandedIds, setExpandedIds] = useState<Set<number>>(() => new Set());
 
   // Create / Edit Drawer
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -253,11 +253,8 @@ export function IamMenusSection() {
     return set;
   }, [menus]);
 
-  // Default expanded: root directories/menus when expandedIds is null
-  const effectiveExpandedIds = useMemo(() => {
-    if (expandedIds !== null) return expandedIds;
-    return new Set(menus.filter((m) => !m.parentId || m.parentId === 0).map((m) => m.id));
-  }, [expandedIds, menus]);
+  // Default collapsed: all tree nodes closed on initial load
+  const effectiveExpandedIds = expandedIds;
 
   // Filtered flat list
   const filteredFlatMenus = useMemo(() => {
@@ -490,7 +487,7 @@ export function IamMenusSection() {
 
   const toggleExpandOne = (id: number) => {
     setExpandedIds((prev) => {
-      const base = prev ? new Set(prev) : new Set(effectiveExpandedIds);
+      const base = new Set(prev);
       if (base.has(id)) base.delete(id);
       else base.add(id);
       return base;
