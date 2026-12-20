@@ -346,6 +346,19 @@ export function IamRolesSection() {
     return rules.filter((r) => r.subjectType === "ROLE" && r.subjectValue === String(authRole.id));
   }, [rules, authRole]);
 
+  const dataResourceOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of CANONICAL_DATA_RESOURCES) {
+      map.set(item.value, `${item.name} (${item.value})`);
+    }
+    for (const r of rules) {
+      if (r.resourceCode && !map.has(r.resourceCode)) {
+        map.set(r.resourceCode, `${r.resourceName || r.resourceCode} (${r.resourceCode})`);
+      }
+    }
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [rules]);
+
   const activeRuleForResource = useMemo(
     () => roleRules.find((r) => r.resourceCode === selectedResourceCode) ?? null,
     [roleRules, selectedResourceCode]
@@ -1287,10 +1300,7 @@ export function IamRolesSection() {
                     setSelectedResourceCode(val);
                     setScopeDraft(null);
                   }}
-                  options={CANONICAL_DATA_RESOURCES.map((r) => ({
-                    label: `${r.name} (${r.value})`,
-                    value: r.value
-                  }))}
+                  options={dataResourceOptions}
                 />
               </div>
 
