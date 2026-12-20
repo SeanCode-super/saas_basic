@@ -171,7 +171,7 @@ export function IamRolesSection() {
   const [authRole, setAuthRole] = useState<IamRoleRow | null>(null);
   const [drawerTab, setDrawerTab] = useState<RoleDrawerTab>("menus");
   const [menuSearch, setMenuSearch] = useState("");
-  const [collapsedMenuIds, setCollapsedMenuIds] = useState<Set<number>>(new Set());
+  const [expandedMenuIds, setExpandedMenuIds] = useState<Set<number>>(() => new Set());
   const [menuDraftIds, setMenuDraftIds] = useState<number[] | null>(null);
 
   const [apiSearch, setApiSearch] = useState("");
@@ -514,7 +514,7 @@ export function IamRolesSection() {
   };
 
   const toggleMenuCollapse = (id: number) => {
-    setCollapsedMenuIds((prev) => {
+    setExpandedMenuIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -547,7 +547,7 @@ export function IamRolesSection() {
     setApiDraftIds(null);
     setSelectedResourceCode("*");
     setScopeDraft(null);
-    setCollapsedMenuIds(new Set());
+    setExpandedMenuIds(new Set());
   };
 
   const openCreateModal = () => {
@@ -716,7 +716,7 @@ export function IamRolesSection() {
 
   const renderMenuNode = (node: MenuTreeNode, depth: number) => {
     const hasChildren = node.children.length > 0;
-    const collapsed = collapsedMenuIds.has(node.id);
+    const collapsed = !menuSearch.trim() && !expandedMenuIds.has(node.id);
     const subtreeIds = collectSubtreeIds(node);
     const checkedCount = subtreeIds.filter((id) => effectiveMenuIdSet.has(id)).length;
     const isChecked = effectiveMenuIdSet.has(node.id) && checkedCount === subtreeIds.length;
@@ -1053,14 +1053,14 @@ export function IamRolesSection() {
                   <Button
                     variant="outline"
                     size="xs"
-                    onClick={() => setCollapsedMenuIds(new Set())}
+                    onClick={() => setExpandedMenuIds(new Set(menus.map((m) => m.id)))}
                   >
                     全部展开
                   </Button>
                   <Button
                     variant="outline"
                     size="xs"
-                    onClick={() => setCollapsedMenuIds(new Set(menus.map((m) => m.id)))}
+                    onClick={() => setExpandedMenuIds(new Set())}
                   >
                     全部折叠
                   </Button>
