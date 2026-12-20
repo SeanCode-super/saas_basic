@@ -66,4 +66,10 @@ public class AiCommandController {
         Long tenantId = AuthContext.requirePrincipal().tenantId();
         return ApiResponse.success(schemaCatalogService.listAllowedSchemas(tenantId));
     }
+
+    @GetMapping("/nl2sql/prompts")
+    public ApiResponse<List<String>> listSuggestedPrompts() {
+        Long tenantId = AuthContext.requirePrincipal().tenantId();
+        return ApiResponse.success(schemaCatalogService.listSuggestedPrompts(tenantId));
+    }
 }

@@ -30,6 +30,7 @@ import {
   SurfaceCard
 } from "@saas-basics/ui";
 import { useEChart } from "@/app/useEChart";
+import { DailyAiBriefingCard } from "@/components/platform/DailyAiBriefingCard";
 import { pluginRegistry } from "@saas-basics/plugin-sdk";
 import { useMenuStore } from "@/stores/menu";
 import { useTenantStore } from "@/stores/tenant";
@@ -213,6 +214,7 @@ export default function DashboardView() {
       }
     >
       <div className="flex flex-col gap-4">
+        <DailyAiBriefingCard />
         <KpiStrip
           columns={4}
           items={[

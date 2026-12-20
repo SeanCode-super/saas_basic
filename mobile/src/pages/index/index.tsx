@@ -4,6 +4,7 @@ import { Button, ScrollView, Text, Textarea, View } from "@tarojs/components";
 import AppIcon from "@/components/AppIcon";
 import AppModal from "@/components/AppModal";
 import AppSkeleton from "@/components/AppSkeleton";
+import { MobileAiBriefingCard } from "@/components/MobileAiBriefingCard";
 import { mobileApi, type MobileIndustryEntry, type MobileWorkflowTask } from "@/services/api";
 import { getMobileToken, getMobileUserRaw, request, setMobileUserRaw } from "@/services/request";
 import { useAuthStore } from "@/stores/auth";
@@ -428,7 +429,9 @@ export default function WorkbenchPage() {
         </View>
       ) : (
         <View className="kpi-grid">
-          {canWorkflowTasks ? (
+          <MobileAiBriefingCard onNavigate={navTo} />
+
+      {canWorkflowTasks ? (
             <View className="kpi-card bg-blue" onClick={() => navTo("/pages/workflow/list")}>
               <Text className="kpi-num">{pendingCount}</Text>
               <Text className="kpi-label">待我审批</Text>
@@ -492,6 +495,8 @@ export default function WorkbenchPage() {
           ))}
         </View>
       </View>
+
+      <MobileAiBriefingCard onNavigate={navTo} />
 
       {canWorkflowTasks ? (
         <View className="recent-tasks-section">

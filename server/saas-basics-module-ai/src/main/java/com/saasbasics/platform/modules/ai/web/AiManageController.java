@@ -12,6 +12,8 @@ import com.saasbasics.platform.modules.ai.application.dto.AiTestConnectionResult
 import com.saasbasics.platform.modules.ai.application.dto.VaultRotateResultDTO;
 import com.saasbasics.platform.modules.ai.application.service.AiModelManageService;
 import com.saasbasics.platform.modules.ai.application.service.AiModelManageService.DiscoveredModelDTO;
+import com.saasbasics.platform.modules.ai.application.service.AiModelManageService.QuickOnboardRequest;
+import com.saasbasics.platform.modules.ai.application.service.AiModelManageService.QuickOnboardResult;
 import com.saasbasics.platform.modules.ai.infrastructure.adapter.AiVendorPresetRegistry.VendorPreset;
 import java.util.List;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -52,6 +54,12 @@ public class AiManageController {
     @PostMapping("/providers")
     public ApiResponse<Long> saveProvider(@RequestBody AiProviderSaveRequest request) {
         return ApiResponse.success(aiModelManageService.saveProvider(request));
+    }
+
+    @PostMapping("/quick-onboard")
+    @RequirePermission("system:config:write")
+    public ApiResponse<QuickOnboardResult> quickOnboard(@RequestBody QuickOnboardRequest request) {
+        return ApiResponse.success(aiModelManageService.quickOnboardProvider(request));
     }
 
     @DeleteMapping("/providers/{id}")

@@ -176,6 +176,101 @@ export interface MobileRagAnswer {
   citations?: Array<{ citationNo: number; docName: string; excerpt: string }>;
 }
 
+export interface MobileAiEngineStatus {
+  hasLiveModel: boolean;
+  engineMode: string;
+  activeModelId: string;
+  activeModelName: string;
+  activeVendor: string;
+  registeredToolsCount: number;
+  knowledgeBaseCount: number;
+}
+
+export interface MobileCopilotToolTrace {
+  toolCode: string;
+  toolName: string;
+  success: boolean;
+  summary: string;
+  latencyMs?: number;
+}
+
+export interface MobileCopilotAction {
+  label: string;
+  type: string;
+  routePath?: string;
+  mobileRoutePath?: string;
+  payload?: Record<string, any>;
+}
+
+export interface MobileCopilotChart {
+  chartTitle?: string;
+  rowCount?: number;
+  chartXAxis?: string;
+  chartSeriesField?: string;
+  columnLabels?: Record<string, string>;
+  rows?: Array<Record<string, any>>;
+}
+
+export interface MobileCopilotAskResponse {
+  answer: string;
+  engineMode: string;
+  modelId: string;
+  toolTraces: MobileCopilotToolTrace[];
+  citations: Array<{ citationNo: number; docName: string; excerpt: string }>;
+  chart?: MobileCopilotChart;
+  actions: MobileCopilotAction[];
+}
+
+export interface MobileAiBriefing {
+  greeting: string;
+  roleLabel: string;
+  generatedAt: string;
+  engineMode: string;
+  executiveSummary: string;
+  metrics: Array<{ key: string; label: string; value: string; subText?: string; tone?: string }>;
+  actionCards: Array<{
+    id: string;
+    priority: string;
+    category: string;
+    title: string;
+    reason: string;
+    primaryActionLabel: string;
+    routePath?: string;
+    mobileRoutePath?: string;
+    aiPrompt?: string;
+  }>;
+}
+
+export interface MobileWorkflowAiReview {
+  instanceId: number;
+  riskLevel: string;
+  recommendation: string;
+  confidenceScore: number;
+  summary: string;
+  checkItems: Array<{ code: string; title: string; status: string; detail: string }>;
+  suggestedComment: string;
+  citations?: Array<{ citationNo: number; docName: string; excerpt: string }>;
+  engineMode?: string;
+}
+
+export interface MobileVisionExtractResponse {
+  success: boolean;
+  engineMode: string;
+  modelId: string;
+  preset: string;
+  summary: string;
+  extractedFields: Record<string, any>;
+  rawText: string;
+  guidance: string;
+}
+
+export interface MobileAudioTranscribeResponse {
+  success: boolean;
+  modelId: string;
+  transcript: string;
+  message: string;
+}
+
 export interface MobileIndustryEntry {
   code: string;
   name: string;
@@ -285,6 +380,53 @@ export const mobileApi = {
   // AI
   askKnowledge: (question: string) =>
     request<MobileRagAnswer>({ url: "/api/ai/knowledge/ask", method: "POST", data: { question, topK: 3 }, timeout: 30000 }),
+  aiEngineStatus: () =>
+    request<MobileAiEngineStatus>({ url: "/api/ai/engine/status", method: "GET", silent: true }),
+  aiSuggestedPrompts: () =>
+    request<string[]>({ url: "/api/ai/nl2sql/prompts", method: "GET", silent: true }),
+  todayAiBriefing: () =>
+    request<MobileAiBriefing>({ url: "/api/ai/briefing/today", method: "GET", silent: true }),
+  copilotAsk: (payload: {
+    messages: Array<{ role: string; content: string }>;
+    enableTools?: boolean;
+    enableRag?: boolean;
+    pageRoute?: string;
+    pageTitle?: string;
+    attachmentImageBase64?: string;
+    attachmentMimeType?: string;
+  }) =>
+    request<MobileCopilotAskResponse>({
+      url: "/api/ai/copilot/ask",
+      method: "POST",
+      data: payload,
+      timeout: 45000
+    }),
+  reviewWorkflowAi: (instanceId: number) =>
+    request<MobileWorkflowAiReview>({
+      url: `/api/ai/workflow-review/${instanceId}`,
+      method: "POST",
+      timeout: 30000,
+      silent: true
+    }),
+  extractVisionAi: (payload: {
+    imageBase64: string;
+    mimeType?: string;
+    preset?: string;
+    customPrompt?: string;
+  }) =>
+    request<MobileVisionExtractResponse>({
+      url: "/api/ai/multimodal/vision-extract",
+      method: "POST",
+      data: payload,
+      timeout: 60000
+    }),
+  transcribeAudioAi: (payload: { audioBase64: string; format?: string; sceneHint?: string }) =>
+    request<MobileAudioTranscribeResponse>({
+      url: "/api/ai/multimodal/transcribe",
+      method: "POST",
+      data: payload,
+      timeout: 45000
+    }),
   exportTasks: () =>
     request<Array<{ id: number; taskName: string; exportFormat: string; status: string; traceCode?: string; createdAt?: string }>>({
       url: "/api/exports/tasks",

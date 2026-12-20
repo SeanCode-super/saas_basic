@@ -623,3 +623,54 @@ export async function fetchAgentWorkflowRunDetail(runNo: string): Promise<AgentW
   const res = await http.get<ApiResponse<AgentWorkflowRunRow>>(`/ai/workflows/runs/${runNo}`);
   return res.data.data;
 }
+
+// --- AI-Native 2.0 APIs ---
+import type {
+  AiEngineStatus,
+  AudioTranscribeResponse,
+  DailyAiBriefingResponse,
+  QuickOnboardRequest,
+  QuickOnboardResult,
+  VisionExtractRequest,
+  VisionExtractResponse,
+  WorkflowAiReviewResponse
+} from "./types";
+
+export async function fetchAiEngineStatus(): Promise<AiEngineStatus> {
+  const res = await http.get<ApiResponse<AiEngineStatus>>("/ai/engine/status");
+  return res.data.data;
+}
+
+export async function fetchNl2SqlSuggestedPrompts(): Promise<string[]> {
+  const res = await http.get<ApiResponse<string[]>>("/ai/nl2sql/prompts");
+  return res.data.data || [];
+}
+
+export async function fetchTodayAiBriefing(): Promise<DailyAiBriefingResponse> {
+  const res = await http.get<ApiResponse<DailyAiBriefingResponse>>("/ai/briefing/today");
+  return res.data.data;
+}
+
+export async function reviewWorkflowWithAi(instanceId: number): Promise<WorkflowAiReviewResponse> {
+  const res = await http.post<ApiResponse<WorkflowAiReviewResponse>>(`/ai/workflow-review/${instanceId}`);
+  return res.data.data;
+}
+
+export async function extractVisionWithAi(payload: VisionExtractRequest): Promise<VisionExtractResponse> {
+  const res = await http.post<ApiResponse<VisionExtractResponse>>("/ai/multimodal/vision-extract", payload);
+  return res.data.data;
+}
+
+export async function transcribeAudioWithAi(payload: {
+  audioBase64: string;
+  format?: string;
+  sceneHint?: string;
+}): Promise<AudioTranscribeResponse> {
+  const res = await http.post<ApiResponse<AudioTranscribeResponse>>("/ai/multimodal/transcribe", payload);
+  return res.data.data;
+}
+
+export async function quickOnboardAiModel(payload: QuickOnboardRequest): Promise<QuickOnboardResult> {
+  const res = await http.post<ApiResponse<QuickOnboardResult>>("/ai/manage/quick-onboard", payload);
+  return res.data.data;
+}

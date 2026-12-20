@@ -800,3 +800,146 @@ export interface AgentWorkflowRunRow {
   finishedAt?: string;
   nodeTraces: AgentWorkflowNodeTrace[];
 }
+
+// --- AI-Native 2.0: Engine Status, Proactive Briefing, Workflow Review, Multimodal & Quick Onboard ---
+export interface AiEngineStatus {
+  hasLiveModel: boolean;
+  engineMode: "LIVE_LLM" | "HYBRID_TOOLS_AND_RULES" | string;
+  activeModelId: string;
+  activeModelName: string;
+  activeVendor: string;
+  configuredModelsCount: number;
+  liveModelsCount: number;
+  registeredToolsCount: number;
+  registeredTools: Array<{ toolCode: string; toolName: string; riskLevel: string }>;
+  knowledgeBaseCount: number;
+}
+
+export interface CopilotToolTrace {
+  toolCode: string;
+  toolName: string;
+  success: boolean;
+  summary: string;
+  latencyMs?: number;
+  status?: "RUNNING" | "DONE";
+}
+
+export interface CopilotActionItem {
+  label: string;
+  type: "NAVIGATE" | "EXECUTE_RE_AGENT_PLAN" | string;
+  routePath?: string;
+  mobileRoutePath?: string;
+  payload?: Record<string, any>;
+}
+
+export interface CopilotChartPayload {
+  question?: string;
+  sql?: string;
+  rowCount: number;
+  columns: string[];
+  columnLabels?: Record<string, string>;
+  rows: Array<Record<string, any>>;
+  recommendedChartType: string;
+  chartTitle?: string;
+  chartXAxis?: string;
+  chartSeriesField?: string;
+  insights?: string[];
+  followUps?: string[];
+}
+
+export interface DailyBriefingMetric {
+  key: string;
+  label: string;
+  value: string;
+  subText?: string;
+  tone?: string;
+}
+
+export interface DailyBriefingActionCard {
+  id: string;
+  priority: "URGENT" | "HIGH" | "NORMAL" | string;
+  category: string;
+  title: string;
+  reason: string;
+  primaryActionLabel: string;
+  routePath?: string;
+  mobileRoutePath?: string;
+  aiPrompt?: string;
+  metadata?: Record<string, any>;
+}
+
+export interface DailyAiBriefingResponse {
+  greeting: string;
+  roleLabel: string;
+  generatedAt: string;
+  engineMode: string;
+  executiveSummary: string;
+  metrics: DailyBriefingMetric[];
+  actionCards: DailyBriefingActionCard[];
+  domainHeadlines: string[];
+}
+
+export interface WorkflowAiReviewCheckItem {
+  code: string;
+  title: string;
+  status: "PASS" | "WARN" | "FAIL" | string;
+  detail: string;
+}
+
+export interface WorkflowAiReviewResponse {
+  instanceId: number;
+  instanceNo: string;
+  processCode: string;
+  processName: string;
+  title: string;
+  riskLevel: "LOW" | "MEDIUM" | "HIGH" | string;
+  recommendation: "APPROVE" | "CAUTION" | "REJECT" | string;
+  confidenceScore: number;
+  summary: string;
+  checkItems: WorkflowAiReviewCheckItem[];
+  suggestedComment: string;
+  citations: KnowledgeCitation[];
+  engineMode: string;
+}
+
+export interface VisionExtractRequest {
+  imageBase64: string;
+  mimeType?: string;
+  preset?: "WECHAT_CHAT" | "BUSINESS_CARD" | "PRICE_LIST" | "RECEIPT_VOUCHER" | "GENERAL" | string;
+  customPrompt?: string;
+}
+
+export interface VisionExtractResponse {
+  success: boolean;
+  engineMode: string;
+  modelId: string;
+  preset: string;
+  summary: string;
+  extractedFields: Record<string, any>;
+  rawText: string;
+  guidance: string;
+}
+
+export interface AudioTranscribeResponse {
+  success: boolean;
+  modelId: string;
+  transcript: string;
+  message: string;
+}
+
+export interface QuickOnboardRequest {
+  providerCode: string;
+  apiKey: string;
+  baseUrl?: string;
+  modelId?: string;
+  setAsDefault?: boolean;
+}
+
+export interface QuickOnboardResult {
+  connected: boolean;
+  providerId: number;
+  providerCode: string;
+  modelId: string;
+  latencyMs: number;
+  message: string;
+}
