@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
@@ -13,6 +14,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Smartphone,
   Trash2
 } from "lucide-react";
 import {
@@ -59,6 +61,7 @@ import { MenuIcon } from "@/layouts/menuIcons";
 import { useAuthStore } from "@/stores/auth";
 import { useMenuStore } from "@/stores/menu";
 import { useTenantStore } from "@/stores/tenant";
+import { RoleMobileAppAuthPanel } from "../components/RoleMobileAppAuthPanel";
 import {
   CANONICAL_DATA_RESOURCES,
   MENU_TYPE_LABELS,
@@ -73,7 +76,7 @@ import {
   type CustomScopeConfig
 } from "../iamMeta";
 
-type RoleDrawerTab = "menus" | "apis" | "dataScope";
+type RoleDrawerTab = "menus" | "mobileApp" | "apis" | "dataScope";
 
 interface RoleFormState {
   roleCode: string;
@@ -143,6 +146,7 @@ function parseCustomScope(configJson?: string): { departmentIds: number[]; userI
 }
 
 export function IamRolesSection() {
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const currentUser = useAuthStore((s) => s.currentUser);
@@ -522,6 +526,27 @@ export function IamRolesSection() {
     });
   };
 
+  const toggleMenuBatchIds = (ids: number[], checked: boolean) => {
+    if (!canWriteMenu || ids.length === 0) return;
+    const byId = new Map<number, IamMenuRow>(menus.map((m) => [m.id, m]));
+    const next = new Set(effectiveMenuIds);
+    if (checked) {
+      for (const id of ids) {
+        next.add(id);
+        let parentId = byId.get(id)?.parentId ?? 0;
+        let guard = 0;
+        while (parentId > 0 && guard < 12) {
+          next.add(parentId);
+          parentId = byId.get(parentId)?.parentId ?? 0;
+          guard++;
+        }
+      }
+    } else {
+      for (const id of ids) next.delete(id);
+    }
+    setMenuDraftIds(Array.from(next));
+  };
+
   const toggleApiChecked = (id: number) => {
     const next = new Set(effectiveApiIds);
     if (next.has(id)) next.delete(id);
@@ -777,11 +802,11 @@ export function IamRolesSection() {
 
   const drawerFooter = (() => {
     if (!authRole) return null;
-    if (drawerTab === "menus") {
+    if (drawerTab === "menus" || drawerTab === "mobileApp") {
       return (
         <>
           <span className="mr-auto text-xs text-fg-muted tabular-nums">
-            已勾选 {effectiveMenuIds.length} 项菜单/操作节点
+            已勾选 {effectiveMenuIds.length} 项菜单与 App 权限节点
           </span>
           <Button variant="outline" onClick={() => setAuthRole(null)}>
             关闭
@@ -792,7 +817,7 @@ export function IamRolesSection() {
               loading={saveRoleMenusMut.isPending}
               onClick={() => saveRoleMenusMut.mutate()}
             >
-              保存菜单权限
+              {drawerTab === "mobileApp" ? "保存 App 与菜单权限" : "保存菜单权限"}
             </Button>
           )}
         </>
@@ -1016,6 +1041,15 @@ export function IamRolesSection() {
                 badge: effectiveMenuIds.length
               },
               {
+                value: "mobileApp",
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Smartphone className="h-3.5 w-3.5" />
+                    移动端 App 权限
+                  </span>
+                )
+              },
+              {
                 value: "apis",
                 label: (
                   <span className="inline-flex items-center gap-1.5">
@@ -1097,7 +1131,21 @@ export function IamRolesSection() {
             </div>
           )}
 
-          {/* Drawer Tab 2: API Resources */}
+          {/* Drawer Tab 2: Mobile App Permissions */}
+          {drawerTab === "mobileApp" && (
+            <RoleMobileAppAuthPanel
+              menus={menus}
+              effectiveMenuIdSet={effectiveMenuIdSet}
+              canWrite={canWriteMenu}
+              onToggleIds={toggleMenuBatchIds}
+              onOpenTenantApps={() => {
+                setAuthRole(null);
+                navigate("/tenant/apps");
+              }}
+            />
+          )}
+
+          {/* Drawer Tab 3: API Resources */}
           {drawerTab === "apis" && (
             <div className="flex flex-col gap-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
