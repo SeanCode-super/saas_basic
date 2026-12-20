@@ -36,6 +36,7 @@ import {
 } from "@saas-basics/ui";
 import { TianshuLogo } from "@/components/brand/TianshuLogo";
 import { AiAssistantDrawer } from "@/components/platform/AiAssistantDrawer";
+import { TextSelectionAiBubble } from "@/components/platform/TextSelectionAiBubble";
 import { CommandPaletteDialog } from "@/components/platform/CommandPaletteDialog";
 import { ConsolePreferencesDrawer } from "@/components/platform/ConsolePreferencesDrawer";
 import { NotificationCenter } from "@/components/platform/NotificationCenter";
@@ -154,8 +155,21 @@ export function ConsoleLayout() {
       }
       setAiDrawerOpen(true);
     };
+    const keyHandler = (e: KeyboardEvent) => {
+      // Cmd+J / Ctrl+J or Alt+A toggles AI Copilot drawer smoothly from anywhere
+      const isCmdJ = (e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "j";
+      const isAltA = e.altKey && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === "a";
+      if (isCmdJ || isAltA) {
+        e.preventDefault();
+        setAiDrawerOpen((prev) => !prev);
+      }
+    };
     window.addEventListener("tianshu:open-ai-copilot", handler);
-    return () => window.removeEventListener("tianshu:open-ai-copilot", handler);
+    window.addEventListener("keydown", keyHandler);
+    return () => {
+      window.removeEventListener("tianshu:open-ai-copilot", handler);
+      window.removeEventListener("keydown", keyHandler);
+    };
   }, []);
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [viewRefreshKey, setViewRefreshKey] = useState(0);
@@ -1145,9 +1159,17 @@ export function ConsoleLayout() {
             />
 
             {/* Global AI Assistant Drawer Trigger */}
-            <Button variant="soft" size="xs" onClick={() => setAiDrawerOpen(true)}>
+            <Button
+              variant="soft"
+              size="xs"
+              title="呼出 AI 经营助手（快捷键 ⌘J / Ctrl+J / Alt+A）"
+              onClick={() => setAiDrawerOpen(true)}
+            >
               <Sparkles className="h-3.5 w-3.5" />
-              AI 助手
+              <span>AI 助手</span>
+              <kbd className="hidden xl:inline-block rounded bg-brand/10 px-1 py-0 text-[10px] font-mono text-brand-text">
+                ⌘J
+              </kbd>
             </Button>
 
             {/* Notifications (plugin-replaceable for domain reminder inbox) */}
@@ -1375,6 +1397,7 @@ export function ConsoleLayout() {
         initialPrompt={aiInitialPrompt}
         onInitialPromptConsumed={() => setAiInitialPrompt(null)}
       />
+      <TextSelectionAiBubble />
       <CommandPaletteDialog open={paletteOpen} onOpenChange={setPaletteOpen} />
     </div>
   );

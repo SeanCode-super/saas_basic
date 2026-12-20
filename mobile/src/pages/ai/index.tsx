@@ -23,6 +23,7 @@ interface ChatTurn {
   citations?: Array<{ citationNo: number; docName: string; excerpt: string }>;
   chart?: MobileCopilotChart;
   actions?: MobileCopilotAction[];
+  visionCard?: MobileVisionExtractResponse;
 }
 
 interface ExportTaskSummary {
@@ -42,18 +43,148 @@ const TAB_BAR_PATHS = new Set([
   "/pages/profile/profile"
 ]);
 
-const VISION_PRESETS = [
-  { key: "WECHAT_CHAT", label: "微信截图" },
-  { key: "BUSINESS_CARD", label: "扫名片" },
-  { key: "PRICE_LIST", label: "价目/户型" },
-  { key: "RECEIPT_VOUCHER", label: "票据凭证" }
-];
-
 const FALLBACK_PROMPTS = [
   "梳理当前待我审批的业务单据优先级",
   "汇总今日核心经营指标与异常提醒",
   "按业务模块统计操作审计频次分布"
 ];
+
+const FIELD_LABELS: Record<string, string> = {
+  detectedTypeLabel: "识别类型",
+  customerName: "客户/联系人",
+  phone: "联系电话",
+  budget: "预算/金额",
+  projectOrProduct: "涉及项目/产品",
+  intentLevel: "意向等级",
+  objections: "核心顾虑",
+  nextAction: "建议下一步",
+  company: "公司",
+  title: "职务",
+  layout: "户型/规格",
+  area: "面积/参数",
+  totalPrice: "总价",
+  unitPrice: "单价",
+  amount: "金额",
+  date: "日期"
+};
+
+/**
+ * 移动端干净排版渲染器：彻底消除 ### / > / --- / ** 等工程师感 Markdown 裸符号。
+ */
+function renderCleanMobileText(raw: string, isUser: boolean) {
+  if (isUser) {
+    return (
+      <Text style={{ fontSize: "13.5px", lineHeight: 1.55, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+        {raw}
+      </Text>
+    );
+  }
+  const lines = (raw || "").split(/\r?\n/);
+  const nodes: any[] = [];
+  lines.forEach((origLine, idx) => {
+    const trimmed = origLine.trim();
+    if (!trimmed) return;
+
+    if (/^-{3,}$/.test(trimmed)) {
+      nodes.push(
+        <View
+          key={`hr_${idx}`}
+          style={{ height: "1px", backgroundColor: "rgba(60, 60, 67, 0.08)", margin: "6px 0" }}
+        />
+      );
+      return;
+    }
+
+    const headingMatch = trimmed.match(/^#{1,4}\s+(.*)$/);
+    if (headingMatch) {
+      const text = headingMatch[1].replace(/\*\*/g, "").replace(/\*/g, "").trim();
+      nodes.push(
+        <Text
+          key={`h_${idx}`}
+          style={{
+            display: "block",
+            fontSize: "13.5px",
+            fontWeight: 700,
+            color: "#1f2329",
+            marginTop: idx === 0 ? "0" : "6px",
+            marginBottom: "2px",
+            lineHeight: 1.45
+          }}
+        >
+          {text}
+        </Text>
+      );
+      return;
+    }
+
+    if (trimmed.startsWith(">")) {
+      const text = trimmed.replace(/^>\s*/, "").replace(/\*\*/g, "").replace(/\*/g, "").trim();
+      nodes.push(
+        <View
+          key={`q_${idx}`}
+          style={{
+            backgroundColor: "#f3f6ff",
+            borderLeft: "3px solid #3370ff",
+            borderRadius: "6px",
+            padding: "6px 9px",
+            margin: "4px 0"
+          }}
+        >
+          <Text style={{ fontSize: "12px", color: "#4e5969", lineHeight: 1.5, whiteSpace: "normal" }}>
+            {text}
+          </Text>
+        </View>
+      );
+      return;
+    }
+
+    if (/^[-•]\s+/.test(trimmed)) {
+      const body = trimmed.replace(/^[-•]\s+/, "");
+      const boldSplit = body.match(/^\*\*(.+?)\*\*[：:]?\s*(.*)$/);
+      if (boldSplit) {
+        nodes.push(
+          <View key={`li_${idx}`} className="m-row" style={{ alignItems: "flex-start", gap: "6px", marginTop: "3px" }}>
+            <Text style={{ color: "#3370ff", fontSize: "13px", lineHeight: 1.5, flexShrink: 0 }}>•</Text>
+            <Text style={{ fontSize: "13px", color: "#334155", lineHeight: 1.55, flex: 1, whiteSpace: "normal" }}>
+              <Text style={{ fontWeight: 700, color: "#1f2329" }}>{boldSplit[1]}</Text>
+              {boldSplit[2] ? `：${boldSplit[2].replace(/\*\*/g, "")}` : ""}
+            </Text>
+          </View>
+        );
+      } else {
+        nodes.push(
+          <View key={`li_${idx}`} className="m-row" style={{ alignItems: "flex-start", gap: "6px", marginTop: "3px" }}>
+            <Text style={{ color: "#3370ff", fontSize: "13px", lineHeight: 1.5, flexShrink: 0 }}>•</Text>
+            <Text style={{ fontSize: "13px", color: "#334155", lineHeight: 1.55, flex: 1, whiteSpace: "normal" }}>
+              {body.replace(/\*\*/g, "").replace(/^\*|\*$/g, "")}
+            </Text>
+          </View>
+        );
+      }
+      return;
+    }
+
+    const isItalicTip = trimmed.startsWith("*") && trimmed.endsWith("*") && !trimmed.startsWith("**");
+    const clean = trimmed.replace(/\*\*/g, "").replace(/^\*|\*$/g, "");
+    nodes.push(
+      <Text
+        key={`p_${idx}`}
+        style={{
+          display: "block",
+          fontSize: isItalicTip ? "11.5px" : "13px",
+          color: isItalicTip ? "#8f959e" : "#334155",
+          lineHeight: 1.55,
+          marginTop: "2px",
+          whiteSpace: "normal",
+          wordBreak: "break-word"
+        }}
+      >
+        {clean}
+      </Text>
+    );
+  });
+  return <View className="m-col" style={{ gap: "2px" }}>{nodes}</View>;
+}
 
 export default function AiAssistantPage() {
   const router = useRouter();
@@ -63,8 +194,17 @@ export default function AiAssistantPage() {
   const [question, setQuestion] = useState("");
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
-  const initialPromptHandledRef = useRef(false);
+  const initialHandledRef = useRef(false);
   const chatScrollRef = useRef<any>(null);
+
+  // WeChat-style Voice Hold-to-Talk state
+  const [voiceMode, setVoiceMode] = useState<boolean>(router.params?.mode === "voice");
+  const [holdingVoice, setHoldingVoice] = useState(false);
+  const [cancelVoiceHint, setCancelVoiceHint] = useState(false);
+  const [liveVoiceText, setLiveVoiceText] = useState("");
+  const liveVoiceTextRef = useRef("");
+  const cancelVoiceRef = useRef(false);
+  const touchStartYRef = useRef(0);
   const recognitionRef = useRef<any>(null);
   const mediaRecorderRef = useRef<any>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -77,21 +217,13 @@ export default function AiAssistantPage() {
   const [exportTasks, setExportTasks] = useState<ExportTaskSummary[]>([]);
   const [loadingExports, setLoadingExports] = useState(canQueryExports);
   const [exportsError, setExportsError] = useState<string | null>(null);
-
-  // Voice & Vision state
-  const [recording, setRecording] = useState(false);
-  const [visionPanelOpen, setVisionPanelOpen] = useState(false);
-  const [visionPreset, setVisionPreset] = useState("WECHAT_CHAT");
-  const [visionLoading, setVisionLoading] = useState(false);
-  const [visionResult, setVisionResult] = useState<MobileVisionExtractResponse | null>(null);
-  const [visionPreview, setVisionPreview] = useState<string | null>(null);
   const [expandedCiteKey, setExpandedCiteKey] = useState<string | null>(null);
 
   const [messages, setMessages] = useState<ChatTurn[]>([
     {
       role: "assistant",
       content:
-        "您好，我是天枢 AI 经营助手 2.0。支持实时语音提问、拍照/微信截图结构化识别，以及直连业务数据与企业知识库溯源问答。"
+        "您好，我是天枢 AI 经营助手 2.0。点左下角切换「按住说话，松手直发」，或点「拍照/选图」直接丢一张微信截图、名片或价目表，AI 将自动识别类型并调用实时业务工具为您处理。"
     }
   ]);
 
@@ -189,7 +321,7 @@ export default function AiAssistantPage() {
           ...prev,
           {
             role: "assistant",
-            content: (res?.answer || "已完成检索，请查看下方业务工具返回摘要。").replace(/\*\*/g, ""),
+            content: res?.answer || "已完成检索，请查看下方业务工具返回摘要。",
             toolTraces: Array.isArray(res?.toolTraces) ? res.toolTraces : undefined,
             citations: Array.isArray(res?.citations) ? res.citations : undefined,
             chart: res?.chart,
@@ -208,55 +340,109 @@ export default function AiAssistantPage() {
     [messages, question, scrollChatToBottom]
   );
 
-  // Auto-run prompt passed via URL query (?prompt=...)
-  useEffect(() => {
-    const rawPrompt = router.params?.prompt;
-    if (rawPrompt && !initialPromptHandledRef.current) {
-      initialPromptHandledRef.current = true;
-      const decoded = decodeURIComponent(rawPrompt);
-      if (decoded.trim()) {
-        setSubTab("chat");
-        void handleSend(decoded.trim());
-      }
-    }
-  }, [router.params?.prompt, handleSend]);
-
-  const handleVoiceToggle = useCallback(async () => {
+  // One-Tap Auto-Classify Image Send directly into chat stream
+  const handleOneTapAutoImage = useCallback(() => {
     if (process.env.TARO_ENV !== "h5") {
-      ui.toast("请在 H5 或支持录音的终端中使用语音输入");
+      ui.toast("当前仅在 H5 端支持选图识别");
       return;
     }
-    if (recording) {
-      try {
-        recognitionRef.current?.stop?.();
-        mediaRecorderRef.current?.stop?.();
-      } catch {
-        // ignore
+    if (sendingRef.current) return;
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      if (file.size > 6 * 1024 * 1024) {
+        ui.toast("图片大小请控制在 6MB 以内");
+        return;
       }
-      setRecording(false);
-      return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const dataUrl = String(reader.result || "");
+        sendingRef.current = true;
+        setSending(true);
+        setMessages((prev) => [
+          ...prev,
+          { role: "user", content: "已发送业务图片，请自动识别内容", imagePreview: dataUrl }
+        ]);
+        scrollChatToBottom();
+        try {
+          const res = await mobileApi.extractVisionAi({
+            imageBase64: dataUrl,
+            mimeType: file.type || "image/png",
+            preset: "AUTO"
+          });
+          setMessages((prev) => [
+            ...prev,
+            {
+              role: "assistant",
+              content: res?.summary || "图片已接收，正在为您整理关键信息。",
+              visionCard: res
+            }
+          ]);
+        } catch (err) {
+          ui.toast(err instanceof Error ? err.message : "识图请求失败");
+          setMessages((prev) => [...prev, { role: "assistant", content: "图片识别请求失败，请稍后重试。" }]);
+        } finally {
+          sendingRef.current = false;
+          setSending(false);
+          scrollChatToBottom();
+        }
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }, [scrollChatToBottom]);
+
+  // Handle initial query params (?prompt=... / ?mode=voice / ?mode=vision)
+  useEffect(() => {
+    if (initialHandledRef.current) return;
+    initialHandledRef.current = true;
+    const rawPrompt = router.params?.prompt;
+    if (rawPrompt) {
+      const decoded = decodeURIComponent(rawPrompt).trim();
+      if (decoded) {
+        setSubTab("chat");
+        void handleSend(decoded);
+        return;
+      }
     }
+    if (router.params?.mode === "voice") {
+      setVoiceMode(true);
+    } else if (router.params?.mode === "vision") {
+      ui.toast("点右下角「拍图」直接选择截图、名片或价目表");
+    }
+  }, [router.params?.prompt, router.params?.mode, handleSend]);
+
+  // WeChat-style Hold-to-Talk: start on touch/mouse down, auto-send on release, cancel on swipe up
+  const startHoldVoice = useCallback(async (clientY: number) => {
+    if (process.env.TARO_ENV !== "h5" || sendingRef.current) return;
+    touchStartYRef.current = clientY;
+    cancelVoiceRef.current = false;
+    liveVoiceTextRef.current = "";
+    setCancelVoiceHint(false);
+    setLiveVoiceText("");
+    setHoldingVoice(true);
 
     const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (SpeechRec) {
       try {
         const rec = new SpeechRec();
         rec.lang = "zh-CN";
-        rec.continuous = false;
+        rec.continuous = true;
         rec.interimResults = true;
-        rec.onstart = () => setRecording(true);
         rec.onresult = (event: any) => {
           let txt = "";
           for (let i = 0; i < event.results.length; i += 1) {
             txt += event.results[i][0]?.transcript || "";
           }
-          if (txt.trim()) setQuestion(txt.trim());
+          liveVoiceTextRef.current = txt.trim();
+          setLiveVoiceText(txt.trim());
         };
         rec.onerror = () => {
-          setRecording(false);
-          ui.toast("未捕获到清晰语音，请重试");
+          // handled on release
         };
-        rec.onend = () => setRecording(false);
         recognitionRef.current = rec;
         rec.start();
         return;
@@ -275,78 +461,94 @@ export default function AiAssistantPage() {
         };
         mr.onstop = () => {
           stream.getTracks().forEach((t) => t.stop());
+          if (cancelVoiceRef.current) return;
           const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+          if (blob.size < 200) return;
           const reader = new FileReader();
           reader.onload = async () => {
             try {
               const res = await mobileApi.transcribeAudioAi({
                 audioBase64: String(reader.result || ""),
                 format: "webm",
-                sceneHint: "移动端语音指令"
+                sceneHint: "移动端按住说话指令"
               });
               if (res?.success && res.transcript) {
-                setQuestion(res.transcript);
-                ui.toast("语音转写完成", "success");
+                void handleSend(res.transcript);
               } else {
-                ui.toast(res?.message || "未配置云端语音转写密钥，可直接文字输入");
+                ui.toast(res?.message || "未配置云端语音转写，请切键盘输入或使用 Chrome/Safari 语音");
               }
             } catch {
-              ui.toast("云端转写暂不可用，请直接文字输入");
+              ui.toast("语音转写暂不可用，请切换键盘输入");
             }
           };
           reader.readAsDataURL(blob);
         };
         mediaRecorderRef.current = mr;
         mr.start();
-        setRecording(true);
-        ui.toast("正在录音，再点一次停止并转写");
       } catch {
-        ui.toast("无法访问麦克风，请检查浏览器权限");
+        setHoldingVoice(false);
+        ui.toast("无法访问麦克风，请检查权限或切换键盘输入");
       }
     } else {
-      ui.toast("当前终端暂不支持语音录制，请直接输入文字");
+      setHoldingVoice(false);
+      ui.toast("当前浏览器暂不支持麦克风语音，请切键盘输入");
     }
-  }, [recording]);
+  }, [handleSend]);
 
-  const triggerVisionPicker = useCallback(() => {
-    if (process.env.TARO_ENV !== "h5") {
-      ui.toast("当前仅在 H5 端支持本地图片上传");
-      return;
-    }
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "image/*";
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      if (file.size > 6 * 1024 * 1024) {
-        ui.toast("图片大小请控制在 6MB 以内");
+  const moveHoldVoice = useCallback((clientY: number) => {
+    if (!holdingVoice) return;
+    const swipedUp = touchStartYRef.current - clientY > 55;
+    cancelVoiceRef.current = swipedUp;
+    setCancelVoiceHint(swipedUp);
+  }, [holdingVoice]);
+
+  const endHoldVoice = useCallback(() => {
+    if (!holdingVoice) return;
+    setHoldingVoice(false);
+    const shouldCancel = cancelVoiceRef.current;
+    const capturedText = liveVoiceTextRef.current;
+    setCancelVoiceHint(false);
+    setLiveVoiceText("");
+
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore
+      }
+      recognitionRef.current = null;
+      if (shouldCancel) {
+        ui.toast("已取消语音发送");
         return;
       }
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const dataUrl = String(reader.result || "");
-        setVisionPreview(dataUrl);
-        setVisionLoading(true);
-        setVisionResult(null);
-        try {
-          const res = await mobileApi.extractVisionAi({
-            imageBase64: dataUrl,
-            mimeType: file.type || "image/png",
-            preset: visionPreset
-          });
-          setVisionResult(res);
-          if (res?.success) ui.toast("AI 识图提取完成", "success");
-        } catch (err) {
-          ui.toast(err instanceof Error ? err.message : "识图请求失败");
-        } finally {
-          setVisionLoading(false);
-        }
-      };
-      reader.readAsDataURL(file);
-    };
-    input.click();
-  }, [visionPreset]);
+      if (capturedText) {
+        void handleSend(capturedText);
+      } else {
+        // Wait 250ms in case final onresult arrives right after stop()
+        setTimeout(() => {
+          if (!cancelVoiceRef.current && liveVoiceTextRef.current) {
+            void handleSend(liveVoiceTextRef.current);
+            liveVoiceTextRef.current = "";
+          } else {
+            ui.toast("说话时间太短，未识别到内容");
+          }
+        }, 250);
+      }
+      return;
+    }
+
+    if (mediaRecorderRef.current) {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        // ignore
+      }
+      mediaRecorderRef.current = null;
+      if (shouldCancel) {
+        ui.toast("已取消语音发送");
+      }
+    }
+  }, [holdingVoice, handleSend]);
 
   const queueExportReport = async () => {
     if (!canQueryExports) return;
@@ -397,7 +599,15 @@ export default function AiAssistantPage() {
             return (
               <View key={`${label}_${i}`} className="m-col" style={{ gap: "2px" }}>
                 <View className="m-row" style={{ justifyContent: "space-between", fontSize: "11.5px" }}>
-                  <Text style={{ color: "#334155", maxWidth: "68%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <Text
+                    style={{
+                      color: "#334155",
+                      maxWidth: "68%",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap"
+                    }}
+                  >
                     {label}
                   </Text>
                   <Text style={{ fontWeight: 600, color: "#3370ff", fontVariantNumeric: "tabular-nums" }}>
@@ -411,6 +621,45 @@ export default function AiAssistantPage() {
             );
           })}
         </View>
+      </View>
+    );
+  };
+
+  const renderVisionCard = (vc: MobileVisionExtractResponse) => {
+    const entries = Object.entries(vc.extractedFields || {}).filter(
+      ([k, v]) => k !== "summary" && k !== "detectedType" && k !== "imageBytes" && k !== "mimeType" && k !== "preset" && String(v || "").trim() !== ""
+    );
+    return (
+      <View
+        style={{
+          marginTop: "6px",
+          padding: "10px",
+          borderRadius: "10px",
+          backgroundColor: vc.success ? "#f3f7ff" : "#fffbeb",
+          border: vc.success ? "0.5px solid rgba(51, 112, 255, 0.2)" : "0.5px solid rgba(245, 158, 11, 0.28)"
+        }}
+      >
+        <View className="m-row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+          <Text style={{ fontSize: "11.5px", fontWeight: 700, color: vc.success ? "#3370ff" : "#d97706" }}>
+            {vc.success
+              ? `已自动识别 · ${vc.extractedFields?.detectedTypeLabel || "业务资料"}`
+              : "未配置视觉大模型密钥"}
+          </Text>
+          {vc.modelId ? <Text style={{ fontSize: "10.5px", color: "#8f959e" }}>{vc.modelId}</Text> : null}
+        </View>
+        {entries.length > 0 && (
+          <View className="m-col" style={{ gap: "4px", marginBottom: "6px" }}>
+            {entries.slice(0, 6).map(([k, v]) => (
+              <View key={k} className="m-row" style={{ justifyContent: "space-between", gap: "8px", fontSize: "12px" }}>
+                <Text style={{ color: "#646a73", flexShrink: 0 }}>{FIELD_LABELS[k] || k}</Text>
+                <Text style={{ color: "#1f2329", fontWeight: 500, textAlign: "right" }}>{String(v)}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+        <Text style={{ fontSize: "11.5px", color: "#646a73", lineHeight: 1.45, display: "block" }}>
+          {vc.guidance}
+        </Text>
       </View>
     );
   };
@@ -518,90 +767,6 @@ export default function AiAssistantPage() {
             ))}
           </View>
 
-          {/* Collapsible Multimodal Vision Panel */}
-          {visionPanelOpen && (
-            <View
-              style={{
-                margin: "8px 14px 0",
-                padding: "11px 12px",
-                borderRadius: "12px",
-                backgroundColor: "#ffffff",
-                border: "1px solid rgba(51, 112, 255, 0.2)",
-                flexShrink: 0
-              }}
-            >
-              <View className="m-row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                <Text style={{ fontSize: "13px", fontWeight: 700, color: "#1f2329" }}>多模态拍照 / 截图识别</Text>
-                <Text style={{ fontSize: "12px", color: "#8f959e" }} onClick={() => setVisionPanelOpen(false)}>
-                  收起
-                </Text>
-              </View>
-              <View className="m-row" style={{ gap: "6px", flexWrap: "wrap", marginBottom: "8px" }}>
-                {VISION_PRESETS.map((p) => (
-                  <View
-                    key={p.key}
-                    style={{
-                      padding: "4px 10px",
-                      borderRadius: "999px",
-                      fontSize: "11.5px",
-                      backgroundColor: visionPreset === p.key ? "#3370ff" : "#f2f3f5",
-                      color: visionPreset === p.key ? "#ffffff" : "#4e5969",
-                      fontWeight: visionPreset === p.key ? 600 : 400
-                    }}
-                    onClick={() => setVisionPreset(p.key)}
-                  >
-                    <Text>{p.label}</Text>
-                  </View>
-                ))}
-              </View>
-              <Button
-                style={{
-                  height: "36px",
-                  lineHeight: "36px",
-                  borderRadius: "10px",
-                  backgroundColor: "#eef4ff",
-                  color: "#3370ff",
-                  fontSize: "13px",
-                  fontWeight: 600
-                }}
-                onClick={triggerVisionPicker}
-              >
-                {visionLoading ? "AI 视觉解析中…" : "选择图片 / 拍照立即提取"}
-              </Button>
-
-              {visionResult && (
-                <View style={{ marginTop: "8px", padding: "8px 10px", borderRadius: "8px", backgroundColor: "#f7f8fa" }}>
-                  <Text style={{ fontSize: "12px", fontWeight: 600, color: "#1f2329", display: "block" }}>
-                    {visionResult.summary}
-                  </Text>
-                  <Text style={{ fontSize: "11px", color: "#646a73", display: "block", marginTop: "4px" }}>
-                    {visionResult.guidance}
-                  </Text>
-                  {visionPreview && (
-                    <Text
-                      style={{
-                        display: "inline-block",
-                        marginTop: "6px",
-                        fontSize: "12px",
-                        fontWeight: 600,
-                        color: "#3370ff"
-                      }}
-                      onClick={() => {
-                        setVisionPanelOpen(false);
-                        void handleSend(`请结合业务数据深入分析这张${VISION_PRESETS.find((x) => x.key === visionPreset)?.label || "图片"}并给出行动建议`, {
-                          base64: visionPreview,
-                          mimeType: "image/png"
-                        });
-                      }}
-                    >
-                      发给 AI 助手继续深度分析 →
-                    </Text>
-                  )}
-                </View>
-              )}
-            </View>
-          )}
-
           {/* Chat messages list */}
           <View
             ref={chatScrollRef}
@@ -647,27 +812,29 @@ export default function AiAssistantPage() {
                     <img
                       src={m.imagePreview}
                       alt="上传图片"
-                      style={{ maxHeight: "140px", borderRadius: "8px", objectFit: "contain" }}
+                      style={{ maxHeight: "150px", borderRadius: "8px", objectFit: "contain" }}
                     />
                   )}
 
-                  <Text
-                    style={{
-                      fontSize: "13.5px",
-                      lineHeight: 1.55,
-                      whiteSpace: "pre-wrap",
-                      wordBreak: "break-word"
-                    }}
-                  >
-                    {m.content}
-                  </Text>
+                  {renderCleanMobileText(m.content, m.role === "user")}
+
+                  {/* Auto-classified Vision Card */}
+                  {m.role === "assistant" && m.visionCard ? renderVisionCard(m.visionCard) : null}
 
                   {/* Mobile inline bar chart */}
                   {m.role === "assistant" && m.chart ? renderMobileChart(m.chart) : null}
 
                   {/* Clickable RAG Citations */}
                   {m.role === "assistant" && m.citations && m.citations.length > 0 && (
-                    <View className="m-col" style={{ gap: "4px", marginTop: "4px", paddingTop: "6px", borderTop: "0.5px solid rgba(60,60,67,0.08)" }}>
+                    <View
+                      className="m-col"
+                      style={{
+                        gap: "4px",
+                        marginTop: "4px",
+                        paddingTop: "6px",
+                        borderTop: "0.5px solid rgba(60,60,67,0.08)"
+                      }}
+                    >
                       <View className="m-row" style={{ flexWrap: "wrap", gap: "5px" }}>
                         {m.citations.map((c) => {
                           const cKey = `${i}_${c.citationNo}`;
@@ -746,18 +913,61 @@ export default function AiAssistantPage() {
                     padding: "12px 14px"
                   }}
                 >
-                  <Text style={{ fontSize: "13px" }}>AI 正在实时调用业务工具并综合分析…</Text>
+                  <Text style={{ fontSize: "13px" }}>AI 正在实时调度业务工具并整理结论…</Text>
                 </View>
               )}
             </View>
           </View>
 
-          {/* Multimodal Composer */}
+          {/* WeChat-Style Floating Hold-to-Talk Recording HUD */}
+          {holdingVoice && (
+            <View
+              style={{
+                position: "fixed",
+                inset: 0,
+                zIndex: 990,
+                pointerEvents: "none",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center"
+              }}
+            >
+              <View
+                style={{
+                  width: "220px",
+                  padding: "18px 16px",
+                  borderRadius: "18px",
+                  backgroundColor: cancelVoiceHint ? "rgba(220, 38, 38, 0.92)" : "rgba(15, 23, 42, 0.86)",
+                  color: "#ffffff",
+                  textAlign: "center",
+                  boxShadow: "0 12px 32px rgba(0,0,0,0.28)"
+                }}
+              >
+                <Text style={{ display: "block", fontSize: "15px", fontWeight: 700 }}>
+                  {cancelVoiceHint ? "松开手指，取消发送" : "正在聆听说话…"}
+                </Text>
+                <Text
+                  style={{
+                    display: "block",
+                    marginTop: "8px",
+                    fontSize: "12.5px",
+                    color: "rgba(255,255,255,0.9)",
+                    minHeight: "34px",
+                    lineHeight: 1.45
+                  }}
+                >
+                  {liveVoiceText || (cancelVoiceHint ? "已进入取消区域" : "松开发送 · 上滑取消")}
+                </Text>
+              </View>
+            </View>
+          )}
+
+          {/* WeChat-Grade Multimodal Composer (Hold-to-Talk + One-Tap Auto Image) */}
           <View
             className="m-row"
             style={{
               flexShrink: 0,
-              backgroundColor: "rgba(255, 255, 255, 0.95)",
+              backgroundColor: "rgba(255, 255, 255, 0.96)",
               backdropFilter: "blur(20px)",
               borderTop: "0.5px solid rgba(60, 60, 67, 0.09)",
               padding: "9px 12px calc(11px + env(safe-area-inset-bottom))",
@@ -765,88 +975,128 @@ export default function AiAssistantPage() {
               alignItems: "center"
             }}
           >
+            {/* Voice / Keyboard Mode Toggle */}
             <View
               style={{
                 width: "36px",
                 height: "36px",
                 borderRadius: "999px",
-                backgroundColor: recording ? "#fee2e2" : "#f2f3f5",
-                color: recording ? "#ef4444" : "#4e5969",
+                backgroundColor: voiceMode ? "#eef4ff" : "#f2f3f5",
+                color: voiceMode ? "#3370ff" : "#4e5969",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 flexShrink: 0
               }}
-              onClick={() => void handleVoiceToggle()}
+              onClick={() => setVoiceMode((v) => !v)}
             >
-              <Text style={{ fontSize: "11px", fontWeight: 700 }}>{recording ? "停" : "语音"}</Text>
+              <Text style={{ fontSize: "11px", fontWeight: 700 }}>{voiceMode ? "键盘" : "语音"}</Text>
             </View>
-            <View
-              style={{
-                width: "36px",
-                height: "36px",
-                borderRadius: "999px",
-                backgroundColor: visionPanelOpen ? "#eef4ff" : "#f2f3f5",
-                color: visionPanelOpen ? "#3370ff" : "#4e5969",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0
-              }}
-              onClick={() => setVisionPanelOpen((v) => !v)}
-            >
-              <Text style={{ fontSize: "11px", fontWeight: 700 }}>识图</Text>
-            </View>
-            <View
-              style={{
-                flex: 1,
-                minWidth: 0,
-                height: "36px",
-                padding: "0 12px",
-                borderRadius: "9999px",
-                backgroundColor: "#f2f2f7",
-                display: "flex",
-                alignItems: "center"
-              }}
-            >
-              <Input
+
+            {voiceMode ? (
+              <View
+                onTouchStart={(e: any) => void startHoldVoice(e?.touches?.[0]?.clientY ?? 0)}
+                onTouchMove={(e: any) => moveHoldVoice(e?.touches?.[0]?.clientY ?? 0)}
+                onTouchEnd={endHoldVoice}
+                onTouchCancel={endHoldVoice}
+                onMouseDown={(e: any) => void startHoldVoice(e?.clientY ?? 0)}
+                onMouseMove={(e: any) => moveHoldVoice(e?.clientY ?? 0)}
+                onMouseUp={endHoldVoice}
+                style={{
+                  flex: 1,
+                  height: "38px",
+                  borderRadius: "9999px",
+                  backgroundColor: holdingVoice ? (cancelVoiceHint ? "#fee2e2" : "#dbeafe") : "#f2f3f5",
+                  border: holdingVoice ? "1px solid #3370ff" : "1px solid rgba(60, 60, 67, 0.08)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  userSelect: "none"
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: "13.5px",
+                    fontWeight: 600,
+                    color: holdingVoice ? (cancelVoiceHint ? "#dc2626" : "#3370ff") : "#1f2329"
+                  }}
+                >
+                  {holdingVoice ? (cancelVoiceHint ? "松开取消" : "松开 直接发送") : "按住 说话"}
+                </Text>
+              </View>
+            ) : (
+              <View
                 style={{
                   flex: 1,
                   minWidth: 0,
-                  height: "34px",
-                  fontSize: "13.5px",
-                  color: "#1f2329",
-                  backgroundColor: "transparent",
-                  border: "none"
+                  height: "38px",
+                  padding: "0 12px",
+                  borderRadius: "9999px",
+                  backgroundColor: "#f2f2f7",
+                  display: "flex",
+                  alignItems: "center"
                 }}
-                value={question}
-                onInput={(e) => setQuestion(e.detail.value)}
-                onConfirm={() => void handleSend()}
-                placeholder={recording ? "正在聆听说话…" : "问数据、查审批或语音说话…"}
-              />
-            </View>
-            <Button
-              disabled={sending}
+              >
+                <Input
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    height: "36px",
+                    fontSize: "13.5px",
+                    color: "#1f2329",
+                    backgroundColor: "transparent",
+                    border: "none"
+                  }}
+                  value={question}
+                  onInput={(e) => setQuestion(e.detail.value)}
+                  onConfirm={() => void handleSend()}
+                  placeholder="问数据、查审批或一句话下指令…"
+                />
+              </View>
+            )}
+
+            {/* One-Tap Auto-Classify Image Button */}
+            <View
               style={{
+                width: "36px",
                 height: "36px",
-                padding: "0 14px",
-                borderRadius: "9999px",
-                backgroundColor: "#3370ff",
-                color: "#ffffff",
-                fontSize: "13px",
-                fontWeight: 600,
-                display: "inline-flex",
+                borderRadius: "999px",
+                backgroundColor: "#f2f3f5",
+                color: "#4e5969",
+                display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                flexShrink: 0,
-                opacity: sending ? 0.6 : 1
+                flexShrink: 0
               }}
-              onClick={() => {
-                if (!sending) void handleSend();
-              }}
+              onClick={handleOneTapAutoImage}
             >
-              {sending ? "…" : "发送"}
-            </Button>
+              <Text style={{ fontSize: "11px", fontWeight: 700 }}>拍图</Text>
+            </View>
+
+            {!voiceMode && (
+              <Button
+                disabled={sending}
+                style={{
+                  height: "36px",
+                  padding: "0 14px",
+                  borderRadius: "9999px",
+                  backgroundColor: "#3370ff",
+                  color: "#ffffff",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                  opacity: sending ? 0.6 : 1
+                }}
+                onClick={() => {
+                  if (!sending) void handleSend();
+                }}
+              >
+                {sending ? "…" : "发送"}
+              </Button>
+            )}
           </View>
         </>
       ) : (

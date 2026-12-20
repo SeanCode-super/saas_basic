@@ -65,7 +65,7 @@ public class AiMultimodalService {
                     "请先上传或粘贴一张图片", Map.of(), "", "支持微信聊天截图、名片、楼盘价目表、户型图或费用票据。");
         }
         String preset = req.preset() != null && !req.preset().isBlank()
-                ? req.preset().trim().toUpperCase(Locale.ROOT) : "GENERAL";
+                ? req.preset().trim().toUpperCase(Locale.ROOT) : "AUTO";
         String mime = req.mimeType() != null && !req.mimeType().isBlank() ? req.mimeType().trim() : "image/png";
         String rawB64 = req.imageBase64().trim();
         int commaIdx = rawB64.indexOf(',');
@@ -145,6 +145,10 @@ public class AiMultimodalService {
 
     private String buildVisionPrompt(String preset, String customPrompt) {
         String base = switch (preset) {
+            case "AUTO" -> """
+                    你是企业业务与房产销售多模态助手。请先自动识别这张图片的业务类型（微信聊天截图 / 名片 / 价目表或户型图 / 费用票据 / 通用文档），再提取全部关键业务字段，严格输出一个 JSON 对象（不要加多余解释）：
+                    {"detectedType":"WECHAT_CHAT|BUSINESS_CARD|PRICE_LIST|RECEIPT_VOUCHER|GENERAL","detectedTypeLabel":"微信聊天截图/名片/价目户型/费用票据/通用资料","summary":"一句话核心总结","customerName":"客户或联系人姓名","phone":"手机号(无则空)","budget":"预算或金额","projectOrProduct":"涉及楼盘/项目/产品","intentLevel":"HIGH/MEDIUM/LOW(不适用则空)","objections":"关键顾虑或备注","nextAction":"建议下一步立即执行的动作"}
+                    """;
             case "WECHAT_CHAT" -> """
                     你是资深销售与客户洞察专家。请分析这张微信聊天截图，严格输出一个 JSON 对象（不要加多余解释），字段包括：
                     {"summary":"一句话总结聊天进展","customerName":"客户称呼","phone":"手机号(没有则空)","budget":"预算范围","projectOrProduct":"关注的楼盘/产品","intentLevel":"HIGH/MEDIUM/LOW","objections":"客户顾虑或阻力","nextAction":"建议下一步跟进动作"}

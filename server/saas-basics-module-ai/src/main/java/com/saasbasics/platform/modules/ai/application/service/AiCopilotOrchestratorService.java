@@ -440,12 +440,14 @@ public class AiCopilotOrchestratorService {
                     exec.chart = chartMap;
                     sendEvent(emitter, "chart", chartMap);
                 }
+                String qText = node.path("question").asText("");
+                String encodedQ = qText.isBlank() ? "" : java.net.URLEncoder.encode(qText, java.nio.charset.StandardCharsets.UTF_8);
                 exec.actions.add(new CopilotAction(
                         "在 AI 数据副驾驶中深入下钻",
                         "NAVIGATE",
-                        "/ai/data-copilot",
-                        "/pages/ai/index",
-                        Map.of("question", node.path("question").asText(""))
+                        encodedQ.isBlank() ? "/ai/data-copilot" : "/ai/data-copilot?q=" + encodedQ,
+                        encodedQ.isBlank() ? "/pages/ai/index" : "/pages/ai/index?prompt=" + encodedQ,
+                        Map.of("question", qText)
                 ));
             } else if ("platform.workflow.pending".equals(toolCode)) {
                 if (node.path("totalPendingTasks").asInt(0) > 0) {
