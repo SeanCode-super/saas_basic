@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.saasbasics.platform.common.auth.AuthContext;
 import com.saasbasics.platform.common.auth.AuthPrincipal;
+import com.saasbasics.platform.common.tenant.TenantAccessContextHolder;
 import com.saasbasics.platform.modules.ai.api.AiGatewayFacade;
 import com.saasbasics.platform.modules.ai.api.AiToolExecutionResult;
 import com.saasbasics.platform.modules.ai.api.AiToolHandler;
@@ -142,7 +143,7 @@ public class AiCopilotOrchestratorService {
 
         executor.submit(() -> {
             AuthContext.set(principal);
-            try {
+            try (TenantAccessContextHolder.Scope ignored = TenantAccessContextHolder.openAuthenticated(principal)) {
                 CopilotExecution exec = executePipeline(request, principal, emitter);
                 sendEvent(emitter, "meta", Map.of(
                         "engineMode", exec.engineMode,
@@ -161,10 +162,11 @@ public class AiCopilotOrchestratorService {
                 try {
                     sendEvent(emitter, "error", Map.of("message", ex.getMessage() != null ? ex.getMessage() : "AI 助手响应异常"));
                     emitter.complete();
-                } catch (Exception ignored) {
+                } catch (Exception ignoredEx) {
                     emitter.completeWithError(ex);
                 }
             } finally {
+                TenantAccessContextHolder.clear();
                 AuthContext.clear();
             }
         });
