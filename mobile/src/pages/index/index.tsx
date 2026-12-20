@@ -20,6 +20,12 @@ import {
   type WorkspaceRole
 } from "@/utils/re-navigation";
 import { cachedHomeDirectory, loadHomeDirectory, type HomeDirectory } from "@/utils/re-home-data";
+import {
+  buildMobileWorkbenchModel,
+  openMobileMenuRoute,
+  type MobileHubApp,
+  type MobileMenuRow
+} from "@/utils/mobile-menus";
 import { openCrm } from "@/utils/crm-navigation";
 import { getCachedData, sessionGeneration, setCachedData } from "@/utils/warm-cache";
 import { formatUserDisplayName } from "@/utils/dict";
@@ -27,9 +33,9 @@ import { getCurrentMobileUser, hasMobileFeature, hasMobilePermission, useMobileU
 import { workflowAccess } from "@/utils/workflow-access";
 import "./index.scss";
 
-type HubApp = { id: string; label: string; icon: string; tone: string; url: string };
+type HubApp = { id: string; label: string; icon: string; tone: string; url: string; isLink?: boolean };
 
-const SHORTCUTS: Array<[string, string, string, string]> = [
+const FALLBACK_SHORTCUTS: Array<[string, string, string, string]> = [
   ["work/today", "今日工作", "clock", "icon-blue"],
   ["customers/opportunities", "我的客户", "users", "icon-emerald"],
   ["customers/dispatch", "客资管理", "users", "icon-blue"],
@@ -59,6 +65,7 @@ export default function IndexPage() {
 
   const [groups, setGroups] = useState<ReDomain[]>(() => cachedHomeDirectory()?.groups ?? []);
   const [roles, setRoles] = useState<WorkspaceRole[]>(() => cachedHomeDirectory()?.roles ?? []);
+  const [mobileMenus, setMobileMenus] = useState<MobileMenuRow[]>(() => cachedHomeDirectory()?.mobileMenus ?? []);
   const [selectedRole, setSelectedRole] = useState<number>(() => cachedHomeDirectory()?.active?.id ?? 0);
   const [integrated, setIntegrated] = useState<boolean>(() => cachedHomeDirectory()?.integrated ?? false);
   const [directoryError, setDirectoryError] = useState("");
@@ -116,7 +123,9 @@ export default function IndexPage() {
     [groups.length]
   );
 
-  const platformApps = useMemo<HubApp[]>(
+  const dynamicWorkbench = useMemo(() => buildMobileWorkbenchModel(mobileMenus), [mobileMenus]);
+
+  const fallbackPlatformApps = useMemo<HubApp[]>(
     () => [
       ...(hasMobileFeature(userProfile, "crm") && canReadCustomers
         ? [{ id: "crm-pool", label: "客户公海", icon: "users", tone: "icon-blue", url: "/pages/crm/customers" }]
@@ -129,18 +138,47 @@ export default function IndexPage() {
     [userProfile, canReadCustomers, workflow.mine, workflow.apply]
   );
 
+  const platformApps = useMemo<HubApp[]>(() => {
+    if (mobileMenus.length > 0) {
+      return dynamicWorkbench.platformApps.map((a: MobileHubApp) => ({
+        id: a.id,
+        label: a.label,
+        icon: a.icon,
+        tone: a.tone,
+        url: a.url,
+        isLink: a.isLink
+      }));
+    }
+    return fallbackPlatformApps;
+  }, [mobileMenus.length, dynamicWorkbench.platformApps, fallbackPlatformApps]);
+
   const visibleApps = useMemo<HubApp[]>(() => {
     if (activeCategory === "platform") return platformApps;
-    const estate = SHORTCUTS.filter(([path]) => estatePaths.includes(path)).map(([id, label, icon, tone]) => {
+    if (mobileMenus.length > 0) {
+      return dynamicWorkbench.shortcuts.map((a: MobileHubApp) => ({
+        id: a.id,
+        label: a.shortcutLabel || a.label,
+        icon: a.icon,
+        tone: a.tone,
+        url: a.url,
+        isLink: a.isLink
+      }));
+    }
+    const estate = FALLBACK_SHORTCUTS.filter(([path]) => estatePaths.includes(path)).map(([id, label, icon, tone]) => {
       const [domain, leaf] = id.split("/");
       return { id, label, icon, tone, url: mobileWorkUrl(domain, leaf) };
     });
     return [...estate, ...platformApps];
-  }, [activeCategory, estatePaths, platformApps]);
+  }, [activeCategory, mobileMenus.length, dynamicWorkbench.shortcuts, estatePaths, platformApps]);
 
-  const navTo = useCallback((url: string) => {
-    if (TAB_BAR_PATHS.has(url)) {
-      void Taro.switchTab({ url });
+  const navTo = useCallback((url: string, isLink?: boolean) => {
+    if (isLink || /^https?:\/\//i.test(url)) {
+      openMobileMenuRoute(url, true);
+      return;
+    }
+    const base = url.split("?")[0];
+    if (TAB_BAR_PATHS.has(base)) {
+      void Taro.switchTab({ url: base });
     } else {
       void Taro.navigateTo({ url });
     }
@@ -148,8 +186,8 @@ export default function IndexPage() {
 
   const openHubApp = useCallback(
     (app: HubApp) => {
-      if (app.id === "crm-pool") openCrm();
-      else navTo(app.url);
+      if (app.id === "crm-pool" || app.id === "mob_app_crm_pool") openCrm();
+      else navTo(app.url, app.isLink);
     },
     [navTo]
   );
@@ -158,6 +196,7 @@ export default function IndexPage() {
     setDirectoryReady(Boolean(nav));
     setGroups(nav?.groups ?? []);
     setRoles(nav?.roles ?? []);
+    setMobileMenus(nav?.mobileMenus ?? []);
     setSelectedRole(nav?.active?.id ?? 0);
     setIntegrated(nav?.integrated ?? false);
     integratedRef.current = nav?.integrated ?? false;

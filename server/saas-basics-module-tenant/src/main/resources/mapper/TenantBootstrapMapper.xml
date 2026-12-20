@@ -134,10 +134,10 @@
 
     <insert id="cloneMenus">
         INSERT INTO iam_menu (
-          tenant_id, parent_id, menu_type, menu_code, app_code, menu_name, route_path, component_path, permission_code, icon,
+          tenant_id, parent_id, menu_type, client_type, menu_code, app_code, menu_name, route_path, component_path, permission_code, icon,
           visible, keep_alive, sort_no, status, meta_json, created_by, created_at, updated_by, updated_at, deleted, version, remark
         )
-        SELECT #{tenantId}, 0, menu_type, menu_code, app_code,
+        SELECT #{tenantId}, 0, menu_type, COALESCE(client_type, 'PC'), menu_code, app_code,
                CASE WHEN menu_code = 'dashboard' AND menu_name = '平台总览' THEN '工作台' ELSE menu_name END,
                route_path, component_path, permission_code, icon,
                visible, keep_alive, sort_no, status, meta_json, 1, NOW(3), 1, NOW(3), 0, 0, 'tenant bootstrap'

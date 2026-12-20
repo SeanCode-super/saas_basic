@@ -1,9 +1,24 @@
 import { request } from "@/services/request";
 import { getCachedData, setCachedData } from "./warm-cache";
-import { currentReUser, estateAccessDenied, estateViewScope, workspaceNavigation, type ReMenu } from "./re-navigation";
+import {
+  currentReUser,
+  estateAccessDenied,
+  estateViewScope,
+  workspaceNavigation,
+  type ReDomain,
+  type ReMenu,
+  type WorkspaceRole
+} from "./re-navigation";
+import { fetchCurrentMobileMenus, parseMobileMeta } from "./mobile-menus";
 import { canReadPlatformCustomers } from "./crm-navigation";
 
-export type HomeDirectory = Awaited<ReturnType<typeof workspaceNavigation>> & { integrated: boolean };
+export type HomeDirectory = {
+  groups: ReDomain[];
+  roles: WorkspaceRole[];
+  active?: WorkspaceRole;
+  mobileMenus: ReMenu[];
+  integrated: boolean;
+};
 export type Metric = "visits" | "plans" | "demands" | "projects" | "people";
 type Counts = Partial<Record<Metric, number>>;
 type Snapshot<T> = { scope: string; at: number; value: T };
@@ -28,18 +43,27 @@ export function loadHomeDirectory(): Promise<HomeDirectory> {
   const running = directoryRequests.get(scope);
   if (running) return running;
   const next = (async () => {
-    const menus = await request<ReMenu[]>({ url: "/api/iam/menus/current", silent: true });
+    const menus = await fetchCurrentMobileMenus();
     if (scope !== estateViewScope()) throw new Error("岗位已变更");
     const estate = (menus || []).some(
-      (m) => m.visible && m.status === "ENABLED" && /^\/apps\/real_estate(?:\/|$)/.test(m.routePath || "")
+      (m) =>
+        m.visible &&
+        m.status === "ENABLED" &&
+        (m.appCode === "real_estate" || parseMobileMeta(m.metaJson).mobileCategory === "estate")
     );
     const [nav, integrated] = estate
       ? await Promise.all([
           workspaceNavigation(menus),
           request<boolean>({ url: "/api/crm/estate-integration", silent: true })
         ])
-      : ([{ groups: [], roles: [], active: undefined }, false] as const);
-    const value: HomeDirectory = { groups: [...nav.groups], roles: [...nav.roles], active: nav.active, integrated };
+      : ([{ groups: [], roles: [], active: undefined, mobileMenus: menus }, false] as const);
+    const value: HomeDirectory = {
+      groups: [...nav.groups],
+      roles: [...nav.roles],
+      active: nav.active,
+      mobileMenus: [...(nav.mobileMenus || menus)],
+      integrated
+    };
     if (scope !== estateViewScope()) return loadHomeDirectory();
     save("ESTATE_DIRECTORY", scope, value);
     return value;

@@ -1,10 +1,33 @@
 import Taro from "@tarojs/taro";
 import catalog from "../../../server/saas-basics-module-real-estate/src/main/resources/real-estate-navigation.json";
 import { getMobileLoginEpoch, getMobileUserRaw, request } from "@/services/request";
+import {
+  fetchCurrentMobileMenus,
+  mapMobileIconName,
+  parseMobileMeta,
+  type MobileMenuRow
+} from "./mobile-menus";
 
 export const reDomains = catalog.domains;
-export type ReDomain = (typeof reDomains)[number];
-export type ReMenu = { menuCode?: string; routePath?: string; visible: boolean; status: string };
+
+export interface ReDomainPage {
+  key: string;
+  label: string;
+  action?: string;
+  routePath?: string;
+  menuCode?: string;
+  icon?: string;
+  sortNo?: number;
+}
+
+export interface ReDomain {
+  key: string;
+  label: string;
+  icon: string;
+  pages: ReDomainPage[];
+}
+
+export type ReMenu = MobileMenuRow;
 export type WorkspaceRole = { id: number; name: string; department?: string; menus: string[] };
 
 export function currentReUser(): Record<string, any> | undefined {
@@ -23,8 +46,78 @@ export function hasReAction(action: string): boolean {
   }
 }
 
-export function accessiblePages(menus: ReMenu[]) {
-  const paths = new Set(menus.filter((m) => m.visible && m.status === "ENABLED").map((m) => m.routePath));
+export function accessiblePages(menus: ReMenu[]): ReDomain[] {
+  const active = (menus || [])
+    .filter((m) => m.visible && m.status === "ENABLED")
+    .sort((a, b) => (a.sortNo ?? 0) - (b.sortNo ?? 0) || (a.id ?? 0) - (b.id ?? 0));
+
+  // Primary path: standard clientType === 'MOBILE' dynamic menus from backend
+  const mobileEstate = active.filter(
+    (m) =>
+      (m.clientType || "").toUpperCase() === "MOBILE" &&
+      (m.appCode === "real_estate" || parseMobileMeta(m.metaJson).mobileCategory === "estate")
+  );
+
+  if (mobileEstate.length > 0) {
+    const dirs = mobileEstate.filter((m) => m.menuType === "DIRECTORY");
+    const pagesByParent = new Map<number, ReMenu[]>();
+    for (const m of mobileEstate) {
+      if (m.menuType !== "MENU" && m.menuType !== "LINK") continue;
+      const pid = m.parentId || 0;
+      const list = pagesByParent.get(pid) ?? [];
+      list.push(m);
+      pagesByParent.set(pid, list);
+    }
+
+    const groups: ReDomain[] = [];
+    for (const dir of dirs) {
+      const dirMeta = parseMobileMeta(dir.metaJson);
+      const children = pagesByParent.get(dir.id) ?? [];
+      if (children.length === 0) continue;
+      const domainKey = dirMeta.reDomain || dir.menuCode;
+      groups.push({
+        key: domainKey,
+        label: dir.menuName,
+        icon: dirMeta.mobileIcon
+          ? mapMobileIconName(dirMeta.mobileIcon, "building")
+          : mapMobileIconName(dir.icon, "building"),
+        pages: children.map((p) => {
+          const pMeta = parseMobileMeta(p.metaJson);
+          return {
+            key: pMeta.rePage || p.menuCode,
+            label: p.menuName,
+            routePath: (p.routePath || "").trim() || undefined,
+            menuCode: p.menuCode,
+            icon: pMeta.mobileIcon ? mapMobileIconName(pMeta.mobileIcon, "") : mapMobileIconName(p.icon, ""),
+            sortNo: p.sortNo
+          };
+        })
+      });
+    }
+
+    const orphans = pagesByParent.get(0) ?? [];
+    if (orphans.length > 0) {
+      groups.push({
+        key: "custom",
+        label: "扩展房产功能",
+        icon: "building",
+        pages: orphans.map((p) => {
+          const pMeta = parseMobileMeta(p.metaJson);
+          return {
+            key: pMeta.rePage || p.menuCode,
+            label: p.menuName,
+            routePath: (p.routePath || "").trim() || undefined,
+            menuCode: p.menuCode,
+            sortNo: p.sortNo
+          };
+        })
+      });
+    }
+    return groups;
+  }
+
+  // Legacy fallback if PC menus were passed directly
+  const paths = new Set(active.map((m) => m.routePath));
   return reDomains
     .map((d) => ({
       ...d,
@@ -79,19 +172,31 @@ export function estateAccessDenied(error: any): boolean {
   );
 }
 
+export function matchesAllowedRoleMenu(menu: ReMenu, allowed: Set<string>): boolean {
+  if (menu.menuType === "DIRECTORY") return true;
+  if (!menu.menuCode) return false;
+  if (allowed.has(menu.menuCode)) return true;
+  if (menu.menuCode.startsWith("mob_") && allowed.has(menu.menuCode.slice(4))) return true;
+  return false;
+}
+
 async function readNavigation(scope: string, currentMenus?: ReMenu[]) {
   const [menus, roles] = await Promise.all([
-    currentMenus ?? request<ReMenu[]>({ url: "/api/iam/menus/current", silent: true }),
+    currentMenus ?? fetchCurrentMobileMenus(),
     request<WorkspaceRole[]>({ url: "/api/auth/workspace-roles", params: { appCode: "real_estate" }, silent: true })
   ]);
   if (scope !== estateViewScope()) throw new Error("岗位已变更");
   const active = (roles || []).find((r) => r.id === getReRoleId());
   if (!active && getReRoleId()) setReRoleId(0);
   const allowed = active ? new Set(active.menus) : null;
+  const scopedMenus = allowed
+    ? (menus || []).filter((m) => m.appCode !== "real_estate" || matchesAllowedRoleMenu(m, allowed))
+    : menus || [];
   return {
-    groups: accessiblePages(allowed ? (menus || []).filter((m) => m.menuCode && allowed.has(m.menuCode)) : menus || []),
+    groups: accessiblePages(scopedMenus),
     roles: roles || [],
-    active
+    active,
+    mobileMenus: scopedMenus
   };
 }
 

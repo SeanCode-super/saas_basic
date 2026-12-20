@@ -13,6 +13,9 @@ public class MenuEntity extends BaseTenantEntity {
     @TableField("menu_type")
     private String menuType;
 
+    @TableField("client_type")
+    private String clientType;
+
     @TableField("menu_code")
     private String menuCode;
 
@@ -81,6 +84,14 @@ public class MenuEntity extends BaseTenantEntity {
 
     public void setMenuType(String menuType) {
         this.menuType = menuType;
+    }
+
+    public String getClientType() {
+        return clientType;
+    }
+
+    public void setClientType(String clientType) {
+        this.clientType = clientType;
     }
 
     public String getMenuCode() {

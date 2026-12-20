@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { AlertTriangle, CheckCircle2, Wrench } from "lucide-react";
-import type { IamMenuRow } from "@saas-basics/core-sdk/api/iam";
+import type { IamMenuRow, MenuClientType } from "@saas-basics/core-sdk/api/iam";
 import { Button, StatusBadge, SurfaceCard } from "@saas-basics/ui";
+import { resolveClientType } from "./mobileMenuMeta";
 
 export interface MenuAnomalyItem {
   id: string;
@@ -12,10 +13,11 @@ export interface MenuAnomalyItem {
 
 export interface IamMenuExceptionPanelProps {
   menus: IamMenuRow[];
+  clientType?: MenuClientType;
   onEditMenu?: (menu: IamMenuRow) => void;
 }
 
-export function IamMenuExceptionPanel({ menus, onEditMenu }: IamMenuExceptionPanelProps) {
+export function IamMenuExceptionPanel({ menus, clientType, onEditMenu }: IamMenuExceptionPanelProps) {
   const anomalies = useMemo<MenuAnomalyItem[]>(() => {
     const list: MenuAnomalyItem[] = [];
     const byId = new Map<number, IamMenuRow>();
@@ -43,7 +45,8 @@ export function IamMenuExceptionPanel({ menus, onEditMenu }: IamMenuExceptionPan
           reason: `父节点 #${m.parentId} 不存在（孤儿菜单）`
         });
       }
-      if (m.menuType === "MENU" && m.status === "ENABLED" && !(m.routePath || "").trim()) {
+      const route = (m.routePath || "").trim();
+      if (m.menuType === "MENU" && m.status === "ENABLED" && !route) {
         list.push({
           id: `nopath-${m.id}`,
           severity: "warning",
@@ -51,8 +54,31 @@ export function IamMenuExceptionPanel({ menus, onEditMenu }: IamMenuExceptionPan
           reason: "启用态页面菜单缺少路由路径 routePath"
         });
       }
+      if (
+        (clientType === "MOBILE" || resolveClientType(m) === "MOBILE") &&
+        (m.menuType === "MENU" || m.menuType === "LINK") &&
+        m.status === "ENABLED" &&
+        route &&
+        !route.startsWith("/pages/") &&
+        !/^https?:\/\//i.test(route)
+      ) {
+        list.push({
+          id: `mobroute-${m.id}`,
+          severity: "warning",
+          menu: m,
+          reason: `移动端路由「${route}」应以 /pages/ 或 https:// 开头`
+        });
+      }
       if (m.parentId > 0 && byId.has(m.parentId)) {
         const parent = byId.get(m.parentId)!;
+        if (resolveClientType(parent) !== resolveClientType(m)) {
+          list.push({
+            id: `cross-client-${m.id}`,
+            severity: "danger",
+            menu: m,
+            reason: `父节点「${parent.menuName}」与当前节点的终端类型不一致`
+          });
+        }
         if (parent.status !== "ENABLED" && m.status === "ENABLED") {
           list.push({
             id: `disabled-parent-${m.id}`,
@@ -64,13 +90,15 @@ export function IamMenuExceptionPanel({ menus, onEditMenu }: IamMenuExceptionPan
       }
     }
     return list;
-  }, [menus]);
+  }, [menus, clientType]);
+
+  const terminalLabel = clientType === "MOBILE" ? "移动端 App 菜单" : "菜单";
 
   if (anomalies.length === 0) {
     return (
       <div className="flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/8 px-3.5 py-2 text-xs text-emerald-700 dark:text-emerald-300">
         <CheckCircle2 className="h-4 w-4 shrink-0" />
-        <span>菜单拓扑健康校验通过：0 重复编码、0 孤儿节点、0 断链路由。</span>
+        <span>{terminalLabel}拓扑健康校验通过：0 重复编码、0 孤儿节点、0 断链路由。</span>
       </div>
     );
   }
@@ -80,7 +108,7 @@ export function IamMenuExceptionPanel({ menus, onEditMenu }: IamMenuExceptionPan
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-300">
           <AlertTriangle className="h-4 w-4" />
-          发现 {anomalies.length} 项菜单拓扑配置异常
+          发现 {anomalies.length} 项{terminalLabel}拓扑配置异常
         </div>
         <StatusBadge tone="warning">建议立即修复</StatusBadge>
       </div>

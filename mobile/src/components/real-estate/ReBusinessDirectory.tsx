@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { Button, Input, Text, View } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import { AppIcon } from "@/components/AppIcon";
-import { mobileWorkUrl, type ReDomain } from "@/utils/re-navigation";
+import { mobileWorkUrl, type ReDomain, type ReDomainPage } from "@/utils/re-navigation";
+import { openMobileMenuRoute } from "@/utils/mobile-menus";
 import { openCrm } from "@/utils/crm-navigation";
 import "./home-components.scss";
 
@@ -42,11 +43,13 @@ export function ReBusinessDirectory({ groups, integratedPool }: ReBusinessDirect
       .filter((group) => group.pages.length > 0);
   }, [groups, search]);
 
-  const openPage = (domain: string, leaf: string) => {
-    if (integratedPool && domain === "customers" && leaf === "pool") {
+  const openPage = (domain: string, page: ReDomainPage) => {
+    if (integratedPool && domain === "customers" && page.key === "pool") {
       openCrm({ tab: "demands" });
+    } else if (page.routePath) {
+      openMobileMenuRoute(page.routePath);
     } else {
-      void Taro.navigateTo({ url: mobileWorkUrl(domain, leaf) });
+      void Taro.navigateTo({ url: mobileWorkUrl(domain, page.key) });
     }
   };
 
@@ -82,7 +85,7 @@ export function ReBusinessDirectory({ groups, integratedPool }: ReBusinessDirect
               className="domain-toggle"
               onClick={() => setExpanded(expanded === group.key ? "" : group.key)}
             >
-              <AppIcon name={DOMAIN_ICONS[group.key] || "building"} size={18} />
+              <AppIcon name={group.icon || DOMAIN_ICONS[group.key] || "building"} size={18} />
               <Text>{group.label}</Text>
               <Text className="domain-count">{group.pages.length} 项</Text>
               <View className={`domain-arrow${isOpen ? " opened" : ""}`}>
@@ -93,9 +96,9 @@ export function ReBusinessDirectory({ groups, integratedPool }: ReBusinessDirect
               <View className="domain-items">
                 {group.pages.map((page) => (
                   <Button
-                    key={page.key}
+                    key={page.menuCode || page.key}
                     className="domain-page"
-                    onClick={() => openPage(group.key, page.key)}
+                    onClick={() => openPage(group.key, page)}
                   >
                     <Text>{page.label}</Text>
                     <AppIcon name="chevron-right" size={14} />

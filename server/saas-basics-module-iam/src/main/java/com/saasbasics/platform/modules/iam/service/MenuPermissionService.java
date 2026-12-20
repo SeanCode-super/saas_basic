@@ -261,20 +261,40 @@ public class MenuPermissionService {
     }
 
     public List<MenuResponse> listCurrentMenus(AuthPrincipal principal) {
+        return listCurrentMenus(principal, MenuService.CLIENT_TYPE_PC);
+    }
+
+    public List<MenuResponse> listCurrentMenus(AuthPrincipal principal, String clientType) {
         if (principal == null) {
             return List.of();
         }
+        String normalizedClientType = clientType == null || clientType.isBlank()
+                ? MenuService.CLIENT_TYPE_PC
+                : MenuService.normalizeFilterClientType(clientType);
 
         TenantFeatureProvider featureProvider = tenantFeatureProvider != null ? tenantFeatureProvider.getIfAvailable() : null;
         Set<String> effectiveFeatures = (featureProvider != null && principal.tenantId() != null)
                 ? featureProvider.getEffectiveFeatures(principal.tenantId())
                 : Set.of("*");
 
-        List<MenuResponse> allTemplateMenus;
+        List<MenuResponse> rawTemplateMenus;
         try (TenantAccessContextHolder.Scope ignored = TenantAccessContextHolder.openSystemBypass(
                 TenantAccessContext.BypassOperation.SYSTEM_TASK_OR_ANNOTATION_IGNORE, "Load system menu templates")) {
-            allTemplateMenus = requiredMenuMapper().selectNavigationMenus(principal.tenantId());
+            rawTemplateMenus = requiredMenuMapper().selectNavigationMenus(principal.tenantId());
         }
+        Set<String> installedApps = rawTemplateMenus.stream()
+                .filter(menu -> menu.menuCode() != null && menu.menuCode().startsWith("ext_"))
+                .map(MenuResponse::appCode).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<String> explicitPageGrants = rawTemplateMenus.stream()
+                .filter(menu -> menu.menuCode() != null && menu.menuCode().startsWith("ext_"))
+                .filter(this::isStandaloneRoot)
+                .map(MenuResponse::appCode).filter(Objects::nonNull).collect(Collectors.toSet());
+
+        List<MenuResponse> allTemplateMenus = normalizedClientType == null
+                ? rawTemplateMenus
+                : rawTemplateMenus.stream()
+                        .filter(menu -> normalizedClientType.equalsIgnoreCase(MenuService.resolveClientType(menu.clientType())))
+                        .toList();
 
         // 1. 系统底层无租户环境 (Tenant 0 或 null) 直通系统所有启用的菜单
         if (principal.isSuperAdmin() && (principal.tenantId() == null || principal.tenantId() <= 0L)) {
@@ -285,13 +305,6 @@ public class MenuPermissionService {
                     .toList();
         }
 
-        Set<String> installedApps = allTemplateMenus.stream()
-                .filter(menu -> menu.menuCode() != null && menu.menuCode().startsWith("ext_"))
-                .map(MenuResponse::appCode).filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<String> explicitPageGrants = allTemplateMenus.stream()
-                .filter(menu -> menu.menuCode() != null && menu.menuCode().startsWith("ext_"))
-                .filter(this::isStandaloneRoot)
-                .map(MenuResponse::appCode).filter(Objects::nonNull).collect(Collectors.toSet());
         boolean hasOwnTenantMenus = principal.tenantId() != null
                 && principal.tenantId() > 1L
                 && allTemplateMenus.stream()
@@ -388,7 +401,7 @@ public class MenuPermissionService {
     private MenuResponse localizeTenantMenu(MenuResponse menu, Long tenantId) {
         if (tenantId != null && tenantId > 1L && "dashboard".equalsIgnoreCase(menu.menuCode()) && "平台总览".equals(menu.menuName())) {
             return new MenuResponse(
-                    menu.id(), menu.tenantId(), menu.parentId(), menu.menuType(), menu.menuCode(),
+                    menu.id(), menu.tenantId(), menu.parentId(), menu.menuType(), menu.clientType(), menu.menuCode(),
                     menu.appCode(), "工作台", menu.routePath(), menu.activeMenu(), menu.redirect(),
                     menu.componentPath(), menu.componentName(), menu.permissionCode(), menu.icon(),
                     menu.visible(), menu.keepAlive(), menu.isFrame(), menu.frameSrc(), menu.isAffix(),
@@ -412,7 +425,9 @@ public class MenuPermissionService {
         if (effectiveFeatures.contains("*")) {
             return true;
         }
-        if (appCode == null || appCode.isBlank() || "dashboard".equalsIgnoreCase(appCode.trim())) {
+        if (appCode == null || appCode.isBlank()
+                || "dashboard".equalsIgnoreCase(appCode.trim())
+                || "platform".equalsIgnoreCase(appCode.trim())) {
             return true;
         }
         String target = appCode.trim().toLowerCase(java.util.Locale.ROOT);

@@ -6,13 +6,13 @@ import ReMobileNav from "@/components/real-estate/ReMobileNav";
 import { request } from "@/services/request";
 import { canReadPlatformCustomers } from "@/utils/crm-navigation";
 import { cachedHomeDirectory } from "@/utils/re-home-data";
-import { currentReUser, estateAccessDenied, loadReDirectory, type reDomains } from "@/utils/re-navigation";
+import { currentReUser, estateAccessDenied, loadReDirectory, type ReDomain } from "@/utils/re-navigation";
 import { useEstatePageAccess } from "@/utils/re-page-access";
 import { useEstateReadState } from "@/utils/re-read-state";
 
 export default function RealEstateDirectoryPage() {
   const initialSaved = cachedHomeDirectory();
-  const [groups, setGroups] = useState<typeof reDomains>(initialSaved?.groups ?? []);
+  const [groups, setGroups] = useState<ReDomain[]>(initialSaved?.groups ?? []);
   const [issue, setIssue] = useState("");
   const [busy, setBusy] = useState(false);
   const [integratedPool, setIntegratedPool] = useState(
