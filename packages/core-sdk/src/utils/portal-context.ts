@@ -36,7 +36,12 @@ export function extractSubdomainTenant(): string | undefined {
   }
 
   const parts = host.split(".");
-  if (parts.length >= 2) {
+  const isLocalhostSubdomain = parts.length >= 2 && parts[parts.length - 1] === "localhost";
+  const multiPartTlds = new Set(["com.cn", "net.cn", "org.cn", "gov.cn", "edu.cn", "co.uk", "com.hk", "com.tw"]);
+  const lastTwo = parts.length >= 2 ? `${parts[parts.length - 2]}.${parts[parts.length - 1]}` : "";
+  const minSubdomainParts = multiPartTlds.has(lastTwo) ? 4 : 3;
+
+  if (isLocalhostSubdomain || parts.length >= minSubdomainParts) {
     const sub = parts[0];
     if (sub === "platform" || sub === "admin") {
       return "platform";
@@ -88,7 +93,7 @@ export function buildTenantSubdomainUrl(tenantCode?: string, redirect?: string):
 
   // 平台管理入口
   if (!cleanTenant || cleanTenant === "platform") {
-    return `${protocol}//localhost${port}/login${search}`;
+    return `${protocol}//${baseDomain}${port}/login${search}`;
   }
 
   // 租户专属子域名
