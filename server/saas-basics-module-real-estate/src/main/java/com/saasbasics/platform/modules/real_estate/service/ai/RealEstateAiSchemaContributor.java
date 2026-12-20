@@ -116,7 +116,7 @@ public class RealEstateAiSchemaContributor implements AiSchemaContributor {
                 && (q.contains("楼盘") || q.contains("项目") || q.contains("房源") || q.contains("库存") || q.contains("分布"))) {
             String sql = "SELECT p.city AS dimension, COUNT(DISTINCT p.id) AS project_count, "
                     + "COUNT(u.id) AS total_units, "
-                    + "SUM(CASE WHEN u.unit_status = 'FOR_SALE' THEN 1 ELSE 0 END) AS for_sale_units, "
+                    + "SUM(CASE WHEN u.unit_status IN ('AVAILABLE', 'FOR_SALE') THEN 1 ELSE 0 END) AS for_sale_units, "
                     + "ROUND(COALESCE(SUM(u.total_price), 0) / 10000, 2) AS total_value_wan "
                     + "FROM biz_re_project p LEFT JOIN biz_re_unit u ON u.project_id = p.id AND u.deleted = 0 "
                     + "WHERE p.tenant_id = " + tenantId + " AND p.deleted = 0 "
@@ -145,7 +145,7 @@ public class RealEstateAiSchemaContributor implements AiSchemaContributor {
         // 3. 在售楼盘货值 / 去化 / 余量排行
         if (q.contains("楼盘") || q.contains("货值") || q.contains("去化") || q.contains("在售项目") || q.contains("项目排行")) {
             String sql = "SELECT p.project_name AS dimension, p.city, COUNT(u.id) AS total_units, "
-                    + "SUM(CASE WHEN u.unit_status = 'FOR_SALE' THEN 1 ELSE 0 END) AS for_sale_units, "
+                    + "SUM(CASE WHEN u.unit_status IN ('AVAILABLE', 'FOR_SALE') THEN 1 ELSE 0 END) AS for_sale_units, "
                     + "SUM(CASE WHEN u.unit_status IN ('SUBSCRIBED', 'SIGNED') THEN 1 ELSE 0 END) AS sold_units, "
                     + "ROUND(COALESCE(SUM(u.total_price), 0) / 10000, 2) AS total_value_wan "
                     + "FROM biz_re_project p LEFT JOIN biz_re_unit u ON u.project_id = p.id AND u.deleted = 0 "

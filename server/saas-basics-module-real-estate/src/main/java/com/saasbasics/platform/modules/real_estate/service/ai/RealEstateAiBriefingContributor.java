@@ -39,7 +39,7 @@ public class RealEstateAiBriefingContributor implements AiBriefingContributor {
         Map<String, Object> inv = jdbcTemplate.queryForMap("""
                 SELECT COUNT(DISTINCT p.id) AS project_count,
                        COUNT(u.id) AS total_units,
-                       COALESCE(SUM(CASE WHEN u.unit_status = 'FOR_SALE' THEN 1 ELSE 0 END), 0) AS for_sale_units,
+                       COALESCE(SUM(CASE WHEN u.unit_status IN ('AVAILABLE', 'FOR_SALE') THEN 1 ELSE 0 END), 0) AS for_sale_units,
                        COALESCE(SUM(CASE WHEN u.unit_status IN ('SUBSCRIBED', 'SIGNED') THEN 1 ELSE 0 END), 0) AS sold_units,
                        ROUND(COALESCE(SUM(u.total_price), 0) / 10000, 1) AS total_value_wan
                 FROM biz_re_project p

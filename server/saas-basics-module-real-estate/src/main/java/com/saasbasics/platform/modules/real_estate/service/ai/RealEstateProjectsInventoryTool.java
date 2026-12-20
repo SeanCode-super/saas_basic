@@ -71,7 +71,7 @@ public class RealEstateProjectsInventoryTool implements AiToolHandler {
             StringBuilder sql = new StringBuilder("""
                     SELECT p.id, p.project_code, p.project_name, p.city, p.district, p.sale_mode, p.sale_status,
                            COUNT(u.id) AS total_units,
-                           SUM(CASE WHEN u.unit_status = 'FOR_SALE' THEN 1 ELSE 0 END) AS for_sale_units,
+                           SUM(CASE WHEN u.unit_status IN ('AVAILABLE', 'FOR_SALE') THEN 1 ELSE 0 END) AS for_sale_units,
                            SUM(CASE WHEN u.unit_status IN ('SUBSCRIBED', 'SIGNED') THEN 1 ELSE 0 END) AS sold_units,
                            ROUND(MIN(u.total_price) / 10000, 2) AS min_price_wan,
                            ROUND(MAX(u.total_price) / 10000, 2) AS max_price_wan,
