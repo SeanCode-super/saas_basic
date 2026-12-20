@@ -68,7 +68,10 @@ public class PortalController {
             return null;
         }
         String[] parts = host.split("\\.");
-        if (parts.length >= 2) {
+        boolean isLocalhostSubdomain = parts.length >= 2 && "localhost".equals(parts[parts.length - 1]);
+        String lastTwo = parts.length >= 2 ? parts[parts.length - 2] + "." + parts[parts.length - 1] : "";
+        int minSubdomainParts = List.of("com.cn", "net.cn", "org.cn", "gov.cn", "edu.cn", "co.uk", "com.hk", "com.tw").contains(lastTwo) ? 4 : 3;
+        if (isLocalhostSubdomain || parts.length >= minSubdomainParts) {
             String sub = parts[0];
             if ("platform".equals(sub) || "admin".equals(sub)) {
                 return "platform";
