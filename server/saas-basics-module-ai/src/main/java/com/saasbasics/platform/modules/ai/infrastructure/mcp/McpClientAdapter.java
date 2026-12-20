@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
@@ -36,7 +37,8 @@ public class McpClientAdapter {
 
     private final ObjectMapper objectMapper;
     private final CredentialResolver credentialResolver;
-    private final List<AiToolHandler> internalTools;
+    private final ObjectProvider<AiToolHandler> internalToolsProvider;
+    private final List<AiToolHandler> staticInternalTools;
     private final HttpClient httpClient;
     private final Environment environment;
 
@@ -48,7 +50,6 @@ public class McpClientAdapter {
         this(objectMapper, credentialResolver, internalTools, null);
     }
 
-    @Autowired
     public McpClientAdapter(
             ObjectMapper objectMapper,
             CredentialResolver credentialResolver,
@@ -57,11 +58,36 @@ public class McpClientAdapter {
     ) {
         this.objectMapper = objectMapper;
         this.credentialResolver = credentialResolver;
-        this.internalTools = internalTools != null ? internalTools : List.of();
+        this.internalToolsProvider = null;
+        this.staticInternalTools = internalTools != null ? List.copyOf(internalTools) : List.of();
         this.environment = environment;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(6))
                 .build();
+    }
+
+    @Autowired
+    public McpClientAdapter(
+            ObjectMapper objectMapper,
+            CredentialResolver credentialResolver,
+            ObjectProvider<AiToolHandler> internalToolsProvider,
+            Environment environment
+    ) {
+        this.objectMapper = objectMapper;
+        this.credentialResolver = credentialResolver;
+        this.internalToolsProvider = internalToolsProvider;
+        this.staticInternalTools = List.of();
+        this.environment = environment;
+        this.httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(6))
+                .build();
+    }
+
+    private List<AiToolHandler> resolveInternalTools() {
+        if (internalToolsProvider != null) {
+            return internalToolsProvider.orderedStream().toList();
+        }
+        return staticInternalTools;
     }
 
     public McpProbeResult probeAndDiscover(
@@ -76,7 +102,7 @@ public class McpClientAdapter {
 
         if ("BUILTIN_LOOPBACK".equalsIgnoreCase(transportType)) {
             List<McpDiscoveredTool> tools = new ArrayList<>();
-            for (AiToolHandler h : internalTools) {
+            for (AiToolHandler h : resolveInternalTools()) {
                 tools.add(new McpDiscoveredTool(
                         h.toolCode(),
                         h.description(),
@@ -165,7 +191,7 @@ public class McpClientAdapter {
         }
 
         if ("BUILTIN_LOOPBACK".equalsIgnoreCase(transportType)) {
-            return internalTools.stream()
+            return resolveInternalTools().stream()
                     .filter(t -> t.toolCode().equals(toolName))
                     .findFirst()
                     .map(handler -> handler.execute(tenantId, userId, arguments != null ? arguments : Map.of()))

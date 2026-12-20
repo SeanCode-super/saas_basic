@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -21,11 +23,20 @@ public class McpServerService {
 
     public static final String PROTOCOL_VERSION = "2025-03-26";
 
-    private final Map<String, AiToolHandler> toolHandlers;
+    private final ObjectProvider<AiToolHandler> toolHandlersProvider;
+    private final Map<String, AiToolHandler> staticToolHandlers;
     private final ObjectMapper objectMapper;
 
+    @Autowired
+    public McpServerService(ObjectProvider<AiToolHandler> toolHandlersProvider, ObjectMapper objectMapper) {
+        this.toolHandlersProvider = toolHandlersProvider;
+        this.staticToolHandlers = Map.of();
+        this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper();
+    }
+
     public McpServerService(List<AiToolHandler> handlers, ObjectMapper objectMapper) {
-        this.toolHandlers = handlers == null
+        this.toolHandlersProvider = null;
+        this.staticToolHandlers = handlers == null
                 ? Map.of()
                 : handlers.stream().collect(Collectors.toMap(
                         AiToolHandler::toolCode,
@@ -34,6 +45,15 @@ public class McpServerService {
                         LinkedHashMap::new
                 ));
         this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper();
+    }
+
+    private Map<String, AiToolHandler> resolveToolHandlers() {
+        if (toolHandlersProvider == null) {
+            return staticToolHandlers;
+        }
+        Map<String, AiToolHandler> map = new LinkedHashMap<>();
+        toolHandlersProvider.orderedStream().forEach(h -> map.putIfAbsent(h.toolCode(), h));
+        return map;
     }
 
     @SuppressWarnings("unchecked")
@@ -63,7 +83,7 @@ public class McpServerService {
     }
 
     private Map<String, Object> handleToolsList(AuthPrincipal principal) {
-        List<Map<String, Object>> tools = toolHandlers.values().stream()
+        List<Map<String, Object>> tools = resolveToolHandlers().values().stream()
                 .filter(handler -> isAuthorized(principal, handler.permissionCode()))
                 .map(handler -> {
                     Map<String, Object> item = new LinkedHashMap<>();
@@ -83,7 +103,7 @@ public class McpServerService {
         if (toolName.isEmpty()) {
             return jsonRpcError(id, -32602, "Missing required param: name");
         }
-        AiToolHandler handler = toolHandlers.get(toolName);
+        AiToolHandler handler = resolveToolHandlers().get(toolName);
         if (handler == null) {
             return jsonRpcError(id, -32601, "Unknown MCP tool: " + toolName);
         }
