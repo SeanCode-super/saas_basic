@@ -3,6 +3,7 @@ import { Button, Picker, Text, Textarea, View } from "@tarojs/components";
 import Taro, { useDidShow, usePullDownRefresh } from "@tarojs/taro";
 import { AppIcon } from "@/components/AppIcon";
 import { AppSkeleton } from "@/components/AppSkeleton";
+import { MobileAiBriefingCard } from "@/components/MobileAiBriefingCard";
 import { AppModal } from "@/components/AppModal";
 import { ReHomeMetrics } from "@/components/real-estate/ReHomeMetrics";
 import { ReBusinessDirectory } from "@/components/real-estate/ReBusinessDirectory";
@@ -471,6 +472,9 @@ export default function IndexPage() {
       {integrated && groups.length > 0 && (
         <EstateHomeTasks key={`tasks-${selectedRole}`} revision={homeRevision} paths={estatePaths} />
       )}
+
+      {/* 主动式今日 AI 行动简报 */}
+      <MobileAiBriefingCard onNavigate={navTo} revision={homeRevision} />
 
       {/* 最新待办速览卡片 */}
       {workflow.tasks && (

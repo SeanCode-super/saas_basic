@@ -144,6 +144,19 @@ export function ConsoleLayout() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [atlasOpen, setAtlasOpen] = useState(false);
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
+  const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ prompt?: string }>).detail;
+      if (detail?.prompt) {
+        setAiInitialPrompt(detail.prompt);
+      }
+      setAiDrawerOpen(true);
+    };
+    window.addEventListener("tianshu:open-ai-copilot", handler);
+    return () => window.removeEventListener("tianshu:open-ai-copilot", handler);
+  }, []);
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [viewRefreshKey, setViewRefreshKey] = useState(0);
   const [sidebarSearch, setSidebarSearch] = useState("");
@@ -1356,7 +1369,12 @@ export function ConsoleLayout() {
           toast.success("已恢复工作区默认设置");
         }}
       />
-      <AiAssistantDrawer open={aiDrawerOpen} onOpenChange={setAiDrawerOpen} />
+      <AiAssistantDrawer
+        open={aiDrawerOpen}
+        onOpenChange={setAiDrawerOpen}
+        initialPrompt={aiInitialPrompt}
+        onInitialPromptConsumed={() => setAiInitialPrompt(null)}
+      />
       <CommandPaletteDialog open={paletteOpen} onOpenChange={setPaletteOpen} />
     </div>
   );

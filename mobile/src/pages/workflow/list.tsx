@@ -5,6 +5,7 @@ import { AppIcon } from "@/components/AppIcon";
 import { MobileSheet } from "@/components/ui/MobileSheet";
 import {
   mobileApi,
+  type MobileWorkflowAiReview,
   type MobileWorkflowInstanceDetail,
   type MobileWorkflowTask
 } from "@/services/api";
@@ -138,6 +139,8 @@ export default function WorkflowListPage() {
   const [detailError, setDetailError] = useState<string | null>(null);
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [aiReview, setAiReview] = useState<MobileWorkflowAiReview | null>(null);
+  const [aiReviewLoading, setAiReviewLoading] = useState(false);
 
   const activeTab: WfTab = allowedTabs.some((t) => t.key === tab)
     ? tab
@@ -201,15 +204,29 @@ export default function WorkflowListPage() {
     void loadList(activeTab);
   });
 
+  const runAiReview = async (instanceId: number) => {
+    setAiReviewLoading(true);
+    try {
+      const review = await mobileApi.reviewWorkflowAi(instanceId);
+      setAiReview(review);
+    } catch {
+      setAiReview(null);
+    } finally {
+      setAiReviewLoading(false);
+    }
+  };
+
   const openDetail = async (item: MobileWorkflowTask) => {
     setSelectedItem(item);
     setDetail(null);
     setDetailError(null);
+    setAiReview(null);
     setComment("");
     setDetailVisible(true);
     const instanceId = item.instanceId ?? item.id;
     if (!instanceId) return;
     setDetailLoading(true);
+    void runAiReview(instanceId);
     try {
       const res = await mobileApi.workflowInstanceDetail(instanceId);
       setDetail(res);
@@ -574,6 +591,99 @@ export default function WorkflowListPage() {
                     <Text className="ds-form-label">附加明细</Text>
                     <Text className="ds-detail-val is-muted">无额外表单字段</Text>
                   </View>
+                )}
+              </View>
+            </View>
+
+            {/* 嵌入式 AI 审单风控卡 */}
+            <View className="ds-form-section">
+              <View className="ds-form-section-head">
+                <Text className="ds-form-section-title">AI 审单风控助手</Text>
+                {detailInstanceId ? (
+                  <Text
+                    style={{ fontSize: "12px", color: "#3370ff", fontWeight: 500 }}
+                    onClick={() => void runAiReview(Number(detailInstanceId))}
+                  >
+                    {aiReviewLoading ? "审单中…" : "重新审单"}
+                  </Text>
+                ) : null}
+              </View>
+              <View
+                style={{
+                  borderRadius: "12px",
+                  padding: "11px 12px",
+                  backgroundColor:
+                    aiReview?.riskLevel === "HIGH"
+                      ? "#fff5f5"
+                      : aiReview?.riskLevel === "MEDIUM"
+                        ? "#fffbeb"
+                        : "#f3f7ff",
+                  border: "0.5px solid rgba(51, 112, 255, 0.16)"
+                }}
+              >
+                {aiReviewLoading ? (
+                  <Text style={{ fontSize: "12.5px", color: "#646a73" }}>AI 正在核验表单要件、红线金额与制度知识库…</Text>
+                ) : aiReview ? (
+                  <View className="m-col" style={{ gap: "6px" }}>
+                    <View className="m-row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+                      <Text
+                        style={{
+                          fontSize: "11.5px",
+                          fontWeight: 700,
+                          color:
+                            aiReview.riskLevel === "HIGH"
+                              ? "#dc2626"
+                              : aiReview.riskLevel === "MEDIUM"
+                                ? "#d97706"
+                                : "#059669"
+                        }}
+                      >
+                        {aiReview.riskLevel === "HIGH"
+                          ? "高风险警惕"
+                          : aiReview.riskLevel === "MEDIUM"
+                            ? "中风险提醒"
+                            : "低风险合规"}
+                        {" · "}
+                        {aiReview.confidenceScore}分
+                      </Text>
+                      <Text style={{ fontSize: "11.5px", fontWeight: 600, color: "#3370ff" }}>
+                        {aiReview.recommendation === "APPROVE" ? "AI 建议同意" : "建议谨慎复核"}
+                      </Text>
+                    </View>
+                    <Text style={{ fontSize: "12.5px", color: "#1f2329", lineHeight: 1.5, whiteSpace: "normal" }}>
+                      {aiReview.summary}
+                    </Text>
+                    {aiReview.checkItems.slice(0, 4).map((item) => (
+                      <Text
+                        key={item.code}
+                        style={{ fontSize: "11.5px", color: "#4e5969", lineHeight: 1.45, whiteSpace: "normal" }}
+                      >
+                        {item.status === "PASS" ? "✓" : item.status === "FAIL" ? "✗" : "!"} {item.title}：{item.detail}
+                      </Text>
+                    ))}
+                    {aiReview.suggestedComment && activeTab === "pending" && wf.handle ? (
+                      <View
+                        style={{
+                          marginTop: "4px",
+                          padding: "6px 10px",
+                          borderRadius: "8px",
+                          backgroundColor: "#3370ff",
+                          color: "#ffffff",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          textAlign: "center"
+                        }}
+                        onClick={() => {
+                          setComment(aiReview.suggestedComment);
+                          ui.toast("已填入 AI 建议审批意见", "success");
+                        }}
+                      >
+                        <Text>一键填入建议意见</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                ) : (
+                  <Text style={{ fontSize: "12px", color: "#8f959e" }}>点击右上角「重新审单」获取 AI 风控研判</Text>
                 )}
               </View>
             </View>

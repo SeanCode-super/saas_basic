@@ -3,11 +3,13 @@ import * as echarts from "echarts";
 import type { ECharts, EChartsOption } from "echarts";
 import { useThemeStore } from "@/stores/theme";
 
-export function useEChart(option: EChartsOption | null) {
+export function useEChart(option: EChartsOption | null, onItemClick?: (params: any) => void) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const chartRef = useRef<ECharts | null>(null);
   const optionRef = useRef<EChartsOption | null>(option);
+  const onClickRef = useRef<((params: any) => void) | undefined>(onItemClick);
   optionRef.current = option;
+  onClickRef.current = onItemClick;
   const isDark = useThemeStore((s) => s.isDark);
 
   const containerRef = useCallback((el: HTMLDivElement | null) => {
@@ -19,6 +21,10 @@ export function useEChart(option: EChartsOption | null) {
 
     const instance = echarts.init(container, isDark ? "dark" : undefined, { renderer: "canvas" });
     chartRef.current = instance;
+
+    instance.on("click", (params) => {
+      onClickRef.current?.(params);
+    });
 
     if (optionRef.current) {
       instance.setOption(

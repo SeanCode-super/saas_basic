@@ -2,14 +2,19 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
+  AlertTriangle,
   Bell,
+  BookOpen,
   Check,
   CheckCircle2,
   Clock,
   CornerUpLeft,
   Forward,
   History,
+  RefreshCw,
   RotateCcw,
+  ShieldCheck,
+  Sparkles,
   UserCheck,
   UserPlus,
   X,
@@ -17,6 +22,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { extractApiErrorMessage, queryKeys } from "@saas-basics/core-sdk";
+import { reviewWorkflowWithAi } from "@saas-basics/core-sdk/api/ai";
 import { fetchIamUsers } from "@saas-basics/core-sdk/api/iam";
 import {
   cancelWorkflowInstance,
@@ -138,6 +144,15 @@ export function WorkflowInstanceDrawer({
 
   const detail = detailQuery.data;
   const flowableTrace = traceQuery.data;
+
+  const aiReviewQuery = useQuery({
+    queryKey: ["workflow", "ai-review", instanceId ?? 0],
+    queryFn: () => reviewWorkflowWithAi(instanceId as number),
+    enabled: open && Boolean(instanceId) && Boolean(detail),
+    staleTime: 60_000,
+    retry: false
+  });
+  const aiReview = aiReviewQuery.data;
 
   const myPendingTask = useMemo<WorkflowTaskRow | undefined>(() => {
     if (!detail) return undefined;
@@ -725,6 +740,121 @@ export function WorkflowInstanceDrawer({
                     </div>
                   ))}
                 </div>
+              )}
+            </SurfaceCard>
+
+            {/* Embedded AI Risk Reviewer Card */}
+            <SurfaceCard
+              padding="md"
+              className={cn(
+                "flex flex-col gap-3 border-brand-border/70",
+                aiReview?.riskLevel === "HIGH"
+                  ? "bg-danger-soft/20"
+                  : aiReview?.riskLevel === "MEDIUM"
+                    ? "bg-warning-soft/20"
+                    : "bg-brand-soft/20"
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-brand" />
+                  <span className="text-[13px] font-semibold text-fg">AI 审单风控助手</span>
+                  {aiReview && (
+                    <>
+                      <StatusBadge
+                        tone={
+                          aiReview.riskLevel === "HIGH"
+                            ? "danger"
+                            : aiReview.riskLevel === "MEDIUM"
+                              ? "warning"
+                              : "success"
+                        }
+                        dot
+                      >
+                        {aiReview.riskLevel === "HIGH"
+                          ? "高风险警惕"
+                          : aiReview.riskLevel === "MEDIUM"
+                            ? "中风险提醒"
+                            : "低风险合规"}
+                        {" · "}
+                        {aiReview.confidenceScore}分
+                      </StatusBadge>
+                      <StatusBadge tone={aiReview.recommendation === "APPROVE" ? "success" : "warning"}>
+                        {aiReview.recommendation === "APPROVE" ? "AI 建议通过" : "建议谨慎复核"}
+                      </StatusBadge>
+                    </>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {aiReview?.suggestedComment && myPendingTask && canWriteTask && (
+                    <Button
+                      variant="primary"
+                      size="xs"
+                      onClick={() => {
+                        setComment(aiReview.suggestedComment);
+                        toast.success("已将 AI 建议审批意见填入办理台");
+                      }}
+                    >
+                      一键填入审批意见
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    loading={aiReviewQuery.isFetching}
+                    onClick={() => void aiReviewQuery.refetch()}
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    重新审单
+                  </Button>
+                </div>
+              </div>
+
+              {aiReviewQuery.isLoading ? (
+                <div className="text-xs text-fg-muted">AI 正在核验表单要素、金额红线、重复提报与制度知识库…</div>
+              ) : aiReview ? (
+                <div className="flex flex-col gap-2.5 text-xs">
+                  <p className="leading-relaxed text-fg">{aiReview.summary}</p>
+                  {aiReview.checkItems.length > 0 && (
+                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                      {aiReview.checkItems.map((item) => (
+                        <div
+                          key={item.code}
+                          className="flex items-start gap-2 rounded-lg border border-line-subtle bg-surface/90 p-2"
+                        >
+                          {item.status === "PASS" ? (
+                            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                          ) : item.status === "FAIL" ? (
+                            <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" />
+                          ) : (
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
+                          )}
+                          <div className="min-w-0">
+                            <div className="font-medium text-fg">{item.title}</div>
+                            <div className="mt-0.5 text-[11px] leading-relaxed text-fg-muted">{item.detail}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {aiReview.citations && aiReview.citations.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px] text-fg-muted">
+                      <BookOpen className="h-3 w-3 text-brand" />
+                      <span>制度依据：</span>
+                      {aiReview.citations.map((c) => (
+                        <span
+                          key={c.citationNo}
+                          className="rounded-full border border-line bg-surface px-2 py-0.5 text-fg-secondary"
+                          title={c.excerpt}
+                        >
+                          [{c.citationNo}] {c.docName}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="text-xs text-fg-muted">点击「重新审单」获取 AI 合规风控结论</div>
               )}
             </SurfaceCard>
 

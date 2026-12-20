@@ -162,9 +162,54 @@ public class AiMcpGovernanceService {
     }
 
     public List<AiToolDTO> listTools() {
+        ensureInternalToolsSynced();
         return toolMapper.selectList(
                 new LambdaQueryWrapper<AiToolEntity>().orderByAsc(AiToolEntity::getId)
         ).stream().map(this::toToolDto).toList();
+    }
+
+    public List<AiToolHandler> listInternalHandlers() {
+        return List.copyOf(internalHandlerMap.values());
+    }
+
+    public AiToolHandler findInternalHandler(String toolCode) {
+        return internalHandlerMap.get(toolCode);
+    }
+
+    private void ensureInternalToolsSynced() {
+        if (internalHandlerMap.isEmpty()) {
+            return;
+        }
+        Long tenantId = currentTenantId();
+        for (AiToolHandler handler : internalHandlerMap.values()) {
+            try {
+                AiToolEntity existing = toolMapper.selectOne(
+                        new LambdaQueryWrapper<AiToolEntity>()
+                                .eq(AiToolEntity::getToolCode, handler.toolCode())
+                                .last("LIMIT 1")
+                );
+                if (existing == null) {
+                    AiToolEntity created = new AiToolEntity();
+                    created.setTenantId(tenantId);
+                    created.setToolCode(handler.toolCode());
+                    created.setToolName(handler.toolName());
+                    created.setSemanticVersion(handler.semanticVersion());
+                    created.setDescription(handler.description());
+                    created.setInputSchemaJson(handler.inputSchemaJson());
+                    created.setOutputSchemaJson("{}");
+                    created.setPermissionCode(handler.permissionCode());
+                    created.setRiskLevel(handler.riskLevel().name());
+                    created.setAdapterType("INTERNAL_FACADE");
+                    created.setWhitelisted(1);
+                    created.setIdempotent(handler.idempotent() ? 1 : 0);
+                    created.setTimeoutMs(8000);
+                    created.setStatus("ENABLED");
+                    toolMapper.insert(created);
+                }
+            } catch (Exception ignored) {
+                // Concurrent registration or unique key constraint is harmless
+            }
+        }
     }
 
     @Transactional

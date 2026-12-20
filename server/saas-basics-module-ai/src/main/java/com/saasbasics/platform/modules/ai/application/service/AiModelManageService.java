@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.saasbasics.platform.common.auth.AuthContext;
 import com.saasbasics.platform.common.auth.AuthPrincipal;
+import com.saasbasics.platform.common.exception.BizException;
 import com.saasbasics.platform.modules.ai.application.dto.AiCredentialRefDTO;
 import com.saasbasics.platform.modules.ai.application.dto.AiModelConfigDTO;
 import com.saasbasics.platform.modules.ai.application.dto.AiModelConfigSaveRequest;
@@ -328,6 +329,107 @@ public class AiModelManageService {
             String contextWindow,
             boolean alreadyConfigured
     ) {}
+
+    public record QuickOnboardRequest(
+            String providerCode,
+            String apiKey,
+            String baseUrl,
+            String modelId,
+            Boolean setAsDefault
+    ) {}
+
+    public record QuickOnboardResult(
+            boolean connected,
+            Long providerId,
+            String providerCode,
+            String modelId,
+            long latencyMs,
+            String message
+    ) {}
+
+    @Transactional
+    public QuickOnboardResult quickOnboardProvider(QuickOnboardRequest req) {
+        if (req == null || req.providerCode() == null || req.providerCode().isBlank()) {
+            throw new BizException("VALIDATION_ERROR", "请选择要接入的模型厂商");
+        }
+        String code = req.providerCode().trim().toLowerCase();
+        VendorPreset preset = AiVendorPresetRegistry.all().stream()
+                .filter(p -> p.vendorCode().equalsIgnoreCase(code))
+                .findFirst()
+                .orElse(null);
+
+        AiProviderEntity existing = providerMapper.selectOne(
+                new LambdaQueryWrapper<AiProviderEntity>()
+                        .eq(AiProviderEntity::getProviderCode, code)
+                        .last("LIMIT 1")
+        );
+
+        String targetBaseUrl = req.baseUrl() != null && !req.baseUrl().isBlank()
+                ? req.baseUrl().trim()
+                : (existing != null && existing.getBaseUrl() != null && !existing.getBaseUrl().isBlank()
+                        ? existing.getBaseUrl()
+                        : (preset != null ? preset.defaultBaseUrl() : "https://api.deepseek.com"));
+
+        String providerType = existing != null && existing.getProviderType() != null
+                ? existing.getProviderType()
+                : (preset != null ? preset.providerType() : "OPENAI_COMPATIBLE");
+
+        if (AiVendorPresetRegistry.requiresApiKey(providerType)
+                && (req.apiKey() == null || req.apiKey().isBlank())) {
+            throw new BizException("VALIDATION_ERROR", "请填写有效的 API Key");
+        }
+
+        AiProviderSaveRequest provReq = new AiProviderSaveRequest();
+        provReq.setId(existing != null ? existing.getId() : null);
+        provReq.setProviderCode(code);
+        provReq.setProviderName(existing != null ? existing.getProviderName() : (preset != null ? preset.vendorName() : code));
+        provReq.setProviderType(providerType);
+        provReq.setBaseUrl(targetBaseUrl);
+        provReq.setApiKey(req.apiKey() != null ? req.apiKey().trim() : "");
+        provReq.setStatus("ENABLED");
+        provReq.setRemark("一键向导接入");
+        Long providerId = saveProvider(provReq);
+
+        String targetModelId = req.modelId() != null && !req.modelId().isBlank()
+                ? req.modelId().trim()
+                : (preset != null && !preset.suggestedModels().isEmpty()
+                        ? preset.suggestedModels().getFirst().modelId()
+                        : "deepseek-chat");
+
+        AiModelConfigEntity model = modelConfigMapper.selectOne(
+                new LambdaQueryWrapper<AiModelConfigEntity>()
+                        .eq(AiModelConfigEntity::getProviderId, providerId)
+                        .eq(AiModelConfigEntity::getModelId, targetModelId)
+                        .last("LIMIT 1")
+        );
+
+        AiModelConfigSaveRequest modelReq = new AiModelConfigSaveRequest();
+        modelReq.setId(model != null ? model.getId() : null);
+        modelReq.setProviderId(providerId);
+        modelReq.setModelId(targetModelId);
+        modelReq.setModelName(model != null ? model.getModelName() : targetModelId);
+        modelReq.setContextWindow(model != null && model.getContextWindow() != null ? model.getContextWindow() : "128k");
+        modelReq.setIsDefault(!Boolean.FALSE.equals(req.setAsDefault()) ? 1 : 0);
+        modelReq.setStatus("ENABLED");
+        saveModel(modelReq);
+
+        AiTestConnectionRequest testReq = new AiTestConnectionRequest();
+        testReq.setProviderId(providerId);
+        testReq.setBaseUrl(targetBaseUrl);
+        testReq.setApiKey(req.apiKey());
+        testReq.setProviderType(providerType);
+        testReq.setTestModel(targetModelId);
+        AiTestConnectionResult testRes = testConnection(testReq);
+
+        return new QuickOnboardResult(
+                testRes.isSuccess(),
+                providerId,
+                code,
+                targetModelId,
+                testRes.getLatencyMillis(),
+                testRes.getMessage()
+        );
+    }
 
     public List<VendorPreset> listVendorPresets() {
         return AiVendorPresetRegistry.all();

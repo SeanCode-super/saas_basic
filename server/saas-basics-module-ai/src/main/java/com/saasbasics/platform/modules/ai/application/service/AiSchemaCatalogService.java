@@ -9,8 +9,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import com.saasbasics.platform.modules.ai.api.AiSchemaContributor;
 import com.saasbasics.platform.modules.ai.api.PublishedModelCatalog;
+import java.util.LinkedHashSet;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -24,16 +27,44 @@ public class AiSchemaCatalogService {
     );
 
     private final ObjectProvider<PublishedModelCatalog> catalogs;
+    private final ObjectProvider<AiSchemaContributor> schemaContributors;
 
     public AiSchemaCatalogService(ObjectProvider<PublishedModelCatalog> catalogs) {
+        this(catalogs, null);
+    }
+
+    @Autowired
+    public AiSchemaCatalogService(
+            ObjectProvider<PublishedModelCatalog> catalogs,
+            ObjectProvider<AiSchemaContributor> schemaContributors
+    ) {
         this.catalogs = catalogs;
+        this.schemaContributors = schemaContributors;
     }
 
     public List<Nl2SqlSchemaTableDTO> listAllowedSchemas(Long tenantId) {
         Map<String, Nl2SqlSchemaTableDTO> catalog = new LinkedHashMap<>();
         registerBuiltinSchemas(catalog);
+        registerContributedSchemas(catalog, tenantId);
         registerDynamicSchemas(catalog, tenantId);
         return new ArrayList<>(catalog.values());
+    }
+
+    public List<String> listSuggestedPrompts(Long tenantId) {
+        LinkedHashSet<String> prompts = new LinkedHashSet<>();
+        if (schemaContributors != null) {
+            schemaContributors.orderedStream().forEach(contributor -> {
+                List<String> extra = contributor.contributeQuickPrompts(tenantId);
+                if (extra != null) {
+                    extra.stream().filter(s -> s != null && !s.isBlank()).forEach(prompts::add);
+                }
+            });
+        }
+        prompts.add("统计各业务模块操作审计频次分布");
+        prompts.add("按审批流程统计运行中与已办结实例数量");
+        prompts.add("按等级统计 CRM 客户分布及公海池占比");
+        prompts.add("统计各商务合同状态与累计合同金额");
+        return new ArrayList<>(prompts);
     }
 
     public Set<String> getAllowedTableNames(Long tenantId) {
@@ -202,6 +233,30 @@ public class AiSchemaCatalogService {
                 col("created_at", "创建时间", "DATETIME")
         )));
 
+        catalog.put("wf_process_instance", new Nl2SqlSchemaTableDTO("wf_process_instance", "审批流程实例", "WORKFLOW", true, List.of(
+                col("id", "实例ID", "BIGINT"),
+                col("instance_no", "流程单号", "VARCHAR"),
+                col("process_code", "流程编码", "VARCHAR"),
+                col("process_name", "流程名称", "VARCHAR"),
+                col("title", "审批标题", "VARCHAR"),
+                col("initiator_name", "发起人", "VARCHAR"),
+                col("initiator_dept_name", "发起部门", "VARCHAR"),
+                col("current_node_name", "当前节点", "VARCHAR"),
+                col("status", "状态(RUNNING/APPROVED/REJECTED)", "VARCHAR"),
+                col("created_at", "发起时间", "DATETIME")
+        )));
+
+        catalog.put("wf_task", new Nl2SqlSchemaTableDTO("wf_task", "审批待办任务", "WORKFLOW", true, List.of(
+                col("id", "任务ID", "BIGINT"),
+                col("instance_id", "流程实例ID", "BIGINT"),
+                col("node_name", "审批节点", "VARCHAR"),
+                col("assignee_name", "处理人", "VARCHAR"),
+                col("status", "任务状态", "VARCHAR"),
+                col("action", "处理动作", "VARCHAR"),
+                col("created_at", "创建时间", "DATETIME"),
+                col("finish_time", "办结时间", "DATETIME")
+        )));
+
         catalog.put("audit_operation_log", new Nl2SqlSchemaTableDTO("audit_operation_log", "系统操作审计日志", "AUDIT", false, List.of(
                 col("id", "记录ID", "BIGINT"),
                 col("operator_name", "操作人", "VARCHAR"),
@@ -212,6 +267,22 @@ public class AiSchemaCatalogService {
                 col("duration_ms", "耗时(ms)", "INT"),
                 col("occurred_at", "发生时间", "DATETIME")
         )));
+    }
+
+    private void registerContributedSchemas(Map<String, Nl2SqlSchemaTableDTO> catalog, Long tenantId) {
+        if (schemaContributors == null) {
+            return;
+        }
+        schemaContributors.orderedStream().forEach(contributor -> {
+            List<Nl2SqlSchemaTableDTO> tables = contributor.contributeSchemas(tenantId);
+            if (tables != null) {
+                for (Nl2SqlSchemaTableDTO tbl : tables) {
+                    if (tbl != null && tbl.tableName() != null && !tbl.tableName().isBlank()) {
+                        catalog.put(tbl.tableName().toLowerCase(Locale.ROOT), tbl);
+                    }
+                }
+            }
+        });
     }
 
     private void registerDynamicSchemas(Map<String, Nl2SqlSchemaTableDTO> catalog, Long tenantId) {

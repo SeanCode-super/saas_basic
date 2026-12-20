@@ -9,6 +9,7 @@ import com.saasbasics.platform.common.auth.DataPermissionSqlSpec;
 import com.saasbasics.platform.common.auth.SqlAstDataGuard;
 import com.saasbasics.platform.common.mask.DataMaskUtils;
 import com.saasbasics.platform.modules.ai.api.AiGatewayFacade;
+import com.saasbasics.platform.modules.ai.api.AiSchemaContributor;
 import com.saasbasics.platform.modules.ai.application.dto.AiCommandDtos.Nl2SqlQueryRequest;
 import com.saasbasics.platform.modules.ai.application.dto.AiCommandDtos.Nl2SqlQueryResponse;
 import com.saasbasics.platform.modules.ai.application.dto.AiCommandDtos.Nl2SqlSchemaColumnDTO;
@@ -31,6 +32,7 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -50,6 +52,7 @@ public class Nl2SqlService {
     private final ObjectProvider<AiCommandHistoryMapper> historyMapperProvider;
     private final ObjectProvider<AuditRecorder> auditRecorderProvider;
     private final ObjectProvider<DataPermissionProvider> dataPermissionProvider;
+    private final ObjectProvider<AiSchemaContributor> schemaContributors;
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
 
@@ -62,11 +65,27 @@ public class Nl2SqlService {
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper
     ) {
+        this(schemaCatalogService, chatGatewayService, historyMapperProvider, auditRecorderProvider,
+                dataPermissionProvider, null, jdbcTemplate, objectMapper);
+    }
+
+    @Autowired
+    public Nl2SqlService(
+            AiSchemaCatalogService schemaCatalogService,
+            AiChatGatewayService chatGatewayService,
+            ObjectProvider<AiCommandHistoryMapper> historyMapperProvider,
+            ObjectProvider<AuditRecorder> auditRecorderProvider,
+            ObjectProvider<DataPermissionProvider> dataPermissionProvider,
+            ObjectProvider<AiSchemaContributor> schemaContributors,
+            JdbcTemplate jdbcTemplate,
+            ObjectMapper objectMapper
+    ) {
         this.schemaCatalogService = schemaCatalogService;
         this.chatGatewayService = chatGatewayService;
         this.historyMapperProvider = historyMapperProvider;
         this.auditRecorderProvider = auditRecorderProvider;
         this.dataPermissionProvider = dataPermissionProvider;
+        this.schemaContributors = schemaContributors;
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
     }
@@ -202,6 +221,37 @@ public class Nl2SqlService {
     private GeneratedPlan buildHeuristicPlan(String question, Long tenantId, int maxRows,
                                              Map<String, Nl2SqlSchemaTableDTO> schemaMap) {
         String q = question.toLowerCase(Locale.ROOT);
+
+        // 0. Check domain schema contributors first (e.g. vertical extension tables)
+        if (schemaContributors != null) {
+            for (AiSchemaContributor contributor : schemaContributors.orderedStream().toList()) {
+                var matched = contributor.matchHeuristicPlan(question, tenantId, maxRows);
+                if (matched != null && matched.isPresent()) {
+                    AiSchemaContributor.HeuristicSqlPlan hp = matched.get();
+                    return new GeneratedPlan(
+                            hp.sql(),
+                            hp.chartType(),
+                            hp.chartTitle(),
+                            hp.xAxisField(),
+                            hp.seriesField(),
+                            hp.insights() != null ? hp.insights() : List.of(),
+                            hp.followUps() != null ? hp.followUps() : List.of()
+                    );
+                }
+            }
+        }
+
+        // 0.5 审批流程实例统计
+        if (q.contains("审批") || q.contains("流程") || q.contains("待办") || q.contains("workflow")) {
+            String sql = "SELECT process_name AS dimension, COUNT(*) AS instance_count, "
+                    + "SUM(CASE WHEN status = 'RUNNING' THEN 1 ELSE 0 END) AS running_count, "
+                    + "SUM(CASE WHEN status = 'APPROVED' THEN 1 ELSE 0 END) AS approved_count "
+                    + "FROM wf_process_instance WHERE tenant_id = " + tenantId + " AND deleted = 0 "
+                    + "GROUP BY process_name ORDER BY instance_count DESC LIMIT " + maxRows;
+            return new GeneratedPlan(sql, "BAR", "各审批流程运行与办结数量统计", "dimension", "instance_count",
+                    List.of("已汇总租户内各类审批流程的总单量、审批中与已通过数量。"),
+                    List.of("查看各业务模块操作审计频次", "按等级统计 CRM 客户分布"));
+        }
 
         // 1. Check dynamically created AI apps first if user mentions their name or code
         for (Nl2SqlSchemaTableDTO tbl : schemaMap.values()) {

@@ -74,6 +74,7 @@ import {
   WorkspaceDrawer
 } from "@saas-basics/ui";
 import { useAuthStore } from "@/stores/auth";
+import { AiQuickOnboardCard } from "./AiQuickOnboardCard";
 
 type ModelGatewayTab = "providers" | "prompts" | "mcp" | "governance";
 
@@ -721,6 +722,7 @@ export default function AiModelConfigView() {
     >
       {tab === "providers" && (
         <div className="flex flex-col gap-4">
+          <AiQuickOnboardCard canWrite={canWrite} />
           {canWrite && presets.length > 0 && (
             <SurfaceCard padding="sm" className="flex flex-col gap-2.5">
               <div className="text-xs font-semibold text-fg-muted">主流厂商一键接入预设（含 Embedding / Rerank 模板）</div>

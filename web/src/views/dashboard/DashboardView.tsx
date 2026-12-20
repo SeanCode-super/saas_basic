@@ -30,6 +30,7 @@ import {
   SurfaceCard
 } from "@saas-basics/ui";
 import { useEChart } from "@/app/useEChart";
+import { DailyAiBriefingCard } from "@/components/platform/DailyAiBriefingCard";
 import { pluginRegistry } from "@saas-basics/plugin-sdk";
 import { useMenuStore } from "@/stores/menu";
 import { useTenantStore } from "@/stores/tenant";
@@ -165,7 +166,8 @@ export default function DashboardView() {
 
   if (dashboardOverrides.length > 0) {
     return (
-      <>
+      <div className="flex flex-col gap-4">
+        <DailyAiBriefingCard />
         {dashboardOverrides[0].render({
           currentTenantId: currentUser?.tenantId ?? 1,
           currentTenantCode: currentTenant.code,
@@ -175,7 +177,7 @@ export default function DashboardView() {
           hasPermission,
           hasFeature
         })}
-      </>
+      </div>
     );
   }
 
@@ -213,6 +215,7 @@ export default function DashboardView() {
       }
     >
       <div className="flex flex-col gap-4">
+        <DailyAiBriefingCard />
         <KpiStrip
           columns={4}
           items={[
