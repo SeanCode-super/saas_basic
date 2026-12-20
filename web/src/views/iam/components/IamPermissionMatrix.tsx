@@ -18,9 +18,13 @@ export interface IamPermissionMatrixProps {
 
 const SCOPE_LABELS: Record<string, string> = {
   ALL: "全部数据",
+  TENANT: "全企业",
   COMPANY: "本公司",
-  DEPT_AND_CHILDREN: "本部门及以下",
+  ORG_AND_CHILDREN: "本公司及分支",
+  DEPT_AND_CHILDREN: "本部门及下级",
+  DEPT_ONLY: "仅本部门",
   DEPT: "仅本部门",
+  SELF_AND_SUBORDINATES: "本人及下级",
   SELF: "仅本人",
   CUSTOM: "自定义部门"
 };
@@ -176,7 +180,11 @@ export function IamPermissionMatrix({ onSelectRole }: IamPermissionMatrixProps) 
                 功能模块 / 菜单项数
               </th>
               {roles.map((role) => {
-                const scope = roleScopeMap.get(role.roleCode) || "ALL";
+                const scope =
+                  role.dataScopeType ||
+                  roleScopeMap.get(String(role.id)) ||
+                  roleScopeMap.get(role.roleCode) ||
+                  "ALL";
                 return (
                   <th
                     key={role.id}

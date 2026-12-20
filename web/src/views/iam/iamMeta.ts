@@ -263,13 +263,15 @@ export const SUBJECT_TYPE_OPTIONS = [
 export const CANONICAL_DATA_RESOURCES = [
   { value: "*", name: "全局业务域通配 (所有受控表)" },
   { value: "iam:user:list", name: "IAM 用户档案台账 (iam_user)" },
+  { value: "iam:department:list", name: "组织部门架构数据 (iam_department)" },
+  { value: "iam:employee:list", name: "员工花名册档案 (iam_employee)" },
+  { value: "iam:position:list", name: "岗位职务体系数据 (iam_position)" },
   { value: "crm:customer", name: "CRM 客户档案主数据 (crm_customer)" },
-  { value: "crm:clue", name: "CRM 营销线索池 (crm_clue)" },
-  { value: "crm:business", name: "CRM 商机与项目推进 (crm_business)" },
-  { value: "crm:contract", name: "CRM 合同签约台账 (crm_contract)" },
-  { value: "erp:product", name: "ERP 物料商品档案 (erp_product)" },
+  { value: "crm:*", name: "CRM 线索/商机/合同/跟进域 (crm:*)" },
   { value: "erp:order", name: "ERP 采购履约订单 (erp_order)" },
-  { value: "workflow:instance", name: "工作流审批实例 (workflow_instance)" }
+  { value: "erp:*", name: "ERP 商品与库存流水域 (erp:*)" },
+  { value: "workflow:instance", name: "工作流审批实例 (workflow_instance)" },
+  { value: "file:object", name: "文件中心与导出对象 (file_object)" }
 ] as const;
 
 export function localizeUserType(value?: string): string {
