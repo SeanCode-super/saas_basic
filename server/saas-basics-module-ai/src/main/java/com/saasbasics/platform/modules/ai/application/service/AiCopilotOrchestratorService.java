@@ -83,11 +83,19 @@ public class AiCopilotOrchestratorService {
 
     public Map<String, Object> getEngineStatus() {
         List<Map<String, Object>> models = chatGatewayService.getModels();
+        java.util.function.Predicate<Map<String, Object>> isUsableLive = m -> {
+            if (!Boolean.TRUE.equals(m.get("hasApiKey"))) return false;
+            String pType = String.valueOf(m.getOrDefault("providerType", "")).toUpperCase(Locale.ROOT);
+            if (pType.contains("OLLAMA")) {
+                return Boolean.TRUE.equals(m.get("isDefault"));
+            }
+            return true;
+        };
         Map<String, Object> activeLive = models.stream()
-                .filter(m -> Boolean.TRUE.equals(m.get("hasApiKey")) && Boolean.TRUE.equals(m.get("isDefault")))
+                .filter(m -> isUsableLive.test(m) && Boolean.TRUE.equals(m.get("isDefault")))
                 .findFirst()
-                .orElseGet(() -> models.stream().filter(m -> Boolean.TRUE.equals(m.get("hasApiKey"))).findFirst().orElse(null));
-        boolean hasLiveModel = activeLive != null || chatGatewayService.hasUsableModel();
+                .orElseGet(() -> models.stream().filter(isUsableLive).findFirst().orElse(null));
+        boolean hasLiveModel = activeLive != null;
 
         List<AiToolHandler> handlers = mcpGovernanceService.listInternalHandlers();
         int kbCount = 0;
@@ -103,7 +111,7 @@ public class AiCopilotOrchestratorService {
         status.put("activeModelName", activeLive != null ? activeLive.get("name") : "内置业务工具 + 语义引擎");
         status.put("activeVendor", activeLive != null ? activeLive.get("vendor") : "未配置外部模型密钥");
         status.put("configuredModelsCount", models.size());
-        status.put("liveModelsCount", models.stream().filter(m -> Boolean.TRUE.equals(m.get("hasApiKey"))).count());
+        status.put("liveModelsCount", models.stream().filter(isUsableLive).count());
         status.put("registeredToolsCount", handlers.size());
         status.put("registeredTools", handlers.stream().map(h -> Map.of(
                 "toolCode", h.toolCode(),
