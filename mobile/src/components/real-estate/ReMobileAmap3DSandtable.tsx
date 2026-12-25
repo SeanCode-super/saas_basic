@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Taro from "@tarojs/taro";
 import { Button, ScrollView, Text, View } from "@tarojs/components";
 import { apiGetReMapConfig, apiSyncReProjectPoisFromAmap, type MobileReMapConfig } from "@/services/real-estate";
@@ -57,6 +58,8 @@ export default function ReMobileAmap3DSandtable({
   const [sunHour, setSunHour] = useState(10.0);
   const [sunPlaying, setSunPlaying] = useState(false);
   const [poiCat, setPoiCat] = useState<string>("ALL");
+  const [showPois, setShowPois] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [selectedBuilding, setSelectedBuilding] = useState<Amap3DBuildingFootprint | null>(null);
   const [selectedPoi, setSelectedPoi] = useState<Amap3DPoiItem | null>(null);
   const [mapReady, setMapReady] = useState(false);
@@ -181,7 +184,7 @@ export default function ReMobileAmap3DSandtable({
       ctrlRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canUseAmap3D, viewMode === "model", projectId, centerGcj02?.[0], centerGcj02?.[1], mapConfig?.mapJsKey]);
+  }, [canUseAmap3D, viewMode === "model", isFullscreen, projectId, centerGcj02?.[0], centerGcj02?.[1], mapConfig?.mapJsKey]);
 
   useEffect(() => {
     if (viewMode !== "model") {
@@ -221,9 +224,19 @@ export default function ReMobileAmap3DSandtable({
       pois: amapPois,
       selectedBuildingCode: selectedBuilding?.code || "",
       selectedPoiId: selectedPoi?.id,
-      poiCategory: poiCat
+      poiCategory: poiCat,
+      showPois
     });
-  }, [sandtable, buildings, amapPois, selectedBuilding?.code, selectedPoi?.id, poiCat]);
+  }, [sandtable, buildings, amapPois, selectedBuilding?.code, selectedPoi?.id, poiCat, showPois]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => ctrlRef.current?.resize(), 60);
+    const t2 = window.setTimeout(() => ctrlRef.current?.resize(), 240);
+    return () => {
+      window.clearTimeout(t);
+      window.clearTimeout(t2);
+    };
+  }, [isFullscreen]);
 
   const handleSyncAmapPois = async () => {
     if (syncing) return;
@@ -269,16 +282,27 @@ export default function ReMobileAmap3DSandtable({
     );
   }
 
-  return (
+  const content = (
     <View
-      style={{
-        marginTop: "10px",
-        borderRadius: "14px",
-        overflow: "hidden",
-        backgroundColor: "#ffffff",
-        border: "1px solid rgba(31, 35, 41, 0.08)",
-        boxShadow: "0 2px 10px rgba(15, 23, 42, 0.04)"
-      }}
+      style={
+        isFullscreen
+          ? {
+              position: "fixed",
+              inset: 0,
+              zIndex: 980,
+              display: "flex",
+              flexDirection: "column",
+              backgroundColor: "#ffffff"
+            }
+          : {
+              marginTop: "10px",
+              borderRadius: "14px",
+              overflow: "hidden",
+              backgroundColor: "#ffffff",
+              border: "1px solid rgba(31, 35, 41, 0.08)",
+              boxShadow: "0 2px 10px rgba(15, 23, 42, 0.04)"
+            }
+      }
     >
       {/* Top 3-mode switcher */}
       <View
@@ -287,7 +311,7 @@ export default function ReMobileAmap3DSandtable({
           alignItems: "center",
           justifyContent: "space-between",
           gap: "6px",
-          padding: "10px 10px 8px",
+          padding: isFullscreen ? "calc(10px + env(safe-area-inset-top)) 10px 8px" : "10px 10px 8px",
           borderBottom: "0.5px solid rgba(31, 35, 41, 0.06)"
         }}
       >
@@ -315,22 +339,39 @@ export default function ReMobileAmap3DSandtable({
             </View>
           ))}
         </View>
-        {canSyncPoi && viewMode !== "model" && (
-          <View
-            onClick={() => void handleSyncAmapPois()}
-            style={{
-              padding: "5px 9px",
-              borderRadius: "8px",
-              fontSize: "11.5px",
-              fontWeight: 600,
-              backgroundColor: "#eef4ff",
-              color: "#3370ff",
-              opacity: syncing ? 0.6 : 1
-            }}
-          >
-            <Text>{syncing ? "抓取中…" : "抓周边"}</Text>
-          </View>
-        )}
+        <View style={{ display: "flex", gap: "6px" }}>
+          {canSyncPoi && viewMode !== "model" && (
+            <View
+              onClick={() => void handleSyncAmapPois()}
+              style={{
+                padding: "5px 8px",
+                borderRadius: "8px",
+                fontSize: "11.5px",
+                fontWeight: 600,
+                backgroundColor: "#eef4ff",
+                color: "#3370ff",
+                opacity: syncing ? 0.6 : 1
+              }}
+            >
+              <Text>{syncing ? "抓取中…" : "抓周边"}</Text>
+            </View>
+          )}
+          {viewMode !== "model" && (
+            <View
+              onClick={() => setIsFullscreen((v) => !v)}
+              style={{
+                padding: "5px 9px",
+                borderRadius: "8px",
+                fontSize: "11.5px",
+                fontWeight: 600,
+                backgroundColor: isFullscreen ? "#fee2e2" : "#f2f3f5",
+                color: isFullscreen ? "#b91c1c" : "#1f2329"
+              }}
+            >
+              <Text>{isFullscreen ? "退出全屏" : "⛶ 全屏"}</Text>
+            </View>
+          )}
+        </View>
       </View>
 
       {viewMode === "model" && sandtable ? (
@@ -377,7 +418,16 @@ export default function ReMobileAmap3DSandtable({
           </ScrollView>
 
           {/* 3D Map Canvas Stage */}
-          <View style={{ position: "relative", width: "100%", height: "350px", backgroundColor: "#edf2f7" }}>
+          <View
+            style={{
+              position: "relative",
+              width: "100%",
+              height: isFullscreen ? "auto" : "360px",
+              flex: isFullscreen ? 1 : undefined,
+              minHeight: isFullscreen ? "260px" : undefined,
+              backgroundColor: "#edf2f7"
+            }}
+          >
             <View id={hostIdRef.current} style={{ width: "100%", height: "100%" }} />
 
             {!mapReady && !mapError && (
@@ -445,6 +495,18 @@ export default function ReMobileAmap3DSandtable({
                   style={{ padding: "4px 8px", borderRadius: "6px", backgroundColor: "#f2f3f5", fontSize: "11.5px", color: "#1f2329" }}
                 >
                   <Text>2D/3D</Text>
+                </View>
+                <View
+                  onClick={() => setShowPois((v) => !v)}
+                  style={{
+                    padding: "4px 8px",
+                    borderRadius: "6px",
+                    backgroundColor: showPois ? "#f2f3f5" : "#eef2f6",
+                    fontSize: "11.5px",
+                    color: showPois ? "#1f2329" : "#94a3b8"
+                  }}
+                >
+                  <Text>{showPois ? "藏标牌" : "显标牌"}</Text>
                 </View>
               </View>
               <View
@@ -677,4 +739,9 @@ export default function ReMobileAmap3DSandtable({
       )}
     </View>
   );
+
+  if (isFullscreen && typeof document !== "undefined" && document.body) {
+    return createPortal(content, document.body);
+  }
+  return content;
 }

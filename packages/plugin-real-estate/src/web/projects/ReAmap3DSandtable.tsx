@@ -89,6 +89,8 @@ export function ReAmap3DSandtable({
   const [sunHour, setSunHour] = useState(10.0);
   const [sunPlaying, setSunPlaying] = useState(false);
   const [poiCat, setPoiCat] = useState<string>("ALL");
+  const [showPois, setShowPois] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [pois, setPois] = useState<ReProjectPoiRow[]>([]);
   const [loadingPois, setLoadingPois] = useState(false);
   const [syncingPois, setSyncingPois] = useState(false);
@@ -227,9 +229,31 @@ export function ReAmap3DSandtable({
       pois: amapPois,
       selectedBuildingCode: selectedBuilding?.code || "",
       selectedPoiId: selectedPoi?.id,
-      poiCategory: poiCat
+      poiCategory: poiCat,
+      showPois
     });
-  }, [sandtable, buildings, amapPois, selectedBuilding?.code, selectedPoi?.id, poiCat]);
+  }, [sandtable, buildings, amapPois, selectedBuilding?.code, selectedPoi?.id, poiCat, showPois]);
+
+  // Trigger map resize & ESC close when toggling full-screen mode
+  useEffect(() => {
+    const t = window.setTimeout(() => ctrlRef.current?.resize(), 60);
+    const t2 = window.setTimeout(() => ctrlRef.current?.resize(), 240);
+    if (!isFullscreen) {
+      return () => {
+        window.clearTimeout(t);
+        window.clearTimeout(t2);
+      };
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsFullscreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.clearTimeout(t);
+      window.clearTimeout(t2);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [isFullscreen]);
 
   const handleSyncAmapPois = async () => {
     if (syncingPois) return;
@@ -258,10 +282,21 @@ export function ReAmap3DSandtable({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      {/* Top Toolbar: View Modes + Camera + Sunlight + AMap POI Sync */}
+    <div
+      className={
+        isFullscreen
+          ? "fixed inset-0 z-[1200] flex flex-col gap-2.5 bg-surface p-3.5 shadow-2xl"
+          : "flex flex-col gap-3"
+      }
+    >
+      {/* Top Toolbar: View Modes + Camera + Sunlight + Fullscreen + AMap POI Sync */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface p-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
+          {isFullscreen && (
+            <span className="mr-1 rounded-lg bg-brand/10 px-2.5 py-1 text-xs font-bold text-brand">
+              {projectName} · 3D 实景沙盘
+            </span>
+          )}
           {(
             [
               ["3d", "高德 3D 实景沙盘"],
@@ -304,6 +339,17 @@ export function ReAmap3DSandtable({
             <div className="mx-1 h-4 w-px bg-line" />
             <button
               type="button"
+              onClick={() => setShowPois((v) => !v)}
+              className={`rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                showPois
+                  ? "bg-surface-subtle text-fg"
+                  : "bg-surface-subtle text-fg-muted line-through"
+              }`}
+            >
+              周边标牌
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setSunEnabled((v) => !v);
                 if (sunEnabled) setSunPlaying(false);
@@ -321,6 +367,13 @@ export function ReAmap3DSandtable({
                 高德一键抓周边
               </Button>
             )}
+            <Button
+              size="xs"
+              variant={isFullscreen ? "danger" : "outline"}
+              onClick={() => setIsFullscreen((v) => !v)}
+            >
+              {isFullscreen ? "✕ 退出全屏 (ESC)" : "⛶ 全屏沉浸看盘"}
+            </Button>
           </div>
         )}
       </div>
@@ -382,7 +435,11 @@ export function ReAmap3DSandtable({
       {viewMode === "model" ? (
         <ReSandtable value={sandtable} buildings={buildings} onBuilding={onBuilding} />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
+        <div
+          className={`flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-sm ${
+            isFullscreen ? "min-h-0 flex-1" : ""
+          }`}
+        >
           {/* POI Category Filter Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-surface-subtle/70 px-3 py-2">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -416,7 +473,11 @@ export function ReAmap3DSandtable({
           </div>
 
           {/* 3D Map + Extruded Sandtable Stage */}
-          <div className={`relative w-full bg-[#edf2f7] ${compact ? "h-[330px]" : "h-[480px]"}`}>
+          <div
+            className={`relative w-full bg-[#edf2f7] ${
+              isFullscreen ? "min-h-0 flex-1" : compact ? "h-[330px]" : "h-[520px]"
+            }`}
+          >
             <div ref={containerRef} className="h-full w-full" />
 
             {!mapReady && !mapError && (

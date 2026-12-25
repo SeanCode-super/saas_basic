@@ -122,6 +122,7 @@ export interface Amap3DSandtableController {
     selectedBuildingCode?: string;
     selectedPoiId?: number;
     poiCategory?: string;
+    showPois?: boolean;
   }) => void;
   setLayerMode: (mode: "3d" | "satellite") => void;
   setSunSlot: (slot: "morning" | "noon" | "afternoon") => void;
@@ -131,6 +132,7 @@ export interface Amap3DSandtableController {
   focusPoi: (poi: Amap3DPoiItem) => void;
   rotateBy: (deltaDeg: number) => void;
   togglePitch: () => void;
+  resize: () => void;
   destroy: () => void;
 }
 
@@ -261,8 +263,9 @@ export function buildEstateGeoFootprints(
   sandtable?: Sandtable | null,
   buildings: BuildingProfile[] = []
 ): { plotPolygon: Array<[number, number]>; towers: Amap3DBuildingFootprint[] } {
-  const plotWidth = 190;
-  const plotDepth = 145;
+  // Calibrated to realistic urban residential plot dimensions (~148m x 112m) matching satellite imagery scale
+  const plotWidth = 148;
+  const plotDepth = 112;
   const plotPolygon = rectPolygon(center, 0, 0, plotWidth, plotDepth, 0);
 
   const floorByCode = new Map<string, number>();
@@ -279,8 +282,8 @@ export function buildEstateGeoFootprints(
     sandtable.nodes.forEach((n, idx) => {
       const cx = (n.x - 0.5) * spanX;
       const cy = (0.5 - n.z) * spanY;
-      const w = Math.max(16, Math.min(46, n.width * spanX));
-      const d = Math.max(12, Math.min(28, n.depth * spanY));
+      const w = Math.max(14, Math.min(38, n.width * spanX));
+      const d = Math.max(10, Math.min(20, n.depth * spanY));
       const code = (n.buildingCode || `${idx + 1}#`).trim();
       const floors = (n.verified && floorByCode.get(code)) || n.floors || 14;
       const poly = rectPolygon(center, cx, cy, w, d, n.angle || 0);
@@ -289,7 +292,7 @@ export function buildEstateGeoFootprints(
         code,
         floors,
         verified: Boolean(n.verified),
-        heightMeters: Math.max(12, floors * 3.2),
+        heightMeters: Math.max(9, floors * 2.9),
         center: offsetMetersToGcj(center, cx, cy),
         polygon: poly
       });
@@ -315,17 +318,17 @@ export function buildEstateGeoFootprints(
     sourceBuildings.forEach((b, idx) => {
       const col = idx % cols;
       const row = Math.floor(idx / cols);
-      const cx = cols === 1 ? 0 : ((col / (cols - 1)) - 0.5) * (plotWidth * 0.58);
-      const cy = rows === 1 ? 0 : (0.5 - row / (rows - 1)) * (plotDepth * 0.52);
-      const w = count <= 4 ? 34 : 26;
-      const d = 15;
+      const cx = cols === 1 ? 0 : ((col / (cols - 1)) - 0.5) * (plotWidth * 0.56);
+      const cy = rows === 1 ? 0 : (0.5 - row / (rows - 1)) * (plotDepth * 0.50);
+      const w = count <= 4 ? 28 : 22;
+      const d = 12;
       const poly = rectPolygon(center, cx, cy, w, d, 0);
       towers.push({
         key: `auto-${b.code}-${idx}`,
         code: b.code,
         floors: b.floors,
         verified: b.verified,
-        heightMeters: Math.max(12, b.floors * 3.2),
+        heightMeters: Math.max(9, b.floors * 2.9),
         center: offsetMetersToGcj(center, cx, cy),
         polygon: poly
       });
@@ -450,6 +453,7 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
     selectedBuildingCode: options.selectedBuildingCode || "",
     selectedPoiId: options.selectedPoiId,
     poiCategory: options.poiCategory || "ALL",
+    showPois: true,
     layerMode: options.layerMode || ("3d" as "3d" | "satellite")
   };
   let currentTowers: Amap3DBuildingFootprint[] = [];
@@ -496,7 +500,7 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
       map.remove(projectBadge);
       projectBadge = null;
     }
-    const badgePos = offsetMetersToGcj(options.center, 0, -78);
+    const badgePos = offsetMetersToGcj(options.center, 0, -64);
     projectBadge = new AMap.Marker({
       position: badgePos,
       anchor: "center",
@@ -509,6 +513,8 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
     map.add(projectBadge);
 
     // 3. 3D Extruded Building Towers via Loca.PolygonLayer
+    // Compensate Web Mercator latitude scale factor (cos(lat)) so 3D extrusion matches real-world meters on satellite imagery
+    const mercatorHeightScale = Math.max(0.55, Math.cos((options.center[1] * Math.PI) / 180));
     if (Loca && loca) {
       const geojson = {
         type: "FeatureCollection",
@@ -520,7 +526,7 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
             floors: t.floors,
             verified: t.verified ? 1 : 0,
             selected: currentState.selectedBuildingCode === t.code ? 1 : 0,
-            height: t.heightMeters
+            height: Math.round(t.heightMeters * mercatorHeightScale * 10) / 10
           },
           geometry: {
             type: "Polygon",
@@ -634,11 +640,11 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
         const gcjHull = [...hull, hull[0]].map(([x, y]) => offsetMetersToGcj(options.center, x, y));
         const shadowPoly = new AMap.Polygon({
           path: gcjHull,
-          fillColor: "#0f172a",
-          fillOpacity: currentState.layerMode === "satellite" ? 0.46 : 0.34,
-          strokeColor: "#1e293b",
-          strokeWeight: 1,
-          strokeOpacity: 0.28,
+          fillColor: currentState.layerMode === "satellite" ? "#020617" : "#0f172a",
+          fillOpacity: currentState.layerMode === "satellite" ? 0.56 : 0.36,
+          strokeColor: currentState.layerMode === "satellite" ? "#fbbf24" : "#1e293b",
+          strokeWeight: currentState.layerMode === "satellite" ? 1.2 : 1,
+          strokeOpacity: currentState.layerMode === "satellite" ? 0.48 : 0.3,
           zIndex: 62,
           bubble: true
         });
@@ -692,14 +698,35 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
     if (!map || destroyed) return;
     clearOverlayList(poiMarkers);
     clearOverlayList(poiLines);
+    if (!currentState.showPois) return;
 
     const cat = (currentState.poiCategory || "ALL").toUpperCase();
-    const visiblePois = (currentState.pois || []).filter((p) => {
+    const filtered = (currentState.pois || []).filter((p) => {
       if (p.gcj02Lng == null || p.gcj02Lat == null) return false;
       if (cat === "ALL") return true;
       if (cat === "ADVERSE") return Boolean(p.adverseFlag || p.poiType === "ADVERSE");
       return (p.poiType || "").toUpperCase() === cat;
     });
+
+    // Spatial anti-clutter: deduplicate same-category POIs within ~65m unless explicitly selected
+    const visiblePois: Amap3DPoiItem[] = [];
+    for (const p of filtered) {
+      const lng = Number(p.gcj02Lng);
+      const lat = Number(p.gcj02Lat);
+      if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
+      const isSelected = currentState.selectedPoiId === p.id;
+      const tooCloseSameType =
+        !isSelected &&
+        visiblePois.some((kept) => {
+          if ((kept.poiType || "").toUpperCase() !== (p.poiType || "").toUpperCase()) return false;
+          const dLat = (Number(kept.gcj02Lat) - lat) * 111320;
+          const dLng = (Number(kept.gcj02Lng) - lng) * 111320 * Math.cos((lat * Math.PI) / 180);
+          return Math.hypot(dLat, dLng) < 65;
+        });
+      if (!tooCloseSameType) {
+        visiblePois.push(p);
+      }
+    }
 
     for (const p of visiblePois) {
       const lng = Number(p.gcj02Lng);
@@ -867,6 +894,7 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
       if (params.selectedBuildingCode !== undefined) currentState.selectedBuildingCode = params.selectedBuildingCode;
       if (params.selectedPoiId !== undefined) currentState.selectedPoiId = params.selectedPoiId;
       if (params.poiCategory !== undefined) currentState.poiCategory = params.poiCategory;
+      if (params.showPois !== undefined) currentState.showPois = params.showPois;
       if (amapRef && map && !destroyed) {
         renderBuildings(amapRef, locaSdkRef);
         renderPois(amapRef);
@@ -935,6 +963,14 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
       if (!map || destroyed) return;
       pitched = !pitched;
       map.setPitch(pitched ? 56 : 0, false, 350);
+    },
+    resize() {
+      if (!map || destroyed) return;
+      try {
+        map.resize();
+      } catch {
+        // ignore
+      }
     },
     destroy() {
       destroyed = true;
