@@ -832,6 +832,8 @@ export interface ReProjectMapMarker {
 export interface ReTenantMapConfig {
   mapProvider: "TIANDITU" | "AMAP" | "BAIDU" | "OSM" | string;
   mapApiKey?: string;
+  mapJsKey?: string;
+  mapJsSecurityCode?: string;
 }
 
 export async function getReMapConfig(): Promise<ReTenantMapConfig> {
@@ -862,6 +864,11 @@ export async function reDisplayCoordinate(lng:number,lat:number,source:string,ta
 export async function updateReMapConfig(payload: ReTenantMapConfig): Promise<ReTenantMapConfig> {
   const res = await http.put<ApiResponse<ReTenantMapConfig>>("/real-estate/map/config", payload);
   return res.data.data;
+}
+
+export async function syncReProjectPoisFromAmap(projectId: number): Promise<ReProjectPoiRow[]> {
+  const res = await http.post<ApiResponse<ReProjectPoiRow[]>>(`/real-estate/projects/${projectId}/pois/sync-amap`);
+  return res.data.data || [];
 }
 
 export interface ReCommunityPlaceItem {

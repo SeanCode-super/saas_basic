@@ -18,6 +18,7 @@ import ReAccessNotice from "@/components/real-estate/ReAccessNotice";
 import ReCityProjectMap from "@/components/real-estate/ReCityProjectMap";
 import ReLocationMap from "@/components/real-estate/ReLocationMap";
 import ReMobileFloorPlans from "@/components/real-estate/ReMobileFloorPlans";
+import ReMobileAmap3DSandtable from "@/components/real-estate/ReMobileAmap3DSandtable";
 import ReMobileModel from "@/components/real-estate/ReMobileModel";
 import ReMobileModelEditor from "@/components/real-estate/ReMobileModelEditor";
 import ReMobileNav from "@/components/real-estate/ReMobileNav";
@@ -1915,18 +1916,26 @@ export default function RealEstateProjectsPage() {
                   {activeProject.dossier && projectLeaf === "list" && (
                     <ReMobileProjectDossier value={activeProject.dossier} />
                   )}
-                  {activeProject.sandtable && projectLeaf === "materials" ? (
-                    <ReMobileModel
-                      key={`model-${activeProject.id}`}
-                      model={activeProject.sandtable}
+                  {projectLeaf === "materials" && (
+                    <ReMobileAmap3DSandtable
+                      key={`amap3d-${activeProject.id}`}
+                      projectId={activeProject.id}
+                      projectName={activeProject.projectName}
+                      centerGcj02={
+                        nearbyProject?.gcj02Lng != null && nearbyProject?.gcj02Lat != null
+                          ? [Number(nearbyProject.gcj02Lng), Number(nearbyProject.gcj02Lat)]
+                          : activeProject.longitude != null &&
+                              activeProject.latitude != null &&
+                              (activeProject.coordSystem || "GCJ02").toUpperCase() === "GCJ02"
+                            ? [Number(activeProject.longitude), Number(activeProject.latitude)]
+                            : null
+                      }
+                      sandtable={activeProject.sandtable}
                       buildings={activeProject.dossier?.buildings}
+                      canSyncPoi={!snapshotOnly && hasReAction("unit")}
                       onBuilding={showBuildingRooms}
                     />
-                  ) : projectLeaf === "materials" ? (
-                    <Text className="unit-meta" style={{ marginTop: "10px" }}>
-                      本项目尚未发布 3D 沙盘
-                    </Text>
-                  ) : null}
+                  )}
                   {nearbyProject && projectLeaf === "nearby" && (
                     <View style={{ marginTop: "10px" }}>
                       <ReMobileProjectNearby

@@ -30,6 +30,28 @@ export interface MobileReOpportunitySummary {
   version: number;
 }
 
+export interface MobileReMapConfig {
+  mapProvider: string;
+  mapApiKey?: string | null;
+  mapJsKey?: string | null;
+  mapJsSecurityCode?: string | null;
+}
+
+export function apiGetReMapConfig() {
+  return request<MobileReMapConfig>({
+    url: "/api/real-estate/map/config",
+    method: "GET",
+    silent: true
+  });
+}
+
+export function apiSyncReProjectPoisFromAmap(projectId: number) {
+  return request<any[]>({
+    url: `/api/real-estate/projects/${projectId}/pois/sync-amap`,
+    method: "POST"
+  });
+}
+
 export function apiListRealEstateOpportunities(params?: {
   keyword?: string;
   stage?: string;

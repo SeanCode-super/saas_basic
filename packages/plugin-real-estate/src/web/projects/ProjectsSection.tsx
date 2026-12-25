@@ -84,6 +84,7 @@ import { ReProjectInventoryEntry } from "./ReProjectInventoryEntry";
 import { ReBatchGenerateUnitsDialog } from "./ReBatchGenerateUnitsDialog";
 import { ReProjectDossier } from "./ReProjectDossier";
 import { ReSandtable } from "./ReSandtable";
+import { ReAmap3DSandtable } from "./ReAmap3DSandtable";
 import { ReAiProjectMaterialDialog } from "./ReAiProjectMaterialDialog";
 import { RePublishedBuildingModels } from "./RePublishedBuildingModels";
 import { ReProjectFloorPlans } from "./ReProjectFloorPlans";
@@ -2470,10 +2471,20 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
                   {/* Tab 3: 项目 3D 沙盘与节点绑定 */}
                   {activeSubTab === "model3d" && (
                     <div className="flex flex-col gap-3">
-                      <ReSandtable
-                        key={selectedProject.id}
-                        value={selectedProject.sandtable}
+                      <ReAmap3DSandtable
+                        key={`${selectedProject.id}-${mapConfig.mapJsKey || "local"}`}
+                        projectId={selectedProject.id}
+                        projectName={selectedProject.projectName}
+                        centerGcj02={
+                          selectedProject.longitude != null &&
+                          selectedProject.latitude != null
+                            ? [Number(selectedProject.longitude), Number(selectedProject.latitude)]
+                            : null
+                        }
+                        sandtable={selectedProject.sandtable}
                         buildings={selectedProject.dossier?.buildings}
+                        mapConfig={mapConfig}
+                        canSyncPoi={canEditUnit}
                         onBuilding={openBuildingRooms}
                       />
                       {canEditUnit && (

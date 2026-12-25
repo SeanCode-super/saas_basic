@@ -101,6 +101,12 @@ public class RealEstateMapController {
         return ApiResponse.success(mapService.listProjectPois(projectId));
     }
 
+    @PostMapping("/projects/{projectId}/pois/sync-amap")
+    @RequirePermission("biz_real_estate:unit")
+    public ApiResponse<List<ProjectPoiResponse>> syncProjectPoisFromAmap(@PathVariable Long projectId) {
+        return ApiResponse.success(mapService.syncProjectPoisFromAmap(projectId));
+    }
+
     @GetMapping("/map/search-communities")
     @RequirePermission("biz_real_estate:query")
     public ApiResponse<List<CommunityPlaceItem>> searchCommunities(

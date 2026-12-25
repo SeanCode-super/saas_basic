@@ -36,7 +36,7 @@ export function ReGovernanceSettings({ section }: ReGovernanceSettingsProps) {
 
   const [privacy, setPrivacy] = useState({ daily: 50, hourly: 20 });
   const [audio, setAudio] = useState({ enabled: false, asrConfigured: false });
-  const [map, setMap] = useState({ mapProvider: "", mapApiKey: "" });
+  const [map, setMap] = useState({ mapProvider: "", mapApiKey: "", mapJsKey: "", mapJsSecurityCode: "" });
   const [showApiKey, setShowApiKey] = useState(false);
   const [salesCities, setSalesCities] = useState<string[]>([]);
   const [cityText, setCityText] = useState("");
@@ -60,7 +60,9 @@ export function ReGovernanceSettings({ section }: ReGovernanceSettingsProps) {
         if (config) {
           setMap({
             mapProvider: config.mapProvider || "",
-            mapApiKey: config.mapApiKey || ""
+            mapApiKey: config.mapApiKey || "",
+            mapJsKey: config.mapJsKey || "",
+            mapJsSecurityCode: config.mapJsSecurityCode || ""
           });
         }
         const cityList = cities.data?.data || [];
@@ -207,20 +209,52 @@ export function ReGovernanceSettings({ section }: ReGovernanceSettingsProps) {
                 />
               </div>
               {map.mapProvider !== "OSM" && (
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-fg-secondary">地图应用密钥</label>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      type={showApiKey ? "text" : "password"}
-                      autoComplete="off"
-                      value={map.mapApiKey}
-                      onChange={(e) => setMap((m) => ({ ...m, mapApiKey: e.target.value }))}
-                      placeholder="请输入地图应用 Key"
-                    />
-                    <Button size="xs" variant="ghost" onClick={() => setShowApiKey((v) => !v)}>
-                      {showApiKey ? "隐藏" : "显示"}
-                    </Button>
+                <div className="space-y-2.5">
+                  <div className="space-y-1">
+                    <label className="block text-xs font-medium text-fg-secondary">
+                      {map.mapProvider === "AMAP" ? "高德 Web 服务 Key（周边 POI / 逆地理）" : "地图应用密钥"}
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type={showApiKey ? "text" : "password"}
+                        autoComplete="off"
+                        value={map.mapApiKey}
+                        onChange={(e) => setMap((m) => ({ ...m, mapApiKey: e.target.value }))}
+                        placeholder="请输入地图服务端 Key"
+                      />
+                      <Button size="xs" variant="ghost" onClick={() => setShowApiKey((v) => !v)}>
+                        {showApiKey ? "隐藏" : "显示"}
+                      </Button>
+                    </div>
                   </div>
+                  {map.mapProvider === "AMAP" && (
+                    <>
+                      <div className="space-y-1">
+                        <label className="block text-xs font-medium text-fg-secondary">
+                          高德 Web 端 JS API Key（真 3D 地图与沙盘）
+                        </label>
+                        <Input
+                          type={showApiKey ? "text" : "password"}
+                          autoComplete="off"
+                          value={map.mapJsKey}
+                          onChange={(e) => setMap((m) => ({ ...m, mapJsKey: e.target.value }))}
+                          placeholder="请输入高德 Web端(JS API) Key"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-xs font-medium text-fg-secondary">
+                          安全密钥 jscode（本地开发直连用，线上自动走 /_AMapService 代理）
+                        </label>
+                        <Input
+                          type={showApiKey ? "text" : "password"}
+                          autoComplete="off"
+                          value={map.mapJsSecurityCode}
+                          onChange={(e) => setMap((m) => ({ ...m, mapJsSecurityCode: e.target.value }))}
+                          placeholder="可选：高德安全密钥"
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
               <Button variant="outline" size="sm" loading={busy} onClick={() => void save("map")}>

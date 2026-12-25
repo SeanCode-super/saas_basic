@@ -16,14 +16,24 @@ public final class ReMapDtos {
 
     public record TenantMapConfigRequest(
             @NotBlank String mapProvider,
-            String mapApiKey
+            String mapApiKey,
+            String mapJsKey,
+            String mapJsSecurityCode
     ) {
+        public TenantMapConfigRequest(String mapProvider, String mapApiKey) {
+            this(mapProvider, mapApiKey, null, null);
+        }
     }
 
     public record TenantMapConfigResponse(
             String mapProvider,
-            String mapApiKey
+            String mapApiKey,
+            String mapJsKey,
+            String mapJsSecurityCode
     ) {
+        public TenantMapConfigResponse(String mapProvider, String mapApiKey) {
+            this(mapProvider, mapApiKey, null, null);
+        }
     }
 
     public record ProjectPoiRequest(

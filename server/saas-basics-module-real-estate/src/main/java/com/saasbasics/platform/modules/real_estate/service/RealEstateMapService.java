@@ -82,7 +82,9 @@ public class RealEstateMapService {
                 .last("LIMIT 1"));
         String provider = cfg != null && cfg.getMapProvider() != null ? cfg.getMapProvider() : "TIANDITU";
         String key = cfg != null ? cfg.getMapApiKey() : null;
-        return new TenantMapConfigResponse(provider, key);
+        String jsKey = cfg != null ? cfg.getMapJsKey() : null;
+        String jsSec = cfg != null ? cfg.getMapJsSecurityCode() : null;
+        return new TenantMapConfigResponse(provider, key, jsKey, jsSec);
     }
 
     @Transactional
@@ -116,6 +118,12 @@ public class RealEstateMapService {
         }
         cfg.setMapProvider(provider);
         cfg.setMapApiKey(req.mapApiKey() != null && !req.mapApiKey().isBlank() ? req.mapApiKey().trim() : null);
+        if (req.mapJsKey() != null) {
+            cfg.setMapJsKey(!req.mapJsKey().isBlank() ? req.mapJsKey().trim() : null);
+        }
+        if (req.mapJsSecurityCode() != null) {
+            cfg.setMapJsSecurityCode(!req.mapJsSecurityCode().isBlank() ? req.mapJsSecurityCode().trim() : null);
+        }
         cfg.setUpdatedAt(now);
         cfg.setUpdatedBy(actor.userId());
         if (cfg.getId() == null) {
@@ -123,7 +131,7 @@ public class RealEstateMapService {
         } else {
             tenantConfigMapper.updateById(cfg);
         }
-        return new TenantMapConfigResponse(cfg.getMapProvider(), cfg.getMapApiKey());
+        return new TenantMapConfigResponse(cfg.getMapProvider(), cfg.getMapApiKey(), cfg.getMapJsKey(), cfg.getMapJsSecurityCode());
     }
 
     /**
@@ -302,6 +310,105 @@ public class RealEstateMapService {
         var poi = lockPoi(tenant, projectId, poiId, revision);
         poi.setDeleted(1);
         poiMapper.updateById(poi);
+    }
+
+    /**
+     * 使用租户配置的高德 Web 服务 Key，基于楼盘 GCJ-02 坐标自动抓取周边真实地铁、学校、商场、医院与公园配套并入库（按名称去重）。
+     */
+    @Transactional
+    public List<ProjectPoiResponse> syncProjectPoisFromAmap(Long projectId) {
+        AuthPrincipal actor = requirePrincipal();
+        Long tenantId = actor.tenantId();
+        var project = projectMapper.selectById(projectId);
+        if (project == null || Integer.valueOf(1).equals(project.getDeleted()) || !Objects.equals(tenantId, project.getTenantId())) {
+            throw new BizException("PROJECT_NOT_FOUND", "在售项目不存在");
+        }
+        if (!validPoint(project.getLongitude(), project.getLatitude(), project.getCoordSystem())) {
+            throw new BizException("PROJECT_UNMAPPED", "楼盘尚未标定经纬度坐标，无法同步周边配套");
+        }
+        TenantMapConfigResponse cfg = getMapConfig();
+        String apiKey = cfg.mapApiKey() != null ? cfg.mapApiKey().trim() : "";
+        if (apiKey.isEmpty()) {
+            throw new BizException("AMAP_KEY_MISSING", "请先在地图设置中配置高德 Web 服务 Key");
+        }
+
+        GeoCoordConverter.LngLat gcj = GeoCoordConverter.toGcj02(
+                project.getLongitude(), project.getLatitude(), project.getCoordSystem());
+        GeoCoordConverter.LngLat originWgs = GeoCoordConverter.toWgs84(
+                project.getLongitude(), project.getLatitude(), project.getCoordSystem());
+        String locationParam = gcj.lng().toPlainString() + "," + gcj.lat().toPlainString();
+
+        List<ReProjectPoiEntity> existing = poiMapper.selectList(new LambdaQueryWrapper<ReProjectPoiEntity>()
+                .eq(ReProjectPoiEntity::getTenantId, tenantId)
+                .eq(ReProjectPoiEntity::getProjectId, projectId)
+                .eq(ReProjectPoiEntity::getDeleted, 0));
+        Set<String> seenNames = new HashSet<>();
+        for (ReProjectPoiEntity e : existing) {
+            if (e.getPoiName() != null) seenNames.add(e.getPoiName().trim());
+        }
+
+        // 高德官方 POI 分类码: 地铁站 150500, 中小学 141202|141203, 购物中心/商场 060101|060102, 综合医院 090101, 公园广场 110101
+        List<String[]> queries = List.of(
+                new String[]{"SUBWAY", "150500", "2500", "2"},
+                new String[]{"SCHOOL", "141202|141203", "2000", "2"},
+                new String[]{"MALL", "060101|060102", "2500", "2"},
+                new String[]{"HOSPITAL", "090101", "3000", "2"},
+                new String[]{"PARK", "110101", "2000", "2"}
+        );
+
+        LocalDateTime now = LocalDateTime.now();
+        int qIdx = 0;
+        for (String[] q : queries) {
+            if (qIdx++ > 0) {
+                try { Thread.sleep(360L); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+            }
+            String poiType = q[0];
+            String typesCode = q[1];
+            String radius = q[2];
+            int takeLimit = Integer.parseInt(q[3]);
+            try {
+                URI uri = URI.create("https://restapi.amap.com/v3/place/around?key=" + URLEncoder.encode(apiKey, StandardCharsets.UTF_8)
+                        + "&location=" + URLEncoder.encode(locationParam, StandardCharsets.UTF_8)
+                        + "&types=" + URLEncoder.encode(typesCode, StandardCharsets.UTF_8)
+                        + "&radius=" + radius
+                        + "&sortrule=distance&offset=8&page=1");
+                HttpRequest req = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(5)).GET().build();
+                HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                if (resp.statusCode() != 200) continue;
+                JsonNode root = objectMapper.readTree(resp.body());
+                if (!"1".equals(root.path("status").asText())) continue;
+                JsonNode pois = root.path("pois");
+                if (!pois.isArray()) continue;
+                int added = 0;
+                for (JsonNode item : pois) {
+                    if (added >= takeLimit) break;
+                    String name = item.path("name").asText("").trim();
+                    String loc = item.path("location").asText("").trim();
+                    if (name.isEmpty() || loc.isEmpty() || !loc.contains(",")) continue;
+                    if (!seenNames.add(name)) continue;
+                    String[] parts = loc.split(",");
+                    BigDecimal pLng = new BigDecimal(parts[0].trim());
+                    BigDecimal pLat = new BigDecimal(parts[1].trim());
+                    String addr = item.path("address").asText("").trim();
+                    String typeDesc = item.path("type").asText("").trim();
+                    String note = !addr.isEmpty() ? addr : typeDesc;
+                    if (note.length() > 200) note = note.substring(0, 200);
+
+                    ReProjectPoiEntity entity = new ReProjectPoiEntity();
+                    entity.setTenantId(tenantId);
+                    entity.setProjectId(projectId);
+                    entity.setCreatedBy(actor.userId());
+                    entity.setCreatedAt(now);
+                    entity.setDeleted(0);
+                    applyPoi(entity, new ProjectPoiRequest(poiType, name, pLng, pLat, "GCJ02", false, note), originWgs);
+                    poiMapper.insert(entity);
+                    added++;
+                }
+            } catch (Exception ignored) {
+                // Single category failure shouldn't block other categories
+            }
+        }
+        return listProjectPois(projectId);
     }
 
     private ReProjectPoiEntity lockPoi(long tenant, Long projectId, Long poiId, String revision) {

@@ -21,6 +21,8 @@ public class ReTenantConfigEntity {
     private Integer audioRecordingEnabled;
     private String mapProvider;
     private String mapApiKey;
+    private String mapJsKey;
+    private String mapJsSecurityCode;
     private Integer configVersion;
     private LocalDateTime createdAt;
     private Long createdBy;
@@ -54,6 +56,10 @@ public class ReTenantConfigEntity {
     public void setMapProvider(String mapProvider) { this.mapProvider = mapProvider; }
     public String getMapApiKey() { return mapApiKey; }
     public void setMapApiKey(String mapApiKey) { this.mapApiKey = mapApiKey; }
+    public String getMapJsKey() { return mapJsKey; }
+    public void setMapJsKey(String mapJsKey) { this.mapJsKey = mapJsKey; }
+    public String getMapJsSecurityCode() { return mapJsSecurityCode; }
+    public void setMapJsSecurityCode(String mapJsSecurityCode) { this.mapJsSecurityCode = mapJsSecurityCode; }
     public Integer getConfigVersion() { return configVersion; }
     public void setConfigVersion(Integer configVersion) { this.configVersion = configVersion; }
     public LocalDateTime getCreatedAt() { return createdAt; }
