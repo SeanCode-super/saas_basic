@@ -85,6 +85,7 @@ import { ReBatchGenerateUnitsDialog } from "./ReBatchGenerateUnitsDialog";
 import { ReProjectDossier } from "./ReProjectDossier";
 import { ReSandtable } from "./ReSandtable";
 import { ReAmap3DSandtable } from "./ReAmap3DSandtable";
+import { normalizeToGcj02 } from "../../../../../shared/real-estate/amap-3d-sandtable";
 import { ReAiProjectMaterialDialog } from "./ReAiProjectMaterialDialog";
 import { RePublishedBuildingModels } from "./RePublishedBuildingModels";
 import { ReProjectFloorPlans } from "./ReProjectFloorPlans";
@@ -2475,12 +2476,11 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
                         key={`${selectedProject.id}-${mapConfig.mapJsKey || "local"}`}
                         projectId={selectedProject.id}
                         projectName={selectedProject.projectName}
-                        centerGcj02={
-                          selectedProject.longitude != null &&
-                          selectedProject.latitude != null
-                            ? [Number(selectedProject.longitude), Number(selectedProject.latitude)]
-                            : null
-                        }
+                        centerGcj02={normalizeToGcj02(
+                          selectedProject.longitude,
+                          selectedProject.latitude,
+                          selectedProject.coordSystem
+                        )}
                         sandtable={selectedProject.sandtable}
                         buildings={selectedProject.dossier?.buildings}
                         mapConfig={mapConfig}

@@ -13,6 +13,62 @@ export interface Amap3DPoiItem {
   note?: string | null;
 }
 
+/**
+ * 标准 WGS-84 / BD-09 → GCJ-02 坐标纠偏（供高德 JS API 2.0 3D 沙盘精确对位，零网络往返）。
+ */
+export function normalizeToGcj02(
+  lng?: number | string | null,
+  lat?: number | string | null,
+  coordSystem?: string | null
+): [number, number] | null {
+  if (lng == null || lat == null) return null;
+  const x = Number(lng);
+  const y = Number(lat);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || (x === 0 && y === 0)) return null;
+  const sys = (coordSystem || "GCJ02").trim().toUpperCase();
+  if (sys === "GCJ02") return [x, y];
+  if (sys === "BD09") {
+    const bdX = x - 0.0065;
+    const bdY = y - 0.006;
+    const z = Math.sqrt(bdX * bdX + bdY * bdY) - 0.00002 * Math.sin((bdY * Math.PI * 3000) / 180);
+    const theta = Math.atan2(bdY, bdX) - 0.000003 * Math.cos((bdX * Math.PI * 3000) / 180);
+    return [Number((z * Math.cos(theta)).toFixed(7)), Number((z * Math.sin(theta)).toFixed(7))];
+  }
+  // WGS84 / CGCS2000 -> GCJ02
+  if (x < 72.004 || x > 137.8347 || y < 0.8293 || y > 55.8271) return [x, y];
+  const a = 6378245.0;
+  const ee = 0.00669342162296594323;
+  const dx = x - 105.0;
+  const dy = y - 35.0;
+  let dLat =
+    -100.0 +
+    2.0 * dx +
+    3.0 * dy +
+    0.2 * dy * dy +
+    0.1 * dx * dy +
+    0.2 * Math.sqrt(Math.abs(dx)) +
+    ((20.0 * Math.sin(6.0 * dx * Math.PI) + 20.0 * Math.sin(2.0 * dx * Math.PI)) * 2.0) / 3.0 +
+    ((20.0 * Math.sin(dy * Math.PI) + 40.0 * Math.sin((dy / 3.0) * Math.PI)) * 2.0) / 3.0 +
+    ((160.0 * Math.sin((dy / 12.0) * Math.PI) + 320 * Math.sin((dy * Math.PI) / 30.0)) * 2.0) / 3.0;
+  let dLng =
+    300.0 +
+    dx +
+    2.0 * dy +
+    0.1 * dx * dx +
+    0.1 * dx * dy +
+    0.1 * Math.sqrt(Math.abs(dx)) +
+    ((20.0 * Math.sin(6.0 * dx * Math.PI) + 20.0 * Math.sin(2.0 * dx * Math.PI)) * 2.0) / 3.0 +
+    ((20.0 * Math.sin(dx * Math.PI) + 40.0 * Math.sin((dx / 3.0) * Math.PI)) * 2.0) / 3.0 +
+    ((150.0 * Math.sin((dx / 12.0) * Math.PI) + 300.0 * Math.sin((dx / 30.0) * Math.PI)) * 2.0) / 3.0;
+  const radLat = (y / 180.0) * Math.PI;
+  let magic = Math.sin(radLat);
+  magic = 1 - ee * magic * magic;
+  const sqrtMagic = Math.sqrt(magic);
+  dLat = (dLat * 180.0) / (((a * (1 - ee)) / (magic * sqrtMagic)) * Math.PI);
+  dLng = (dLng * 180.0) / ((a / sqrtMagic) * Math.cos(radLat) * Math.PI);
+  return [Number((x + dLng).toFixed(7)), Number((y + dLat).toFixed(7))];
+}
+
 export interface Amap3DBuildingFootprint {
   key: string;
   code: string;

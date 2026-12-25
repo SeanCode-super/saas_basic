@@ -20,6 +20,8 @@ import type { MapProjectPreview, MapProjectTab } from "@/utils/re-city-map";
 import type { ProjectPoi } from "@/utils/re-nearby";
 import { ReMapProjectRooms } from "./ReMapProjectRooms";
 import { ReMobileProjectNearby } from "./ReMobileProjectNearby";
+import ReMobileAmap3DSandtable from "./ReMobileAmap3DSandtable";
+import { normalizeToGcj02 } from "../../../../shared/real-estate/amap-3d-sandtable";
 import ReMobileModel from "./ReMobileModel";
 import "./mobile-maps.scss";
 
@@ -255,17 +257,20 @@ export function ReMapProjectPanel({
             )}
 
             {state.tab === "materials" && !loading && !issue && (
-              project.hasModel && details?.sandtable ? (
-                <ReMobileModel
-                  key={`model-${project.projectId}`}
-                  model={details.sandtable}
-                  buildings={details.dossier?.buildings}
-                  compact
-                  onBuilding={seeBuilding}
-                />
-              ) : (
-                <Text className="preview-message">本项目尚未发布 3D 沙盘。</Text>
-              )
+              <ReMobileAmap3DSandtable
+                key={`panel-amap3d-${project.projectId}`}
+                projectId={project.projectId}
+                projectName={project.projectName}
+                centerGcj02={
+                  project.gcj02Lng != null && project.gcj02Lat != null
+                    ? [Number(project.gcj02Lng), Number(project.gcj02Lat)]
+                    : normalizeToGcj02(project.longitude, project.latitude, project.coordSystem)
+                }
+                sandtable={details?.sandtable}
+                buildings={details?.dossier?.buildings}
+                canSyncPoi={hasReAction("unit")}
+                onBuilding={seeBuilding}
+              />
             )}
           </>
         )}

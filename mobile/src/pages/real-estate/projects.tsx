@@ -19,6 +19,7 @@ import ReCityProjectMap from "@/components/real-estate/ReCityProjectMap";
 import ReLocationMap from "@/components/real-estate/ReLocationMap";
 import ReMobileFloorPlans from "@/components/real-estate/ReMobileFloorPlans";
 import ReMobileAmap3DSandtable from "@/components/real-estate/ReMobileAmap3DSandtable";
+import { normalizeToGcj02 } from "../../../../shared/real-estate/amap-3d-sandtable";
 import ReMobileModel from "@/components/real-estate/ReMobileModel";
 import ReMobileModelEditor from "@/components/real-estate/ReMobileModelEditor";
 import ReMobileNav from "@/components/real-estate/ReMobileNav";
@@ -1924,11 +1925,11 @@ export default function RealEstateProjectsPage() {
                       centerGcj02={
                         nearbyProject?.gcj02Lng != null && nearbyProject?.gcj02Lat != null
                           ? [Number(nearbyProject.gcj02Lng), Number(nearbyProject.gcj02Lat)]
-                          : activeProject.longitude != null &&
-                              activeProject.latitude != null &&
-                              (activeProject.coordSystem || "GCJ02").toUpperCase() === "GCJ02"
-                            ? [Number(activeProject.longitude), Number(activeProject.latitude)]
-                            : null
+                          : normalizeToGcj02(
+                              activeProject.longitude,
+                              activeProject.latitude,
+                              activeProject.coordSystem
+                            )
                       }
                       sandtable={activeProject.sandtable}
                       buildings={activeProject.dossier?.buildings}
