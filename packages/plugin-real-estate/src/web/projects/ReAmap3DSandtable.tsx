@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@saas-basics/ui";
 import {
+  getReMapConfig,
   listReProjectPois,
   syncReProjectPoisFromAmap,
   type ReProjectPoiRow,
@@ -24,6 +25,7 @@ export interface ReAmap3DSandtableProps {
   buildings?: BuildingProfile[];
   mapConfig?: ReTenantMapConfig | null;
   canSyncPoi?: boolean;
+  compact?: boolean;
   onBuilding?: (code: string) => void;
   onPoisSynced?: (pois: ReProjectPoiRow[]) => void;
 }
@@ -52,12 +54,28 @@ export function ReAmap3DSandtable({
   buildings = [],
   mapConfig,
   canSyncPoi = false,
+  compact = false,
   onBuilding,
   onPoisSynced
 }: ReAmap3DSandtableProps) {
+  const [fetchedConfig, setFetchedConfig] = useState<ReTenantMapConfig | null>(null);
+  useEffect(() => {
+    if (mapConfig?.mapJsKey) return;
+    let active = true;
+    void getReMapConfig()
+      .then((cfg) => {
+        if (active) setFetchedConfig(cfg || null);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [mapConfig?.mapJsKey]);
+
+  const effectiveConfig = mapConfig?.mapJsKey ? mapConfig : fetchedConfig || mapConfig;
   const canUseAmap3D = Boolean(
-    mapConfig?.mapProvider === "AMAP" &&
-      mapConfig?.mapJsKey?.trim() &&
+    effectiveConfig?.mapProvider === "AMAP" &&
+      effectiveConfig?.mapJsKey?.trim() &&
       centerGcj02 &&
       Number.isFinite(centerGcj02[0]) &&
       Number.isFinite(centerGcj02[1])
@@ -130,8 +148,8 @@ export function ReAmap3DSandtable({
     setMapReady(false);
     const ctrl = createAmap3DSandtable({
       container: containerRef.current,
-      jsKey: mapConfig!.mapJsKey!.trim(),
-      securityCode: mapConfig?.mapJsSecurityCode,
+      jsKey: effectiveConfig!.mapJsKey!.trim(),
+      securityCode: effectiveConfig?.mapJsSecurityCode,
       projectName,
       center: centerGcj02,
       sandtable,
@@ -160,7 +178,7 @@ export function ReAmap3DSandtable({
     };
     // Only recreate map instance when project or map credentials change, or switching in/out of model mode
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canUseAmap3D, viewMode === "model", projectId, centerGcj02?.[0], centerGcj02?.[1], mapConfig?.mapJsKey]);
+  }, [canUseAmap3D, viewMode === "model", projectId, centerGcj02?.[0], centerGcj02?.[1], effectiveConfig?.mapJsKey]);
 
   // Sync layer mode without destroying map
   useEffect(() => {
@@ -317,7 +335,7 @@ export function ReAmap3DSandtable({
           </div>
 
           {/* 3D Map + Extruded Sandtable Stage */}
-          <div className="relative h-[480px] w-full bg-[#edf2f7]">
+          <div className={`relative w-full bg-[#edf2f7] ${compact ? "h-[330px]" : "h-[480px]"}`}>
             <div ref={containerRef} className="h-full w-full" />
 
             {!mapReady && !mapError && (

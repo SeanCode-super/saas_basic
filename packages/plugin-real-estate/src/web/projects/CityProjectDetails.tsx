@@ -22,7 +22,8 @@ import { formatExactMoney } from "../../utils/re-money";
 import { maskPhone } from "./_projectsHelpers";
 import { CityProjectInventory, type CityProjectInventoryHandle } from "./CityProjectInventory";
 import { RePublishedBuildingModels } from "./RePublishedBuildingModels";
-import { ReSandtable } from "./ReSandtable";
+import { ReAmap3DSandtable } from "./ReAmap3DSandtable";
+import { normalizeToGcj02 } from "../../../../../shared/real-estate/amap-3d-sandtable";
 import { ReProjectFloorPlans } from "./ReProjectFloorPlans";
 import "./projects-workspace.css";
 
@@ -469,9 +470,19 @@ export const CityProjectDetails = forwardRef<CityProjectDetailsHandle, CityProje
 
           {tab === "model" && detail && (
             <>
-              <ReSandtable
-                value={detail.sandtable}
+              <ReAmap3DSandtable
+                key={`drawer-amap3d-${project.projectId}`}
+                projectId={project.projectId}
+                projectName={project.projectName}
+                centerGcj02={
+                  project.gcj02Lng != null && project.gcj02Lat != null
+                    ? [Number(project.gcj02Lng), Number(project.gcj02Lat)]
+                    : normalizeToGcj02(detail.longitude, detail.latitude, detail.coordSystem)
+                }
+                sandtable={detail.sandtable}
                 buildings={buildings}
+                canSyncPoi={canEdit}
+                compact
                 onBuilding={(code) => showBuilding(code, true)}
               />
               <RePublishedBuildingModels bindings={detail.modelBindings} summaryOnly />
