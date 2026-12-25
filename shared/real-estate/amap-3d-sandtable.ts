@@ -336,6 +336,7 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
   let destroyed = false;
   let map: any = null;
   let loca: any = null;
+  let ownedDiv: HTMLDivElement | null = null;
   let polygonLayer: any = null;
   let plotOverlay: any = null;
   let projectBadge: any = null;
@@ -586,7 +587,17 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
       amapRef = AMap;
       locaSdkRef = Loca;
 
-      map = new AMap.Map(options.container, {
+      // AMap 2.0 strictly requires a native HTMLDivElement (Taro <View> renders <taro-view-core>)
+      let targetContainer: HTMLElement = options.container;
+      if (targetContainer.tagName !== "DIV") {
+        ownedDiv = document.createElement("div");
+        ownedDiv.style.cssText = "width:100%;height:100%;position:relative;";
+        targetContainer.innerHTML = "";
+        targetContainer.appendChild(ownedDiv);
+        targetContainer = ownedDiv;
+      }
+
+      map = new AMap.Map(targetContainer, {
         viewMode: "3D",
         pitch: 56,
         rotation: -18,
@@ -724,6 +735,10 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
         if (map) {
           map.destroy();
           map = null;
+        }
+        if (ownedDiv) {
+          ownedDiv.remove();
+          ownedDiv = null;
         }
       } catch {
         // ignore
