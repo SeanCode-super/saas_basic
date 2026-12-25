@@ -47,10 +47,10 @@ public class RealEstateAiSchemaContributor implements AiSchemaContributor {
                         col("owner_user_name", "跟进顾问", "VARCHAR"),
                         col("source_type", "获客渠道", "VARCHAR"),
                         col("stage", "商机阶段", "VARCHAR"),
-                        col("intent_level", "意向等级(HIGH/MEDIUM/LOW)", "VARCHAR"),
+                        col("intent_level", "意向星级(0-5,4-5为高意向)", "TINYINT"),
                         col("in_pool", "是否公海(1公海/0跟进中)", "TINYINT"),
-                        col("budget_min", "最低预算(万)", "DECIMAL"),
-                        col("budget_max", "最高预算(万)", "DECIMAL"),
+                        col("budget_min", "最低预算(元)", "DECIMAL"),
+                        col("budget_max", "最高预算(元)", "DECIMAL"),
                         col("created_at", "建档时间", "DATETIME")
                 )),
                 new Nl2SqlSchemaTableDTO("biz_re_follow_up", "房产客户跟进记录", "REAL_ESTATE", true, List.of(
@@ -160,14 +160,18 @@ public class RealEstateAiSchemaContributor implements AiSchemaContributor {
 
         // 4. 购房客户意向与预算分析
         if ((q.contains("意向") || q.contains("预算") || q.contains("购房")) && (q.contains("客户") || q.contains("机会") || q.contains("分布") || q.contains("统计"))) {
-            String sql = "SELECT COALESCE(NULLIF(intent_level, ''), 'UNSET') AS dimension, COUNT(*) AS opp_count, "
+            String sql = "SELECT CASE WHEN intent_level >= 4 THEN '高意向(4-5星)' "
+                    + "WHEN intent_level = 3 THEN '中意向(3星)' "
+                    + "ELSE '初筛/低意向(0-2星)' END AS dimension, "
+                    + "COUNT(*) AS opp_count, "
                     + "SUM(CASE WHEN in_pool = 1 THEN 1 ELSE 0 END) AS pool_count, "
-                    + "ROUND(AVG(COALESCE(budget_max, budget_min, 0)), 1) AS avg_budget_wan "
+                    + "ROUND(AVG(COALESCE(budget_max, budget_min, 0)) / 10000, 1) AS avg_budget_wan "
                     + "FROM biz_re_opportunity WHERE tenant_id = " + tenantId + " AND deleted = 0 "
-                    + "GROUP BY COALESCE(NULLIF(intent_level, ''), 'UNSET') ORDER BY opp_count DESC LIMIT " + maxRows;
+                    + "GROUP BY CASE WHEN intent_level >= 4 THEN '高意向(4-5星)' WHEN intent_level = 3 THEN '中意向(3星)' ELSE '初筛/低意向(0-2星)' END "
+                    + "ORDER BY opp_count DESC LIMIT " + maxRows;
             return Optional.of(new HeuristicSqlPlan(
                     sql, "PIE", "房产购房客户意向等级与平均预算(万)分布", "dimension", "opp_count",
-                    List.of("已按客户意向等级统计购房机会数、公海占比及平均预算水平。"),
+                    List.of("已按客户意向星级（高/中/初筛）统计购房机会数、公海占比及平均预算水平（万元）。"),
                     List.of("按顾问统计客户跟进与有效沟通频次排行", "统计各项目带看预约量与完成情况")
             ));
         }

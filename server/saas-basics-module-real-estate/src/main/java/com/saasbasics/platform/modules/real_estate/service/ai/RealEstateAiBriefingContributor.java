@@ -53,7 +53,7 @@ public class RealEstateAiBriefingContributor implements AiBriefingContributor {
         long soldUnits = num(inv.get("sold_units"));
         double valueWan = inv.get("total_value_wan") instanceof Number n ? n.doubleValue() : 0.0;
 
-        long highIntentOpps = countSafe("SELECT COUNT(*) FROM biz_re_opportunity WHERE tenant_id = ? AND deleted = 0 AND intent_level = 'HIGH'", tenantId);
+        long highIntentOpps = countSafe("SELECT COUNT(*) FROM biz_re_opportunity WHERE tenant_id = ? AND deleted = 0 AND in_pool = 0 AND intent_level >= 4", tenantId);
         long poolOpps = countSafe("SELECT COUNT(*) FROM biz_re_opportunity WHERE tenant_id = ? AND deleted = 0 AND in_pool = 1", tenantId);
         long scheduledVisits = countSafe("SELECT COUNT(*) FROM biz_re_visit_appointment WHERE tenant_id = ? AND deleted = 0 AND status IN ('SCHEDULED', 'CONFIRMED')", tenantId);
 

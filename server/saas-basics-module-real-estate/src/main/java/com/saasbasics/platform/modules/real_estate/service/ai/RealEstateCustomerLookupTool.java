@@ -83,17 +83,31 @@ public class RealEstateCustomerLookupTool implements AiToolHandler {
                 params.add(like);
             }
             if (!intent.isEmpty()) {
-                sql.append(" AND intent_level = ?");
-                params.add(intent.toUpperCase());
+                String normalized = intent.toUpperCase();
+                if ("HIGH".equals(normalized)) {
+                    sql.append(" AND intent_level >= 4");
+                } else if ("MEDIUM".equals(normalized)) {
+                    sql.append(" AND intent_level = 3");
+                } else if ("LOW".equals(normalized)) {
+                    sql.append(" AND intent_level <= 2");
+                } else {
+                    try {
+                        int lvl = Integer.parseInt(normalized);
+                        sql.append(" AND intent_level = ?");
+                        params.add(lvl);
+                    } catch (NumberFormatException ignored) {
+                        // ignore unrecognized intent filter
+                    }
+                }
             }
-            sql.append(" ORDER BY FIELD(intent_level, 'HIGH', 'MEDIUM', 'LOW'), updated_at DESC LIMIT ?");
+            sql.append(" ORDER BY intent_level DESC, updated_at DESC LIMIT ?");
             params.add(limit);
 
             List<Map<String, Object>> opportunities = jdbcTemplate.queryForList(sql.toString(), params.toArray());
             Long totalOpps = jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM biz_re_opportunity WHERE tenant_id = ? AND deleted = 0", Long.class, tenantId);
             Long highIntent = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM biz_re_opportunity WHERE tenant_id = ? AND deleted = 0 AND intent_level = 'HIGH'", Long.class, tenantId);
+                    "SELECT COUNT(*) FROM biz_re_opportunity WHERE tenant_id = ? AND deleted = 0 AND in_pool = 0 AND intent_level >= 4", Long.class, tenantId);
             Long poolCount = jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM biz_re_opportunity WHERE tenant_id = ? AND deleted = 0 AND in_pool = 1", Long.class, tenantId);
 
