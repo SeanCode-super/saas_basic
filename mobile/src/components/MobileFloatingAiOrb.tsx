@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Text, View } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import { AppIcon } from "@/components/AppIcon";
@@ -117,7 +118,9 @@ export function MobileFloatingAiOrb() {
     draggingRef.current = false;
   };
 
-  return (
+  if (typeof document === "undefined" || !document.body) return null;
+
+  return createPortal(
     <>
       {/* Draggable Floating AI Orb */}
       <View
@@ -278,6 +281,7 @@ export function MobileFloatingAiOrb() {
           </View>
         </View>
       )}
-    </>
+    </>,
+    document.body
   );
 }
