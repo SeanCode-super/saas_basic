@@ -291,8 +291,13 @@ export function ReLocationMap({
       });
       if (typeof ResizeObserver === "function") {
         resizeObserver = new ResizeObserver(() => {
-          map.invalidateSize();
-          basemap.sync(propsRef.current.city);
+          if (cancelled || !mapRef.current || host.offsetWidth === 0 || host.offsetHeight === 0) return;
+          try {
+            map.invalidateSize();
+            basemap.sync(propsRef.current.city);
+          } catch {
+            // Ignore transient Leaflet layout errors while page is transitioning or hidden
+          }
         });
         resizeObserver.observe(host);
       }
@@ -308,9 +313,13 @@ export function ReLocationMap({
         }).addTo(selectionRef.current);
       }
       setTimeout(() => {
-        if (!cancelled && mapRef.current) {
-          mapRef.current.invalidateSize();
-          basemapRef.current?.sync(propsRef.current.city);
+        if (!cancelled && mapRef.current && host.offsetWidth > 0 && host.offsetHeight > 0) {
+          try {
+            mapRef.current.invalidateSize();
+            basemapRef.current?.sync(propsRef.current.city);
+          } catch {
+            // Ignore transient Leaflet layout errors
+          }
         }
       }, 80);
     };
