@@ -10,10 +10,12 @@ import {
 } from "../../api/real-estate";
 import type { BuildingProfile, Sandtable } from "../../../../../shared/real-estate/project";
 import {
+  computeSolarPhysics,
   createAmap3DSandtable,
   type Amap3DBuildingFootprint,
   type Amap3DPoiItem,
-  type Amap3DSandtableController
+  type Amap3DSandtableController,
+  type SolarSeason
 } from "../../../../../shared/real-estate/amap-3d-sandtable";
 import { ReSandtable } from "./ReSandtable";
 
@@ -40,11 +42,11 @@ const POI_FILTERS = [
   { key: "ADVERSE", label: "不利因素" }
 ] as const;
 
-const SUN_SLOTS = [
-  { key: "morning", label: "清晨日照" },
-  { key: "noon", label: "正午日照" },
-  { key: "afternoon", label: "午后日照" }
-] as const;
+const SOLAR_SEASONS: Array<{ key: SolarSeason; label: string }> = [
+  { key: "winter", label: "冬至日" },
+  { key: "equinox", label: "春秋分" },
+  { key: "summer", label: "夏至日" }
+];
 
 export function ReAmap3DSandtable({
   projectId,
@@ -82,7 +84,10 @@ export function ReAmap3DSandtable({
   );
 
   const [viewMode, setViewMode] = useState<"3d" | "satellite" | "model">(canUseAmap3D ? "3d" : "model");
-  const [sunSlot, setSunSlot] = useState<"morning" | "noon" | "afternoon">("noon");
+  const [sunEnabled, setSunEnabled] = useState(true);
+  const [sunSeason, setSunSeason] = useState<SolarSeason>("winter");
+  const [sunHour, setSunHour] = useState(10.0);
+  const [sunPlaying, setSunPlaying] = useState(false);
   const [poiCat, setPoiCat] = useState<string>("ALL");
   const [pois, setPois] = useState<ReProjectPoiRow[]>([]);
   const [loadingPois, setLoadingPois] = useState(false);
@@ -187,10 +192,32 @@ export function ReAmap3DSandtable({
     }
   }, [viewMode]);
 
-  // Sync sunlight direction
+  // Sync real astronomical shadow simulation
+  const solarTelemetry = useMemo(
+    () => computeSolarPhysics(centerGcj02?.[1] ?? 39.9, sunSeason, sunHour).telemetry,
+    [centerGcj02, sunSeason, sunHour]
+  );
+
   useEffect(() => {
-    ctrlRef.current?.setSunSlot(sunSlot);
-  }, [sunSlot]);
+    ctrlRef.current?.setSunSimulation({
+      enabled: sunEnabled,
+      season: sunSeason,
+      hour: sunHour
+    });
+  }, [sunEnabled, sunSeason, sunHour, mapReady]);
+
+  // Auto-play smooth sunrise -> sunset animation
+  useEffect(() => {
+    if (!sunPlaying) return;
+    setSunEnabled(true);
+    const id = window.setInterval(() => {
+      setSunHour((prev) => {
+        const next = Number((prev + 0.25).toFixed(2));
+        return next > 17.0 ? 8.0 : next;
+      });
+    }, 320);
+    return () => window.clearInterval(id);
+  }, [sunPlaying]);
 
   // Sync buildings / POIs / filter updates live
   useEffect(() => {
@@ -275,20 +302,20 @@ export function ReAmap3DSandtable({
               2D/3D
             </Button>
             <div className="mx-1 h-4 w-px bg-line" />
-            {SUN_SLOTS.map((s) => (
-              <button
-                key={s.key}
-                type="button"
-                onClick={() => setSunSlot(s.key)}
-                className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-                  sunSlot === s.key
-                    ? "bg-amber-100 text-amber-800"
-                    : "text-fg-muted hover:bg-surface-subtle hover:text-fg"
-                }`}
-              >
-                {s.label}
-              </button>
-            ))}
+            <button
+              type="button"
+              onClick={() => {
+                setSunEnabled((v) => !v);
+                if (sunEnabled) setSunPlaying(false);
+              }}
+              className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                sunEnabled
+                  ? "bg-amber-100 text-amber-800 ring-1 ring-amber-300"
+                  : "bg-surface-subtle text-fg-secondary hover:text-fg"
+              }`}
+            >
+              ☀ 日照阴影{sunEnabled ? " · 开" : ""}
+            </button>
             {canSyncPoi && (
               <Button size="xs" variant="primary" loading={syncingPois} onClick={() => void handleSyncAmapPois()}>
                 高德一键抓周边
@@ -297,6 +324,60 @@ export function ReAmap3DSandtable({
           </div>
         )}
       </div>
+
+      {/* Real Astronomical Solar Shadow Simulation Bar */}
+      {viewMode !== "model" && sunEnabled && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold text-amber-900">☀ 日照采光模拟</span>
+            <div className="flex items-center gap-1 rounded-lg bg-white/90 p-0.5 shadow-xs">
+              {SOLAR_SEASONS.map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => setSunSeason(s.key)}
+                  className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                    sunSeason === s.key
+                      ? "bg-amber-500 text-white"
+                      : "text-amber-900/75 hover:bg-amber-100/70"
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSunPlaying((p) => !p)}
+              className="rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs hover:bg-amber-600"
+            >
+              {sunPlaying ? "⏸ 暂停演示" : "▶ 播放全天日照"}
+            </button>
+          </div>
+
+          <div className="flex min-w-[210px] flex-1 items-center gap-2.5">
+            <span className="shrink-0 font-mono text-[11px] font-bold text-amber-900">
+              {solarTelemetry.timeText}
+            </span>
+            <input
+              type="range"
+              min={8}
+              max={17}
+              step={0.25}
+              value={sunHour}
+              onChange={(e) => {
+                setSunPlaying(false);
+                setSunHour(Number(e.target.value));
+              }}
+              aria-label="日照时间滑块"
+              className="h-1.5 flex-1 cursor-pointer accent-amber-500"
+            />
+            <span className="hidden shrink-0 text-[11px] text-amber-900/80 sm:inline">
+              {solarTelemetry.azimuthLabel} · 高度角 {solarTelemetry.altitudeDeg}° · 影长 {solarTelemetry.shadowRatio}x
+            </span>
+          </div>
+        </div>
+      )}
 
       {viewMode === "model" ? (
         <ReSandtable value={sandtable} buildings={buildings} onBuilding={onBuilding} />

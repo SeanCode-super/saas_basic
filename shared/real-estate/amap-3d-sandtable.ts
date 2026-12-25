@@ -98,6 +98,22 @@ export interface Amap3DSandtableOptions {
   onError?: (message: string) => void;
 }
 
+export type SolarSeason = "winter" | "equinox" | "summer";
+
+export interface SolarSimulationState {
+  enabled: boolean;
+  season: SolarSeason;
+  hour: number; // 7.5 .. 17.5
+}
+
+export interface SolarTelemetry {
+  altitudeDeg: number;
+  azimuthLabel: string;
+  shadowRatio: number;
+  seasonLabel: string;
+  timeText: string;
+}
+
 export interface Amap3DSandtableController {
   updateData: (params: {
     sandtable?: Sandtable | null;
@@ -109,6 +125,7 @@ export interface Amap3DSandtableController {
   }) => void;
   setLayerMode: (mode: "3d" | "satellite") => void;
   setSunSlot: (slot: "morning" | "noon" | "afternoon") => void;
+  setSunSimulation: (sim: SolarSimulationState) => SolarTelemetry;
   focusEstate: () => void;
   focusSurroundings: () => void;
   focusPoi: (poi: Amap3DPoiItem) => void;
@@ -332,6 +349,77 @@ function formatDistance(meters?: number | null): string {
   return `${Math.round(meters)}m`;
 }
 
+function formatHourText(hour: number): string {
+  const h = Math.floor(hour);
+  const m = Math.round((hour - h) * 60);
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+/**
+ * 基于纬度和节气计算真实太阳 ENU 单位向量（东 E、北 N、天顶 U）、太阳高度角与投影倍率。
+ */
+export function computeSolarPhysics(latDeg: number, season: SolarSeason, hour: number) {
+  const declDeg = season === "winter" ? -23.44 : season === "summer" ? 23.44 : 0;
+  const phi = (latDeg * Math.PI) / 180;
+  const delta = (declDeg * Math.PI) / 180;
+  const hAngle = ((hour - 12) * 15 * Math.PI) / 180;
+
+  const E = -Math.cos(delta) * Math.sin(hAngle);
+  const N = Math.sin(delta) * Math.cos(phi) - Math.cos(delta) * Math.sin(phi) * Math.cos(hAngle);
+  const U = Math.sin(delta) * Math.sin(phi) + Math.cos(delta) * Math.cos(phi) * Math.cos(hAngle);
+
+  const clampedU = Math.max(0.11, Math.min(0.999, U)); // min ~6.3° altitude so shadows stay readable
+  const altitudeDeg = Math.max(0, (Math.asin(Math.max(-1, Math.min(1, U))) * 180) / Math.PI);
+  const horizLen = Math.hypot(E, N) || 1e-6;
+  const shadowRatio = Math.min(4.8, horizLen / clampedU);
+
+  // Unit vector pointing away from sun along ground (direction shadow stretches)
+  const shadowUnitE = -E / horizLen;
+  const shadowUnitN = -N / horizLen;
+
+  let azimuthLabel = "正南";
+  if (E > 0.35 && N < -0.2) azimuthLabel = "东南";
+  else if (E > 0.35 && N >= -0.2) azimuthLabel = "偏东";
+  else if (E < -0.35 && N < -0.2) azimuthLabel = "西南";
+  else if (E < -0.35 && N >= -0.2) azimuthLabel = "偏西";
+  else if (N > 0.2) azimuthLabel = "偏北";
+
+  const seasonLabel = season === "winter" ? "冬至日" : season === "summer" ? "夏至日" : "春秋分";
+  const telemetry: SolarTelemetry = {
+    altitudeDeg: Math.round(altitudeDeg * 10) / 10,
+    azimuthLabel,
+    shadowRatio: Math.round(shadowRatio * 10) / 10,
+    seasonLabel,
+    timeText: formatHourText(hour)
+  };
+  return { E, N, U: clampedU, shadowUnitE, shadowUnitN, shadowRatio, telemetry };
+}
+
+function convexHull2D(points: Array<[number, number]>): Array<[number, number]> {
+  if (points.length <= 3) return points;
+  const pts = [...points].sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : a[0] - b[0]));
+  const cross = (o: [number, number], a: [number, number], b: [number, number]) =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: Array<[number, number]> = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) {
+      lower.pop();
+    }
+    lower.push(p);
+  }
+  const upper: Array<[number, number]> = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) {
+      upper.pop();
+    }
+    upper.push(p);
+  }
+  upper.pop();
+  lower.pop();
+  return [...lower, ...upper];
+}
+
 export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSandtableController {
   let destroyed = false;
   let map: any = null;
@@ -343,9 +431,17 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
   let satelliteLayer: any = null;
   let roadNetLayer: any = null;
   let buildingMarkers: any[] = [];
+  let shadowOverlays: any[] = [];
+  let sunOverlays: any[] = [];
   let poiMarkers: any[] = [];
   let poiLines: any[] = [];
   let pitched = true;
+
+  let currentSun: SolarSimulationState = {
+    enabled: true,
+    season: "winter",
+    hour: 10.0
+  };
 
   let currentState = {
     sandtable: options.sandtable,
@@ -486,6 +582,110 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
     if (buildingMarkers.length > 0) {
       map.add(buildingMarkers);
     }
+
+    renderShadowsAndSun(AMap);
+  };
+
+  const renderShadowsAndSun = (AMap: any) => {
+    if (!map || destroyed) return;
+    clearOverlayList(shadowOverlays);
+    clearOverlayList(sunOverlays);
+
+    const phys = computeSolarPhysics(options.center[1], currentSun.season, currentSun.hour);
+
+    // Update Loca 3D directional lighting to match real solar vector
+    if (loca) {
+      const warmTint =
+        currentSun.hour <= 9.5 ? "#ffe9b8" : currentSun.hour >= 15.5 ? "#ffd7a8" : "#fffcf2";
+      loca.ambLight = { intensity: currentSun.enabled ? 0.72 : 0.95, color: "#f8fafc" };
+      loca.dirLight = {
+        intensity: currentSun.enabled ? 1.15 : 0.85,
+        color: warmTint,
+        target: [0, 0, 0],
+        position: [phys.E * 1.4, phys.N * 1.4, Math.max(0.45, phys.U * 1.6)]
+      };
+    }
+
+    if (!currentSun.enabled) return;
+
+    // 1. Cast astronomically accurate projected ground shadow polygon for every 3D tower
+    const latRad = (options.center[1] * Math.PI) / 180;
+    const mPerDegLat = 111320;
+    const mPerDegLng = 111320 * Math.max(0.2, Math.cos(latRad));
+
+    for (const t of currentTowers) {
+      // Base footprint vertices (exclude closing duplicate)
+      const baseRing = t.polygon.slice(0, Math.max(3, t.polygon.length - 1));
+      const baseMeters: Array<[number, number]> = baseRing.map(([lng, lat]) => [
+        (lng - options.center[0]) * mPerDegLng,
+        (lat - options.center[1]) * mPerDegLat
+      ]);
+      // Cap projected shadow length at 155m so visual stays readable inside neighborhood
+      const shadowLen = Math.min(155, t.heightMeters * phys.shadowRatio);
+      const shiftE = phys.shadowUnitE * shadowLen;
+      const shiftN = phys.shadowUnitN * shadowLen;
+
+      const allPts: Array<[number, number]> = [
+        ...baseMeters,
+        ...baseMeters.map(([x, y]): [number, number] => [x + shiftE, y + shiftN])
+      ];
+      const hull = convexHull2D(allPts);
+      if (hull.length >= 3) {
+        const gcjHull = [...hull, hull[0]].map(([x, y]) => offsetMetersToGcj(options.center, x, y));
+        const shadowPoly = new AMap.Polygon({
+          path: gcjHull,
+          fillColor: "#0f172a",
+          fillOpacity: currentState.layerMode === "satellite" ? 0.46 : 0.34,
+          strokeColor: "#1e293b",
+          strokeWeight: 1,
+          strokeOpacity: 0.28,
+          zIndex: 62,
+          bubble: true
+        });
+        shadowOverlays.push(shadowPoly);
+      }
+    }
+    if (shadowOverlays.length > 0) {
+      map.add(shadowOverlays);
+    }
+
+    // 2. Golden Sun Source Badge + Directional Sunlight Ray pointing into the estate
+    const horiz = Math.hypot(phys.E, phys.N) || 1;
+    const sunRadius = 132;
+    const sunPos = offsetMetersToGcj(
+      options.center,
+      (phys.E / horiz) * sunRadius,
+      (phys.N / horiz) * sunRadius
+    );
+    const estateEdgePos = offsetMetersToGcj(
+      options.center,
+      (phys.E / horiz) * 48,
+      (phys.N / horiz) * 48
+    );
+
+    const sunRay = new AMap.Polyline({
+      path: [sunPos, estateEdgePos],
+      strokeColor: "#f59e0b",
+      strokeWeight: 3,
+      strokeOpacity: 0.9,
+      strokeStyle: "dashed",
+      strokeDasharray: [7, 5],
+      showDir: true,
+      zIndex: 155
+    });
+
+    const sunMarker = new AMap.Marker({
+      position: sunPos,
+      anchor: "center",
+      zIndex: 175,
+      content: `<div style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;background:linear-gradient(135deg,#f59e0b,#f97316);color:#ffffff;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 4px 16px rgba(245,158,11,0.48);border:1.5px solid rgba(255,255,255,0.94);">
+        <span style="font-size:13px;line-height:1;">☀</span>
+        <span>${phys.telemetry.timeText} · ${phys.telemetry.azimuthLabel} ${phys.telemetry.altitudeDeg}°</span>
+      </div>`
+    });
+
+    sunOverlays.push(sunRay, sunMarker);
+    map.add(sunOverlays);
   };
 
   const renderPois = (AMap: any) => {
@@ -680,19 +880,33 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
       }
     },
     setSunSlot(slot) {
-      if (!loca || destroyed) return;
-      if (slot === "morning") {
-        loca.dirLight = { intensity: 0.88, color: "#fff4d6", target: [0, 0, 0], position: [1.0, -0.4, 0.7] };
-      } else if (slot === "noon") {
-        loca.dirLight = { intensity: 0.95, color: "#ffffff", target: [0, 0, 0], position: [0.1, -0.2, 1.3] };
-      } else {
-        loca.dirLight = { intensity: 0.85, color: "#ffe4c4", target: [0, 0, 0], position: [-1.0, -0.5, 0.65] };
+      const hour = slot === "morning" ? 9.0 : slot === "noon" ? 12.0 : 15.5;
+      currentSun = { ...currentSun, enabled: true, hour };
+      if (amapRef && map && !destroyed) {
+        renderShadowsAndSun(amapRef);
+        try {
+          map.render?.();
+        } catch {
+          // ignore
+        }
       }
-      try {
-        map?.render?.();
-      } catch {
-        // ignore
+    },
+    setSunSimulation(sim) {
+      currentSun = {
+        enabled: sim.enabled,
+        season: sim.season,
+        hour: Math.max(7.5, Math.min(17.5, sim.hour))
+      };
+      const phys = computeSolarPhysics(options.center[1], currentSun.season, currentSun.hour);
+      if (amapRef && map && !destroyed) {
+        renderShadowsAndSun(amapRef);
+        try {
+          map.render?.();
+        } catch {
+          // ignore
+        }
       }
+      return phys.telemetry;
     },
     focusEstate() {
       if (!map || destroyed) return;
@@ -725,6 +939,8 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
     destroy() {
       destroyed = true;
       clearOverlayList(buildingMarkers);
+      clearOverlayList(shadowOverlays);
+      clearOverlayList(sunOverlays);
       clearOverlayList(poiMarkers);
       clearOverlayList(poiLines);
       try {

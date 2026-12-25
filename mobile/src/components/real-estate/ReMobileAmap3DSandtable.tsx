@@ -5,10 +5,12 @@ import { apiGetReMapConfig, apiSyncReProjectPoisFromAmap, type MobileReMapConfig
 import { readPois, type ProjectPoi } from "@/utils/re-nearby";
 import type { BuildingProfile, Sandtable } from "../../../../shared/real-estate/project";
 import {
+  computeSolarPhysics,
   createAmap3DSandtable,
   type Amap3DBuildingFootprint,
   type Amap3DPoiItem,
-  type Amap3DSandtableController
+  type Amap3DSandtableController,
+  type SolarSeason
 } from "../../../../shared/real-estate/amap-3d-sandtable";
 import ReMobileModel from "./ReMobileModel";
 
@@ -50,7 +52,10 @@ export default function ReMobileAmap3DSandtable({
   const [configLoaded, setConfigLoaded] = useState(false);
   const [pois, setPois] = useState<ProjectPoi[]>([]);
   const [viewMode, setViewMode] = useState<"3d" | "satellite" | "model">("3d");
-  const [sunSlot, setSunSlot] = useState<"morning" | "noon" | "afternoon">("noon");
+  const [sunEnabled, setSunEnabled] = useState(true);
+  const [sunSeason, setSunSeason] = useState<SolarSeason>("winter");
+  const [sunHour, setSunHour] = useState(10.0);
+  const [sunPlaying, setSunPlaying] = useState(false);
   const [poiCat, setPoiCat] = useState<string>("ALL");
   const [selectedBuilding, setSelectedBuilding] = useState<Amap3DBuildingFootprint | null>(null);
   const [selectedPoi, setSelectedPoi] = useState<Amap3DPoiItem | null>(null);
@@ -184,9 +189,30 @@ export default function ReMobileAmap3DSandtable({
     }
   }, [viewMode]);
 
+  const solarTelemetry = useMemo(
+    () => computeSolarPhysics(centerGcj02?.[1] ?? 39.9, sunSeason, sunHour).telemetry,
+    [centerGcj02, sunSeason, sunHour]
+  );
+
   useEffect(() => {
-    ctrlRef.current?.setSunSlot(sunSlot);
-  }, [sunSlot]);
+    ctrlRef.current?.setSunSimulation({
+      enabled: sunEnabled,
+      season: sunSeason,
+      hour: sunHour
+    });
+  }, [sunEnabled, sunSeason, sunHour, mapReady]);
+
+  useEffect(() => {
+    if (!sunPlaying) return;
+    setSunEnabled(true);
+    const id = window.setInterval(() => {
+      setSunHour((prev) => {
+        const next = Number((prev + 0.5).toFixed(2));
+        return next > 17.0 ? 8.0 : next;
+      });
+    }, 420);
+    return () => window.clearInterval(id);
+  }, [sunPlaying]);
 
   useEffect(() => {
     ctrlRef.current?.updateData({
@@ -389,63 +415,140 @@ export default function ReMobileAmap3DSandtable({
             )}
           </View>
 
-          {/* Camera & Sunlight Bar */}
+          {/* Camera & Real Solar Shadow Controls */}
           <View
             style={{
               display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "6px",
-              padding: "8px 10px",
+              flexDirection: "column",
+              gap: "8px",
+              padding: "9px 10px",
               borderTop: "0.5px solid rgba(31, 35, 41, 0.06)",
               backgroundColor: "#ffffff"
             }}
           >
-            <View style={{ display: "flex", gap: "6px" }}>
-              <View
-                onClick={() => ctrlRef.current?.focusEstate()}
-                style={{ padding: "4px 8px", borderRadius: "6px", backgroundColor: "#f2f3f5", fontSize: "11.5px", color: "#1f2329" }}
-              >
-                <Text>聚焦楼栋</Text>
-              </View>
-              <View
-                onClick={() => ctrlRef.current?.focusSurroundings()}
-                style={{ padding: "4px 8px", borderRadius: "6px", backgroundColor: "#f2f3f5", fontSize: "11.5px", color: "#1f2329" }}
-              >
-                <Text>看周边</Text>
-              </View>
-              <View
-                onClick={() => ctrlRef.current?.togglePitch()}
-                style={{ padding: "4px 8px", borderRadius: "6px", backgroundColor: "#f2f3f5", fontSize: "11.5px", color: "#1f2329" }}
-              >
-                <Text>2D/3D</Text>
-              </View>
-            </View>
-            <View style={{ display: "flex", gap: "4px" }}>
-              {(
-                [
-                  ["morning", "晨光"],
-                  ["noon", "正午"],
-                  ["afternoon", "午后"]
-                ] as const
-              ).map(([k, label]) => (
+            <View style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" }}>
+              <View style={{ display: "flex", gap: "6px" }}>
                 <View
-                  key={k}
-                  onClick={() => setSunSlot(k)}
-                  style={{
-                    padding: "4px 7px",
-                    borderRadius: "6px",
-                    fontSize: "11px",
-                    backgroundColor: sunSlot === k ? "#fef3c7" : "#f7f8fa",
-                    color: sunSlot === k ? "#b45309" : "#646a73",
-                    fontWeight: sunSlot === k ? 600 : 400
-                  }}
+                  onClick={() => ctrlRef.current?.focusEstate()}
+                  style={{ padding: "4px 8px", borderRadius: "6px", backgroundColor: "#f2f3f5", fontSize: "11.5px", color: "#1f2329" }}
                 >
-                  <Text>{label}</Text>
+                  <Text>聚焦楼栋</Text>
                 </View>
-              ))}
+                <View
+                  onClick={() => ctrlRef.current?.focusSurroundings()}
+                  style={{ padding: "4px 8px", borderRadius: "6px", backgroundColor: "#f2f3f5", fontSize: "11.5px", color: "#1f2329" }}
+                >
+                  <Text>看周边</Text>
+                </View>
+                <View
+                  onClick={() => ctrlRef.current?.togglePitch()}
+                  style={{ padding: "4px 8px", borderRadius: "6px", backgroundColor: "#f2f3f5", fontSize: "11.5px", color: "#1f2329" }}
+                >
+                  <Text>2D/3D</Text>
+                </View>
+              </View>
+              <View
+                onClick={() => {
+                  setSunEnabled((v) => !v);
+                  if (sunEnabled) setSunPlaying(false);
+                }}
+                style={{
+                  padding: "4px 9px",
+                  borderRadius: "7px",
+                  fontSize: "11.5px",
+                  fontWeight: 600,
+                  backgroundColor: sunEnabled ? "#fef3c7" : "#f2f3f5",
+                  color: sunEnabled ? "#b45309" : "#646a73"
+                }}
+              >
+                <Text>☀ 日照阴影{sunEnabled ? "·开" : ""}</Text>
+              </View>
             </View>
+
+            {sunEnabled && (
+              <View
+                style={{
+                  padding: "8px 10px",
+                  borderRadius: "10px",
+                  backgroundColor: "#fffbeb",
+                  border: "1px solid #fde68a",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "6px"
+                }}
+              >
+                <View style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" }}>
+                  <View style={{ display: "flex", gap: "4px" }}>
+                    {(
+                      [
+                        ["winter", "冬至"],
+                        ["equinox", "春秋分"],
+                        ["summer", "夏至"]
+                      ] as const
+                    ).map(([k, label]) => (
+                      <View
+                        key={k}
+                        onClick={() => setSunSeason(k)}
+                        style={{
+                          padding: "3px 8px",
+                          borderRadius: "6px",
+                          fontSize: "11px",
+                          fontWeight: sunSeason === k ? 700 : 500,
+                          backgroundColor: sunSeason === k ? "#f59e0b" : "#ffffff",
+                          color: sunSeason === k ? "#ffffff" : "#92400e"
+                        }}
+                      >
+                        <Text>{label}</Text>
+                      </View>
+                    ))}
+                  </View>
+                  <View
+                    onClick={() => setSunPlaying((p) => !p)}
+                    style={{
+                      padding: "3px 9px",
+                      borderRadius: "6px",
+                      fontSize: "11px",
+                      fontWeight: 700,
+                      backgroundColor: "#f59e0b",
+                      color: "#ffffff"
+                    }}
+                  >
+                    <Text>{sunPlaying ? "⏸ 暂停" : "▶ 播放全天"}</Text>
+                  </View>
+                </View>
+
+                <View style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "4px" }}>
+                  {[8, 10, 12, 14, 16].map((h) => {
+                    const active = Math.abs(sunHour - h) < 0.4;
+                    return (
+                      <View
+                        key={h}
+                        onClick={() => {
+                          setSunPlaying(false);
+                          setSunHour(h);
+                        }}
+                        style={{
+                          flex: 1,
+                          textAlign: "center",
+                          padding: "4px 0",
+                          borderRadius: "6px",
+                          fontSize: "11px",
+                          fontWeight: active ? 700 : 500,
+                          backgroundColor: active ? "#d97706" : "rgba(255,255,255,0.85)",
+                          color: active ? "#ffffff" : "#78350f"
+                        }}
+                      >
+                        <Text>{`${String(h).padStart(2, "0")}:00`}</Text>
+                      </View>
+                    );
+                  })}
+                </View>
+
+                <Text style={{ fontSize: "11px", color: "#92400e" }}>
+                  {solarTelemetry.seasonLabel} {solarTelemetry.timeText} · 太阳{solarTelemetry.azimuthLabel} · 高度角 {solarTelemetry.altitudeDeg}° · 影长倍率 {solarTelemetry.shadowRatio}x
+                </Text>
+              </View>
+            )}
           </View>
 
           {/* Selected Building Card */}
