@@ -30,6 +30,7 @@ interface TabsState {
   closeRight: (path: string) => void;
   closeAll: () => void;
   pruneTabs: (predicate: (tab: VisitedTab) => boolean) => void;
+  setAnchorTab: (anchor: VisitedTab, dropPaths?: string[]) => void;
   reset: () => void;
 }
 
@@ -95,6 +96,22 @@ export const useTabsStore = create<TabsState>((set, get) => ({
   pruneTabs(predicate) {
     const next = get().tabs.filter((t) => t.affix || predicate(t));
     set({ tabs: next.length > 0 ? next : [HOME_TAB] });
+  },
+
+  setAnchorTab(anchor, dropPaths = []) {
+    const anchorKey = normalizeTabKey(anchor.path);
+    const dropSet = new Set(dropPaths.map(normalizeTabKey));
+    const filtered = get().tabs.filter((t) => {
+      const k = normalizeTabKey(t.path);
+      return !dropSet.has(k);
+    });
+    const hasAnchor = filtered.some((t) => normalizeTabKey(t.path) === anchorKey);
+    const next = hasAnchor
+      ? filtered.map((t) =>
+          normalizeTabKey(t.path) === anchorKey ? { ...t, ...anchor, path: anchorKey, affix: true } : t
+        )
+      : [{ ...anchor, path: anchorKey, affix: true }, ...filtered];
+    set({ tabs: next });
   },
 
   reset() {

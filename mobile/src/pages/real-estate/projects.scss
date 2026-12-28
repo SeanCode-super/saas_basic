@@ -173,6 +173,10 @@
   .proj-tabs {
     white-space: nowrap;
     margin-bottom: 10px;
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+      display: none;
+    }
   }
 
   .proj-pill {

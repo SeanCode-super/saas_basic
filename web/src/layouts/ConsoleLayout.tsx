@@ -152,7 +152,7 @@ function ActiveConsoleLayout() {
   const pilot = isPilotWorkspace(current);
   const estateEnabled = current?.kind !== "PLATFORM" && enabledMenus.some((m) => m.visible && m.appCode === "real_estate");
   const generalAssistant = !pilot && enabledMenus.some((m) => m.visible && m.appCode === "ai_center");
-  const { tabs, addTab, pruneTabs } = useTabsStore();
+  const { tabs, addTab, setAnchorTab } = useTabsStore();
   const { isDark, sidebarCollapsed, toggleSidebar, resetPreferences } = useThemeStore();
 
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -466,7 +466,10 @@ function ActiveConsoleLayout() {
     });
     const title = rawTitle.replace(/^房地产销售平台\s*[·・-]\s*/, "");
     if (pilot) {
-      pruneTabs((t) => t.path !== "/dashboard");
+      setAnchorTab(
+        { path: "/apps/real_estate/work/today", fullPath: "/apps/real_estate/work/today", title: "今日工作", affix: true },
+        ["/dashboard"]
+      );
     }
     if (!pilot || location.pathname !== "/dashboard") {
       addTab({
@@ -503,7 +506,7 @@ function ActiveConsoleLayout() {
     if (activeParentIds.length > 0) {
       setExpandedAppIds((prev) => Array.from(new Set([...prev, ...activeParentIds])));
     }
-  }, [location.pathname, location.search, navigation, currentApp, addTab, pruneTabs, pilot, sidebarAccordion, persistExpandedClusters]);
+  }, [location.pathname, location.search, navigation, currentApp, addTab, setAnchorTab, pilot, sidebarAccordion, persistExpandedClusters]);
 
   // Sync spring active indicator inside left rail
   useEffect(() => {
@@ -1306,7 +1309,13 @@ function ActiveConsoleLayout() {
 
         {/* Main Workspace Canvas (KeepAlive preserves visited tabs at 0ms switch latency) */}
         <main className="flex-1 overflow-y-auto [scrollbar-gutter:stable] px-5 py-4">
-          <KeepAliveOutlet userScope={userScope} refreshCounter={viewRefreshKey} />
+          {currentUser?.needResetPassword ? (
+            <div className="flex h-full min-h-[320px] items-center justify-center text-xs text-fg-muted">
+              首次登录请先完成安全密码修改，修改完成后自动进入工作台。
+            </div>
+          ) : (
+            <KeepAliveOutlet userScope={userScope} refreshCounter={viewRefreshKey} />
+          )}
         </main>
       </div>
 

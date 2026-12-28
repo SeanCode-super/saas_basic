@@ -117,7 +117,7 @@ export function PublicCatalogImportDialog({
       description="从平台共享标准盘池一键克隆在售楼盘、公开房源及周边配套到当前空间，无需从零手工录入。"
       maxWidth="720px"
       footer={
-        <Button variant="primary" onClick={onClose} disabled={importingId !== null}>
+        <Button variant="outline" onClick={onClose} disabled={importingId !== null}>
           完成
         </Button>
       }

@@ -10,7 +10,7 @@ const PASSWORD_RULE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,20
 
 export function ForcePasswordResetModal() {
   const currentUser = useAuthStore((s) => s.currentUser);
-  const login = useAuthStore((s) => s.login);
+  const reauthenticateAfterPasswordReset = useAuthStore((s) => s.reauthenticateAfterPasswordReset);
   const logout = useAuthStore((s) => s.logout);
 
   const [oldPassword, setOldPassword] = useState("");
@@ -55,7 +55,7 @@ export function ForcePasswordResetModal() {
       setConfirmPassword("");
       if (username) {
         try {
-          await login({
+          await reauthenticateAfterPasswordReset({
             username,
             password: newPassword,
             tenantCode: tenantCode || undefined
@@ -93,7 +93,7 @@ export function ForcePasswordResetModal() {
       <form noValidate onSubmit={(e) => void handleSubmit(e)}>
         <fieldset disabled={submitting} className="grid gap-3">
           <InlineAlert tone="info" title="密码复杂度要求">
-            长度 8–20 位，必须包含大写字母、小写字母、数字和特殊字符（如 `@#$%!`）。
+            长度 8–20 位，必须包含大写字母、小写字母、数字和特殊字符（如 @#$%!）。
           </InlineAlert>
 
           <label className="grid gap-1 text-xs text-fg-secondary">

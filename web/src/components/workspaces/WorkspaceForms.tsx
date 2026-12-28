@@ -89,6 +89,7 @@ export function WorkspaceName({ kind, error }: { kind: PilotKind; error?: string
     <label className="grid gap-1 text-xs text-fg-secondary">
       空间名称
       <Input required name="name" minLength={2} maxLength={40} aria-invalid={Boolean(error)}
+        className={error ? "border-danger" : undefined}
         placeholder={kind === "TEAM" ? "填写团队名称，2–40 字" : "给个人空间起个名字，2–40 字"} />
       {error && <span className="text-xs text-danger" role="alert">{error}</span>}
     </label>
@@ -170,6 +171,7 @@ export function ActivateWorkspaceDialog({ onClose, onActivated, passwordPolicy }
           <label className="grid gap-1 text-xs text-fg-secondary">
             邀请码
             <Input name="code" required maxLength={128} aria-invalid={Boolean(fieldErrors.code)}
+              className={fieldErrors.code ? "border-danger" : undefined}
               placeholder="输入运营人员提供的邀请码" autoComplete="off" />
             {fieldErrors.code && <span className="text-xs text-danger" role="alert">{fieldErrors.code}</span>}
           </label>
@@ -177,12 +179,14 @@ export function ActivateWorkspaceDialog({ onClose, onActivated, passwordPolicy }
           <label className="grid gap-1 text-xs text-fg-secondary">
             登录账号
             <Input required name="username" minLength={4} maxLength={32} aria-invalid={Boolean(fieldErrors.username)}
+              className={fieldErrors.username ? "border-danger" : undefined}
               placeholder="11 位手机号，或英文字母开头的 4–32 位账号" autoComplete="username" />
             {fieldErrors.username && <span className="text-xs text-danger" role="alert">{fieldErrors.username}</span>}
           </label>
           <label className="grid gap-1 text-xs text-fg-secondary">
             设置登录密码
             <Input required type="password" name="password" minLength={minLength} aria-invalid={Boolean(fieldErrors.password)}
+              className={fieldErrors.password ? "border-danger" : undefined}
               placeholder={passwordHint} autoComplete="new-password" />
             {fieldErrors.password && <span className="text-xs text-danger" role="alert">{fieldErrors.password}</span>}
           </label>

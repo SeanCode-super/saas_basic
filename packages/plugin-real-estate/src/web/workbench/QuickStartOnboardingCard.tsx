@@ -106,15 +106,15 @@ export function QuickStartOnboardingCard({
   return (
     <>
       <SurfaceCard padding="md" className="mb-3.5 border-brand-border bg-gradient-to-r from-brand-soft/45 via-surface to-surface">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="mb-3 flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 flex flex-wrap items-center gap-2">
             <StatusBadge tone="primary">5 分钟开局引导</StatusBadge>
             <h3 className="m-0 text-sm font-semibold text-fg">
               欢迎来到您的专属房产工作台，完成前两步即可跑通完整选盘成交闭环
             </h3>
-            <span className="text-xs text-fg-muted">已完成 {doneCount} / 4</span>
+            <span className="text-xs text-fg-muted whitespace-nowrap">已完成 {doneCount} / 4</span>
           </div>
-          <Button variant="ghost" size="xs" onClick={handleDismiss} aria-label="收起开局引导">
+          <Button variant="ghost" size="xs" className="shrink-0" onClick={handleDismiss} aria-label="收起开局引导">
             <X className="h-3.5 w-3.5" />
             暂不需要
           </Button>

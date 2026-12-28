@@ -1471,24 +1471,33 @@ function ProjectsPage() {
 
       {(!fromCityMap || (!detailView && routeIntent !== "create")) && (
         <View className="header-bar">
-          <View style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
-            <Text className="title">{fromCityMap ? "全部项目台账" : "在售项目与 AI 选房"}</Text>
-            {projectListReady && !dataIssue && canIntake && (
-              <Button size="mini" style={{ flexShrink: 0 }} onClick={() => setIntakeOpen(true)}>资料建盘</Button>
-            )}
-            {projectListReady && !dataIssue && !snapshotOnly && hasReAction("unit") && (
-              <Button size="mini" style={{ flexShrink: 0 }} onClick={() => void openCatalog()}>公共盘库</Button>
-            )}
-            {projectListReady && !dataIssue && !snapshotOnly && hasReAction("unit") && (
-              <Button
-                size="mini"
-                className="project-primary"
-                type="primary"
-                onClick={() => openNewProjectSheet()}
-              >
-                新建项目
-              </Button>
-            )}
+          <View style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            <Text className="title" style={{ whiteSpace: "nowrap" }}>
+              {fromCityMap ? "全部项目台账" : "在售项目与 AI 选房"}
+            </Text>
+            <View style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "nowrap" }}>
+              {projectListReady && !dataIssue && canIntake && (
+                <Button size="mini" style={{ flexShrink: 0, whiteSpace: "nowrap", margin: 0 }} onClick={() => setIntakeOpen(true)}>
+                  资料建盘
+                </Button>
+              )}
+              {projectListReady && !dataIssue && !snapshotOnly && hasReAction("unit") && (
+                <Button size="mini" style={{ flexShrink: 0, whiteSpace: "nowrap", margin: 0 }} onClick={() => void openCatalog()}>
+                  公共盘库
+                </Button>
+              )}
+              {projectListReady && !dataIssue && !snapshotOnly && hasReAction("unit") && (
+                <Button
+                  size="mini"
+                  className="project-primary"
+                  type="primary"
+                  style={{ flexShrink: 0, whiteSpace: "nowrap", margin: 0 }}
+                  onClick={() => openNewProjectSheet()}
+                >
+                  新建项目
+                </Button>
+              )}
+            </View>
           </View>
         </View>
       )}
@@ -1519,7 +1528,14 @@ function ProjectsPage() {
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={{ display: "block", fontWeight: 600, fontSize: "13px" }}>{item.projectName}</Text>
                   <Text style={{ display: "block", fontSize: "11px", color: "#64748b" }}>
-                    {[item.city, item.district, `可售 ${item.unitCount} 套`].filter(Boolean).join(" · ")}
+                    {[
+                      item.city,
+                      item.district,
+                      `可售 ${item.unitCount} 套`,
+                      item.minTotalPrice ? `${Math.round(item.minTotalPrice / 10000)}万起` : ""
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </Text>
                 </View>
                 <Button

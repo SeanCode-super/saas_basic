@@ -59,6 +59,7 @@ interface AuthState {
   switchTenant: (workspacePublicId: string, totpCode?: string) => Promise<void>;
   upgradePersonalWorkspaceToTeam: (teamName: string | undefined, requestId: string, totpCode?: string) => Promise<void>;
   login: (payload: LoginPayload) => Promise<AuthCurrentUser>;
+  reauthenticateAfterPasswordReset: (payload: { username: string; password: string; tenantCode?: string }) => Promise<AuthCurrentUser>;
   loginWithSso: (payload: { channel: string; authCode: string; state?: string; tenantCode?: string }) => Promise<AuthCurrentUser>;
   logout: () => Promise<void>;
   updateUserSnapshot: (partial: Partial<AuthCurrentUser>) => void;
@@ -295,6 +296,34 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   async login(payload) {
     return completeLogin(await loginByPassword(payload));
+  },
+
+  async reauthenticateAfterPasswordReset(payload) {
+    const oldToken = get().token;
+    const response = await loginByPassword({
+      username: payload.username,
+      password: payload.password,
+      tenantCode: payload.tenantCode
+    });
+    if (!response.accessToken || !response.currentUser?.userId) {
+      throw new Error("新会话建立失败，请重新登录");
+    }
+    const { currentUser, accessToken } = response;
+    const home = validateHome(currentUser, await fetchWorkspaceHome(accessToken));
+    return commitExclusively(oldToken, () => {
+      writeSession(response);
+      resetSessionData();
+      setVerifiedUser(currentUser, home);
+      useAuthStore.setState({
+        token: accessToken,
+        refreshToken: response.refreshToken ?? "",
+        currentUser,
+        bootstrapped: true,
+        bootstrapError: ""
+      });
+      void activatePersistedQueryCache(cacheScope(currentUser, home));
+      return currentUser;
+    });
   },
 
   async loginWithSso(payload) {
