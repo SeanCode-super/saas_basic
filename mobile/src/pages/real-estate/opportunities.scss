@@ -778,8 +778,9 @@
   }
 
   .re-detail-tabs {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    display: flex;
+    overflow-x: auto;
+    .re-dtab { flex: 1 0 auto; white-space: nowrap; }
     gap: 3px;
     margin: 12px 0;
     padding: 3px;
@@ -1033,4 +1034,125 @@
     font-size: 12px;
     border: none;
   }
+}
+
+.re-follow-choices, .re-follow-when {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 8px 0;
+  text-align: center;
+  button, picker, taro-picker-core {
+    width: 100%;
+    color: #154cb7;
+    background: white;
+    border: 1px solid #c6d7fb;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 40px;
+  }
+}
+
+.re-opps-page .re-sales-brief {
+  .re-note-review {
+    &, view, taro-view-core { display: flex; flex-direction: column; gap: 8px; }
+    button, taro-button-core { margin: 0; align-self: flex-start; max-width: 100%; white-space: normal; }
+    input, textarea, taro-input-core, taro-textarea-core, .note-choice {
+      box-sizing: border-box;
+      padding: 8px;
+      border-radius: 6px;
+      background: white;
+      border: 1px solid #dce3ec;
+      width: 100%;
+    }
+    .note-error { color: #b42318; }
+  }
+  .re-deal-checks, .re-deal-facts, .re-deal-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .re-deal-checks { border-top: 1px solid #dce3ec; padding: 8px 0; }
+  .re-deal-section {
+    background: #fff;
+    border: 1px solid #dce3ec;
+    border-radius: 8px;
+    padding: 10px;
+    button, taro-button-core { margin: 0; align-self: flex-start; }
+  }
+  .re-comparison, .re-choice {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    button, taro-button-core { margin: 0; align-self: flex-start; }
+    input, taro-input-core { padding: 8px; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; }
+  }
+  .re-choice { background: #fff; padding: 10px; border-radius: 8px; }
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #243448;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  .re-meta { color: #506176; }
+  .re-promise { color: #214f93; font-weight: 600; }
+  .re-brief-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+    button, taro-button-core { margin: 0; min-height: 34px; }
+  }
+}
+
+.re-opps-page .re-sales-brief .re-customer-promises {
+  gap: 8px;
+  .promises-head, .promise-time, .re-note-review .promise-edit-actions {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .promises-head { justify-content: space-between; }
+  .promise-title { font-size: 14px; font-weight: 500; line-height: 1.5; }
+  .promise-time { font-size: 12px; font-variant-numeric: tabular-nums; }
+  .note-error { color: #b42318; }
+  .promise-late, .promise-source {
+    padding: 1px 6px;
+    font-size: 11px;
+    border-radius: 4px;
+    background: #edf3ff;
+    color: #214f93;
+  }
+  .promise-late { background: #fff0ed; color: #b42318; }
+  button, taro-button-core {
+    margin: 0;
+    min-height: 36px;
+    padding: 6px 12px;
+    background: white;
+    color: #253858;
+    font-size: 13px;
+    line-height: 1.4;
+    border: 1px solid #dce3ec;
+    border-radius: 8px;
+    box-sizing: border-box;
+    &.promise-add { background: #edf3ff; border-color: #c6d7fb; color: #154cb7; }
+    &.promise-primary { background: #2460d6; border-color: #2460d6; color: white; }
+    &.promise-history { width: 100%; color: #3a5680; }
+  }
+  .re-note-review {
+    .promise-edit-actions { gap: 8px; }
+    input, taro-input-core, textarea, taro-textarea-core { min-height: 40px; }
+    taro-input-core input, taro-textarea-core textarea { padding: 0; border: 0; min-height: 0; }
+  }
+}
+
+.re-opps-page .re-sales-brief .re-sales-signals {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  .change-price { font-size: 14px; font-weight: 600; color: #164a90; font-variant-numeric: tabular-nums; }
+  .feedback-log { display: grid; gap: 4px; padding-left: 8px; border-left: 2px solid #d3e2fb; }
+  .re-deal-section > .re-note-review { padding: 8px; }
 }

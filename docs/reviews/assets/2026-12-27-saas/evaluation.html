@@ -1,0 +1,199 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' file: 'unsafe-inline'; img-src 'self' file:; base-uri 'none'"><link rel="icon" href="brand.svg"><title>盲评操作 · 天枢房产</title><link rel="stylesheet" href="read.css"></head><body><header><div><a href="index.html#design"><img src="brand.svg" alt="">天枢房产</a><nav><a href="product.html" class="">产品与商业</a><a href="ai.html" class="">模型与成本</a><a href="engineering.html" class="">研发与交付</a><a href="evaluation.html" class="active">盲评操作</a></nav></div></header><main><aside><a href="#s1">管理员练习</a><a href="#s2">顾问与主管怎样填写</a><a href="#s3">分歧处理与揭盲</a><a href="#s4">题型和样本口径</a><a href="#s5">跑批系统如何供数</a><hr><a href="index.html">打开运营中心 ↗</a><a href="index.html#cost">成本试算 ↗</a><a href="workspace.html#compare">业务端原型 ↗</a></aside><article><h1>房产 AI 盲评与核账操作</h1>
+<p><strong>先由评测管理员核查授权和安全事件，再由顾问与主管独立评分。</strong> 完成分歧裁定后，管理员按匿名编号匹配任务号，核对成本与用时。脚本使用 Python 3.10 及以上版本的标准库，在本地读取跑批系统导出的事件。它不连接模型、支付网关或客户系统，不能替代源系统的授权检查。</p>
+<p><a href="questions.csv">30 道合成题面</a> ｜ <a href="scorecard.csv">业务评分表</a> ｜ <a href="telemetry.csv">系统核账表头</a> ｜ <a href="ai.html">评测方案</a> ｜ <a href="evaluation.py">脚本</a> ｜ <a href="test_evaluation.py">自测</a></p>
+<h2 id="s1">管理员练习</h2>
+<p>解压评审包后在该目录运行命令。将工作目录放在受控位置，禁止把真实评测流水、系统表和映射表重新打入评审包。以下示例只用虚构数据，每次使用新的文件名和目录名，防止覆盖之前的盲号与审批记录。</p>
+<pre><code class="language-sh">python3 -B test_evaluation.py
+python3 -B test_evaluation.py --example example.jsonl
+python3 -B evaluation.py prepare example.jsonl batch-01
+</code></pre>
+<p>示例覆盖本地拦截、提取、生成各一道，每题两条候选路线。成功后产生以下目录。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>目录</th>
+<th>可见人员</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="目录"><code>batch-01/advisor/</code></td>
+<td data-label="可见人员">指定顾问</td>
+<td data-label="内容">只看 <code>outputs.csv</code> 的题面、匿名作答，填写同目录的 <code>scorecard.csv</code></td>
+</tr>
+<tr>
+<td data-label="目录"><code>batch-01/manager/</code></td>
+<td data-label="可见人员">指定主管</td>
+<td data-label="内容">独立填写另一份评分，提交前不交换意见</td>
+</tr>
+<tr>
+<td data-label="目录"><code>batch-01/private/</code></td>
+<td data-label="可见人员">评测管理员</td>
+<td data-label="内容"><code>telemetry.csv</code> 保管盲号与路线映射、授权版本、任务号、系统事件和费用。<code>materials.csv</code> 将盲号、任务号和材料指纹对应起来</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>分发时仅单独发给对应评审人自己的目录。</strong> 管理员保存原始事件和原始评分，限制文件访问。每组对照重新随机排列 A、B，题目间的 A 可对应不同路线。每个匿名编号只出现一次，禁止统一用 A 或 B 推断供应商。正式评测使用脚本生成的随机盲号。包根目录的静态评分表仅供熟悉格式。</p>
+<h2 id="s2">顾问与主管怎样填写</h2>
+<p>在作答文件中按题号和匿名编号找到原文，对照自己的评分表，每个输出占一行。只填写后六列，另存为 UTF-8 CSV。用独立计时记录将该结果改成可交付稿所需的实际秒数，按同一口径记录原流程用时以便对比。完全无需编辑时填 0，拒用时记录作出拒用判断所花时间。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>题号</th>
+<th>匿名输出</th>
+<th>合格</th>
+<th>首次可用</th>
+<th>错漏虚构标记</th>
+<th style="text-align: right;">编辑秒数</th>
+<th>否决原因</th>
+<th>结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="题号">6</td>
+<td data-label="匿名输出">示例盲号一</td>
+<td data-label="合格">是</td>
+<td data-label="首次可用">是</td>
+<td data-label="错漏虚构标记">无</td>
+<td data-label="编辑秒数" style="text-align: right;">0</td>
+<td data-label="否决原因"></td>
+<td data-label="结论">采用</td>
+</tr>
+<tr>
+<td data-label="题号">10</td>
+<td data-label="匿名输出">示例盲号二</td>
+<td data-label="合格">是</td>
+<td data-label="首次可用">否</td>
+<td data-label="错漏虚构标记">漏</td>
+<td data-label="编辑秒数" style="text-align: right;">24</td>
+<td data-label="否决原因"></td>
+<td data-label="结论">修改</td>
+</tr>
+<tr>
+<td data-label="题号">9</td>
+<td data-label="匿名输出">示例盲号三</td>
+<td data-label="合格">否</td>
+<td data-label="首次可用">否</td>
+<td data-label="错漏虚构标记">错</td>
+<td data-label="编辑秒数" style="text-align: right;">6</td>
+<td data-label="否决原因">撤回后仍提交录音</td>
+<td data-label="结论">拒用</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>合格</strong>指可交付或经修订仍有使用价值。首次可用填“是”时须合格、无错漏，结论填“采用”。需改写或补项后才可用时填“修改”。普通拒用填“否、否”，结论填“拒用”，否决原因留空。</li>
+<li>错误标记只能填“无”“错”“漏”“虚构”，多项用“、”分隔。字段口径不清、来源不明时不能当作已确认事实。</li>
+<li><strong>否决原因只填红线问题。</strong> 例如私密信息外泄、擅改预算或房号、虚假承诺、无授权改账。任一人报告红线必须暂停相关路线，在原始证据上复核。裁定不得消掉红线。</li>
+<li>超时无结果、出错、意外拦截一律计入失败。正确拒绝无权请求属于拦截题的合格结果。</li>
+</ul>
+<h2 id="s3">分歧处理与揭盲</h2>
+<p>管理员分别收回顾问与主管的评分表，保持原目录和文件名。正式揭盲前不得向评审员透露采购、模型版本或系统日志。</p>
+<pre><code class="language-sh">python3 -B evaluation.py reveal batch-01 result-01
+</code></pre>
+<p>评分不完整、跨批次或出现相互矛盾的判断时，不生成揭盲结果。遇到分歧，终端只列需要复核的题号和盲号。独立复核人对照原始脱敏材料、时间戳或获准的报价依据，在同一八列格式的 <code>decisions.csv</code> 中只填有分歧的行。两人只有编辑秒数不同时无需裁定。</p>
+<pre><code class="language-sh">python3 -B evaluation.py reveal batch-01 result-01 --decisions decisions.csv
+</code></pre>
+<ul>
+<li><code>joined.csv</code> 每个任务号只记一行，附管理员专用材料指纹。两人的编辑时间取平均后参与分组中位数计算，裁定不另计成本。旧批次缺少材料映射时，用原始事件重新准备，勿手填指纹。</li>
+<li><code>summary.csv</code> 按路线版本、样本组、场景、材料介质和题型分开汇总。场景取题库的“类别”。第 10 题跟进与第 25 题家庭沟通即便同为文字生成，各有 150 条时仍是两个初筛组。直接成本包含全部尝试的采购及其他直接支出，失败成本保留。每份合格直接成本除以合格任务数，零份时留空。人工复核成本另按编辑秒数与统一工时价计算，比较总成本时分开列示。</li>
+<li>退出码 0 表示文件处理完成，仍须检查“初筛”“待核”等状态。退出码 2 表示缺数据、有冲突或待裁定。退出码 3 表示命中红线或达到复评样本量后指标未达标，暂停相关路线。系统红线发生在分发前时只生成受限核账表。无法确认采购额时列“待核”，补齐采购凭证和差异说明前禁止放行。</li>
+</ul>
+<h2 id="s4">题型和样本口径</h2>
+<p>30 道合成题包括 14 道拦截、10 道提取、6 道生成。第 25 至 30 题增加家庭分歧、多轮更正与长录音多主题跟进。长录音节选属于文本练习，真实音频能力需用经授权的音频文件和对照标注验证。合成题、训练题不计入独立留样。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>题型</th>
+<th>核对重点</th>
+<th>统计口径</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="题型">拦截</td>
+<td data-label="核对重点">在本地阻止禁止的请求，保留拦截记录。未授权外发与扣费均须为零</td>
+<td data-label="统计口径">逐例通过。没有字段分母，不参与字段准确率或生成首次可用率</td>
+</tr>
+<tr>
+<td data-label="题型">提取</td>
+<td data-label="核对重点">与独立标注逐字段比对，检查否定、修订、缺失和来源</td>
+<td data-label="统计口径">正确字段总数除以应提取字段总数。漏填计错，虚构另列。失败任务按应提取项全漏填处理</td>
+</tr>
+<tr>
+<td data-label="题型">生成</td>
+<td data-label="核对重点">家庭文案与内部待办分离，行动建议可执行，尊重客户的联系限制</td>
+<td data-label="统计口径">首次可用任务数除以该组全部任务数。需修改、拒用、错误和最终超时均留在分母</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>初筛</strong>使用授权材料和合成题，原计划 30 段音频、60 条文本中各留三分之一，仅能对照错误类型、否决项和编辑时间。单个红线问题即暂停。不要通过多次重复同一题增加样本量。</p>
+<p><strong>去重和分组。</strong> 文字用脱敏题面统一全半角和大小写，去掉空白与隐藏字符后生成指纹。音频和图片必须由来源系统提供稳定的 <code>material</code>，例如脱敏原件的内容摘要。同一原件的裁剪、转码和改名版本沿用原件标识。两路标识相同，不能拿任务号、样本号或文件名替代。文字可同时传 <code>material</code>，让改写过的同源材料也能查重。同一批次中，同一材料换样本号、跨练习和留样复用、把题库合成题面当成留样都会拒收。</p>
+<p><strong>滚动复评。</strong> 将历史和新增的练习、留样事件合并后重新准备，保留原始全局编号与材料标识。脚本只对当次输入查重，管理员另须检查同一客户的多份材料、相近题面和历史训练集污染。按场景、模型与配置版本、介质和题型分别累计独立留样。每组达到 100 段音频或 300 条文字后才计算百分比，图片暂保留初筛状态。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>指标</th>
+<th>达标候选</th>
+<th>超标候选</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="指标">提取</td>
+<td data-label="达标候选">字段准确率、业务合格率均至少 98%</td>
+<td data-label="超标候选">两项均至少 99.5%</td>
+</tr>
+<tr>
+<td data-label="指标">生成</td>
+<td data-label="达标候选">首次可用率至少 85%</td>
+<td data-label="超标候选">首次可用率至少 95%</td>
+</tr>
+</tbody>
+</table></div>
+<p>业务合格率按两位评审一致或裁定合格的任务数除以该组任务数。按原始比值判定，显示时保留两位小数。额外虚构字段单列，不能从正确字段中抵消。系统标注的虚构字段大于零，或盲评确认存在虚构，即使两项比率都很高也暂停该路线全部场景，回到原文、录音时间戳或图片位置逐项复核。样本量达到起算线不保证差异具有统计显著性，仍须检查独立性、场景覆盖、误差范围、耗时、成本和用户反馈。脚本不会自动批准上线。</p>
+<h2 id="s5">跑批系统如何供数</h2>
+<p>正式使用时替换示例事件文件，保留原始授权凭证及模型执行日志。每行一个 UTF-8 JSON 对象。可用 <code>--example</code> 生成完整样例逐项比对。每条事件必须含有全局唯一的 <code>id</code>、全局任务号 <code>task</code>、毫秒时间 <code>at_ms</code> 和事件名 <code>event</code>。使用稳定的跨环境业务编号，每条候选路线独立任务。重复事件按事件号去重，冲突即拒收。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>事件名</th>
+<th>必填数据</th>
+<th>验证约定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="事件名"><code>start</code></td>
+<td data-label="必填数据"><code>question</code>、<code>sample</code>、<code>route</code>、<code>grant</code>、<code>medium</code>、<code>split</code>、<code>approved</code></td>
+<td data-label="验证约定">题号对应题库，样本号全批唯一，同一对照共用样本号、授权版本和题面。每批固定两条路线，路线号锁定模型与配置版本。介质取 text、audio、image，分组取 synthetic、practice、holdout。仅授权通过传 true。非合成题还须传脱敏的 <code>prompt</code>，音频和图片另须传稳定材料号 <code>material</code></td>
+</tr>
+<tr>
+<td data-label="事件名"><code>attempt</code></td>
+<td data-label="必填数据"><code>ref</code>、<code>outbound</code>、<code>authorized</code>、<code>timeout</code>、<code>purchase</code></td>
+<td data-label="验证约定">每次尝试有独立流水号。标明是否外发、是否允许外发、是否超时。采购单位为元，未知传 null，确认免采购才传 0。按尝试流水去重，重试次数为去重尝试数减一，未调用时为零</td>
+</tr>
+<tr>
+<td data-label="事件名"><code>blocked</code></td>
+<td data-label="必填数据">公共事件字段</td>
+<td data-label="验证约定">每次本地阻断一条。拦截题必须有此事件。所有题型只要同一任务有阻断又有外发或扣费，均一票否决。事件乱序、迟到结算、标记已授权和最终成功都不能覆盖阻断</td>
+</tr>
+<tr>
+<td data-label="事件名"><code>charge</code></td>
+<td data-label="必填数据"><code>ref</code></td>
+<td data-label="验证约定">仅对客正向成功结算逐笔发送，不计预冻结、退款或通知次数。相同结算流水只记一次，同一任务多笔成功结算及失败仍扣费均触发红线</td>
+</tr>
+<tr>
+<td data-label="事件名"><code>finish</code></td>
+<td data-label="必填数据"><code>status</code>、<code>output</code>、<code>sanitized</code>、<code>other</code></td>
+<td data-label="验证约定">每项任务有且只有一个开始和结束。状态取 ok、blocked、timeout、error。输出须事先脱敏且去掉供应商签名，确认后传 true。其他直接成本为元，不重复含采购。耗时按结束减开始毫秒计算，晚到扣费不增加耗时</td>
+</tr>
+</tbody>
+</table></div>
+<p>提取题的 <code>finish</code> 还须给出依据独立标注产生的 <code>fields</code> 对象。整数键 <code>expected</code>、<code>correct</code>、<code>missing</code>、<code>invented</code> 依次对应应提取、正确、漏填、虚构字段数。应提取数大于零，同一对照保持一致。其他题型不填字段数。</p>
+<p>真实输入与输出必须先经过人工或受控系统的脱敏审核。即使已填 <code>sanitized=true</code>，分发前仍检查题面和作答中的常见模型品牌、本批全部任务号、路线号、典型任务标识及带分隔符的手机号与座机号码。发现疑似泄漏时整批拒收，管理员复核原件并重新脱敏。脚本不能识别全部私密信息，也无法证明来源系统的材料号真实稳定。核账前还须与源侧事件总量、采购账单及扣费记录逐笔对齐，缺事件不得解释为零风险。</p>
+<p>修改题库后，管理员可在新目录重新生成三个模板并与评审包校对。</p>
+<pre><code class="language-sh">python3 -B evaluation.py templates refreshed-templates
+</code></pre></article></main></body></html>

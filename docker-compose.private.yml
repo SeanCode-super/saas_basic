@@ -1,0 +1,29 @@
+# 企业私有化独立部署覆盖配置
+# 启动命令：
+#   docker compose -f docker-compose.prod.yml -f docker-compose.private.yml up -d
+# 如需同时启动内网本地大模型（Ollama）：
+#   docker compose -f docker-compose.prod.yml -f docker-compose.private.yml --profile local-ai up -d
+
+services:
+  saas-backend:
+    environment:
+      SAAS_DEPLOYMENT_MODE: "PRIVATE"
+      SAAS_PRIVATE_TENANT_CODE: ${SAAS_PRIVATE_TENANT_CODE:?Set SAAS_PRIVATE_TENANT_CODE for private deployment}
+      SAAS_AIR_GAPPED: ${SAAS_AIR_GAPPED:-true}
+      SAAS_LICENSE_ENFORCED: ${SAAS_LICENSE_ENFORCED:-true}
+      SAAS_LICENSE_FILE: ${SAAS_LICENSE_FILE:-/etc/saas-basics/licenses/enterprise.lic}
+      SAAS_LICENSE_PUBLIC_KEY: ${SAAS_LICENSE_PUBLIC_KEY:?Set SAAS_LICENSE_PUBLIC_KEY (Ed25519 X.509 PEM/Base64)}
+      SAAS_FILE_LOCAL_PATH: /var/lib/saas-basics/storage
+
+  saas-ollama:
+    image: ollama/ollama:latest
+    container_name: saas-ollama
+    profiles: ["local-ai"]
+    restart: always
+    volumes:
+      - saas-ollama-data:/root/.ollama
+    networks:
+      - saas-network
+
+volumes:
+  saas-ollama-data:

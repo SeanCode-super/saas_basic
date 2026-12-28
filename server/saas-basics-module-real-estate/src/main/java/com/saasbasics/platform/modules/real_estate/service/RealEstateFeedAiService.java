@@ -11,6 +11,7 @@ import com.saasbasics.platform.modules.real_estate.dto.ReAiStandardDtos.AiAnalys
 import com.saasbasics.platform.modules.real_estate.dto.ReFeedAiDtos.*;
 import com.saasbasics.platform.modules.real_estate.entity.ReNotificationRouteEntity;
 import com.saasbasics.platform.modules.real_estate.mapper.ReFeedAiMapper;
+import com.saasbasics.platform.modules.real_estate.mapper.ReDailyQueueMapper.RadarRow;
 import com.saasbasics.platform.modules.real_estate.mapper.ReNotificationRouteMapper;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -38,6 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class RealEstateFeedAiService {
 
     private final ReFeedAiMapper feedAiMapper;
+    private final RealEstateSalesAccess salesAccess;
+    private final RealEstatePoolAndTransferService transfers;
     private final ReNotificationRouteMapper notificationRouteMapper;
     private final RealEstateAiStandardService aiStandardService;
     private final RealEstateOperationsService operationsService;
@@ -45,13 +48,16 @@ public class RealEstateFeedAiService {
     private final ObjectMapper objectMapper;
 
     public RealEstateFeedAiService(
-            ReFeedAiMapper feedAiMapper,
+            ReFeedAiMapper feedAiMapper, RealEstateSalesAccess salesAccess,
+            RealEstatePoolAndTransferService transfers,
             ReNotificationRouteMapper notificationRouteMapper,
             RealEstateAiStandardService aiStandardService,
             RealEstateOperationsService operationsService,
             ObjectProvider<AiGatewayFacade> aiGatewayProvider,
             ObjectMapper objectMapper) {
         this.feedAiMapper = feedAiMapper;
+        this.salesAccess = salesAccess;
+        this.transfers = transfers;
         this.notificationRouteMapper = notificationRouteMapper;
         this.aiStandardService = aiStandardService;
         this.operationsService = operationsService;
@@ -78,19 +84,12 @@ public class RealEstateFeedAiService {
                 "*".equals(x) || "*:*:*".equals(x) || "biz_real_estate:governance".equals(x));
     }
 
-    /** 团队管理侧（店长 / 团队经理及以上）：不含普通销售顾问 */
-    private boolean isTeamManager(AuthPrincipal p) {
-        if (isCompanyAdmin(p)) return true;
-        List<String> perms = p.permissions();
-        return perms != null && perms.stream().anyMatch(x ->
-                "biz_real_estate:manage".equals(x) || "biz_real_estate:assign".equals(x) || "biz_real_estate:lead_dispatch".equals(x));
-    }
-
     private record DataScopeCtx(boolean scopeAll, List<Long> deptIds) {}
 
     private DataScopeCtx resolveScope(AuthPrincipal actor) {
+        if (!RealEstateRoleAccess.managesOpportunities(actor)) return new DataScopeCtx(false,List.of());
         RealEstateOperationsService.Scope sc = operationsService.scope(actor);
-        if (sc.all() || isCompanyAdmin(actor)) {
+        if (sc.all()) {
             return new DataScopeCtx(true, List.of());
         }
         if (sc.departments() != null && !sc.departments().isEmpty()) {
@@ -107,147 +106,59 @@ public class RealEstateFeedAiService {
                 ? month
                 : LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"));
 
-        DataScopeCtx sc = resolveScope(actor);
-        List<Map<String, Object>> budgets = feedAiMapper.listChannelBudgets(actor.tenantId(), targetMonth);
-        List<Map<String, Object>> opps = feedAiMapper.listOpportunitiesWithSignals(actor.tenantId(), actor.userId(), sc.scopeAll(), sc.deptIds());
-        List<Map<String, Object>> calls = feedAiMapper.listRecentCallsForOpportunities(actor.tenantId(), actor.userId(), sc.scopeAll(), sc.deptIds());
-
-        Map<Long, List<Map<String, Object>>> callsByOpp = groupByOpp(calls);
-
+        LocalDate from;
+        try {
+            from = java.time.YearMonth.parse(targetMonth).atDay(1);
+        } catch (java.time.DateTimeException invalidMonth) {
+            throw new BizException("INVALID_PARAM", "请核对预算月份");
+        }
+        boolean team = RealEstateRoleAccess.managesOpportunities(actor);
+        var scope = operationsService.scope(actor);
+        boolean showCosts = scope.all() && isCompanyAdmin(actor);
+        var budgets = feedAiMapper.listChannelBudgets(actor.tenantId(), targetMonth);
+        Map<Long, Map<String,Object>> signals = new HashMap<>();
+        for (var result : feedAiMapper.channelCohort(actor.tenantId(), targetMonth, from, from.plusMonths(1),
+                actor.userId(), team, scope.all() ? null : scope.departments())) {
+            signals.put(longVal(result.get("plan_id")), result);
+        }
+        int ambiguous = intVal(signals.getOrDefault(0L, Map.of()).get("leads"), 0);
         List<ChannelRoiRow> rows = new ArrayList<>();
         BigDecimal totalSpend = BigDecimal.ZERO;
-        int totalLeads = 0;
-        int totalDeals = 0;
-        ChannelRoiRow bestRow = null;
-        ChannelRoiRow worstRow = null;
-
-        for (Map<String, Object> b : budgets) {
-            String code = str(b.get("channel_code"));
-            String name = str(b.get("channel_name"));
-            String platform = strOrDefault(b.get("platform_name"), "抖音巨量");
-            BigDecimal spend = dec(b.get("monthly_spend"));
-            int reported = intVal(b.get("reported_leads"), 0);
-
-            List<Map<String, Object>> matched = opps.stream()
-                    .filter(o -> {
-                        String src = (str(o.get("original_source")) + " " + str(o.get("source_type")) + " " + str(o.get("origin_channel"))).toUpperCase();
-                        return src.contains(code.toUpperCase()) || src.contains(platform.toUpperCase());
-                    })
-                    .toList();
-
-            int ecSynced = matched.size();
-            int leads = Math.max(reported, ecSynced);
-            int realDeals = (int) matched.stream().filter(o -> "DEAL".equalsIgnoreCase(str(o.get("stage"))) || "SIGNED".equalsIgnoreCase(str(o.get("stage")))).count();
-            int realVisits = matched.stream().mapToInt(o -> intVal(o.get("visit_count"), 0)).sum();
-
-            // 结合 EC 真实通话统计接通率、有效通时率与 AI 意向率；若该计划为刚录入的预算计划，按渠道特征计算诊断基准
-            double connectRate;
-            double validRate;
-            double highIntentRate;
-            int deals;
-            int visits;
-
-            if (ecSynced > 0) {
-                int connectedOpp = 0;
-                int validOpp = 0;
-                int highOpp = 0;
-                for (Map<String, Object> o : matched) {
-                    Long oid = longVal(o.get("id"));
-                    List<Map<String, Object>> oc = callsByOpp.getOrDefault(oid, List.of());
-                    boolean conn = oc.stream().anyMatch(c -> "CONNECTED".equalsIgnoreCase(str(c.get("connect_status"))));
-                    boolean val = oc.stream().anyMatch(c -> intVal(c.get("valid_call"), 0) == 1);
-                    if (conn) connectedOpp++;
-                    if (val) validOpp++;
-                    if (intVal(o.get("intent_level"), 0) >= 4 || val) highOpp++;
-                }
-                connectRate = round1(connectedOpp * 100.0 / ecSynced);
-                validRate = round1(validOpp * 100.0 / ecSynced);
-                highIntentRate = round1(highOpp * 100.0 / ecSynced);
-                deals = realDeals;
-                visits = realVisits;
-            } else {
-                // 未回传真实 EC/外呼通时数据时保持真实口径（不伪造基线带看与成单）
-                connectRate = 0.0;
-                validRate = 0.0;
-                highIntentRate = 0.0;
-                visits = realVisits;
-                deals = realDeals;
-            }
-
-            BigDecimal cpl = leads > 0 ? spend.divide(BigDecimal.valueOf(leads), 0, RoundingMode.HALF_UP) : BigDecimal.ZERO;
-            BigDecimal cac = deals > 0 ? spend.divide(BigDecimal.valueOf(deals), 0, RoundingMode.HALF_UP) : BigDecimal.ZERO;
-
-            String decision;
-            String decisionType;
-            String reason;
-            if (ecSynced == 0 && realVisits == 0 && realDeals == 0) {
-                decision = "待同步转化数据";
-                decisionType = "info";
-                reason = String.format("已配置预算 ¥%s、登记线索 %d 条，暂未回传外呼通时与带看转化数据，完成企微/EC 同步后自动核算真实 ROI。",
-                        fmtMoney(spend), leads);
-            } else if (deals == 0 && spend.compareTo(BigDecimal.valueOf(20000)) >= 0) {
-                decision = "立即停投止损";
-                decisionType = "danger";
-                reason = String.format("本月已投入 ¥%s，有效通时率 %.1f%%、真意向率 %.1f%% 且暂未成单，建议复盘渠道质量并调整预算分配。",
-                        fmtMoney(spend), validRate, highIntentRate);
-            } else if (highIntentRate >= 20.0 && deals > 0 && cac.compareTo(BigDecimal.valueOf(25000)) <= 0) {
-                decision = "加大预算扩量";
-                decisionType = "success";
-                reason = String.format("单均成单获客成本 ¥%s（优于 3 万红线），AI 识别真意向率 %.1f%%，建议承接低效计划腾出的预算。",
-                        fmtMoney(cac), highIntentRate);
-            } else {
-                decision = "优化首呼与创意";
-                decisionType = "warning";
-                reason = String.format("单条线索 ¥%s，有效通时率 %.1f%%，建议启用「黄金5分钟首呼」并优化表单预算筛选。",
-                        fmtMoney(cpl), validRate);
-            }
-
-            ChannelRoiRow row = new ChannelRoiRow(
-                    longVal(b.get("id")), targetMonth, code, name, platform,
-                    spend, leads, ecSynced, cpl, connectRate, validRate, highIntentRate,
-                    visits, deals, cac, decision, decisionType, reason, str(b.get("remark"))
-            );
-            rows.add(row);
+        int totalLeads = 0, totalDeals = 0;
+        for (var b : budgets) {
+            Long id = longVal(b.get("id"));
+            var results = signals.getOrDefault(id, Map.of());
+            int synced = intVal(results.get("leads"), 0);
+            if (!showCosts && synced == 0) continue;
+            int leads = showCosts ? Math.max(intVal(b.get("reported_leads"), 0), synced) : synced;
+            int deals = intVal(results.get("deals"), 0);
+            int visits = intVal(results.get("visits"), 0);
+            BigDecimal spend = showCosts ? dec(b.get("monthly_spend")) : BigDecimal.ZERO;
+            String tip = synced == 0 ? "核对线索来源" : visits == 0 ? "核对邀约情况" : "复盘到访结果";
+            String reason = String.format("可归因客户 %d 组，已到访 %d 组，已认购或签约 %d 组。", synced, visits, deals);
+            rows.add(new ChannelRoiRow(id, targetMonth, str(b.get("channel_code")), str(b.get("channel_name")),
+                    str(b.get("platform_name")), spend, leads, synced, perItem(spend, leads),
+                    channelRate(results,"connected",synced), channelRate(results,"valid_calls",synced),
+                    channelRate(results,"high_intent",synced), visits, deals, perItem(spend, deals),
+                    tip, "info", reason, showCosts ? str(b.get("remark")) : ""));
             totalSpend = totalSpend.add(spend);
             totalLeads += leads;
             totalDeals += deals;
-            if (bestRow == null || row.highIntentRatePct() > bestRow.highIntentRatePct()) bestRow = row;
-            if (worstRow == null || row.highIntentRatePct() < worstRow.highIntentRatePct()) worstRow = row;
         }
+        String summary = targetMonth + " 新增且当前有负责人的客户按来源代码或计划名称精确归属，跟踪至今，已到访和已认购或签约各按客户去重。"
+                + "多计划匹配 " + ambiguous + " 组未计入，无明确来源的客户不计入。"
+                + (showCosts ? "各计划线索取登记数与可归因客户数较大值。" : "仅统计可见客户，未展示公司投放成本。");
+        return new FeedRoiDashboardResponse(targetMonth, showCosts, totalSpend, totalLeads, perItem(totalSpend,totalLeads),
+                totalDeals, perItem(totalSpend,totalDeals), totalLeads > 0 ? round2(totalDeals * 100.0 / totalLeads) : 0,
+                summary, rows);
+    }
 
-        BigDecimal avgCpl = totalLeads > 0 ? totalSpend.divide(BigDecimal.valueOf(totalLeads), 0, RoundingMode.HALF_UP) : BigDecimal.ZERO;
-        BigDecimal avgCac = totalDeals > 0 ? totalSpend.divide(BigDecimal.valueOf(totalDeals), 0, RoundingMode.HALF_UP) : totalSpend;
-        double convPct = totalLeads > 0 ? round2(totalDeals * 100.0 / totalLeads) : 0.0;
-        double targetConv = Math.max(0.90, round2(convPct * 1.65));
-        int projectedExtra = Math.max(4, (int) Math.round(totalLeads * (targetConv - convPct) / 100.0));
+    private BigDecimal perItem(BigDecimal total, int count) {
+        return count > 0 ? total.divide(BigDecimal.valueOf(count), 0, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+    }
 
-        boolean hasDistinctBestWorst = bestRow != null && worstRow != null
-                && !java.util.Objects.equals(bestRow.channelName(), worstRow.channelName());
-        String summary;
-        if (hasDistinctBestWorst) {
-            summary = String.format(
-                    "本月信息流总花费 ¥%s，获客 %d 条（均价 ¥%s/条），当前成单 %d 单（转化率 %.2f%%，单均获客成本 ¥%s）。"
-                            + "AI 归因建议：关停低质计划「%s」并将预算倾斜至「%s」，配合黄金5分钟首呼与老客唤醒，同样预算预计可多成 %d 单！",
-                    fmtMoney(totalSpend), totalLeads, fmtMoney(avgCpl), totalDeals, convPct, fmtMoney(avgCac),
-                    worstRow.channelName(),
-                    bestRow.channelName(),
-                    projectedExtra
-            );
-        } else {
-            String activePlan = bestRow != null ? bestRow.channelName() : "在投信息流计划";
-            summary = String.format(
-                    "本月信息流总花费 ¥%s，获客 %d 条（均价 ¥%s/条），当前成单 %d 单（转化率 %.2f%%，单均获客成本 ¥%s）。"
-                            + "AI 归因建议：当前聚焦「%s」单渠道投放，建议对比新增优质定向计划，并配合黄金5分钟首呼与老客唤醒提升有效率，预计可多成 %d 单！",
-                    fmtMoney(totalSpend), totalLeads, fmtMoney(avgCpl), totalDeals, convPct, fmtMoney(avgCac),
-                    activePlan,
-                    projectedExtra
-            );
-        }
-
-        return new FeedRoiDashboardResponse(
-                targetMonth, totalSpend, totalLeads, avgCpl, totalDeals, avgCac,
-                convPct, targetConv, projectedExtra, summary, rows
-        );
+    private double channelRate(Map<String,Object> results, String field, int count) {
+        return count > 0 ? round1(intVal(results.get(field),0) * 100.0 / count) : 0;
     }
 
     @Transactional
@@ -281,10 +192,9 @@ public class RealEstateFeedAiService {
         AuthPrincipal actor = requireActor();
         DataScopeCtx sc = resolveScope(actor);
         List<Map<String, Object>> opps = feedAiMapper.listOpportunitiesWithSignals(actor.tenantId(), actor.userId(), sc.scopeAll(), sc.deptIds());
-        List<Map<String, Object>> calls = feedAiMapper.listRecentCallsForOpportunities(actor.tenantId(), actor.userId(), sc.scopeAll(), sc.deptIds());
-        List<Map<String, Object>> advisorRows = feedAiMapper.listAdvisorHorseRaceMetrics(actor.tenantId());
-
-        Map<Long, List<Map<String, Object>>> callsByOpp = groupByOpp(calls);
+        boolean canAssign = RealEstateRoleAccess.has(actor,"manage") && RealEstateRoleAccess.has(actor,"assign");
+        List<Map<String,Object>> advisorRows = canAssign ? feedAiMapper.listAdvisorHorseRaceMetrics(
+                actor.tenantId(), sc.scopeAll() ? null : sc.deptIds()) : List.of();
 
         // 1. 计算顾问「赛马配客」评分榜（按真实有效通时率 + 接通深度 - 当前手里积压负载）
         List<AdvisorHorseRaceRank> horseRanks = new ArrayList<>();
@@ -293,7 +203,7 @@ public class RealEstateFeedAiService {
             int validC = intVal(a.get("valid_calls"), 0);
             int avgDur = intVal(a.get("avg_duration_sec"), 0);
             int activeL = intVal(a.get("active_leads"), 0);
-            double validPct = totalC > 0 ? round1(validC * 100.0 / totalC) : 50.0;
+            double validPct = totalC > 0 ? round1(validC * 100.0 / totalC) : 0.0;
             int score = (int) Math.min(99, Math.max(40,
                     Math.round(validPct * 0.6 + Math.min(30, avgDur / 4.0) + Math.max(0, 15 - activeL * 0.5))));
             String tag = score >= 82 ? "🔥 首呼销冠 · 优先派高端客"
@@ -305,7 +215,6 @@ public class RealEstateFeedAiService {
             ));
         }
         horseRanks.sort(Comparator.comparingInt(AdvisorHorseRaceRank::horseScore).reversed());
-        AdvisorHorseRaceRank topHorse = horseRanks.isEmpty() ? null : horseRanks.getFirst();
 
         // 2. 扫描尚未完成有效首呼的线索（0 通话 或 最大通话 < 30 秒）
         List<GoldenRescueLeadItem> rescueList = new ArrayList<>();
@@ -314,19 +223,13 @@ public class RealEstateFeedAiService {
         int shortCalls = 0;
 
         for (Map<String, Object> o : opps) {
-            String stage = str(o.get("stage")).toUpperCase();
-            if ("DEAL".equals(stage) || "SIGNED".equals(stage) || "LOST".equals(stage) || intVal(o.get("in_pool"), 0) == 1) {
-                continue;
-            }
+            if (intVal(o.get("rescue_eligible"),0) != 1) continue;
             Long oid = longVal(o.get("id"));
-            List<Map<String, Object>> oc = callsByOpp.getOrDefault(oid, List.of());
-            boolean hasValid = oc.stream().anyMatch(c -> intVal(c.get("valid_call"), 0) == 1);
-            if (hasValid && !oc.isEmpty()) continue;
-
-            int attempts = oc.size();
-            int maxDur = oc.stream().mapToInt(c -> intVal(c.get("duration_sec"), 0)).max().orElse(0);
+            int attempts = intVal(o.get("call_attempts"),0);
+            int maxDur = intVal(o.get("max_duration"),0);
             LocalDateTime created = toDateTime(o.get("created_at"));
-            long elapsed = created != null ? Math.max(1, Duration.between(created, LocalDateTime.now()).toMinutes()) : 10;
+            if (created == null) continue;
+            long elapsed = Math.max(0, Duration.between(created, LocalDateTime.now()).toMinutes());
 
             if (attempts == 0) zeroCalls++;
             else shortCalls++;
@@ -339,39 +242,39 @@ public class RealEstateFeedAiService {
                     : (elapsed >= 15 ? "HIGH" : "NORMAL");
 
             Long ownerId = longVal(o.get("owner_user_id"));
-            AdvisorHorseRaceRank rec = horseRanks.stream()
+            AdvisorHorseRaceRank rec = elapsed < 5 ? null : horseRanks.stream()
                     .filter(h -> !h.advisorUserId().equals(ownerId))
                     .findFirst()
-                    .orElse(topHorse);
+                    .orElse(null);
 
             String custName = strOrDefault(o.get("title"), "新留资客户");
             String src = strOrDefault(o.get("original_source"), strOrDefault(o.get("origin_channel"), "信息流广告"));
             String wechatHook = String.format(
-                    "您好%s！刚才给您致电没打通怕打扰您开会～您刚咨询的房源本周案场刚放出3套渠道内部特价房（带一房一价表和采光实拍），我直接微信发您对比下，您先看图不着急接电话！",
+                    "您好%s，您方便通过微信沟通吗？可以先说说意向区域和预算，我再核对适合的在售房源。",
                     shortCallName(custName)
             );
             String smsHook = String.format(
-                    "【天枢新房严选】%s您好，您刚预约的楼盘一房一价表与本周内部98折名额已整理好，加本号微信即可直接查房号与首付测算。",
+                    "%s您好，想和您确认一下选房需求。您方便时可以回复希望了解的户型或区域。",
                     shortCallName(custName)
             );
 
             rescueList.add(new GoldenRescueLeadItem(
-                    oid, str(o.get("opportunity_code")), custName, strOrDefault(o.get("phone_masked"), "138****0000"),
+                    oid, str(o.get("opportunity_code")), custName, strOrDefault(o.get("phone_masked"), "未留号"),
                     src, ownerId, strOrDefault(o.get("owner_user_name"), "待分配"),
                     created, elapsed, attempts, maxDur, statusLabel, urgency,
-                    rec != null ? rec.advisorUserId() : ownerId,
-                    rec != null ? rec.advisorName() : str(o.get("owner_user_name")),
+                    rec != null ? rec.advisorUserId() : null,
+                    rec != null ? rec.advisorName() : "原顾问跟进",
                     rec != null ? String.format("赛马评分 %d 分 · 有效通时率 %.1f%%", rec.horseScore(), rec.validRatePct()) : "建议立即跟进",
                     wechatHook, smsHook
             ));
         }
 
         rescueList.sort(Comparator.comparingInt((GoldenRescueLeadItem x) -> "CRITICAL".equals(x.urgencyLevel()) ? 0 : 1)
-                .thenComparingLong(GoldenRescueLeadItem::elapsedMinutes).reversed());
+                .thenComparing(Comparator.comparingLong(GoldenRescueLeadItem::elapsedMinutes).reversed()));
 
         String summary = rescueList.isEmpty()
-                ? "太棒了！当前所有新进信息流线索均已完成 ≥30 秒有效首呼，无黄金 5 分钟漏接风险。"
-                : String.format("发现 %d 组信息流线索尚未完成有效首呼（其中 %d 组已超黄金5分钟红线，%d 组 0 次拨打），建议立即复制 AI 破冰钩子加微或一键改派高接通率销冠抢救！",
+                ? "当前可见范围内暂无首呼待核实客户。"
+                : String.format("最近更新的 400 组可跟进客户中，%d 组待核实首呼，%d 组已满 5 分钟，%d 组无拨打记录。转交需接手人签收。",
                 rescueList.size(), critical5m, zeroCalls);
 
         return new GoldenRescueResponse(
@@ -381,35 +284,21 @@ public class RealEstateFeedAiService {
     @Transactional
     public RescueReassignReceipt rescueReassign(Long opportunityId, Long targetUserId) {
         AuthPrincipal actor = requireActor();
-        if (!isTeamManager(actor)) {
-            throw new BizException("FORBIDDEN", "仅团队管理侧、总管理侧或平台超管可执行黄金5分钟抢救改派");
-        }
-        Map<String, Object> opp = feedAiMapper.findOpportunityBasic(actor.tenantId(), opportunityId);
-        if (opp == null) throw new BizException("NOT_FOUND", "客户线索不存在");
-        Map<String, Object> user = feedAiMapper.findUserBasic(actor.tenantId(), targetUserId);
-        if (user == null) throw new BizException("NOT_FOUND", "目标顾问不存在");
-
-        String custName = str(opp.get("title"));
-        String prevOwner = strOrDefault(opp.get("owner_user_name"), "原顾问");
-        String newOwner = str(user.get("user_name"));
-        feedAiMapper.reassignOpportunityOwner(actor.tenantId(), opportunityId, targetUserId, newOwner);
-
-        String hook = String.format("您好%s！刚为您升级了专属资深顾问对接，您看的楼盘最新内部特价一房一价表已发您微信，随时查收！", shortCallName(custName));
-        ReNotificationRouteEntity n = new ReNotificationRouteEntity();
-        n.setTenantId(actor.tenantId());
-        n.setEventType("RESCUE_REASSIGN");
-        n.setTargetUserId(targetUserId);
-        n.setOpportunityId(opportunityId);
-        n.setBizVersion(1);
-        n.setTitle("【黄金5分钟抢救派单】请立即外呼：" + custName);
-        n.setSanitizedBody("由 " + prevOwner + " 超时未有效首呼自动改派给您，请 3 分钟内回拨并发送破冰微信！");
-        n.setCriticalFlag(1);
-        n.setReadFlag(0);
-        n.setEscalated(0);
-        n.setCreatedAt(LocalDateTime.now());
-        notificationRouteMapper.insert(n);
-
-        return new RescueReassignReceipt(opportunityId, custName, prevOwner, newOwner, hook);
+        RealEstateRoleAccess.require(actor,"manage");
+        RealEstateRoleAccess.require(actor,"assign");
+        if (targetUserId == null || opportunityId == null) throw new BizException("INVALID_PARAM","请选择接手顾问");
+        var scope=operationsService.scope(actor);
+        if (feedAiMapper.eligibleForTransfer(actor.tenantId(),opportunityId,scope.all() ? null : scope.departments())==null)
+            throw new BizException("RESCUE_CHANGED","当前客户无需改派或已有待签收指派，请刷新");
+        var opp = feedAiMapper.findOpportunityBasic(actor.tenantId(),opportunityId);
+        if (opp == null || targetUserId.equals(longVal(opp.get("owner_user_id"))))
+            throw new BizException("RESCUE_CHANGED","负责人已变更，请刷新");
+        var recipient = operationsService.member(actor,targetUserId);
+        if (!scope.all() && (recipient.deptId()==null || !scope.departments().contains(recipient.deptId())))
+            throw new BizException("FORBIDDEN","接手顾问不在管理范围内");
+        transfers.assignOrTransfer(opportunityId,new com.saasbasics.platform.modules.real_estate.dto.ReSalesWorkbenchDtos.AssignOpportunityRequest(
+                targetUserId,null,"首呼待确认，申请转交",null,null));
+        return new RescueReassignReceipt(opportunityId,str(opp.get("title")),str(opp.get("owner_user_name")),recipient.label(),"");
     }
 
     // ==================== Engine 3: AI 听录音/读微信自动 A+ 必成客分级 ====================
@@ -493,8 +382,8 @@ public class RealEstateFeedAiService {
 
             String grade, gradeLabel, recAction;
             if (score >= 80) {
-                grade = "A+"; gradeLabel = "🔥 A+ 必成红标"; aPlus++;
-                recAction = "立即办好楼盘15天报备锁客 + 邀约周末专车到访申请经理特批折扣";
+                grade = "A+"; gradeLabel = "🔥 A+ 重点复核"; aPlus++;
+                recAction = "核对需求与报备条件，征得同意后安排看房";
             } else if (score >= 62) {
                 grade = "A"; gradeLabel = "⭐ A 高潜重点"; aCnt++;
                 recAction = "发送2套精选户型一房一价对比单，48小时内锁定首次看房时间";
@@ -503,17 +392,17 @@ public class RealEstateFeedAiService {
                 recAction = "微信推送样板间实拍视频与首付测算方案，挖掘真实预算底线";
             } else {
                 grade = "C"; gradeLabel = "⏳ C 低频观望"; cCnt++;
-                recAction = "纳入 AI 自动化养客池，等待特价房或政策节点二次唤醒";
+                recAction = "先核实回访意愿，按约定时间联系";
             }
 
             String custName = strOrDefault(o.get("title"), "客户 #" + oid);
             String closingScript = String.format(
-                    "%s您好！结合咱们刚沟通的户型和首付节奏，我刚帮您向案场经理申请了一套中高层特批折扣名额（需提前报备锁号），这周六上午10点安排专车接您过去实地看下采光和算价表您看方便吗？",
+                    "%s您好，您现在最想先确认总价、首付还是看房时间？我可以按您的需要核对。",
                     shortCallName(custName)
             );
 
             graded.add(new GradedLeadItem(
-                    oid, str(o.get("opportunity_code")), custName, strOrDefault(o.get("phone_masked"), "138****0000"),
+                    oid, str(o.get("opportunity_code")), custName, strOrDefault(o.get("phone_masked"), "未留号"),
                     str(o.get("stage")), strOrDefault(o.get("owner_user_name"), "未分配"),
                     "COMPANY".equalsIgnoreCase(str(o.get("origin_channel"))) ? "公司资源" : "自拓资源",
                     grade, gradeLabel, score, callCount, validCallCount, totalDur, wxCount, hasRisk,
@@ -525,7 +414,7 @@ public class RealEstateFeedAiService {
 
         graded.sort(Comparator.comparingInt(GradedLeadItem::aiScore).reversed());
         String summary = String.format(
-                "AI 已自动扫描 %d 组在跟客户的真实通话录音与微信原文：识别出 🔥 A+ 必成红标 %d 组、⭐ A 高潜 %d 组、B 培育 %d 组、C 观望 %d 组；建议店长每日早晚会死盯 A+/A 客户推进报备带看！",
+                "按当前记录分级，共 %d 组客户。A+ %d 组、A %d 组、B %d 组、C %d 组。请结合最近一次沟通核对意愿。",
                 graded.size(), aPlus, aCnt, bCnt, cCnt
         );
         return new AiIntentGradingResponse(graded.size(), aPlus, aCnt, bCnt, cCnt, summary, graded);
@@ -533,108 +422,65 @@ public class RealEstateFeedAiService {
 
     // ==================== Engine 4: 沉睡老客 AI 二次淘金唤醒 ====================
 
+    static boolean dormant(RadarRow row, LocalDateTime now) {
+        return row.actionable && !row.ordered && !row.scheduled && !row.promisePending && !row.quotePending && !row.nudgePending
+                && row.contactedAt != null && !row.contactedAt.isAfter(now.minusDays(14))
+                && (row.visitedAt == null || !row.visitedAt.isAfter(now.minusDays(14)))
+                && (row.getNextActionDueAt() == null || !row.getNextActionDueAt().isAfter(now));
+    }
+
     public DormantWakeupResponse getDormantWakeupCandidates(String triggerType, String projectName, String hookDetail) {
         AuthPrincipal actor = requireActor();
-        DataScopeCtx sc = resolveScope(actor);
-        String type = triggerType != null ? triggerType.trim().toUpperCase() : "DISCOUNT_SPECIAL";
-        String triggerLabel = switch (type) {
-            case "NEW_LAUNCH" -> "新开楼栋加推 / 稀缺好楼层首开";
-            case "POLICY_RATE" -> "首付比例 / 房贷利率新政利好";
-            default -> "合作楼盘内部特价 / 工抵房直降";
-        };
-        String proj = (projectName != null && !projectName.isBlank()) ? projectName.trim() : "主推合作项目";
-        String detail = (hookDetail != null && !hookDetail.isBlank())
-                ? hookDetail.trim()
-                : switch (type) {
-                    case "NEW_LAUNCH" -> "本周加推核心楼栋南北通透主力户型，开盘前排号享额外优惠";
-                    case "POLICY_RATE" -> "最新商贷利率下调且首付门槛降低，同等月供可明显减压";
-                    default -> "案场新释出内部特价房源与限时签约优惠，本周有效";
-                };
-
-        List<Map<String, Object>> opps = feedAiMapper.listOpportunitiesWithSignals(actor.tenantId(), actor.userId(), sc.scopeAll(), sc.deptIds());
-        List<Map<String, Object>> calls = feedAiMapper.listRecentCallsForOpportunities(actor.tenantId(), actor.userId(), sc.scopeAll(), sc.deptIds());
-        List<Map<String, Object>> wechats = feedAiMapper.listRecentWechatForOpportunities(actor.tenantId(), actor.userId(), sc.scopeAll(), sc.deptIds());
-        Map<Long, List<Map<String, Object>>> callsByOpp = groupByOpp(calls);
-        Map<Long, List<Map<String, Object>>> wxByOpp = groupByOpp(wechats);
-
+        var now = LocalDateTime.now();
         List<DormantWakeupItem> results = new ArrayList<>();
-        for (Map<String, Object> o : opps) {
-            String stage = str(o.get("stage")).toUpperCase();
-            if ("DEAL".equals(stage) || "SIGNED".equals(stage)) continue;
-
-            Long oid = longVal(o.get("id"));
-            LocalDateTime upd = toDateTime(o.get("updated_at"));
-            int dormantDays = upd != null ? (int) Math.max(0, Duration.between(upd, LocalDateTime.now()).toDays()) : 15;
-
-            List<Map<String, Object>> oc = callsByOpp.getOrDefault(oid, List.of());
-            List<Map<String, Object>> ow = wxByOpp.getOrDefault(oid, List.of());
-            String lastMem = "";
-            if (!ow.isEmpty()) {
-                lastMem = "上次微信聊过：" + truncate(str(ow.getFirst().get("content_text")), 42);
-            } else if (!oc.isEmpty()) {
-                lastMem = "上次通话聊过：" + truncate(str(oc.getFirst().get("ai_summary")), 42);
-            } else {
-                lastMem = "历史建档需求：" + truncate(str(o.get("title")), 36);
-            }
-
-            int matchScore = 72;
-            String hookReason = "与「" + proj + "」客群预算及区域高度重合，适合借「" + triggerLabel + "」重新破冰";
-            if (lastMem.contains("预算") || lastMem.contains("首付") || lastMem.contains("折扣") || lastMem.contains("超")) {
-                matchScore = 94;
-                hookReason = "历史对话明确卡在价格/首付门槛，本次「" + triggerLabel + "」精准直击痛点！";
-            } else if (lastMem.contains("楼层") || lastMem.contains("采光") || lastMem.contains("户型") || lastMem.contains("125")) {
-                matchScore = 88;
-                hookReason = "历史明确关注户型采光与楼层，本次「" + proj + "」新房源高度匹配！";
-            }
-
-            String custName = strOrDefault(o.get("title"), "客户");
-            String script = String.format(
-                    "%s您好！还记得之前咱们沟通过看房的事吗？（%s）刚收到「%s」最新消息：%s！我第一时间想到您，把这几套房源的一房一价表整理好了，发您看一眼，合适咱周末约个时间实地转转？",
-                    shortCallName(custName), lastMem, proj, detail
-            );
-
-            results.add(new DormantWakeupItem(
-                    oid, str(o.get("opportunity_code")), custName, strOrDefault(o.get("phone_masked"), "138****0000"),
-                    strOrDefault(o.get("owner_user_name"), "公海/待认领"), stage, dormantDays,
-                    matchScore, lastMem, hookReason, script
-            ));
-        }
-
-        results.sort(Comparator.comparingInt(DormantWakeupItem::matchScore).reversed());
-        String hint = String.format("0 额外信息流广告费！共从存量历史库精准捞出 %d 组高匹配老客，预计唤醒回复率 25%%~35%%，可额外转化 2~4 单！", results.size());
-
-        return new DormantWakeupResponse(type, triggerLabel, proj, detail, results.size(), hint, results);
+        salesAccess.scan(actor, row -> {
+            if (!dormant(row, now)) return;
+            var last = row.visitedAt != null && row.visitedAt.isAfter(row.contactedAt) ? row.visitedAt : row.contactedAt;
+            int days = (int) Duration.between(last, now).toDays();
+            results.add(new DormantWakeupItem(row.getId(), row.getOpportunityCode(), row.getTitle(), "",
+                    row.getOwnerUserName(), row.getStage(), days, RealEstateSalesAccess.mayAssign(actor,row.getOwnerUserId()),
+                    "最近有效沟通或到访 " + last.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")),
+                    "先核对客户意愿与可联系时间，项目和备注仅供内部核实。",
+                    "您好，请问您现在还有选房计划吗？如果需求有变化，我可以按您的想法重新整理。"));
+        });
+        results.sort(Comparator.comparingInt(DormantWakeupItem::dormantDays).reversed());
+        String hint = "至少 14 天无新有效沟通或到访，已排除暂停联系、后续预约、未来回访、报价跟进和待办承诺。仅向顾问派发内部提醒。";
+        return new DormantWakeupResponse(triggerType, "回访核实", projectName, hookDetail, results.size(), hint, results);
     }
 
     @Transactional
     public DormantWakeupDispatchReceipt dispatchWakeupTasks(DormantWakeupDispatchRequest req) {
         AuthPrincipal actor = requireActor();
-        if (req.opportunityIds() == null || req.opportunityIds().isEmpty()) {
-            throw new BizException("INVALID_PARAM", "请至少选择 1 位待唤醒老客");
-        }
+        if (req == null || req.opportunityIds() == null || req.opportunityIds().isEmpty()
+                || req.opportunityIds().stream().anyMatch(id -> id == null || id <= 0))
+            throw new BizException("INVALID_PARAM", "请先选择待复核的客户");
+        String topic = switch (str(req.triggerLabel())) {
+            case "核对加推情况", "核对首付与利率", "核对项目价格" -> req.triggerLabel();
+            default -> "";
+        };
+        String note = (topic + " " + str(req.projectName()).trim() + " " + str(req.hookDetail()).trim()).trim();
+        if (note.length() > 160) throw new BizException("INVALID_PARAM", "项目及内部备注请控制在 160 字内");
         int sent = 0;
-        for (Long oid : req.opportunityIds()) {
-            Map<String, Object> opp = feedAiMapper.findOpportunityBasic(actor.tenantId(), oid);
-            if (opp == null) continue;
-            Long ownerId = longVal(opp.get("owner_user_id"));
-            if (ownerId == null || ownerId <= 0) ownerId = actor.userId();
-
+        for (Long oid : req.opportunityIds().stream().distinct().sorted().toList()) {
+            var opp = salesAccess.lock(actor, oid, false);
+            var now = LocalDateTime.now();
+            if (!dormant(opp, now)) continue;
             ReNotificationRouteEntity n = new ReNotificationRouteEntity();
             n.setTenantId(actor.tenantId());
             n.setEventType("DORMANT_WAKEUP");
-            n.setTargetUserId(ownerId);
+            n.setTargetUserId(opp.getOwnerUserId());
             n.setOpportunityId(oid);
             n.setBizVersion(1);
-            n.setTitle("【AI沉睡老客唤醒任务】" + str(opp.get("title")));
-            n.setSanitizedBody("触发利好：" + strOrDefault(req.projectName(), "合作热盘") + " · " + strOrDefault(req.hookDetail(), "最新特价政策") + "，请立即微信发送定制唤醒话术！");
+            n.setTitle("老客回访待核实");
+            n.setSanitizedBody("请先核对客户意愿及可联系时间。" + (note.isEmpty() ? "" : "待核实的内部备注 · " + note));
             n.setCriticalFlag(0);
             n.setReadFlag(0);
             n.setEscalated(0);
-            n.setCreatedAt(LocalDateTime.now());
-            notificationRouteMapper.insert(n);
+            n.setCreatedAt(now);
+            if (notificationRouteMapper.insert(n)!=1) throw new BizException("NOTIFY_FAILED","内部提醒保存失败，请刷新重试");
             sent++;
         }
-        return new DormantWakeupDispatchReceipt(sent, "已成功向对应顾问下发 " + sent + " 条 AI 沉睡老客唤醒提醒任务！");
+        return new DormantWakeupDispatchReceipt(sent, "已向顾问派发 " + sent + " 条内部提醒，未联系客户");
     }
 
     // ==================== Engine 5: AI 双向录音深度解剖（顾问侧 + 客户侧 + 纵向演变）与团队销冠基因库 ====================
@@ -979,10 +825,13 @@ public class RealEstateFeedAiService {
         };
         String projectName = str(call.get("project_name"));
         String custName = strOrDefault(call.get("customer_name"), "客户");
-        String phoneMasked = strOrDefault(call.get("customer_phone_masked"), "138****0000");
+        String phoneMasked = strOrDefault(call.get("customer_phone_masked"), "未留号");
         String advName = strOrDefault(call.get("advisor_name"), "置业顾问");
         int duration = intVal(call.get("duration_sec"), 0);
-        String recUrl = strOrDefault(call.get("recording_url"), "/api/public/real-estate/workphone/audio/" + callId + ".wav");
+        String rawRecUrl = str(call.get("recording_url"));
+        String recUrl = (rawRecUrl.isEmpty() || rawRecUrl.startsWith("/api/public/real-estate/workphone/audio/"))
+                ? "/api/real-estate/workphone/calls/" + callId + "/audio"
+                : rawRecUrl;
         String transcript = str(call.get("transcript_text"));
 
         // 1. 拆分双向及多决策人发言（任何非顾问/经理的【角色】标签自动归入客户侧与多决策人站队）
@@ -1118,7 +967,7 @@ public class RealEstateFeedAiService {
                 rewrites.add(new RewriteComparison(
                         "开场无钩子触发挂断",
                         weak,
-                        "“您好不耽误您忙，就说10秒！您关注的意向户型这周刚整理出最新特价一房一价表与真实采光实拍，我直接发您微信，您忙完随时看图对比就行！”"
+                        "“您好，您现在方便吗？如果时间紧，您希望我先发哪些资料？”"
                 ));
             }
             if (!s3) {
@@ -1132,7 +981,7 @@ public class RealEstateFeedAiService {
                 rewrites.add(new RewriteComparison(
                         "结尾未做二选一收口邀约",
                         advLines.isEmpty() ? "好的那晚点再联系您。" : advLines.getLast(),
-                        "“那我先帮您把案场渠道报备登记上，保住98折和15天保护期；这周六上午10点还是周日下午2点方便，我让专车去接您实地看下采光？”"
+                        "“如果您愿意看房，我可以先核对报备条件和可约时间。您哪天方便？”"
                 ));
             }
         }
@@ -1142,7 +991,7 @@ public class RealEstateFeedAiService {
             rewrites.add(new RewriteComparison(
                     "进阶提效：强化紧迫感与锁定全员到访",
                     advLines.isEmpty() ? "好的没问题。" : advLines.getLast(),
-                    "“报备单已发您微信啦！经理特批的98折名额这周只剩2套，周六上午10点您带爱人一块过去，现场我直接帮您申请额外车位或物业费减免！”"
+                    "“您希望复看时重点核对哪些问题？我可以先核实，再约个方便的时间。”"
             ));
         }
 
@@ -1326,24 +1175,24 @@ public class RealEstateFeedAiService {
                 budgetCnt++;
                 priority = Math.min(96, priority + 12);
                 evidence = "历史沟通多次提及总价/首付预算压力，客户担心到了售楼处被推高总价房源";
-                hook = "先发「2套真低总价工抵特价房一房一价表」，承诺不推高价房，20分钟快看";
-                inviteScript = "您好" + shortName + "，完全理解咱们对总价的把控！我刚帮您筛出2套不超预算的内部特批98折中间楼层（具体首付月供表我发您了），绝不推您买超预算的房子。这周六上午10点或周日下午2点，我派专车接您花20分钟只看这两套实景，看完不合适直接送您回，您看哪个时段顺手？";
+                hook = "先核实预算上限，确认有合适房源再约看";
+                inviteScript = "您好" + shortName + "，您更希望控制总价，还是先看首付和月供？我可以按上限筛选，您看过资料后再决定要不要去现场。";
             } else if (containsAny(text, "家人", "爱人", "父母", "商量", "老婆", "老公", "孩子")) {
                 blockerType = "FAMILY_SYNC";
                 blockerLabel = "家人意见未统一";
                 familyCnt++;
                 priority = Math.min(95, priority + 10);
                 evidence = "沟通中出现「跟家人商量/爱人没空」信号，单人看房难以拍板";
-                hook = "打包发送「30秒实拍户型视频+学区通勤图」帮客户说服家人，邀约全家周末顺路打卡";
-                inviteScript = "您好" + shortName + "，买房确实得全家人一块满意！我把您关注户型的南向采光实拍视频和周边配套实测图打包发您了，您转给爱人/父母看一眼。这周末售楼处看房体验很好，咱安排专车接全家过来顺便看下实景样板间，周六还是周日家里人都在？";
+                hook = "确认家人关心的问题，按需提供可转发的资料";
+                inviteScript = "您好" + shortName + "，家人看房时最关心哪些问题？我可以一起核实，需要的话也可以约个大家都方便的时间。";
             } else if (containsAny(text, "开会", "忙", "没空", "没时间", "加班", "晚点", "周末再说")) {
                 blockerType = "NO_TIME";
                 blockerLabel = "嫌麻烦/没时间出门";
                 timeCnt++;
                 priority = Math.min(92, priority + 6);
                 evidence = "多次反馈工作忙碌或没空出门，对传统耗时2小时的看房流程有抵触";
-                hook = "提供「专车点对点接送 + 30分钟极速精准看房路线 + 提前报备免排队」";
-                inviteScript = "您好" + shortName + "，知道您平时忙，绝不耽误您大半天！咱们走VIP渠道提前报备免排队，免费专车到您家/公司楼下接送，直奔最匹配的那2套实景样板间，全程控制在30分钟内搞定。这周六上午10点还是周日下午3点抽个空？";
+                hook = "征询方便的联系时间，先线上核对关键信息";
+                inviteScript = "您好" + shortName + "，我们可以先在线上核对几个关键条件，合适再约时间。您希望我什么时候联系您？";
             } else {
                 blockerType = "DEFENSE";
                 blockerLabel = "怕被推销/防备心强";
@@ -1351,8 +1200,8 @@ public class RealEstateFeedAiService {
                 evidence = touches == 0
                         ? "尚无深度互动，新客对陌生中介带看存在天然戒备心"
                         : "已建立初步联系，但客户仍处观望阶段，担心到案场被围攻逼单";
-                hook = "明确承诺「只做客观横评、绝不现场逼单」，用「多盘实景对比专车」降低心理门槛";
-                inviteScript = "您好" + shortName + "，放心咱们看房全程纯客观对比，绝不催单也不硬推！我帮您挑了同板块性价比最高的2个热盘做横向对比（附真实一房一价表），周末安排专车带您一次对比两家采光和得房率，您心里有底再慢慢决定。周六还是周日方便？";
+                hook = "先了解客户需要哪些资料，让客户自行决定是否约看";
+                inviteScript = "您好" + shortName + "，如果您还在比较楼盘，最想了解哪些差异？我可以按您关心的条件整理资料。";
             }
 
             if (priority >= 75) readyCount++;
@@ -1505,7 +1354,9 @@ public class RealEstateFeedAiService {
             individualList.add(new PerAudioStageSummary(
                     cid, seq, sc, scLabel, str(c.get("project_name")),
                     strOrDefault(c.get("advisor_name"), ownerName), dur,
-                    strOrDefault(c.get("recording_url"), "/api/public/real-estate/workphone/audio/" + cid + ".wav"),
+                    (str(c.get("recording_url")).isEmpty() || str(c.get("recording_url")).startsWith("/api/public/real-estate/workphone/audio/"))
+                            ? "/api/real-estate/workphone/calls/" + cid + "/audio"
+                            : str(c.get("recording_url")),
                     toDateTime(c.get("started_at")),
                     single.overallAdvisorScore(), single.customerIntentScore(),
                     single.advisorTalkPct(), single.customerTalkPct(),
@@ -1683,7 +1534,7 @@ public class RealEstateFeedAiService {
 
     private String counterStrategyForObjection(String obj) {
         if (obj.contains("预算") || obj.contains("首付")) {
-            return "不直接降价打折，先拆解首付分期/低总价中楼层替代方案，再抛「经理特批98折渠道名额」约到现场谈。";
+            return "核实可接受的总价与首付，再按在售房源准备试算。";
         }
         if (obj.contains("开会") || obj.contains("挂断")) {
             return "立刻顺坡下驴不纠缠，30秒内微信发送带一房一价表与实拍视频的「零打扰干货钩子」提升通过率。";

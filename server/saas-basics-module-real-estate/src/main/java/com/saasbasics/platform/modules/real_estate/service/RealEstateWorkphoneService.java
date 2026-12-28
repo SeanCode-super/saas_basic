@@ -908,84 +908,67 @@ public class RealEstateWorkphoneService {
         );
     }
 
-    // ==================== 7. 音频流读取与合成兜底（确保任意通话记录 100% 可在线播放） ====================
+    // ==================== 7. 音频流安全读取（强制租户与归属校验，禁止匿名枚举与假音频合成） ====================
 
     public AudioPayload loadAudioForCall(Long callId) {
-        Map<String, Object> row = workphoneMapper.findCallByIdGlobal(callId);
-        String filePath = row != null ? str(row.get("audio_file_path")) : "";
-        if (!filePath.isEmpty()) {
-            Path p = Paths.get(filePath);
-            if (Files.exists(p) && Files.isRegularFile(p)) {
-                try {
-                    String lower = filePath.toLowerCase();
-                    String ct = lower.endsWith(".mp3") ? "audio/mpeg"
-                            : lower.endsWith(".m4a") || lower.endsWith(".aac") ? "audio/mp4"
-                            : lower.endsWith(".webm") ? "audio/webm"
-                            : lower.endsWith(".ogg") ? "audio/ogg"
-                            : "audio/wav";
-                    return new AudioPayload(ct, Files.readAllBytes(p));
-                } catch (IOException ignored) {
-                    // fallback to synthesized WAV below
+        AuthPrincipal actor = requireActor();
+        if (callId == null || callId <= 0) {
+            throw new BizException("AUDIO_NOT_FOUND", "通话录音不存在");
+        }
+        Map<String, Object> row = workphoneMapper.findCallByIdAndTenant(actor.tenantId(), callId);
+        if (row == null) {
+            throw new BizException("AUDIO_NOT_FOUND", "通话录音不存在或无权访问");
+        }
+        Long ownerId = longVal(row.get("advisor_user_id"));
+        if (!isCompanyAdmin(actor)) {
+            if (ownerId == null) {
+                if (!isTeamManager(actor)) {
+                    throw new BizException("FORBIDDEN", "仅团队管理及以上岗位可收听未归属通话录音");
+                }
+            } else if (!ownerId.equals(actor.userId())) {
+                if (!isTeamManager(actor)) {
+                    throw new BizException("FORBIDDEN", "仅可收听本人或授权范围内的通话录音");
+                }
+                DataScopeCtx scope = resolveScope(actor);
+                if (!scope.scopeAll()) {
+                    Map<String, Object> ownerInfo = workphoneMapper.findUserWithDept(actor.tenantId(), ownerId);
+                    Long ownerDeptId = ownerInfo != null ? longVal(ownerInfo.get("dept_id")) : null;
+                    if (ownerDeptId == null || !scope.deptIds().contains(ownerDeptId)) {
+                        throw new BizException("FORBIDDEN", "当前门店/部门范围无权收听该通话录音");
+                    }
                 }
             }
         }
-        int dur = row != null ? Math.min(8, Math.max(3, intVal(row.get("duration_sec"), 5))) : 5;
-        return new AudioPayload("audio/wav", synthesizeVoiceCadenceWav(dur, callId != null ? callId : 1L));
+        String filePath = str(row.get("audio_file_path"));
+        if (filePath.isEmpty()) {
+            throw new BizException("AUDIO_NOT_FOUND", "该通话记录暂未保存录音文件");
+        }
+        Path tenantDir = Paths.get(localStorageRoot, "workphone-audio", String.valueOf(actor.tenantId())).toAbsolutePath().normalize();
+        Path candidate = Paths.get(filePath).toAbsolutePath().normalize();
+        if (!candidate.startsWith(tenantDir) || !Files.exists(candidate) || !Files.isRegularFile(candidate)) {
+            throw new BizException("AUDIO_NOT_FOUND", "通话录音文件不存在或不可访问");
+        }
+        try {
+            Path realBase = tenantDir.toRealPath();
+            Path realFile = candidate.toRealPath();
+            if (!realFile.startsWith(realBase)) {
+                throw new BizException("AUDIO_NOT_FOUND", "通话录音文件路径非法");
+            }
+            String lower = realFile.getFileName().toString().toLowerCase();
+            String ct = lower.endsWith(".mp3") ? "audio/mpeg"
+                    : lower.endsWith(".m4a") || lower.endsWith(".aac") ? "audio/mp4"
+                    : lower.endsWith(".webm") ? "audio/webm"
+                    : lower.endsWith(".ogg") ? "audio/ogg"
+                    : "audio/wav";
+            return new AudioPayload(ct, Files.readAllBytes(realFile));
+        } catch (BizException ex) {
+            throw ex;
+        } catch (IOException ex) {
+            throw new BizException("AUDIO_READ_FAILED", "读取通话录音文件失败");
+        }
     }
 
     public record AudioPayload(String contentType, byte[] bytes) {}
-
-    private byte[] synthesizeVoiceCadenceWav(int seconds, long seed) {
-        int sampleRate = 8000;
-        int totalSamples = sampleRate * seconds;
-        int dataSize = totalSamples * 2;
-        ByteArrayOutputStream out = new ByteArrayOutputStream(44 + dataSize);
-        try {
-            out.write("RIFF".getBytes());
-            out.write(intLE(36 + dataSize));
-            out.write("WAVEfmt ".getBytes());
-            out.write(intLE(16));
-            out.write(shortLE((short) 1)); // PCM
-            out.write(shortLE((short) 1)); // Mono
-            out.write(intLE(sampleRate));
-            out.write(intLE(sampleRate * 2));
-            out.write(shortLE((short) 2));
-            out.write(shortLE((short) 16));
-            out.write("data".getBytes());
-            out.write(intLE(dataSize));
-
-            ByteBuffer pcm = ByteBuffer.allocate(dataSize).order(ByteOrder.LITTLE_ENDIAN);
-            double baseFreqA = 210.0 + (seed % 5) * 18.0;
-            double baseFreqB = 275.0 + (seed % 4) * 15.0;
-            for (int i = 0; i < totalSamples; i++) {
-                double t = (double) i / sampleRate;
-                // 模拟双人交替说话的柔和语调包络（避免刺耳单音）
-                boolean advisorTurn = ((int) (t * 1.2)) % 2 == 0;
-                boolean syllablePause = ((int) (t * 6.5)) % 4 == 3;
-                if (syllablePause) {
-                    pcm.putShort((short) 0);
-                } else {
-                    double f = advisorTurn ? baseFreqA : baseFreqB;
-                    double mod = 1.0 + 0.08 * Math.sin(2 * Math.PI * 4.0 * t);
-                    double env = 0.25 * Math.sin(Math.PI * ((t * 6.5) % 1.0));
-                    double wave = env * (0.65 * Math.sin(2 * Math.PI * f * mod * t)
-                            + 0.35 * Math.sin(2 * Math.PI * f * 1.5 * t));
-                    pcm.putShort((short) (wave * 14000));
-                }
-            }
-            out.write(pcm.array());
-        } catch (IOException ignored) {
-        }
-        return out.toByteArray();
-    }
-
-    private byte[] intLE(int v) {
-        return ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(v).array();
-    }
-
-    private byte[] shortLE(short v) {
-        return ByteBuffer.allocate(2).order(ByteOrder.LITTLE_ENDIAN).putShort(v).array();
-    }
 
     // ==================== 内部归档、自动匹配客户、防飞单风控与真跟进回写 ====================
 
@@ -1123,10 +1106,10 @@ public class RealEstateWorkphoneService {
         workphoneMapper.insertCallRecord(params);
         Long newId = longVal(params.get("id"));
 
-        // 若外部未传音频 URL 或为本地上传文件，统一绑定可在线播放的流式音频地址
+        // 若外部未传音频 URL 或为本地上传文件，统一绑定需鉴权的流式音频地址
         String finalAudioUrl = str(req.recordingUrl()).trim();
         if (finalAudioUrl.isEmpty() || (audioFilePath != null && !audioFilePath.isEmpty())) {
-            finalAudioUrl = "/api/public/real-estate/workphone/audio/" + newId + ".wav";
+            finalAudioUrl = "/api/real-estate/workphone/calls/" + newId + "/audio";
             workphoneMapper.updateCallRecordingUrl(tenantId, newId, finalAudioUrl, audioFilePath);
         }
 
@@ -1135,7 +1118,7 @@ public class RealEstateWorkphoneService {
                     riskReason + " | 原文摘录：" + truncate(transcript, 90));
         }
 
-        Map<String, Object> saved = workphoneMapper.findCallByIdGlobal(newId);
+        Map<String, Object> saved = workphoneMapper.findCallByIdAndTenant(tenantId, newId);
         RealEstateFeedAiService feedAi = feedAiServiceProvider.getIfAvailable();
         if (feedAi != null && newId != null) {
             feedAi.triggerAsyncCallDeepAnalysis(tenantId, newId);
@@ -1315,8 +1298,8 @@ public class RealEstateWorkphoneService {
     private CallRecordDto toCallDto(Map<String, Object> r) {
         Long id = longVal(r.get("id"));
         String recUrl = str(r.get("recording_url"));
-        if (recUrl.isEmpty() && id != null) {
-            recUrl = "/api/public/real-estate/workphone/audio/" + id + ".wav";
+        if ((recUrl.isEmpty() || recUrl.startsWith("/api/public/real-estate/workphone/audio/")) && id != null) {
+            recUrl = "/api/real-estate/workphone/calls/" + id + "/audio";
         }
         return new CallRecordDto(
                 id,

@@ -198,6 +198,8 @@ class RealEstateProjectAndTradeTest {
     @Test
     void filedPriceAndExternalConflictBlockOverpricedAndConflictingSigning() {
         ReProjectEntity p = sampleProject(1L, "SELF_MANAGED");
+        // Both the initial lookup and the locked current-row read must find the same project.
+        when(projectMapper.selectOne(any())).thenReturn(p);
         when(projectMapper.selectById(1L)).thenReturn(p);
 
         assertThatThrownBy(() -> projectService.upsertUnits(1L, new UnitBatchUpsertRequest(false, List.of(
@@ -229,9 +231,17 @@ class RealEstateProjectAndTradeTest {
         verify(workPlanMapper, atLeastOnce()).insert(any(ReWorkPlanEntity.class));
 
         when(orderMapper.selectById(50L)).thenReturn(order);
-        assertThatThrownBy(() -> tradeService.confirmSigning(50L))
+        assertThatThrownBy(() -> tradeService.confirmSigning(50L, null))
                 .isInstanceOf(BizException.class)
                 .hasMessageContaining("阻断签约");
+
+        unit.setExternalConflictFlag(0);
+        order.setComplianceMissingJson("[\"身份证原件核验\",\"购房资格核验\"]");
+        assertThatThrownBy(() -> tradeService.confirmSigning(50L, null))
+                .isInstanceOf(BizException.class).hasMessageContaining("逐项核验");
+        assertThatThrownBy(() -> tradeService.confirmSigning(50L, List.of("购房资格核验")))
+                .isInstanceOf(BizException.class).hasMessageContaining("逐项核验");
+        assertThat(order.getOrderStatus()).isEqualTo("SUBSCRIBED");
     }
 
     @Test

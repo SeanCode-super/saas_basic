@@ -10,6 +10,8 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface TenantMapper extends BaseMapper<TenantEntity> {
 
+    TenantEntity lockTenant(@Param("id") Long id);
+
     List<TenantResponse> selectTenantPage();
 
     TenantResponse selectTenantById(@Param("id") Long id);

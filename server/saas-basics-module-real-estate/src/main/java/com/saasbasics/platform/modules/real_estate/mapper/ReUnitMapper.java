@@ -51,6 +51,12 @@ public interface ReUnitMapper extends BaseMapper<ReUnitEntity> {
 
     List<Long> findVisitRoomIds(@Param("tenantId") Long tenantId, @Param("projectCode") String projectCode, @Param("labels") java.util.Collection<String> labels);
 
+    record RecapRoom(String projectName, String unitLabel, String layoutText, BigDecimal areaSqm,
+                     BigDecimal totalPrice, String currency, String decision, Long unitId, Integer priceVersion) {}
+
+    List<RecapRoom> recapChoices(@Param("tenantId") Long tenantId, @Param("opp") Long opportunityId,
+            @Param("visit") Long visitId, @Param("criteria") com.saasbasics.platform.modules.real_estate.dto.ReMatchRequirements criteria);
+
     List<ReUnitEntity> searchCandidateUnits(@Param("tenantId") Long tenantId, @Param("projectId") Long projectId,
             @Param("criteria") com.saasbasics.platform.modules.real_estate.dto.ReMatchRequirements criteria,
             @Param("unitIds") java.util.Collection<Long> unitIds, @Param("limit") int limit);

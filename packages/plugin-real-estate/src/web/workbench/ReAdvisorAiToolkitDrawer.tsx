@@ -1,3 +1,4 @@
+import { VerifiedProposalShare } from "./VerifiedProposalShare";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -6,7 +7,6 @@ import {
   Bot,
   CheckCircle2,
   Copy,
-  Image as ImageIcon,
   Mic,
   MicOff,
   RefreshCw,
@@ -30,7 +30,6 @@ import {
   executeAdvisorAgent,
   generateAdvisorProposalCard,
   getAdvisorBattleCard,
-  getLatestOpportunityShare,
   getReKnowledgeStatus,
   listAdvisorAgentHistory,
   planAdvisorAgent,
@@ -102,7 +101,7 @@ export function ReAdvisorAiToolkitDrawer({
   onSynced
 }: ReAdvisorAiToolkitDrawerProps) {
   const navigate = useNavigate();
-  const { currentUser } = useWorkbenchAuth();
+  const { hasPermission } = useWorkbenchAuth();
   const [activeTab, setActiveTab] = useState<AdvisorAiTab>(initialTab || "agent");
   const [posterVisible, setPosterVisible] = useState(false);
   const [posterPayload, setPosterPayload] = useState<PosterPayload | null>(null);
@@ -271,7 +270,8 @@ export function ReAdvisorAiToolkitDrawer({
 
   // ==================== 1. 30 秒战前简报 ====================
   const [battleLoading, setBattleLoading] = useState(false);
-  const [battleData, setBattleData] = useState<BattleCardResponse | null>(null);
+  const [battleResult, setBattleData] = useState<BattleCardResponse | null>(null);
+  const battleData = battleResult?.opportunityId===opportunityId ? battleResult : null;
 
   const loadBattleCard = useCallback(
     async (refresh = false) => {
@@ -422,7 +422,8 @@ export function ReAdvisorAiToolkitDrawer({
   // ==================== 3. 事后·零打字一键回写 CRM ====================
   const [crmLoading, setCrmLoading] = useState(false);
   const [crmApplying, setCrmApplying] = useState(false);
-  const [crmPreview, setCrmPreview] = useState<CrmSyncPreviewResponse | null>(null);
+  const [crmResult, setCrmPreview] = useState<CrmSyncPreviewResponse | null>(null);
+  const crmPreview = crmResult?.opportunityId === opportunityId ? crmResult : null;
   const [crmForm, setCrmForm] = useState<{
     budgetMin?: number;
     budgetMax?: number;
@@ -432,6 +433,7 @@ export function ReAdvisorAiToolkitDrawer({
     intentLevel: number;
     intentBasis: string;
     blockersText: string;
+    schedule: boolean;
     nextAction: string;
     nextActionDueAt: string;
     createWorkPlan: boolean;
@@ -447,14 +449,15 @@ export function ReAdvisorAiToolkitDrawer({
     intentLevel: 4,
     intentBasis: "",
     blockersText: "",
+    schedule: false,
     nextAction: "",
     nextActionDueAt: "",
-    createWorkPlan: true,
+    createWorkPlan: false,
     workPlanTitle: "",
     workPlanDate: "",
     workPlanTime: "",
     workPlanPriority: "HIGH",
-    writeFollowUp: true,
+    writeFollowUp: false,
     followUpSummary: "",
     preferences: []
   });
@@ -474,14 +477,15 @@ export function ReAdvisorAiToolkitDrawer({
         intentLevel: res.suggestedIntentLevel || 3,
         intentBasis: res.suggestedIntentBasis || "",
         blockersText: res.suggestedBlockersText || "",
+        schedule: false,
         nextAction: res.suggestedNextAction || "",
         nextActionDueAt: res.suggestedNextActionDueAt || "",
-        createWorkPlan: true,
+        createWorkPlan: false,
         workPlanTitle: res.suggestedWorkPlan?.title || "",
         workPlanDate: res.suggestedWorkPlan?.planDate || "",
         workPlanTime: res.suggestedWorkPlan?.scheduledStartAt || "",
         workPlanPriority: res.suggestedWorkPlan?.priority || "HIGH",
-        writeFollowUp: true,
+        writeFollowUp: false,
         followUpSummary: res.suggestedFollowUpSummary || "",
         preferences: (res.newPreferences || []).map((p) => ({ ...p }))
       });
@@ -493,7 +497,7 @@ export function ReAdvisorAiToolkitDrawer({
   }, [opportunityId]);
 
   const submitCrmSync = async () => {
-    if (!opportunityId) return;
+    if (!opportunityId || !crmPreview) return;
     setCrmApplying(true);
     try {
       const res = await applyAdvisorCrmSync(opportunityId, {
@@ -506,8 +510,8 @@ export function ReAdvisorAiToolkitDrawer({
         intentBasis: crmForm.intentBasis,
         blockersText: crmForm.blockersText,
         competingProjects: crmPreview?.suggestedCompetingProjects || [],
-        nextAction: crmForm.nextAction,
-        nextActionDueAt: crmForm.nextActionDueAt,
+        nextAction: crmForm.schedule ? crmForm.nextAction : undefined,
+        nextActionDueAt: crmForm.schedule ? crmForm.nextActionDueAt : undefined,
         preferences: crmForm.preferences,
         createWorkPlan: crmForm.createWorkPlan,
         workPlan: {
@@ -537,11 +541,13 @@ export function ReAdvisorAiToolkitDrawer({
     loanYears: 30,
     annualRatePct: 3.15
   });
-  const [propData, setPropData] = useState<AdvisorProposalCardResponse | null>(null);
+  const [proposalResult, setPropData] = useState<AdvisorProposalCardResponse | null>(null);
 
+  const propData = proposalResult?.opportunityId === opportunityId ? proposalResult : null;
   const loadProposalCard = useCallback(
     async (override?: { downPaymentPct: number; loanYears: number; annualRatePct: number }) => {
       if (!opportunityId) return;
+      setPropData(null);
       setPropLoading(true);
       try {
         setPropData(await generateAdvisorProposalCard(opportunityId, override ?? propForm));
@@ -554,33 +560,18 @@ export function ReAdvisorAiToolkitDrawer({
     [opportunityId, propForm]
   );
 
-  const openProposalPoster = async () => {
-    if (!propData) return;
-    const topUnit = propData.units?.[0];
-    let publicUrl = "";
-    if (opportunityId) {
-      try {
-        const latest = await getLatestOpportunityShare(opportunityId);
-        if (latest?.shareToken) {
-          publicUrl = `${window.location.origin}/public/re-share/${latest.shareToken}`;
-        }
-      } catch {
-        // ignore
-      }
-    }
-    if (!publicUrl) {
-      publicUrl = `${window.location.origin}/public/re-floor-plan/2${currentUser?.userId ? `?advisor=${currentUser.userId}` : ""}`;
-    }
+  const openProposalPoster = (propData: AdvisorProposalCardResponse) => {
+    const topUnit = propData.units[0];
     setPosterPayload({
       kind: "PROPOSAL",
       projectName: topUnit?.projectName || "专属置业精选方案",
       headline: propData.headline || "一对一专属算价对比方案",
-      priceLabel: topUnit ? `参考总价 ${fmtWan(topUnit.totalPrice)} · 首付 ${fmtWan(topUnit.downPaymentAmount)}` : undefined,
+      priceLabel: "试算总价 ¥" + topUnit.totalPrice.toLocaleString() + " · 首付 ¥" + topUnit.downPaymentAmount.toLocaleString(),
       metrics: topUnit
         ? [
-            { label: "首推房号", value: topUnit.unitLabel },
+            { label: "试算房号", value: topUnit.unitLabel },
             { label: "户型面积", value: `${topUnit.layoutText || "-"} ${topUnit.areaSqm || ""}㎡` },
-            { label: "参考首付", value: fmtWan(topUnit.downPaymentAmount) },
+            { label: "试算首付", value: "¥" + topUnit.downPaymentAmount.toLocaleString() },
             { label: "参考月供", value: `¥${Number(topUnit.monthlyPayment || 0).toLocaleString()}` }
           ]
         : [
@@ -588,10 +579,10 @@ export function ReAdvisorAiToolkitDrawer({
             { label: "贷款年限", value: `${propData.loanYears}年` },
             { label: "按揭利率", value: `${propData.annualRatePct}%` }
           ],
-      highlights: (propData.competitorEdge || []).slice(0, 4),
+      highlights: ["首付 " + propData.downPaymentPct + "% · " + propData.loanYears + " 年 · 假设年利率 " + propData.annualRatePct + "%", ...propData.competitorEdge],
       pitchSummary: propData.tailoredPitch || propData.wechatShareText,
       advisorName: propData.advisorName,
-      shareUrl: publicUrl
+      advisorTitle: "置业顾问"
     });
     setPosterVisible(true);
   };
@@ -1035,17 +1026,6 @@ export function ReAdvisorAiToolkitDrawer({
                       </div>
                     </div>
                     <div className="re-tk-right">
-                      <div
-                        className={`re-tk-win re-tabular ${
-                          battleData.winProbabilityPct >= 75
-                            ? "ok"
-                            : battleData.winProbabilityPct >= 50
-                              ? "warn"
-                              : "bad"
-                        }`}
-                      >
-                        {battleData.winProbabilityPct}%
-                      </div>
                       <Button size="xs" variant="outline" loading={battleLoading} onClick={() => void loadBattleCard(true)}>
                         刷新
                       </Button>
@@ -1446,9 +1426,14 @@ export function ReAdvisorAiToolkitDrawer({
                     />
                   </div>
 
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-fg-secondary">下一步动作</label>
+                  <div className="space-y-1.5">
+                    <Switch checked={crmForm.schedule} label="新增回访（保留已有约定）"
+                      onCheckedChange={schedule => setCrmForm(f => ({...f, schedule}))} />
+                    {crmForm.schedule && <Input type="datetime-local" aria-label="回访时间"
+                      value={crmForm.nextActionDueAt.replace(" ", "T").slice(0,16)}
+                      onChange={e => setCrmForm({...crmForm,nextActionDueAt:e.target.value})} />}
                     <Input
+                      disabled={!crmForm.schedule}
                       value={crmForm.nextAction}
                       onChange={(e) => setCrmForm((f) => ({ ...f, nextAction: e.target.value }))}
                     />
@@ -1485,8 +1470,9 @@ export function ReAdvisorAiToolkitDrawer({
                     <Switch
                       checked={crmForm.createWorkPlan}
                       onCheckedChange={(v) => setCrmForm((f) => ({ ...f, createWorkPlan: v }))}
-                      label="同步写入我的今日/日程工作计划（带提前30分钟提醒）"
+                      label="另建个人工作计划"
                     />
+                    {crmForm.createWorkPlan && <p className="text-xs text-fg-muted">计划时间　{crmForm.workPlanTime || crmForm.workPlanDate}</p>}
                     {crmForm.createWorkPlan && (
                       <Input
                         value={crmForm.workPlanTitle}
@@ -1500,7 +1486,7 @@ export function ReAdvisorAiToolkitDrawer({
                     <Switch
                       checked={crmForm.writeFollowUp}
                       onCheckedChange={(v) => setCrmForm((f) => ({ ...f, writeFollowUp: v }))}
-                      label="同步归档规范跟进记录并顺延保护期"
+                      label="保存为内部备注（不计有效沟通，不顺延保护期）"
                     />
                     {crmForm.writeFollowUp && (
                       <Textarea
@@ -1512,8 +1498,10 @@ export function ReAdvisorAiToolkitDrawer({
                   </div>
 
                   <div className="flex justify-end pt-2">
-                    <Button variant="primary" size="sm" loading={crmApplying} onClick={() => void submitCrmSync()}>
-                      一键回写 CRM 档案与待办
+                    {(!hasPermission("biz_real_estate:update") || !hasPermission("biz_real_estate:followup")) &&
+                      <span className="text-xs text-fg-muted">保存档案需要跟进和修改权限</span>}
+                    <Button variant="primary" size="sm" disabled={!hasPermission("biz_real_estate:update") || !hasPermission("biz_real_estate:followup")} loading={crmApplying} onClick={() => void submitCrmSync()}>
+                      确认保存所选内容
                     </Button>
                   </div>
                 </div>
@@ -1567,21 +1555,6 @@ export function ReAdvisorAiToolkitDrawer({
                 <Button variant="primary" size="xs" loading={propLoading} onClick={() => void loadProposalCard()}>
                   重新测算
                 </Button>
-                {propData && (
-                  <>
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      onClick={() => void copyTextWithToast(propData.wechatShareText, "专属置业算价方案")}
-                    >
-                      复制发微信
-                    </Button>
-                    <Button variant="soft" size="xs" onClick={() => void openProposalPoster()}>
-                      <ImageIcon className="h-3.5 w-3.5" />
-                      生成微信算价海报 / GIF
-                    </Button>
-                  </>
-                )}
               </div>
 
               {propLoading && !propData && (
@@ -1598,7 +1571,7 @@ export function ReAdvisorAiToolkitDrawer({
                       <div className="re-tk-ps-title">{propData.headline}</div>
                       <div className="re-tk-ps-meta">
                         专属置业顾问：{propData.advisorName} · 按揭口径：首付 {propData.downPaymentPct}% /{" "}
-                        {propData.loanYears} 年 / 利率 {propData.annualRatePct}%
+                        {propData.loanYears} 年 / 假设年利率 {propData.annualRatePct}%
                       </div>
                     </div>
                     <p className="re-tk-txt my-2.5">{propData.tailoredPitch}</p>
@@ -1649,21 +1622,7 @@ export function ReAdvisorAiToolkitDrawer({
                     )}
                   </div>
 
-                  <div className="re-tk-card">
-                    <div className="re-tk-head">
-                      <span className="re-tk-lbl" style={{ marginBottom: 0 }}>
-                        微信转发排版全文
-                      </span>
-                      <Button
-                        size="xs"
-                        variant="soft"
-                        onClick={() => void copyTextWithToast(propData.wechatShareText, "专属置业方案")}
-                      >
-                        一键复制
-                      </Button>
-                    </div>
-                    <pre className="re-tk-share-pre">{propData.wechatShareText}</pre>
-                  </div>
+                  <VerifiedProposalShare preview={propData} terms={propForm} poster={openProposalPoster} />
                 </>
               )}
             </div>

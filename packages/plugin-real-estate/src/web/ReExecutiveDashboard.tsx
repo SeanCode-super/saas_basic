@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
+  AlertCircle,
   Building2,
   CheckCircle2,
   ChevronDown,
@@ -65,8 +66,9 @@ import "./ReExecutiveDashboard.css";
 interface ProbeStep {
   name: string;
   desc: string;
-  status: "PENDING" | "RUNNING" | "PASSED";
+  status: "PENDING" | "RUNNING" | "PASSED" | "FAILED";
   latency: string;
+  error?: string;
 }
 
 function unwrapList<T>(val: unknown): T[] {
@@ -88,6 +90,8 @@ export function ReExecutiveDashboard({ ctx }: { ctx: PluginSlotContext }) {
   const navigate = useNavigate();
   const isPlatformScope = ctx.isPlatformScope ?? (!ctx.currentTenantCode || ctx.currentTenantCode.toLowerCase() === "platform");
   const canReAnalytics = ctx.hasPermission("biz_real_estate:analytics");
+  const canManageUsers = ctx.hasPermission("iam:user:write") || ctx.hasPermission("iam:user:create") || isPlatformScope;
+  const canOpsProbe = ctx.hasPermission("system:monitor:read") || ctx.hasPermission("biz_real_estate:governance") || isPlatformScope;
   const currentTenantId = Number(ctx.currentTenantId || 1);
 
   const [periodMonth, setPeriodMonth] = useState(() => new Date().toISOString().slice(0, 7));
@@ -141,19 +145,20 @@ export function ReExecutiveDashboard({ ctx }: { ctx: PluginSlotContext }) {
   }, [periodMonth]);
 
   const loadPlatformLayer = useCallback(async () => {
+    if (!canOpsProbe && !canManageUsers) return;
     const t0 = performance.now();
     const [tRes, uRes, dRes, logRes, mRes, qRes, bRes, aiMRes, aiRRes, jobRes, jvmRes] = await Promise.allSettled([
       isPlatformScope ? fetchTenantPage() : Promise.resolve([]),
-      fetchIamUsers(),
-      fetchIamDepartments(),
-      fetchOperationLogs(),
-      fetchTenantMeteringSummary(),
-      fetchTenantQuotas(currentTenantId),
-      fetchTenantBills(),
-      fetchAiModels(),
-      fetchAiRuns(),
-      fetchSchedulerJobs(),
-      fetchJvmInfo()
+      canManageUsers ? fetchIamUsers() : Promise.resolve([]),
+      canManageUsers ? fetchIamDepartments() : Promise.resolve([]),
+      canOpsProbe ? fetchOperationLogs() : Promise.resolve([]),
+      canOpsProbe ? fetchTenantMeteringSummary() : Promise.resolve(null),
+      canOpsProbe ? fetchTenantQuotas(currentTenantId) : Promise.resolve(null),
+      canOpsProbe ? fetchTenantBills() : Promise.resolve([]),
+      canOpsProbe ? fetchAiModels() : Promise.resolve([]),
+      canOpsProbe ? fetchAiRuns() : Promise.resolve([]),
+      canOpsProbe ? fetchSchedulerJobs() : Promise.resolve([]),
+      canOpsProbe ? fetchJvmInfo() : Promise.resolve(null)
     ]);
     setGatewayLatencyMs(Math.round(performance.now() - t0));
     if (tRes.status === "fulfilled") setTenants(unwrapList<TenantRow>(tRes.value));
@@ -167,7 +172,7 @@ export function ReExecutiveDashboard({ ctx }: { ctx: PluginSlotContext }) {
     if (aiRRes.status === "fulfilled") setAiRuns(unwrapList<AiRunRow>(aiRRes.value));
     if (jobRes.status === "fulfilled") setSchedulerJobs(Array.isArray(jobRes.value) ? jobRes.value : []);
     if (jvmRes.status === "fulfilled") setJvmInfo(jvmRes.value);
-  }, [isPlatformScope, currentTenantId]);
+  }, [isPlatformScope, currentTenantId, canOpsProbe, canManageUsers]);
 
   useEffect(() => {
     void loadRealEstateLayer();
@@ -336,13 +341,22 @@ export function ReExecutiveDashboard({ ctx }: { ctx: PluginSlotContext }) {
     for (let i = 0; i < probes.length; i++) {
       setProbeSteps((prev) => prev.map((s, idx) => (idx === i ? { ...s, status: "RUNNING" } : s)));
       const s = performance.now();
+      let passed = true;
+      let errText = "";
       try {
         await probes[i]();
-      } catch {
-        // non-fatal
+      } catch (err: unknown) {
+        passed = false;
+        errText = err instanceof Error ? err.message : "接口响应失败或无权限";
       }
       const ms = `${Math.max(1, Math.round(performance.now() - s))} ms`;
-      setProbeSteps((prev) => prev.map((st, idx) => (idx === i ? { ...st, status: "PASSED", latency: ms } : st)));
+      setProbeSteps((prev) =>
+        prev.map((st, idx) =>
+          idx === i
+            ? { ...st, status: passed ? "PASSED" : "FAILED", latency: passed ? ms : "失败", error: errText || undefined }
+            : st
+        )
+      );
       setProbeProgress(Math.round(((i + 1) / probes.length) * 100));
     }
     setProbing(false);
@@ -414,14 +428,18 @@ export function ReExecutiveDashboard({ ctx }: { ctx: PluginSlotContext }) {
         </div>
 
         <div className="exec-home__actions">
-          <Button variant="primary" size="xs" onClick={() => navigate("/real-estate-screen")}>
-            <Monitor className="h-3.5 w-3.5" />
-            全屏经营大屏
-          </Button>
-          <Button variant="outline" size="xs" onClick={() => navigate("/apps/real_estate/analytics/rankings")}>
-            <Trophy className="h-3.5 w-3.5" />
-            业绩排行
-          </Button>
+          {canReAnalytics && (
+            <Button variant="primary" size="xs" onClick={() => navigate("/real-estate-screen")}>
+              <Monitor className="h-3.5 w-3.5" />
+              全屏经营大屏
+            </Button>
+          )}
+          {canReAnalytics && (
+            <Button variant="outline" size="xs" onClick={() => navigate("/apps/real_estate/analytics/rankings")}>
+              <Trophy className="h-3.5 w-3.5" />
+              业绩排行
+            </Button>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="xs">
@@ -432,19 +450,23 @@ export function ReExecutiveDashboard({ ctx }: { ctx: PluginSlotContext }) {
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={openFloorPlanStudio}>户型讲盘画笔 / 动图</DropdownMenuItem>
               <DropdownMenuItem onClick={() => void openPublicFloorPlanPreview()}>客户户型品鉴页</DropdownMenuItem>
-              <DropdownMenuSeparator />
+              {(isPlatformScope || canManageUsers || canOpsProbe) && <DropdownMenuSeparator />}
               {isPlatformScope && (
                 <DropdownMenuItem onClick={() => setQuickTenantVisible(true)}>新建租户空间</DropdownMenuItem>
               )}
-              <DropdownMenuItem onClick={() => setQuickUserVisible(true)}>快捷录入账号</DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => {
-                  setProbeVisible(true);
-                  void runHealthProbe();
-                }}
-              >
-                系统健康巡检
-              </DropdownMenuItem>
+              {canManageUsers && (
+                <DropdownMenuItem onClick={() => setQuickUserVisible(true)}>快捷录入账号</DropdownMenuItem>
+              )}
+              {canOpsProbe && (
+                <DropdownMenuItem
+                  onClick={() => {
+                    setProbeVisible(true);
+                    void runHealthProbe();
+                  }}
+                >
+                  系统健康巡检
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -536,7 +558,7 @@ export function ReExecutiveDashboard({ ctx }: { ctx: PluginSlotContext }) {
             </span>
           </div>
           <div className="exec-kpi-card__value">
-            {springSellThroughPct}% <small>· {inventorySummary.projectCount} 个项目</small>
+            {reInventory ? <>{springSellThroughPct}% <small>· {inventorySummary.projectCount} 个项目</small></> : "—"}
           </div>
           <div className="exec-kpi-spark" onClick={(e) => e.stopPropagation()}>
             <ReSparkline
@@ -549,7 +571,7 @@ export function ReExecutiveDashboard({ ctx }: { ctx: PluginSlotContext }) {
           </div>
           <div className="exec-kpi-card__meta">
             <span>
-              可售 {inventorySummary.forSaleUnits} / 总 {inventorySummary.totalUnits} 套
+              {reInventory ? <>可售 {inventorySummary.forSaleUnits} / 总 {inventorySummary.totalUnits} 套</> : "当前未取得库存数据"}
             </span>
           </div>
         </article>
@@ -573,14 +595,14 @@ export function ReExecutiveDashboard({ ctx }: { ctx: PluginSlotContext }) {
 
           <div className="exec-split-inner">
             <div>
-              <div className="exec-sub-title">6 阶段转化漏斗</div>
+              <div className="exec-sub-title">当月建档客户 · 各阶段达成率</div>
               {(reOverview?.funnel || []).map((f) => (
                 <div key={f.stageKey} className="exec-funnel-row">
                   <span className="exec-funnel-label">{f.stageLabel}</span>
                   <div className="exec-funnel-bar-wrap">
                     <div
                       className="exec-funnel-bar"
-                      style={{ width: `${Math.max(4, Math.min(100, Number(f.conversionPct || 0)))}%` }}
+                      style={{ width: `${Math.max(0, Math.min(100, Number(f.conversionPct || 0)))}%` }}
                     />
                   </div>
                   <span className="exec-funnel-num">
@@ -774,6 +796,8 @@ export function ReExecutiveDashboard({ ctx }: { ctx: PluginSlotContext }) {
               >
                 {item.status === "PASSED" ? (
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                ) : item.status === "FAILED" ? (
+                  <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
                 ) : item.status === "RUNNING" ? (
                   <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-brand" />
                 ) : (
@@ -781,9 +805,11 @@ export function ReExecutiveDashboard({ ctx }: { ctx: PluginSlotContext }) {
                 )}
                 <div className="flex flex-1 flex-col text-[13px]">
                   <strong>{item.name}</strong>
-                  <span className="text-xs text-fg-muted">{item.desc}</span>
+                  <span className="text-xs text-fg-muted">{item.error || item.desc}</span>
                 </div>
-                <span className="font-mono text-xs font-semibold text-emerald-600">{item.latency}</span>
+                <span className={`font-mono text-xs font-semibold ${item.status === "FAILED" ? "text-rose-600" : "text-emerald-600"}`}>
+                  {item.latency}
+                </span>
               </div>
             ))}
           </div>

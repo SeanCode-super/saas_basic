@@ -306,7 +306,12 @@ public class RealEstateTradeAndMatchService {
         return bundleResponse(orderMapper.byBundleKey(tenant,key));
     }
     public SaleBundleResponse saleBundle(Long orderId) {
-        var actor=requirePrincipal();requireOrder(actor.tenantId(),orderId);
+        var actor=requirePrincipal();
+        RealEstateRoleAccess.require(actor,"query");
+        var order=requireOrder(actor.tenantId(),orderId);
+        if(order.getOpportunityId()!=null) {
+            securityService.requireOpportunityDetails(inventoryService.requireOpportunity(actor.tenantId(),order.getOpportunityId()),actor);
+        }
         var row=orderMapper.byBundleOrder(actor.tenantId(),orderId);
         return row==null?null:bundleResponse(row);
     }
@@ -393,7 +398,7 @@ public class RealEstateTradeAndMatchService {
     }
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    public OrderResponse confirmSigning(Long orderId) {
+    public OrderResponse confirmSigning(Long orderId, List<String> verifiedMaterials) {
         AuthPrincipal actor = requirePrincipal();
         Long tenantId = actor.tenantId();
         orderMapper.lockForSettlement(tenantId,orderId);
@@ -405,6 +410,7 @@ public class RealEstateTradeAndMatchService {
         if (Integer.valueOf(1).equals(unit.getExternalConflictFlag())) {
             throw new BizException("SIGNING_BLOCKED_CONFLICT", "存在外联状态冲突，阻断签约！请先完成案场确认");
         }
+        verifySigningMaterials(order, verifiedMaterials, actor);
         ReQuoteEntity quote = requireQuote(tenantId, order.getQuoteId());
         if (order.getPendingAmendmentId()!=null) throw new BizException("AMENDMENT_PENDING","请先处理本单待审核变更");
         if (quote.getValidUntil().isBefore(LocalDateTime.now()) || !Objects.equals(quote.getPriceVersionAtQuote(),unit.getPriceVersion())) {
@@ -829,6 +835,10 @@ public class RealEstateTradeAndMatchService {
     }
 
     public AiMatchUnitResponse matchUnitsForOpportunity(AiMatchUnitRequest req) {
+        return matchUnitsForOpportunity(req, null);
+    }
+
+    AiMatchUnitResponse matchUnitsForOpportunity(AiMatchUnitRequest req, List<Long> selectedIds) {
         AuthPrincipal actor = requirePrincipal();
         Long tenantId = actor.tenantId();
         ReOpportunityEntity opp = inventoryService.requireOpportunity(tenantId, req.opportunityId());
@@ -846,7 +856,7 @@ public class RealEstateTradeAndMatchService {
                 || (req.orientation() != null && !req.orientation().isBlank())
                 || (req.floorBand() != null && !req.floorBand().isBlank());
         int fetchLimit = hasExtraFilters ? Math.max(limit * 6, 40) : limit;
-        List<ReUnitEntity> rawCandidates = unitMapper.searchCandidateUnits(tenantId, req.projectId(), criteria, null, fetchLimit);
+        List<ReUnitEntity> rawCandidates = unitMapper.searchCandidateUnits(tenantId, req.projectId(), criteria, selectedIds, fetchLimit);
         List<ReUnitEntity> candidates = rawCandidates.stream()
                 .filter(u -> !rejectedUnitIds.contains(u.getId()))
                 .filter(u -> req.minArea() == null || (u.getAreaSqm() != null && u.getAreaSqm().compareTo(req.minArea()) >= 0))
@@ -873,6 +883,15 @@ public class RealEstateTradeAndMatchService {
                 tradeOffs.add("住建备案价上限 " + u.getFiledPrice() + " " + u.getCurrency());
             }
             var evidence = new ArrayList<>(criteria.evidence());
+            if (p.getProjectName() != null && p.getProjectName().trim().length() >= 2
+                    && criteria.demandTitle().contains(p.getProjectName().trim())) {
+                evidence.add("需求标题提到" + p.getProjectName() + "，请确认意向项目");
+            }
+            if (criteria.budgetMin() != null && u.getTotalPrice() != null) {
+                if (u.getTotalPrice().compareTo(criteria.budgetMin()) < 0)
+                    tradeOffs.add("低于预算下限，请核对地段、面积和配置能否接受");
+                else if (criteria.maxPrice() != null) evidence.add("总价在客户预算区间内");
+            }
             criteria.preferences().stream().filter(feature -> feature.matches(u,p)).map(ReMatchRequirements.PreferredFeature::label).forEach(evidence::add);
             String reason = evidence.isEmpty() ? sanitizeOrGenerateReason(u, opp) : String.join("；",evidence);
             tradeOffs.addAll(criteria.questions());
@@ -972,6 +991,11 @@ public class RealEstateTradeAndMatchService {
                 .eq(ReMatchRejectionEntity::getTenantId, tenantId)
                 .eq(ReMatchRejectionEntity::getOpportunityId, opp.getId())
                 .eq(ReMatchRejectionEntity::getUnitId, unitId));
+    }
+
+    List<ReUnitMapper.RecapRoom> recapChoices(ReOpportunityEntity opportunity, Long visitId) {
+        return unitMapper.recapChoices(opportunity.getTenantId(), opportunity.getId(), visitId,
+                matchRequirements(opportunity, null));
     }
 
     ReMatchRequirements matchRequirements(ReOpportunityEntity opportunity, AiMatchUnitRequest query) {
@@ -1186,6 +1210,27 @@ public class RealEstateTradeAndMatchService {
                 o.getPaymentMethod(), o.getAgreedTotalPrice(), o.getCurrency(), o.getOrderStatus(),
                 o.getSignDeadline(), o.getMortgageStage(), o.getSwapTargetUnitId(), o.getSwapTargetHoldId(),
                 o.getCrmContractId(), o.getSubscribedAt(), o.getSignedAt(), o.getCustomFieldsJson(), o.getPendingAmendmentId(), schedules,unitLabel);
+    }
+
+    private void verifySigningMaterials(ReOrderEntity order, List<String> verified, AuthPrincipal actor) {
+        try {
+            List<String> missing = objectMapper.readValue(
+                    Objects.toString(order.getComplianceMissingJson(), "[]"), new TypeReference<>() {});
+            if (missing == null || !missing.equals(verified == null ? List.of() : verified)) {
+                throw new BizException("SIGNING_MATERIALS", "请刷新成交单并逐项核验待补材料后再签约");
+            }
+            if (missing.isEmpty()) return;
+            String current = buyerRoster.readReview(order.getComplianceMaterialsJson());
+            List<String> checked = current == null ? new ArrayList<>()
+                    : objectMapper.readValue(current, new TypeReference<>() {});
+            checked.addAll(missing);
+            order.setComplianceMaterialsJson(buyerRoster.protectReview(toJson(checked)));
+            order.setComplianceMissingJson("[]");
+            securityService.recordAudit(actor.tenantId(), actor, "SIGNING_REVIEW", "RE_ORDER",
+                    order.getId().toString(), toJson(Map.of("verifiedCount", missing.size())));
+        } catch (JsonProcessingException ex) {
+            throw new BizException("SIGNING_MATERIALS", "材料清单格式有误，请先核对买受人资料");
+        }
     }
 
     private List<FaqWhitelistItem> parseFaqs(String json) {

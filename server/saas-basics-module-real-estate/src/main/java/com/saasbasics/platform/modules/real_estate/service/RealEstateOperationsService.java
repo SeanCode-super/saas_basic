@@ -144,7 +144,7 @@ public class RealEstateOperationsService {
         boolean officeWide=RealEstateRoleAccess.has(actor,"team","oa_review","governance") && company(actor);
         return operations.members(actor.tenantId(),actor.userId(),dept(actor),crossStore || officeWide,keyword,null);
     }
-    private Member member(AuthPrincipal actor,Long userId) {
+    Member member(AuthPrincipal actor,Long userId) {
         return operations.members(actor.tenantId(),actor.userId(),dept(actor),company(actor),null,userId).stream().findFirst()
                 .orElseThrow(()->new BizException("STAFF_NOT_AVAILABLE","员工不在可管理的门店范围内"));
     }
@@ -157,8 +157,12 @@ public class RealEstateOperationsService {
     public Long coach(Coaching request) {
         var actor=actor(); var owner=member(actor,request.ownerUserId());
         if(request.opportunityId()!=null) {
-            var p=opportunities.selectById(request.opportunityId());
-            if(p==null || !actor.tenantId().equals(p.getTenantId()) || !owner.id().equals(p.getOwnerUserId()) || !Integer.valueOf(0).equals(p.getDeleted()))
+            var visible=scope(actor);
+            var p=opportunities.lockForNeeds(actor.tenantId(),request.opportunityId());
+            if(p==null || !actor.tenantId().equals(p.getTenantId()) || !owner.id().equals(p.getOwnerUserId())
+                    || !visible.all() && (p.getDeptId()==null || !visible.departments().contains(p.getDeptId()))
+                    || !Integer.valueOf(0).equals(p.getDeleted()) || !Integer.valueOf(0).equals(p.getInPool())
+                    || audit.isSummaryRestrictedFor(p,actor.userId()))
                 throw new BizException("OPPORTUNITY_NOT_AVAILABLE","该员工未负责所选购房机会");
         }
         return createPlan(actor,owner.id(),request.opportunityId(),request.title(),request.dueDate(),"COACHING");
@@ -197,6 +201,8 @@ public class RealEstateOperationsService {
     }
     @Transactional
     public Long saveHomePlan(HomePlan request) {
+        if (RealEstateCustomerPromises.reserved(request.kind()) || "INTERNAL_REVIEW".equalsIgnoreCase(request.kind()))
+            throw new BizException("PLAN_TYPE","请选择候补或置换计划");
         var actor=actor();var p=opportunities.selectById(request.opportunityId());
         if(p==null || !actor.tenantId().equals(p.getTenantId()) || !actor.userId().equals(p.getOwnerUserId()) || !Integer.valueOf(0).equals(p.getDeleted()))
             throw new BizException("OPPORTUNITY_NOT_AVAILABLE","请选本人负责的购房机会");

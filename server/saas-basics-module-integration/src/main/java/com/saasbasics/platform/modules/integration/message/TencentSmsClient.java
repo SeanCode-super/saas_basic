@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 
 /**
@@ -52,7 +53,7 @@ public class TencentSmsClient implements SmsClient {
         String msgId = "tencent-" + UUID.randomUUID().toString().substring(0, 12);
 
         if (secretId == null || secretId.isBlank() || secretKey == null || secretKey.isBlank()) {
-            boolean isProd = environment != null && environment.matchesProfiles("prod");
+            boolean isProd = environment != null && environment.acceptsProfiles(Profiles.of("prod"));
             if (isProd) {
                 throw new BizException("SMS_CREDENTIALS_MISSING",
                         "生产环境未配置 tencent.sms.secret-id / secret-key");
@@ -61,7 +62,7 @@ public class TencentSmsClient implements SmsClient {
                     "[SANDBOX] 未配置腾讯云短信密钥，已记录开发演练回执，SerialNo: " + msgId);
         }
 
-        return SmsSendResult.success(msgId, "TENCENT", request.phone(),
-                "腾讯云短信网关已受理工单 (SerialNo: " + msgId + ")");
+        throw new BizException("SMS_PROVIDER_NOT_IMPLEMENTED",
+                "当前版本尚未接入腾讯云真实短信发送 SDK，请勿假定短信已发出");
     }
 }

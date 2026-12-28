@@ -1,4 +1,6 @@
 export interface TenantRow {
+  workspaceKind?: "PERSONAL" | "TEAM";
+  tenantType?: string | null;
   id: number;
   tenantCode: string;
   tenantName: string;
@@ -12,6 +14,7 @@ export interface TenantRow {
   contactMobile?: string;
   contactEmail?: string;
   remark?: string;
+  enableRealEstate?: boolean;
 }
 
 export interface TenantCreateReceipt extends TenantRow {
@@ -29,6 +32,7 @@ export interface TenantSavePayload {
   contactMobile?: string;
   contactEmail?: string;
   remark?: string;
+  enableRealEstate?: boolean;
 }
 
 export interface TenantPackageRow {

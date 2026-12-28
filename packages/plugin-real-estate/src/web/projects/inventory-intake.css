@@ -1,0 +1,109 @@
+/* This native dialog is mounted on Web and H5. Taro rewrites input, label and button selectors. */
+dialog.ri-dialog {
+  box-sizing: border-box;
+  width: min(860px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(870px, calc(100dvh - 48px));
+  margin: auto;
+  padding: 0;
+  position: fixed;
+  z-index: 2500;
+  inset: 0;
+  color: var(--fg, #172139);
+  background: var(--panel, #fff);
+  border: 1px solid var(--border, #dfe5ef);
+  border-radius: 12px;
+  box-shadow: 0 14px 52px #10285526;
+  font: 13px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  text-align: left;
+}
+dialog.ri-dialog[open] { display: flex; flex-direction: column; }
+.ri-dialog::backdrop { background: #0f1b345c; backdrop-filter: blur(2px); }
+.ri-dialog * { box-sizing: border-box; min-width: 0; }
+.ri-dialog header, .ri-dialog footer { flex: none; padding: 14px 20px; }
+.ri-dialog header { display: flex; gap: 12px; align-items: center; border-bottom: 1px solid var(--border, #e7ecf5); }
+.ri-dialog h2 { margin: 0 auto 0 0; font-size: 16px; font-weight: 600; }
+.ri-dialog footer { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--border, #e7ecf5); }
+.ri-dialog [type="button"], .ri-dialog .ri-pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 500;
+  line-height: 1.4;
+  background: transparent;
+  color: inherit;
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--border, #d7e1f0);
+  white-space: nowrap;
+}
+.ri-dialog [type="button"]:hover:not(:disabled), .ri-dialog .ri-pick:hover { border-color: #3477fe; color: #2256e7; }
+.ri-dialog [type="button"]:disabled { opacity: .5; cursor: default; }
+.ri-dialog .ri-primary { color: white; background: #2866ef; border-color: #2866ef; }
+.ri-dialog .ri-primary:hover:not(:disabled) { background: #1851d0; color: #fff; }
+.ri-dialog .ri-close { border: 0; font-size: 22px; padding: 0 6px; font-weight: 400; color: #64748b; }
+.ri-dialog .ri-danger, .ri-dialog [role="alert"] { color: #b8272e; }
+.ri-dialog [role="alert"], .ri-dialog [role="status"] { flex: 1 0 100%; }
+.ri-dialog [role="status"] { color: #146756; }
+.ri-dialog .ri-body { overflow: auto; overscroll-behavior: contain; padding: 16px 20px; }
+.ri-dialog fieldset { display: block; border: 0; padding: 0; margin: 0; }
+.ri-dialog p, .ri-dialog small { margin: 6px 0; font-size: 12px; color: var(--muted-fg, #64748b); }
+.ri-dialog .ri-tools, .ri-dialog .ri-checks, .ri-dialog .ri-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.ri-dialog .ri-checks { justify-content: flex-start; gap: 18px; margin-top: 12px; }
+.ri-dialog .ri-tools strong { margin-right: auto; }
+.ri-dialog .ri-tools b { color: #2256e7; font-variant-numeric: tabular-nums; }
+.ri-dialog .ri-line { margin: 8px 0; overflow-wrap: anywhere; }
+.ri-dialog .ri-note { margin: 10px 0 14px; border-radius: 8px; padding: 10px 12px; background: #edf4ff; color: #224a9a; font-size: 12px; }
+.ri-dialog .ri-recent { margin-top: 18px; border-top: 1px solid var(--border, #e7ecf5); padding-top: 12px; }
+.ri-dialog .ri-history { display: flex; flex-wrap: wrap; width: 100%; margin: 8px 0; gap: 10px; min-height: 46px; }
+.ri-dialog .ri-history span:first-child { margin-right: auto; overflow: hidden; text-overflow: ellipsis; }
+.ri-dialog .ri-history span:last-child { color: #2256e7; }
+.ri-dialog .ri-fields { display: grid; gap: 9px 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ri-dialog .ri-detail { grid-column: span 3; }
+.ri-dialog .ri-row { display: block; border: 1px solid var(--border, #dbe3f0); padding: 12px; margin: 10px 0; border-radius: 9px; }
+.ri-dialog .ri-row .ri-tools { margin-bottom: 8px; }
+.ri-dialog .ri-fields > * { display: grid; gap: 4px; font-size: 12px; color: var(--muted-fg, #475569); }
+.ri-dialog [type="text"], .ri-dialog select, .ri-dialog .ri-source {
+  display: block;
+  border: 1px solid var(--border, #d7e1f0);
+  border-radius: 6px;
+  color: var(--fg, #172139);
+  background: var(--panel, #fff);
+  padding: 7px 9px;
+  min-height: 34px;
+  font-size: 13px;
+  line-height: 1.5;
+  font-family: inherit;
+  width: 100%;
+}
+.ri-dialog .ri-source { margin-top: 10px; min-height: 122px; resize: vertical; font-size: 13px; line-height: 1.7; }
+.ri-dialog .ri-source::placeholder, .ri-dialog [type="text"]::placeholder { color: #8492aa; }
+.ri-dialog .ri-pick { position: relative; color: #2256e7; }
+.ri-dialog .ri-pick [type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ri-dialog .ri-pick:focus-within, .ri-dialog :focus-visible { outline: 2px solid #6195ff; outline-offset: 1px; }
+.ri-dialog .ri-check { display: flex; align-items: center; line-height: 1.6; gap: 6px; cursor: pointer; }
+.ri-dialog .ri-check + .ri-check { margin-top: 4px; }
+.ri-dialog .ri-checks .ri-check { margin: 0; }
+.ri-dialog [type="checkbox"] { flex: none; width: 15px; height: 15px; margin: 0; accent-color: #2866ef; }
+.ri-dialog footer > .ri-primary, .ri-dialog footer > .ri-tools { margin-left: auto; }
+@media (max-width: 640px) {
+  dialog.ri-dialog { width: 100%; max-height: calc(100dvh - 16px); margin: auto 0 0; border: 0; border-radius: 15px 15px 0 0; }
+  .ri-dialog header, .ri-dialog footer, .ri-dialog .ri-body { padding: 12px 14px; }
+  .ri-dialog footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .ri-dialog .ri-fields { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+  .ri-dialog .ri-detail { grid-column: span 2; }
+  .ri-dialog .ri-history { gap: 6px; justify-content: space-between; }
+  .ri-dialog .ri-history small { order: 3; width: 100%; text-align: left; margin: 0; }
+  .ri-dialog .ri-checks { gap: 10px; }
+  .ri-dialog [type="button"], .ri-dialog .ri-pick { padding: 7px 10px; min-height: 36px; }
+  .ri-dialog .ri-row { padding: 10px; }
+  .ri-dialog .ri-tools { gap: 5px; }
+  .ri-dialog footer > .ri-tools { width: 100%; }
+  .ri-dialog .ri-row .ri-tools b { font-size: 12px; }
+  .ri-dialog [type="checkbox"] { width: 17px; height: 17px; }
+  .ri-dialog .ri-check { min-height: 32px; }
+}

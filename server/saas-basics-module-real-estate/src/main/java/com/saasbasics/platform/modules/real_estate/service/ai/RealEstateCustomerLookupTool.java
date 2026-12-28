@@ -4,11 +4,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.saasbasics.platform.modules.ai.api.AiToolExecutionResult;
 import com.saasbasics.platform.modules.ai.api.AiToolHandler;
 import com.saasbasics.platform.modules.ai.api.ToolRiskLevel;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.saasbasics.platform.modules.real_estate.mapper.ReAiReportMapper;
 import org.springframework.stereotype.Component;
 
 /**
@@ -17,11 +16,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class RealEstateCustomerLookupTool implements AiToolHandler {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final ReAiReportMapper reports;
     private final ObjectMapper objectMapper;
 
-    public RealEstateCustomerLookupTool(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
-        this.jdbcTemplate = jdbcTemplate;
+    public RealEstateCustomerLookupTool(ReAiReportMapper reports, ObjectMapper objectMapper) {
+        this.reports = reports;
         this.objectMapper = objectMapper;
     }
 
@@ -57,6 +56,9 @@ public class RealEstateCustomerLookupTool implements AiToolHandler {
 
     @Override
     public AiToolExecutionResult execute(Long tenantId, Long userId, Map<String, Object> arguments) {
+        if (tenantId == null || tenantId <= 0 || userId == null || userId <= 0) {
+            return AiToolExecutionResult.error("请先确认当前空间和账号");
+        }
         try {
             String keyword = arguments != null && arguments.get("keyword") != null ? String.valueOf(arguments.get("keyword")).trim() : "";
             String intent = arguments != null && arguments.get("intentLevel") != null ? String.valueOf(arguments.get("intentLevel")).trim() : "";
@@ -65,68 +67,42 @@ public class RealEstateCustomerLookupTool implements AiToolHandler {
                 limit = Math.min(Math.max(1, n.intValue()), 25);
             }
 
-            List<Object> params = new ArrayList<>();
-            StringBuilder sql = new StringBuilder("""
-                    SELECT id, opportunity_code, title, owner_user_name, stage, intent_level,
-                           in_pool, budget_min, budget_max, purpose, blockers_text, next_action,
-                           protection_until, updated_at
-                    FROM biz_re_opportunity
-                    WHERE tenant_id = ? AND deleted = 0
-                    """);
-            params.add(tenantId);
-            if (!keyword.isEmpty()) {
-                sql.append(" AND (title LIKE ? OR owner_user_name LIKE ? OR opportunity_code LIKE ? OR blockers_text LIKE ?)");
-                String like = "%" + keyword + "%";
-                params.add(like);
-                params.add(like);
-                params.add(like);
-                params.add(like);
-            }
-            if (!intent.isEmpty()) {
-                String normalized = intent.toUpperCase();
-                if ("HIGH".equals(normalized)) {
-                    sql.append(" AND intent_level >= 4");
-                } else if ("MEDIUM".equals(normalized)) {
-                    sql.append(" AND intent_level = 3");
-                } else if ("LOW".equals(normalized)) {
-                    sql.append(" AND intent_level <= 2");
-                } else {
+            Integer minimum = null;
+            Integer maximum = null;
+            switch (intent.toUpperCase(java.util.Locale.ROOT)) {
+                case "HIGH" -> minimum = 4;
+                case "MEDIUM" -> minimum = maximum = 3;
+                case "LOW" -> maximum = 2;
+                case "" -> { }
+                default -> {
                     try {
-                        int lvl = Integer.parseInt(normalized);
-                        sql.append(" AND intent_level = ?");
-                        params.add(lvl);
+                        minimum = maximum = Integer.valueOf(intent);
                     } catch (NumberFormatException ignored) {
-                        // ignore unrecognized intent filter
+                        // Unsupported intent labels leave the search unrestricted by intent.
                     }
                 }
             }
-            sql.append(" ORDER BY intent_level DESC, updated_at DESC LIMIT ?");
-            params.add(limit);
-
-            List<Map<String, Object>> opportunities = jdbcTemplate.queryForList(sql.toString(), params.toArray());
-            Long totalOpps = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM biz_re_opportunity WHERE tenant_id = ? AND deleted = 0", Long.class, tenantId);
-            Long highIntent = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM biz_re_opportunity WHERE tenant_id = ? AND deleted = 0 AND in_pool = 0 AND intent_level >= 4", Long.class, tenantId);
-            Long poolCount = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM biz_re_opportunity WHERE tenant_id = ? AND deleted = 0 AND in_pool = 1", Long.class, tenantId);
+            var query = new ReAiReportMapper.CustomerQuery(tenantId,
+                    keyword.isBlank() ? null : "%" + keyword + "%", minimum, maximum, limit);
+            List<Map<String, Object>> opportunities = reports.customers(query);
+            var counts = reports.customerCounts(tenantId);
 
             Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("totalOpportunities", totalOpps != null ? totalOpps : 0L);
-            payload.put("highIntentCount", highIntent != null ? highIntent : 0L);
-            payload.put("poolCount", poolCount != null ? poolCount : 0L);
+            payload.put("totalOpportunities", counts.total());
+            payload.put("highIntentCount", counts.highIntent());
+            payload.put("poolCount", counts.inPool());
             payload.put("items", opportunities);
 
             String summary = String.format(
-                    "检索到购房客户机会 %d 条（全库 %d 条，其中高意向 %d 条、公海待接 %d 条）",
+                    "检索到购房客户机会 %d 条（有权查看 %d 条，其中高意向 %d 条、公海待接 %d 条）",
                     opportunities.size(),
-                    totalOpps != null ? totalOpps : 0L,
-                    highIntent != null ? highIntent : 0L,
-                    poolCount != null ? poolCount : 0L
+                    counts.total(),
+                    counts.highIntent(),
+                    counts.inPool()
             );
             return AiToolExecutionResult.ok(summary, objectMapper.writeValueAsString(payload));
         } catch (Exception e) {
-            return AiToolExecutionResult.error("检索房产购房客户失败: " + e.getMessage());
+            return AiToolExecutionResult.error("检索房产购房客户失败，请稍后重试");
         }
     }
 }

@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorDeskMapper">
+    <select id="history" resultType="java.util.LinkedHashMap">
+        SELECT id,occurred_at AS happened,stage_before AS beforeStage,stage_after AS afterStage,
+         intent_level AS intent,LEFT(quote_or_summary,220) AS summary,LEFT(interests_and_objections,180) AS objection,
+         LEFT(next_action,150) AS nextStep FROM biz_re_follow_up WHERE tenant_id=#{tenant} AND opportunity_id=#{opportunity} AND deleted=0
+         AND effective_comm=1 AND COALESCE(channel,'') NOT IN ('AI_SYNC','NOTE_ONLY') AND COALESCE(deferred,0)=0
+         AND occurred_at&lt;=NOW() ORDER BY occurred_at DESC,id DESC LIMIT 15
+    </select>
+
+    <select id="events" resultType="java.util.LinkedHashMap">
+        SELECT e.id,e.kind,e.topic,e.detail,CASE WHEN e.facts IS NOT NULL THEN CONCAT('',e.facts) END AS facts,e.created_at AS happened,e.deadline,
+            e.parent_id AS parent,e.unit_id AS unitId,CASE WHEN p.project_name IS NOT NULL AND u.unit_label IS NOT NULL THEN CONCAT(p.project_name,' ',u.unit_label) END AS room
+          FROM biz_re_advisor_event e
+          LEFT JOIN biz_re_unit u ON u.tenant_id=e.tenant_id AND u.id=e.unit_id
+          LEFT JOIN biz_re_project p ON p.tenant_id=u.tenant_id AND p.id=u.project_id
+         WHERE e.tenant_id=#{tenant} AND e.opportunity_id=#{opportunity} AND e.kind NOT IN ('BOOK','ANSWER')
+           AND (#{managerHelp} OR (e.kind NOT IN ('HELP','RESOLVE')
+                AND (e.kind&lt;&gt;'REVIEW' OR COALESCE(JSON_UNQUOTE(JSON_EXTRACT(e.facts,'$.step')),'')&lt;&gt;'经理陪谈')))
+         ORDER BY e.id DESC LIMIT 100
+    </select>
+
+    <select id="appointments" resultType="java.util.LinkedHashMap">
+        SELECT v.status,v.scheduled_start_at AS time,v.actual_end_at AS finished,p.project_name AS project
+          FROM biz_re_visit_appointment v LEFT JOIN biz_re_project p
+           ON p.tenant_id=v.tenant_id AND p.project_code=v.project_code
+         WHERE v.tenant_id=#{tenant} AND v.opportunity_id=#{opportunity} AND v.deleted=0 ORDER BY v.scheduled_start_at DESC LIMIT 10
+    </select>
+
+    <select id="quotes" resultType="java.util.LinkedHashMap">
+        SELECT q.id,q.unit_id AS unitId,q.payable_total_price AS amount,q.valid_until AS untilDate,
+          CASE WHEN q.valid_until&gt;NOW() AND q.price_version_at_quote=u.price_version AND u.unit_status='AVAILABLE'
+           AND u.external_conflict_flag=0 AND u.deleted=0 AND p.deleted=0 AND p.sale_status='ON_SALE'
+           AND u.last_verified_at BETWEEN TIMESTAMPADD(HOUR,-p.inventory_freshness_hours,NOW()) AND NOW() THEN 1 ELSE 0 END AS currentQuote
+         FROM biz_re_quote q JOIN biz_re_unit u ON u.tenant_id=q.tenant_id AND u.id=q.unit_id
+         JOIN biz_re_project p ON p.tenant_id=u.tenant_id AND p.id=u.project_id
+         WHERE q.tenant_id=#{tenant} AND q.opportunity_id=#{opportunity} AND q.approval_status='APPROVED' AND q.currency='CNY'
+         ORDER BY q.created_at DESC,q.id DESC LIMIT 20
+    </select>
+
+    <select id="commitments" resultType="java.util.LinkedHashMap">
+        SELECT title,scheduled_start_at AS due,task_type AS kind FROM biz_re_work_plan
+         WHERE tenant_id=#{tenant} AND opportunity_id=#{opportunity} AND deleted=0 AND status IN ('TODO','IN_PROGRESS')
+         AND owner_user_id=#{owner} AND (LEFT(task_type,8)='PROMISE_' OR task_type='SELECTION_FOLLOW')
+         ORDER BY scheduled_start_at LIMIT 20
+    </select>
+
+    <select id="answers" resultType="java.util.LinkedHashMap">
+        SELECT e.request_ref AS ref,e.kind,e.detail,v.scheduled_start_at AS time,v.status
+          FROM biz_re_advisor_event e LEFT JOIN biz_re_visit_appointment v ON v.tenant_id=e.tenant_id AND v.id=e.appointment_id
+         WHERE e.tenant_id=#{tenant} AND e.opportunity_id=#{opportunity} AND e.kind IN ('BOOK','ANSWER')
+    </select>
+
+    <select id="countAction" resultType="int">
+        SELECT COUNT(*) FROM biz_re_advisor_event WHERE tenant_id=#{tenant} AND actor_id=#{actor} AND action_key=#{actionKey}
+    </select>
+
+    <select id="countPendingHelp" resultType="int">
+        SELECT COUNT(*) FROM biz_re_advisor_event e WHERE e.tenant_id=#{tenant} AND e.opportunity_id=#{opportunity} AND e.kind='HELP'
+         AND e.topic=#{topic} AND NOT EXISTS (SELECT 1 FROM biz_re_advisor_event r WHERE r.tenant_id=e.tenant_id
+          AND r.parent_id=e.id AND r.kind='RESOLVE')
+    </select>
+
+    <select id="countHelpThread" resultType="int">
+        SELECT COUNT(*) FROM biz_re_advisor_event WHERE tenant_id=#{tenant} AND opportunity_id=#{opportunity}
+        AND ((id=#{parent} AND kind='HELP') OR (parent_id=#{parent} AND kind='RESOLVE'))
+    </select>
+
+    <select id="countHelpRequest" resultType="int">
+        SELECT COUNT(*) FROM biz_re_advisor_event WHERE tenant_id=#{tenant} AND opportunity_id=#{opportunity} AND id=#{parent} AND kind='HELP'
+    </select>
+
+    <select id="countFeedbackAction" resultType="int">
+        SELECT COUNT(*) FROM biz_re_advisor_event WHERE tenant_id=#{tenant} AND grant_id=#{grantId} AND request_ref=#{ref} AND kind=#{kind}
+    </select>
+
+    <insert id="insertEvent">
+        INSERT INTO biz_re_advisor_event(tenant_id,opportunity_id,actor_id,kind,topic,detail,facts,unit_id,
+          parent_id,deadline,grant_id,member_ref,request_ref,appointment_id,action_key,created_at)
+        VALUES (#{tenant},#{opportunity},#{actor},#{kind},
+                #{topic,typeHandler=org.apache.ibatis.type.StringTypeHandler},
+                #{detail,typeHandler=org.apache.ibatis.type.StringTypeHandler},#{facts},#{unit},
+                #{parent},#{deadline},#{grantId},#{member},#{ref},#{appointment},#{actionKey},#{createdAt})
+    </insert>
+
+    <select id="lockLiveUnit" resultType="java.util.LinkedHashMap">
+        SELECT p.project_code AS code,u.unit_label AS label,u.total_price AS price,u.price_version AS version,
+          COALESCE(NULLIF(p.sales_office_address,''),p.address,p.project_name) AS location
+        FROM biz_re_unit u JOIN biz_re_project p ON p.tenant_id=u.tenant_id AND p.id=u.project_id
+        WHERE u.tenant_id=#{tenant} AND u.id=#{unit} AND u.deleted=0 AND p.deleted=0 AND p.sale_status='ON_SALE'
+        AND u.total_price&gt;0 AND u.currency='CNY' AND u.unit_status='AVAILABLE' AND u.external_conflict_flag=0
+        AND u.last_verified_at BETWEEN TIMESTAMPADD(HOUR,-p.inventory_freshness_hours,NOW()) AND NOW()
+        FOR UPDATE
+    </select>
+
+    <sql id="activeVisit">
+        FROM biz_re_advisor_event e
+        JOIN biz_re_visit_appointment old ON old.tenant_id=e.tenant_id AND old.id=e.appointment_id
+        JOIN biz_re_appointment_chain c ON c.tenant_id=e.tenant_id AND c.id=old.chain_id
+        JOIN biz_re_visit_appointment v ON v.tenant_id=c.tenant_id AND v.id=c.active_appointment_id
+        WHERE e.tenant_id=#{tenant} AND e.opportunity_id=#{opportunity} AND e.grant_id=#{grantId} AND e.member_ref=#{member} AND e.kind='BOOK'
+        AND v.deleted=0 AND v.status IN ('SCHEDULED','CONFIRMED','IN_PROGRESS')
+    </sql>
+
+    <select id="lockActiveVisit" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorDeskMapper$ActiveVisit">
+        SELECT c.active_appointment_id AS appt,e.unit_id AS unit,v.status,v.scheduled_start_at AS startAt
+        <include refid="activeVisit"/>
+        AND e.id=(SELECT MAX(e.id) <include refid="activeVisit"/>)
+        FOR UPDATE
+    </select>
+</mapper>

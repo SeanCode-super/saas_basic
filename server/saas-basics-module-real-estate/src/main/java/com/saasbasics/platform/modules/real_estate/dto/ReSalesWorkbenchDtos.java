@@ -217,10 +217,14 @@ public class ReSalesWorkbenchDtos {
             List<String> unitFeedbacks,
             List<String> pendingQuestions,
             String nextPromise,
-            String cancelOrNoShowReason,List<RoomDecision> roomDecisions
+            String cancelOrNoShowReason, List<RoomDecision> roomDecisions, LocalDateTime followUpAt
     ) {
         public VisitCompletionRequest(String outcome,LocalDateTime start,LocalDateTime end,Integer count,List<String> feedback,List<String> questions,String promise,String reason){
-            this(outcome,start,end,count,feedback,questions,promise,reason,null);
+            this(outcome,start,end,count,feedback,questions,promise,reason,null,null);
+        }
+        public VisitCompletionRequest(String outcome,LocalDateTime start,LocalDateTime end,Integer count,List<String> feedback,
+                List<String> questions,String promise,String reason,List<RoomDecision> rooms) {
+            this(outcome,start,end,count,feedback,questions,promise,reason,rooms,null);
         }
     }
 
@@ -331,8 +335,14 @@ public class ReSalesWorkbenchDtos {
             String inputMode,
             Boolean recordingConsentConfirmed,
             @NotBlank(message = "口述或转写文本不能为空") String transcript,
-            LocalDateTime occurredAt
-    ) {}
+            LocalDateTime occurredAt,
+            String requestId
+    ) {
+        public AiRecapGenerateRequest(Long opportunityId, Long visitAppointmentId, String inputMode,
+                Boolean confirmed, String transcript, LocalDateTime occurredAt) {
+            this(opportunityId,visitAppointmentId,inputMode,confirmed,transcript,occurredAt,null);
+        }
+    }
 
     public record AiRecapConfirmRequest(
             String editedQuoteOrSummary,

@@ -46,6 +46,7 @@
       "key": "matching", "label": "智能选房与谈单", "icon": "Search",
       "pages": [
         {"key": "needs", "label": "客户购房需求", "action": "query"},
+        {"key": "selection", "label": "智能选盘", "action": "ai"},
         {"key": "recommendations", "label": "AI 好房推荐", "action": "ai"},
         {"key": "compare", "label": "房源对比与费用测算", "action": "query"},
         {"key": "shares", "label": "家庭选房单", "action": "ai"},
@@ -172,6 +173,7 @@
     {"action": "visit", "name": "邀约带看与请假代班", "method": "POST", "path": "/api/real-estate/visits/**"},
     {"action": "ai", "name": "AI 口述复盘与辅助", "method": "POST", "path": "/api/real-estate/ai/**"},
     {"action": "unit", "name": "房源销控与案场回执", "method": "POST", "path": "/api/real-estate/projects/*/units/batch"},
+    {"action": "share", "name": "顾问店铺与选房单分享", "method": "POST", "path": "/api/real-estate/public-shares/**"},
     {"action": "trade", "name": "报备锁房报价与成交单", "method": "POST", "path": "/api/real-estate/orders/**"},
     {"action": "lottery", "name": "认筹排号与开盘选房", "method": "POST", "path": "/api/real-estate/lottery/**"},
     {"action": "map", "name": "地图引擎与POI配置", "method": "PUT", "path": "/api/real-estate/map/config"},

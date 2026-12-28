@@ -1,4 +1,7 @@
+import ReProjectIntake from "@/components/real-estate/ReProjectIntake";
+import { shareOrigin } from "@/utils/re-share";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import ReMobileSelection from "@/components/real-estate/ReMobileSelection";
 import Taro, { useDidHide, useLoad } from "@tarojs/taro";
 import {
   Button,
@@ -20,7 +23,7 @@ import ReLocationMap from "@/components/real-estate/ReLocationMap";
 import ReMobileFloorPlans from "@/components/real-estate/ReMobileFloorPlans";
 import ReMobileAmap3DSandtable from "@/components/real-estate/ReMobileAmap3DSandtable";
 import { normalizeToGcj02 } from "../../../../shared/real-estate/amap-3d-sandtable";
-import ReMobileModel from "@/components/real-estate/ReMobileModel";
+import { PublicShareIssuer } from "../../../../shared/real-estate/public-share";
 import ReMobileModelEditor from "@/components/real-estate/ReMobileModelEditor";
 import ReMobileNav from "@/components/real-estate/ReMobileNav";
 import ReMobileProjectDossier from "@/components/real-estate/ReMobileProjectDossier";
@@ -32,10 +35,13 @@ import {
   apiCreateReShareGrant,
   apiDisplayCoordinate,
   apiGetReProject,
+  apiImportRePublicCatalogProject,
   apiListRealEstateOpportunities,
   apiListReProjects,
   apiListReProjectUnits,
+  apiListRePublicCatalogProjects,
   apiMatchReAiUnits,
+  type MobileCatalogProjectItem,
   apiRequestReUnitHold,
   apiReverseReGeocode,
   apiSearchReCommunities,
@@ -176,19 +182,13 @@ function formatExactMoney(yuan?: number | null): string {
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const exact = fraction === "00" ? grouped : `${grouped}.${fraction}`;
   if (Math.abs(num) >= 10000) {
-    const wan = Number((num / 10000).toFixed(2));
+    const wan = Number((num / 10000).toFixed(6));
     return `¥${exact}（${wan} 万元）`;
   }
   return `¥${exact}`;
 }
 
-function shareOrigin(): string {
-  let origin = String(process.env.TARO_APP_PUBLIC_CONSOLE_ORIGIN || "").replace(/\/+$/, "");
-  if (process.env.TARO_ENV === "h5" && typeof window !== "undefined" && !origin) {
-    origin = window.location.origin;
-  }
-  return origin;
-}
+
 
 function readInitialParams(): Record<string, string | undefined> {
   try {
@@ -199,6 +199,25 @@ function readInitialParams(): Record<string, string | undefined> {
 }
 
 export default function RealEstateProjectsPage() {
+  const params = useMemo(() => readInitialParams(), []);
+  if (params.page === "shares" && params.domain === "matching" && process.env.TARO_ENV === "h5" &&
+      (!hasReAction("trade") || params.panel === "family")) {
+    return <SelectionPage panel="family" id={Number(params.opportunityId || params.recordId) || undefined} />;
+  }
+  if (params.page === "selection" && params.domain === "matching") {
+    return <SelectionPage panel={params.panel} opportunities={params.panel==="opportunities"} id={Number(params.opportunityId || params.recordId) || undefined} />;
+  }
+  return <ProjectsPage />;
+}
+
+function SelectionPage({ id,opportunities,panel }: { id?: number;panel?:string;opportunities?:boolean }) {
+  const { state, check } = useEstatePageAccess("projects", () => {});
+  if (state !== "allowed") return <ReAccessNotice state={state} onRetry={() => void check()} />;
+  if (!hasReAction("ai") || !hasReAction("query")) return <View>当前岗位没有智能选盘权限</View>;
+  return <ReMobileSelection panel={panel} id={id} opportunities={opportunities} />;
+}
+
+function ProjectsPage() {
   const initP = useMemo(() => readInitialParams(), []);
   const initMapEntry = isCityMapEntry(initP);
   const initLeaf = initMapEntry ? "list" : String(initP?.page || "list");
@@ -244,13 +263,58 @@ export default function RealEstateProjectsPage() {
   const [autoRecQuestions, setAutoRecQuestions] = useState<string[]>([]);
   const [shareToken, setShareToken] = useState("");
   const [shareId, setShareId] = useState<number | undefined>(undefined);
+  const [issuer] = useState(() => new PublicShareIssuer());
   const [selectedRoomIds, setSelectedRoomIds] = useState<number[]>([]);
+  const [includeTour,setIncludeTour] = useState(false);
   const [recipientLast4, setRecipientLast4] = useState("");
   const [matchBusy, setMatchBusy] = useState(false);
   const [defaultOppId, setDefaultOppId] = useState<number | undefined>(undefined);
   const [opportunities, setOpportunities] = useState<any[]>([]);
 
   const [showCreateSheet, setShowCreateSheet] = useState(false);
+  const [intakeOpen, setIntakeOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogImportingId, setCatalogImportingId] = useState<number | null>(null);
+  const [catalogItems, setCatalogItems] = useState<MobileCatalogProjectItem[]>([]);
+
+  const openCatalog = async () => {
+    setCatalogOpen(true);
+    setCatalogLoading(true);
+    try {
+      const list = await apiListRePublicCatalogProjects();
+      setCatalogItems(list ?? []);
+    } catch (err) {
+      void Taro.showToast({ title: err instanceof Error ? err.message : "加载公共盘库失败", icon: "none" });
+    } finally {
+      setCatalogLoading(false);
+    }
+  };
+
+  const handleCatalogImport = async (item: MobileCatalogProjectItem) => {
+    if (catalogImportingId !== null) return;
+    setCatalogImportingId(item.sourceProjectId);
+    try {
+      const res = await apiImportRePublicCatalogProject(item.sourceProjectId);
+      setCatalogItems((prev) =>
+        prev.map((row) =>
+          row.sourceProjectId === item.sourceProjectId
+            ? { ...row, imported: true, localProjectId: res.localProjectId }
+            : row
+        )
+      );
+      void Taro.showToast({
+        title: res.alreadyImported ? "该楼盘已在库中" : `已引用「${res.projectName}」`,
+        icon: "success"
+      });
+      void loadInitial();
+    } catch (err) {
+      void Taro.showToast({ title: err instanceof Error ? err.message : "引用失败", icon: "none" });
+    } finally {
+      setCatalogImportingId(null);
+    }
+  };
+  const [intakeEpoch, setIntakeEpoch] = useState(0);
   const [editing, setEditing] = useState<any>(undefined);
   const [projectLeaf, setProjectLeaf] = useState(initLeaf);
   const [projectSearch, setProjectSearch] = useState("");
@@ -284,6 +348,7 @@ export default function RealEstateProjectsPage() {
   const routeProjectRef = useRef(routeProject);
   const linkedRoomRef = useRef(linkedRoom);
   const routeIntentRef = useRef(routeIntent);
+  const requestedBuyer = useRef<number>();
   const projectLeafRef = useRef(projectLeaf);
   const mapEntryRef = useRef(mapEntry);
   const legacyMapRef = useRef(legacyMap);
@@ -406,17 +471,16 @@ export default function RealEstateProjectsPage() {
     setAiResult(null);
     setMatchBusy(false);
     setSelectedRoomIds([]);
-    setShareToken("");
-    setShareId(undefined);
     setRecipientLast4("");
+    setIncludeTour(false);
     setAutoRecQuestions([]);
   }, [defaultOppId, selectedProjectId]);
 
-  const showOfflineRooms = useCallback((id?: number) => {
+  const showOfflineRooms = useCallback(async (id?: number) => {
     if (linkedRoomRef.current && (!id || id === routeProjectRef.current)) return false;
     const who = resolveActiveReUserIdentity();
     if (!who) return false;
-    const snapshot = loadReOfflineSnapshot(who.tenantId, who.userId);
+    const snapshot = await loadReOfflineSnapshot(who.tenantId, who.userId);
     if (!snapshot?.projects?.length) return false;
     const selected = id || routeProjectRef.current || snapshot.projects[0].id;
     const found = snapshot.projects.some((p) => p.id === selected);
@@ -426,6 +490,7 @@ export default function RealEstateProjectsPage() {
     setSelectedProjectId(selected);
     setUnits(snapshot.units.filter((r: any) => r.projectId === selected));
     setSnapshotOnly(true);
+    setProjectListReady(true);
     setSnapshotAt((snapshot.projectSavedAt?.[String(selected)] || snapshot.savedAt).slice(0, 16).replace("T", " "));
     return true;
   }, []);
@@ -491,10 +556,10 @@ export default function RealEstateProjectsPage() {
         const now = resolveActiveReUserIdentity();
         const project = projectsRef.current.find((p) => p.id === projectId);
         if (project && who && now?.userId === who.userId && now.tenantId === who.tenantId) {
-          await saveOfflineRoomList(who.tenantId, who.userId, project, safeUnits);
+          await saveOfflineRoomList(who.tenantId, who.userId, project, safeUnits).catch(() => setLoadIssue("本机未能保存离线房源，联网查看不受影响。"));
         }
       } catch (error) {
-        if (round === roomSeqRef.current && isOfflineNetworkError(error) && showOfflineRooms(projectId)) return;
+        if (round === roomSeqRef.current && isOfflineNetworkError(error) && await showOfflineRooms(projectId)) return;
         throw error;
       }
     },
@@ -546,7 +611,14 @@ export default function RealEstateProjectsPage() {
         ? Promise.resolve()
         : apiListRealEstateOpportunities()
             .then((buyers) => {
-              if (supplementaryRequest === supplementaryGenerationRef.current) setOpportunities(buyers || []);
+              if (supplementaryRequest !== supplementaryGenerationRef.current) return;
+              setOpportunities(buyers || []);
+              if (isMatch && requestedBuyer.current) {
+                const buyer = buyers?.find((item) => item.id === requestedBuyer.current);
+                if (buyer && !buyer.summaryRestricted) setDefaultOppId(buyer.id);
+                else setLoadIssue("该客户不在当前可选名单，请核实客户后再匹配。");
+                requestedBuyer.current = undefined;
+              }
             })
             .catch(() => {
               if (supplementaryRequest === supplementaryGenerationRef.current && isMatch) {
@@ -584,7 +656,7 @@ export default function RealEstateProjectsPage() {
       await supplemental;
     } catch (err: any) {
       if (generation !== listGenerationRef.current) return;
-      if (isOfflineNetworkError(err) && showOfflineRooms(selectedProjectIdRef.current)) {
+      if (isOfflineNetworkError(err) && await showOfflineRooms(selectedProjectIdRef.current)) {
         setLoadIssue("");
         return;
       }
@@ -640,7 +712,7 @@ export default function RealEstateProjectsPage() {
         setDataIssue("当前账号无法查看房态，请重新读取。");
         return;
       }
-      if (isOfflineNetworkError(error)) showOfflineRooms(selectedProjectIdRef.current);
+      if (isOfflineNetworkError(error)) await showOfflineRooms(selectedProjectIdRef.current);
       hadIssue = true;
       setSyncIssue("房态同步中断，当前显示上次读取的房源。");
     } finally {
@@ -658,6 +730,7 @@ export default function RealEstateProjectsPage() {
   }, []);
 
   useLoad((params) => {
+    requestedBuyer.current = Number(params?.opportunityId) || undefined;
     const nextLegacy = params?.page === "map";
     const nextArchive = params?.view === "archive";
     const nextMapEntry = isCityMapEntry(params);
@@ -737,7 +810,17 @@ export default function RealEstateProjectsPage() {
   );
   estateAccessRef.current = estateAccess;
 
+  const shareScope = estateViewScope();
+  const canShare = estateAccess === "allowed" && matchMode && !snapshotOnly && hasReAction("query")
+    && (hasReAction("trade") || hasReAction("share"));
+  useEffect(() => {
+    setShareToken("");
+    setShareId(undefined);
+    return () => issuer.reset();
+  }, [issuer, shareScope, canShare, selectedProjectId, defaultOppId, selectedRoomIds, recipientLast4, includeTour]);
+
   useDidHide(stopRefresh);
+  useDidHide(() => setIntakeOpen(false));
 
   useEffect(() => {
     const reconnected = (event: { isConnected: boolean }) => {
@@ -1260,6 +1343,8 @@ export default function RealEstateProjectsPage() {
   };
 
   const createShare = async () => {
+    if (!canShare || shareScope !== estateViewScope() || issuer.busy || matchBusy || shareId) return;
+    setShareToken("");
     if (!defaultOppId || !selectedRoomIds.length || !/^\d{4}$/.test(recipientLast4)) {
       void Taro.showToast({ title: "请勾选房源并填写受邀客户手机号后四位", icon: "none" });
       return;
@@ -1272,8 +1357,13 @@ export default function RealEstateProjectsPage() {
     const generation = matchGenerationRef.current;
     setMatchBusy(true);
     try {
-      const share = await apiCreateReShareGrant(defaultOppId, [...selectedRoomIds], recipientLast4);
-      if (generation !== matchGenerationRef.current) return;
+      const share = await issuer.submit(shareScope, {
+        opportunityId: defaultOppId, unitIds: [...selectedRoomIds], recipientPhoneLast4: recipientLast4, includeTour
+      }, (body) => {
+        if (shareScope !== estateViewScope()) throw new Error("当前空间已切换，请重新选房");
+        return apiCreateReShareGrant(body);
+      });
+      if (!share || generation !== matchGenerationRef.current || shareScope !== estateViewScope()) return;
       setShareToken(origin + "/public/re-share/" + encodeURIComponent(share.shareToken));
       setShareId(share.id);
     } catch (e: any) {
@@ -1284,28 +1374,28 @@ export default function RealEstateProjectsPage() {
   };
 
   const copyShare = () => {
-    if (shareToken) void Taro.setClipboardData({ data: shareToken });
+    if (canShare && shareToken && shareScope === estateViewScope()) void Taro.setClipboardData({ data: shareToken });
   };
 
   const revokeShare = () => {
-    if (!shareId) return;
+    if (!canShare || !shareId || matchBusy || shareScope !== estateViewScope()) return;
     const target = shareId;
+    const generation = matchGenerationRef.current;
     void Taro.showModal({
       title: "撤回外客分享",
       content: "撤回后此链接将无法打开。",
       success: async (r) => {
-        if (!r.confirm) return;
+        if (!r.confirm || shareScope !== estateViewScope() || generation !== matchGenerationRef.current) return;
+        setMatchBusy(true);
+        setShareToken("");
         try {
-          await request({ url: "/api/real-estate/shares/" + target + "/revoke", method: "POST" });
-          setShareId((curr) => {
-            if (curr === target) {
-              setShareToken("");
-              return undefined;
-            }
-            return curr;
-          });
+          const result = await request<{ revoked: boolean }>({ url: "/api/real-estate/shares/" + target + "/revoke", method: "POST" });
+          if (!result?.revoked) throw new Error("未确认撤回，请重试");
+          if (shareScope === estateViewScope()) setShareId((curr) => curr === target ? undefined : curr);
         } catch (e: any) {
           void Taro.showToast({ title: e?.message || "撤回失败", icon: "none" });
+        } finally {
+          if (generation === matchGenerationRef.current) setMatchBusy(false);
         }
       }
     });
@@ -1315,15 +1405,31 @@ export default function RealEstateProjectsPage() {
     return <ReAccessNotice state={estateAccess} onRetry={() => void retryAccess()} />;
   }
 
+  const canIntake = !snapshotOnly && hasReAction("unit") && hasReAction("query");
+  const intake = canIntake && intakeOpen ? (
+    <ReProjectIntake
+      key={estateViewScope()}
+      close={() => setIntakeOpen(false)}
+      refresh={() => {
+        if (mapEntry) setIntakeEpoch(n => n + 1);
+        else void loadInitial();
+      }}
+    />
+  ) : null;
   if (mapEntry) {
     return (
+      <>
       <ReCityProjectMap
+        key={intakeEpoch}
+        onIntake={canIntake ? () => setIntakeOpen(true) : undefined}
         initial={mapContext}
         visible={mapVisible}
         onDetail={openFromCityMap}
         onArchive={openCityArchive}
         onCreate={startCityProject}
       />
+      {intake}
+      </>
     );
   }
 
@@ -1342,6 +1448,7 @@ export default function RealEstateProjectsPage() {
         onReturn={fromCityMap ? () => backToCityMap() : undefined}
       />
 
+      {intake}
       {snapshotOnly && (
         <View className="sync-issue">离线房源资料 · {snapshotAt} 保存 · 每盘最多 200 套，联网后核对现价与房态</View>
       )}
@@ -1366,6 +1473,12 @@ export default function RealEstateProjectsPage() {
         <View className="header-bar">
           <View style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
             <Text className="title">{fromCityMap ? "全部项目台账" : "在售项目与 AI 选房"}</Text>
+            {projectListReady && !dataIssue && canIntake && (
+              <Button size="mini" style={{ flexShrink: 0 }} onClick={() => setIntakeOpen(true)}>资料建盘</Button>
+            )}
+            {projectListReady && !dataIssue && !snapshotOnly && hasReAction("unit") && (
+              <Button size="mini" style={{ flexShrink: 0 }} onClick={() => void openCatalog()}>公共盘库</Button>
+            )}
             {projectListReady && !dataIssue && !snapshotOnly && hasReAction("unit") && (
               <Button
                 size="mini"
@@ -1377,6 +1490,49 @@ export default function RealEstateProjectsPage() {
               </Button>
             )}
           </View>
+        </View>
+      )}
+
+      {catalogOpen && (
+        <View className="section-card" style={{ marginBottom: "12px" }}>
+          <View style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+            <Text style={{ fontWeight: 600, fontSize: "14px" }}>平台公共标准楼盘库 · 一键引用</Text>
+            <Button size="mini" onClick={() => setCatalogOpen(false)}>关闭</Button>
+          </View>
+          {catalogLoading ? (
+            <Text className="estate-load-hint">正在加载公共楼盘…</Text>
+          ) : catalogItems.length === 0 ? (
+            <Text className="estate-load-hint">暂无可引用的公共楼盘</Text>
+          ) : (
+            catalogItems.map((item) => (
+              <View
+                key={item.sourceProjectId}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "8px 0",
+                  borderBottom: "1px solid #eef2f7",
+                  gap: "8px"
+                }}
+              >
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={{ display: "block", fontWeight: 600, fontSize: "13px" }}>{item.projectName}</Text>
+                  <Text style={{ display: "block", fontSize: "11px", color: "#64748b" }}>
+                    {[item.city, item.district, `可售 ${item.unitCount} 套`].filter(Boolean).join(" · ")}
+                  </Text>
+                </View>
+                <Button
+                  size="mini"
+                  type={item.imported ? "default" : "primary"}
+                  disabled={item.imported || catalogImportingId !== null}
+                  onClick={() => void handleCatalogImport(item)}
+                >
+                  {item.imported ? "已引用" : catalogImportingId === item.sourceProjectId ? "引用中" : "一键引用"}
+                </Button>
+              </View>
+            ))
+          )}
         </View>
       )}
 
@@ -1920,6 +2076,12 @@ export default function RealEstateProjectsPage() {
                   {projectLeaf === "materials" && (
                     <ReMobileAmap3DSandtable
                       key={`amap3d-${activeProject.id}`}
+                      city={activeProject.city}
+                      onMatch={snapshotOnly ? undefined : buyer=>{
+                        setOpportunities(prev=>[buyer,...prev.filter(o=>o.id!==buyer.id)]);
+                        setDefaultOppId(buyer.id);
+                        openMode("recommendations");
+                      }}
                       projectId={activeProject.id}
                       projectName={activeProject.projectName}
                       centerGcj02={
@@ -1971,7 +2133,7 @@ export default function RealEstateProjectsPage() {
                   >
                     触发 Top-3 补问
                   </Button>
-                  {selectedRoomIds.length > 0 && (
+                  {selectedRoomIds.length > 0 && canShare && (
                     <>
                       <Input
                         value={recipientLast4}
@@ -1982,19 +2144,24 @@ export default function RealEstateProjectsPage() {
                         placeholder="受邀客户手机号后四位"
                         onInput={(e) => setRecipientLast4(e.detail.value)}
                       />
-                      <Button size="mini" disabled={matchBusy} onClick={() => void createShare()}>
+                      <View style={{fontSize:"13px",padding:"10px 0",color:"#215ad3"}} onClick={()=>setIncludeTour(!includeTour)}>
+                        {includeTour?"☑":"☐"} 附上已核验的楼栋与配套
+                      </View>
+                      <Button size="mini" disabled={matchBusy || !!shareId} onClick={() => void createShare()}>
                         分享已选 {selectedRoomIds.length} 套
                       </Button>
                     </>
                   )}
-                  {shareToken && (
+                  {canShare && !!shareId && (
                     <View className="share-tip">
-                      <Text selectable>{shareToken}</Text>
-                      <Button size="mini" onClick={copyShare}>
-                        复制链接
-                      </Button>
-                      <Button size="mini" onClick={revokeShare}>
-                        撤回此分享
+                      {shareToken && (
+                        <>
+                          <Text selectable>{shareToken}</Text>
+                          <Button size="mini" onClick={copyShare}>复制链接</Button>
+                        </>
+                      )}
+                      <Button size="mini" disabled={matchBusy} onClick={revokeShare}>
+                        {shareToken ? "撤回此分享" : "重新确认撤回"}
                       </Button>
                     </View>
                   )}
@@ -2015,9 +2182,9 @@ export default function RealEstateProjectsPage() {
                           <Text className="reason">
                             房态核验 · {(item.unit.lastVerifiedAt || "").replace("T", " ")}
                           </Text>
-                          <Button size="mini" onClick={() => toggleRoom(item.unit.id)}>
+                          {canShare && <Button size="mini" onClick={() => toggleRoom(item.unit.id)}>
                             {selectedRoomIds.includes(item.unit.id) ? "移出分享" : "加入分享"}
-                          </Button>
+                          </Button>}
                         </View>
                       ))}
                     </View>
@@ -2086,14 +2253,14 @@ export default function RealEstateProjectsPage() {
                         )}
                       </View>
 
-                      <View className="unit-price-row">
-                        <View className="unit-price-main">
+                      <View className="unit-price-row" style={{ flexWrap: "wrap" }}>
+                        <View className="unit-price-main" style={{ flexShrink: 0, whiteSpace: "nowrap" }}>
                           <Text className="unit-price-num">
-                            {u.totalPrice ? (Number(u.totalPrice) / 10000).toFixed(2).replace(/\.00$/, "") : "-"}
+                            {u.totalPrice ? Number((Number(u.totalPrice) / 10000).toFixed(6)) : "-"}
                           </Text>
-                          {u.totalPrice ? <Text className="unit-price-unit">万</Text> : null}
+                          {u.totalPrice ? <Text className="unit-price-unit">{u.sourceType === "VERIFIED_INTAKE" ? "万（含费）" : "万"}</Text> : null}
                         </View>
-                        <View className="unit-specs-pills">
+                        <View className="unit-specs-pills" style={{ flex: "1 1 112px" }}>
                           <Text className="unit-spec-chip">
                             {u.areaSqm == null ? "面积待补" : `建面 ${u.areaSqm}㎡`}
                           </Text>

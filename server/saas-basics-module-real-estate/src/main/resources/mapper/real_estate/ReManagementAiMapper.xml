@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReManagementAiMapper">
+    <sql id="liveAiGrant">
+        SELECT EXISTS(
+            SELECT 1 FROM iam_user u
+            JOIN plat_tenant t ON t.id=u.tenant_id AND t.deleted=0 AND t.status NOT IN ('DISABLED','SUSPENDED','EXPIRED')
+                AND (t.expire_at IS NULL OR t.expire_at &gt; NOW())
+            JOIN plat_tenant_app app ON app.tenant_id=t.id AND app.app_code='real_estate' AND app.deleted=0
+                AND app.status='ENABLED' AND app.installed_revision &gt;= 1 AND (app.expired_at IS NULL OR app.expired_at &gt; NOW())
+            LEFT JOIN iam_employee e ON e.tenant_id=u.tenant_id AND e.id=u.employee_id
+                AND e.deleted=0 AND e.employee_status='ACTIVE'
+            JOIN iam_user_role ur ON ur.tenant_id=u.tenant_id AND ur.user_id=u.id AND ur.deleted=0
+            JOIN iam_role r ON r.tenant_id=ur.tenant_id AND r.id=ur.role_id AND r.deleted=0 AND r.status='ENABLED'
+            JOIN iam_role_api ra ON ra.tenant_id=r.tenant_id AND ra.role_id=r.id AND ra.deleted=0
+            JOIN iam_api_resource ar ON ar.tenant_id=ra.tenant_id AND ar.id=ra.api_resource_id
+                AND ar.deleted=0 AND ar.status='ENABLED'
+            WHERE u.tenant_id=#{tenant} AND u.id=#{viewer} AND u.deleted=0 AND u.status='ENABLED'
+              AND (u.employee_id IS NULL OR u.employee_id=0 OR e.id IS NOT NULL)
+              AND (ur.expire_at IS NULL OR ur.expire_at &gt; NOW())
+              AND ar.resource_code IN ('biz_real_estate:ai','*','*:*:*')
+        )
+    </sql>
+
+    <select id="aiEnabled" resultType="boolean" useCache="false" flushCache="true">
+        <include refid="liveAiGrant"/>
+    </select>
+
+    <sql id="opportunityScope">
+        AND COALESCE(o.visibility_scope, '') &lt;&gt; 'SUMMARY_ONLY'
+        <if test="!access.full">
+            AND (
+                <choose>
+                    <when test="access.filterByDept">1=0</when>
+                    <otherwise>o.owner_user_id=#{access.viewer}</otherwise>
+                </choose>
+                <if test="access.depts != null and !access.depts.isEmpty()">
+                    OR o.dept_id IN
+                    <foreach collection="access.depts" item="dept" open="(" separator="," close=")">#{dept}</foreach>
+                </if>
+            )
+        </if>
+    </sql>
+
+    <select id="departments" resultType="java.util.LinkedHashMap">
+        SELECT id, parent_id FROM iam_department WHERE tenant_id=#{tenant} AND deleted=0
+    </select>
+
+    <select id="departmentName" resultType="string">
+        SELECT dept_name FROM iam_department WHERE tenant_id=#{tenant} AND id=#{dept} AND deleted=0
+    </select>
+
+    <select id="monthlyOpportunities" resultType="java.util.LinkedHashMap">
+        SELECT o.id, o.title, o.stage, o.intent_level, o.budget_max, o.budget_currency, o.blockers_text, o.competing_projects_json, o.owner_user_name, o.created_at,
+               EXISTS(SELECT 1 FROM biz_re_order ord
+        WHERE ord.tenant_id=o.tenant_id AND ord.opportunity_id=o.id AND ord.deleted=0 AND ord.cancelled_at IS NULL
+        AND ord.order_status IN ('SUBSCRIBED','SIGNED')) AS has_order,
+               (SELECT COUNT(*) FROM biz_re_visit_appointment v
+        WHERE v.tenant_id = o.tenant_id AND v.opportunity_id = o.id AND v.deleted=0 AND v.status IN ('COMPLETED','LATE_COMPLETED') AND v.actual_end_at&lt;=NOW()) AS visit_cnt,
+               (SELECT MAX(f.occurred_at) FROM biz_re_follow_up f
+        WHERE f.tenant_id = o.tenant_id AND f.opportunity_id = o.id AND f.deleted=0 AND f.effective_comm=1 AND COALESCE(f.deferred,0)=0 AND COALESCE(f.channel,'') NOT IN ('NOTE_ONLY','AI_SYNC') AND f.occurred_at&lt;=NOW()) AS last_fu_at
+        FROM biz_re_opportunity o
+        WHERE o.tenant_id = #{access.tenant}
+        AND o.deleted = 0
+        <include refid="opportunityScope"/>
+        AND o.created_at&gt;=#{start} AND o.created_at&lt;#{end} ORDER BY o.updated_at DESC,o.id DESC
+    </select>
+
+    <select id="stalledVisits" resultType="java.util.LinkedHashMap">
+        SELECT o.id, o.title, o.owner_user_name, o.stage, o.intent_level,
+               COUNT(v.id) AS visit_cnt,
+               (SELECT MAX(f.occurred_at) FROM biz_re_follow_up f
+        WHERE f.tenant_id = o.tenant_id AND f.opportunity_id = o.id AND f.deleted=0) AS last_fu
+        FROM biz_re_opportunity o
+        JOIN biz_re_visit_appointment v ON v.tenant_id = o.tenant_id AND v.opportunity_id = o.id AND v.deleted=0 AND v.status IN ('COMPLETED','LATE_COMPLETED')
+        WHERE o.tenant_id = #{access.tenant}
+        AND o.deleted = 0
+        AND o.stage NOT IN ('SUBSCRIBED','SIGNED','DEAL')
+        <include refid="opportunityScope"/>
+        GROUP BY o.tenant_id, o.id, o.title, o.owner_user_name, o.stage, o.intent_level
+        HAVING COUNT(v.id) &gt;= 2 LIMIT 10
+    </select>
+
+    <select id="duplicateOwners" resultType="java.util.LinkedHashMap">
+        SELECT MAX(fm.mobile_masked) AS mobile_masked,
+               COUNT(DISTINCT o.id) AS opp_cnt,
+               COUNT(DISTINCT o.owner_user_id) AS owner_cnt,
+               GROUP_CONCAT(DISTINCT COALESCE(o.owner_user_name, '顾问') SEPARATOR ' / ') AS owners, MIN(o.id) AS sample_opp_id
+        FROM biz_re_opportunity o
+        JOIN biz_re_family_member fm ON fm.tenant_id = o.tenant_id
+        AND fm.family_id = o.family_id
+        AND fm.deleted = 0
+        WHERE o.tenant_id = #{access.tenant}
+        AND o.deleted = 0 AND o.in_pool = 0
+        AND o.stage NOT IN ('SIGNED','DEAL','LOST','CLOSED')
+        AND fm.mobile_hash IS NOT NULL
+        AND fm.mobile_hash &lt;&gt; ''
+        <include refid="opportunityScope"/>
+        GROUP BY fm.mobile_hash HAVING COUNT(DISTINCT o.owner_user_id) &gt;= 2 LIMIT 10
+    </select>
+
+    <select id="shortFollowUps" resultType="java.util.LinkedHashMap">
+        SELECT f.operator_user_id, MAX(f.operator_user_name) AS advisor_name,
+               COUNT(*) AS short_cnt FROM biz_re_follow_up f
+        JOIN biz_re_opportunity o ON o.id = f.opportunity_id AND o.tenant_id = f.tenant_id
+        WHERE f.deleted=0
+        AND o.deleted=0 AND f.tenant_id = #{access.tenant} AND f.occurred_at &gt;= TIMESTAMPADD(DAY, -7, CURRENT_TIMESTAMP)
+        AND CHAR_LENGTH(TRIM(COALESCE(f.quote_or_summary, ''))) &lt;= 8
+        <include refid="opportunityScope"/>
+        GROUP BY f.operator_user_id HAVING COUNT(*) &gt;= 3 LIMIT 8
+    </select>
+
+    <select id="pendingSignatures" resultType="java.util.LinkedHashMap">
+        SELECT ord.id, ord.order_no, ord.agreed_total_price, ord.subscribed_at, o.owner_user_name, o.title FROM biz_re_order ord
+        JOIN biz_re_opportunity o ON o.id = ord.opportunity_id AND o.tenant_id = ord.tenant_id
+        WHERE o.deleted=0 AND ord.tenant_id = #{access.tenant} AND ord.deleted = 0 AND ord.cancelled_at IS NULL
+        AND ord.order_status = 'SUBSCRIBED'
+        AND ord.subscribed_at IS NOT NULL
+        AND ord.subscribed_at &lt; TIMESTAMPADD(DAY, -7, CURRENT_TIMESTAMP)
+        <include refid="opportunityScope"/>
+        ORDER BY ord.subscribed_at ASC LIMIT 8
+    </select>
+
+    <select id="overduePayments" resultType="java.util.LinkedHashMap">
+        SELECT ps.id, ps.order_id, ps.phase_kind, ps.due_date, (ps.due_amount - ps.paid_amount) AS unpaid, ord.order_no, o.owner_user_name FROM biz_re_payment_schedule ps
+        JOIN biz_re_order ord ON ord.id = ps.order_id AND ord.tenant_id = ps.tenant_id AND ord.deleted = 0 AND ord.cancelled_at IS NULL
+        JOIN biz_re_opportunity o ON o.id = ord.opportunity_id AND o.tenant_id = ord.tenant_id
+        WHERE o.deleted=0 AND ps.tenant_id = #{access.tenant} AND ps.status IN ('PENDING','PARTIAL') AND ps.due_date &lt; CURDATE()
+        AND (ps.due_amount - ps.paid_amount) &gt; 0
+        <include refid="opportunityScope"/>
+        ORDER BY ps.due_date ASC LIMIT 8
+    </select>
+
+    <select id="recentPings" resultType="int">
+        SELECT COUNT(*) FROM biz_re_share_visit_log l
+        JOIN biz_re_opportunity o ON o.id=l.opportunity_id AND o.tenant_id=l.tenant_id
+        WHERE l.tenant_id=#{access.tenant} AND o.deleted=0 AND l.created_at &gt;= #{since}
+        <include refid="opportunityScope"/>
+    </select>
+
+    <sql id="briefingScope">
+        tenant_id=#{access.tenant}
+        <if test="!access.full">
+            AND created_by=#{access.viewer}
+            AND LOCATE(#{access.scopeMarker}, metrics_snapshot_json) &gt; 0
+            AND (dept_id IS NULL
+            <if test="access.depts != null and !access.depts.isEmpty()">
+                OR dept_id IN
+                <foreach collection="access.depts" item="dept" open="(" separator="," close=")">#{dept}</foreach>
+            </if>)
+        </if>
+    </sql>
+
+    <select id="history" resultType="java.util.LinkedHashMap">
+        SELECT id, dept_id, dept_name, briefing_type, period_label, title, ai_source, created_by_name, created_at
+        FROM biz_re_mgmt_ai_briefing WHERE <include refid="briefingScope"/>
+        <if test="dept != null and dept &gt; 0">AND dept_id=#{dept}</if>
+        ORDER BY id DESC LIMIT 12
+    </select>
+
+    <select id="details" resultType="java.util.LinkedHashMap">
+        SELECT id, dept_id, dept_name, briefing_type, period_label, title, content_markdown, ai_source, created_by_name, created_at
+        FROM biz_re_mgmt_ai_briefing WHERE <include refid="briefingScope"/> AND id=#{id}
+    </select>
+
+    <insert id="insertBriefing" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO biz_re_mgmt_ai_briefing
+        (tenant_id, dept_id, dept_name, briefing_type, period_label, title, content_markdown,
+         metrics_snapshot_json, ai_source, created_by, created_by_name)
+        VALUES (#{data.tenant}, #{data.dept,jdbcType=BIGINT}, #{data.deptName}, #{data.type}, #{data.period},
+                #{data.title}, #{data.content}, #{data.snapshot}, #{data.source}, #{data.creator}, #{data.creatorName})
+    </insert>
+</mapper>

@@ -16,8 +16,9 @@ export async function streamRealEstateSse<TResult = unknown>(
   signal?: AbortSignal
 ): Promise<void> {
   const bridge = getAuthBridge();
-  const token = bridge.getAccessToken() || (typeof localStorage !== "undefined" ? localStorage.getItem("sb-access-token") || "" : "");
-  const tenantCode = bridge.getTenantCodeOverride?.();
+  const session = bridge.getSessionSignal?.();
+  session?.throwIfAborted();
+  const token = bridge.getAccessToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     Accept: "text/event-stream"
@@ -25,17 +26,15 @@ export async function streamRealEstateSse<TResult = unknown>(
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
-  if (tenantCode) {
-    headers["X-Tenant-Code"] = tenantCode;
-  }
 
   const resp = await fetch(url, {
     method: "POST",
     headers,
-    signal,
+    signal: session && signal && AbortSignal.any ? AbortSignal.any([session, signal]) : (signal ?? session),
     body: JSON.stringify(body ?? {})
   });
 
+  session?.throwIfAborted();
   if (!resp.ok || !resp.body) {
     let errMsg = `流式请求失败 (HTTP ${resp.status})`;
     try {
@@ -74,6 +73,7 @@ export async function streamRealEstateSse<TResult = unknown>(
     }
 
     const obj = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+    session?.throwIfAborted();
     if (eventName === "status") {
       handlers.onStatus?.(obj ? { stage: String(obj.stage ?? ""), message: String(obj.message ?? "") } : { message: String(parsed) });
     } else if (eventName === "citations") {
@@ -94,6 +94,7 @@ export async function streamRealEstateSse<TResult = unknown>(
 
   while (true) {
     const { value, done } = await reader.read();
+    session?.throwIfAborted();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
     let sepIdx = buffer.indexOf("\n\n");

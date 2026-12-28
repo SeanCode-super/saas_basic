@@ -104,6 +104,14 @@ saas-basics:
     otlp-enabled: ${OTEL_EXPORTER_OTLP_ENABLED:false}
     otlp-endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://127.0.0.1:4318/v1/traces}
     max-recent-traces: 100
+  deployment:
+    mode: ${SAAS_DEPLOYMENT_MODE:SAAS}
+    private-tenant-code: ${SAAS_PRIVATE_TENANT_CODE:}
+    air-gapped: ${SAAS_AIR_GAPPED:false}
+    license:
+      enforced: ${SAAS_LICENSE_ENFORCED:false}
+      file-path: ${SAAS_LICENSE_FILE:}
+      public-key-pem: ${SAAS_LICENSE_PUBLIC_KEY:}
 
 flowable:
   database-schema-update: true

@@ -4,7 +4,7 @@ import com.saasbasics.platform.modules.ai.api.AiBriefingContributor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.saasbasics.platform.modules.real_estate.mapper.ReAiReportMapper;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,10 +16,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class RealEstateAiBriefingContributor implements AiBriefingContributor {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final ReAiReportMapper reports;
 
-    public RealEstateAiBriefingContributor(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public RealEstateAiBriefingContributor(ReAiReportMapper reports) {
+        this.reports = reports;
     }
 
     @Override
@@ -32,30 +32,21 @@ public class RealEstateAiBriefingContributor implements AiBriefingContributor {
     ) {
         boolean hasReAccess = permissions != null && permissions.stream().anyMatch(
                 p -> "*".equals(p) || "*:*:*".equals(p) || p.startsWith("biz_real_estate:"));
-        if (!hasReAccess) {
+        if (!hasReAccess || tenantId == null || tenantId <= 0 || userId == null || userId <= 0) {
             return null;
         }
 
-        Map<String, Object> inv = jdbcTemplate.queryForMap("""
-                SELECT COUNT(DISTINCT p.id) AS project_count,
-                       COUNT(u.id) AS total_units,
-                       COALESCE(SUM(CASE WHEN u.unit_status IN ('AVAILABLE', 'FOR_SALE') THEN 1 ELSE 0 END), 0) AS for_sale_units,
-                       COALESCE(SUM(CASE WHEN u.unit_status IN ('SUBSCRIBED', 'SIGNED') THEN 1 ELSE 0 END), 0) AS sold_units,
-                       ROUND(COALESCE(SUM(u.total_price), 0) / 10000, 1) AS total_value_wan
-                FROM biz_re_project p
-                LEFT JOIN biz_re_unit u ON u.project_id = p.id AND u.deleted = 0
-                WHERE p.tenant_id = ? AND p.deleted = 0
-                """, tenantId);
-
+        Map<String, Object> inv = reports.inventory(tenantId);
         long projectCount = num(inv.get("project_count"));
         long forSaleUnits = num(inv.get("for_sale_units"));
         long totalUnits = num(inv.get("total_units"));
         long soldUnits = num(inv.get("sold_units"));
         double valueWan = inv.get("total_value_wan") instanceof Number n ? n.doubleValue() : 0.0;
 
-        long highIntentOpps = countSafe("SELECT COUNT(*) FROM biz_re_opportunity WHERE tenant_id = ? AND deleted = 0 AND in_pool = 0 AND intent_level >= 4", tenantId);
-        long poolOpps = countSafe("SELECT COUNT(*) FROM biz_re_opportunity WHERE tenant_id = ? AND deleted = 0 AND in_pool = 1", tenantId);
-        long scheduledVisits = countSafe("SELECT COUNT(*) FROM biz_re_visit_appointment WHERE tenant_id = ? AND deleted = 0 AND status IN ('SCHEDULED', 'CONFIRMED')", tenantId);
+        var counts = reports.customerCounts(tenantId);
+        long highIntentOpps = counts.highIntent();
+        long poolOpps = counts.inPool();
+        long scheduledVisits = reports.visits(tenantId, true);
 
         boolean isExecutive = roleCodes != null && (roleCodes.contains("platform_super_admin")
                 || roleCodes.contains("re_group_analyst") || roleCodes.contains("platform_ops"));
@@ -90,10 +81,10 @@ public class RealEstateAiBriefingContributor implements AiBriefingContributor {
                     "HIGH",
                     "客资派单",
                     "房产公海池有 " + poolOpps + " 组待接购房客户",
-                    "超时未认领将导致线索流失，建议按片区与顾问转化率立即智能分派。",
-                    "立即派单激活",
-                    "/apps/real_estate/customers/dispatch",
-                    "/pages/real-estate/dispatch",
+                    "先核对客户意向区域和上次联系情况，再安排顾问接手。",
+                    "查看公海客户",
+                    "/apps/real_estate/customers/pool",
+                    "/pages/real-estate/workbench?domain=customers&page=pool&tab=pool",
                     "查看当前房产购房客户与公海池待接清单，给出优先分配建议",
                     Map.of("poolOpps", poolOpps)
             ));
@@ -131,15 +122,6 @@ public class RealEstateAiBriefingContributor implements AiBriefingContributor {
                 projectCount, forSaleUnits, valueWan, highIntentOpps, poolOpps
         );
         return new BriefingContribution("real_estate", "房产销售经营", headline, metrics, cards);
-    }
-
-    private long countSafe(String sql, Object... args) {
-        try {
-            Long v = jdbcTemplate.queryForObject(sql, Long.class, args);
-            return v != null ? v : 0L;
-        } catch (Exception e) {
-            return 0L;
-        }
     }
 
     private static long num(Object v) {

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReCommercialSuiteMapper">
+    <select id="ownedFeedback" resultType="com.saasbasics.platform.modules.real_estate.entity.ReShareGrantEntity">
+        SELECT g.id,g.opportunity_id,g.share_token,g.member_feedback_json,g.feedback_scope
+          FROM biz_re_share_grant g
+          JOIN biz_re_opportunity op ON op.tenant_id=g.tenant_id AND op.id=g.opportunity_id
+         WHERE g.tenant_id=#{tenant} AND g.revoked=0 AND g.share_token LIKE 'PUB-%'
+           AND g.expires_at&gt;#{now} AND g.member_feedback_json IS NOT NULL
+           AND op.deleted=0 AND op.in_pool=0 AND op.owner_user_id=#{owner}
+           AND COALESCE(op.visibility_scope,'')&lt;&gt;'SUMMARY_ONLY'
+        <if test="opportunity != null">AND g.opportunity_id=#{opportunity}</if>
+         ORDER BY g.id DESC LIMIT 100
+    </select>
+
+    <sql id="advisorAccess">
+        WITH active_roles AS (
+            <include refid="com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorAgentMapper.activeRoles"/>
+        ), user_grants AS (
+            <include refid="com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorAgentMapper.grants"/>
+        ), members AS (
+            SELECT g.tenant_id,g.user_id,g.dept_id,
+              MAX(CASE WHEN g.menu_code IN ('*','*:*:*','biz_real_estate:query')
+                         OR g.api_code IN ('*','*:*:*','biz_real_estate:query') THEN 1 ELSE 0 END) can_query,
+              MAX(CASE WHEN g.menu_code IN ('*','*:*:*','biz_real_estate:pool')
+                         OR g.api_code IN ('*','*:*:*','biz_real_estate:pool') THEN 1 ELSE 0 END) can_pool,
+              MAX(CASE WHEN g.menu_code IN ('*','*:*:*','biz_real_estate:create')
+                         OR g.api_code IN ('*','*:*:*','biz_real_estate:create') THEN 1 ELSE 0 END) can_create,
+              MAX(CASE WHEN g.menu_code IN ('*','*:*:*','biz_real_estate:followup')
+                         OR g.api_code IN ('*','*:*:*','biz_real_estate:followup') THEN 1 ELSE 0 END) can_follow
+              FROM user_grants g GROUP BY g.tenant_id,g.user_id,g.dept_id
+        )
+    </sql>
+
+    <!-- Match the pool scope used by RealEstatePoolAndTransferService.mayUsePool. -->
+    <sql id="poolMember">
+        m.can_query=1 AND m.can_pool=1 AND (
+             (p.scope_type IN ('TENANT','GROUP') AND (p.scope_ref_id IS NULL OR p.scope_ref_id=m.tenant_id))
+          OR (p.scope_type IN ('PERSONAL','USER') AND p.scope_ref_id=m.user_id)
+          OR (p.scope_type IN ('STORE','DEPT') AND m.dept_id=COALESCE(p.scope_ref_id,(
+                 SELECT creator.dept_id FROM iam_user u
+                   JOIN iam_employee creator ON creator.tenant_id=u.tenant_id AND creator.id=u.employee_id AND creator.deleted=0
+                  WHERE u.tenant_id=p.tenant_id AND u.id=p.created_by AND u.deleted=0)))
+        )
+    </sql>
+
+    <select id="leadNotificationUsers" resultType="long" useCache="false" flushCache="true">
+        <include refid="advisorAccess"/>
+        SELECT m.user_id FROM members m
+          JOIN iam_department d ON d.tenant_id=m.tenant_id AND d.id=m.dept_id AND d.deleted=0 AND d.status='ENABLED'
+          JOIN biz_re_opportunity o ON o.tenant_id=m.tenant_id AND o.id=#{opportunity} AND o.deleted=0 AND o.in_pool=1
+          JOIN biz_re_pool_config p ON p.tenant_id=o.tenant_id AND p.id=o.current_pool_id AND p.deleted=0
+         WHERE m.tenant_id=#{tenant} AND <include refid="poolMember"/>
+           AND (o.excluded_reclaim_user_id IS NULL OR o.excluded_reclaim_user_id&lt;&gt;m.user_id
+                OR o.excluded_reclaim_until IS NULL OR o.excluded_reclaim_until&lt;=NOW())
+         ORDER BY m.user_id LIMIT 12
+    </select>
+
+    <!-- Historical handover records keep the former advisor's display name. -->
+    <select id="userDisplayName" resultType="string">
+        SELECT COALESCE(NULLIF(nickname,''),username) FROM iam_user
+         WHERE tenant_id=#{tenant} AND id=#{user} LIMIT 1
+    </select>
+
+    <select id="activeAdvisorId" resultType="long" useCache="false" flushCache="true">
+        <include refid="advisorAccess"/>
+        SELECT m.user_id FROM members m
+         WHERE m.tenant_id=#{tenant} AND m.user_id=#{user} AND m.can_query=1 AND m.can_create=1 AND m.can_follow=1
+           AND (m.dept_id IS NULL OR EXISTS (
+                SELECT 1 FROM iam_department d WHERE d.tenant_id=m.tenant_id AND d.id=m.dept_id AND d.deleted=0 AND d.status='ENABLED'))
+    </select>
+
+    <select id="firstPoolId" resultType="long">
+        SELECT id FROM biz_re_pool_config WHERE tenant_id=#{tenant} AND deleted=0 ORDER BY id LIMIT 1
+    </select>
+
+    <select id="firstUserId" resultType="long">
+        <include refid="advisorAccess"/>
+        SELECT m.user_id FROM members m JOIN biz_re_pool_config p ON p.tenant_id=m.tenant_id AND p.deleted=0
+         WHERE m.tenant_id=#{tenant} AND m.can_create=1 AND <include refid="poolMember"/>
+           AND p.id=(SELECT MIN(pc.id) FROM biz_re_pool_config pc WHERE pc.tenant_id=#{tenant} AND pc.deleted=0)
+         ORDER BY m.user_id LIMIT 1
+    </select>
+</mapper>

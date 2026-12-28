@@ -7,7 +7,7 @@ import com.saasbasics.platform.modules.ai.api.ToolRiskLevel;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.saasbasics.platform.modules.real_estate.mapper.ReAiReportMapper;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,11 +16,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class RealEstateSalesPerformanceTool implements AiToolHandler {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final ReAiReportMapper reports;
     private final ObjectMapper objectMapper;
 
-    public RealEstateSalesPerformanceTool(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
-        this.jdbcTemplate = jdbcTemplate;
+    public RealEstateSalesPerformanceTool(ReAiReportMapper reports, ObjectMapper objectMapper) {
+        this.reports = reports;
         this.objectMapper = objectMapper;
     }
 
@@ -51,33 +51,15 @@ public class RealEstateSalesPerformanceTool implements AiToolHandler {
 
     @Override
     public AiToolExecutionResult execute(Long tenantId, Long userId, Map<String, Object> arguments) {
+        if (tenantId == null || tenantId <= 0 || userId == null || userId <= 0) {
+            return AiToolExecutionResult.error("请先确认当前空间和账号");
+        }
         try {
-            Map<String, Object> invSummary = jdbcTemplate.queryForMap("""
-                    SELECT COUNT(DISTINCT p.id) AS project_count,
-                           COUNT(u.id) AS total_units,
-                           COALESCE(SUM(CASE WHEN u.unit_status IN ('AVAILABLE', 'FOR_SALE') THEN 1 ELSE 0 END), 0) AS for_sale_units,
-                           COALESCE(SUM(CASE WHEN u.unit_status IN ('SUBSCRIBED', 'SIGNED') THEN 1 ELSE 0 END), 0) AS sold_units,
-                           ROUND(COALESCE(SUM(u.total_price), 0) / 10000, 2) AS total_value_wan
-                    FROM biz_re_project p
-                    LEFT JOIN biz_re_unit u ON u.project_id = p.id AND u.deleted = 0
-                    WHERE p.tenant_id = ? AND p.deleted = 0
-                    """, tenantId);
-
-            Long visitCount = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM biz_re_visit_appointment WHERE tenant_id = ? AND deleted = 0", Long.class, tenantId);
-            Long followUpCount = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM biz_re_follow_up WHERE tenant_id = ? AND deleted = 0", Long.class, tenantId);
-            Long orderCount = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM biz_re_order WHERE tenant_id = ? AND deleted = 0", Long.class, tenantId);
-            List<Map<String, Object>> topProjects = jdbcTemplate.queryForList("""
-                    SELECT p.project_name, p.city, COUNT(u.id) AS units,
-                           ROUND(COALESCE(SUM(u.total_price), 0) / 10000, 2) AS value_wan
-                    FROM biz_re_project p
-                    LEFT JOIN biz_re_unit u ON u.project_id = p.id AND u.deleted = 0
-                    WHERE p.tenant_id = ? AND p.deleted = 0
-                    GROUP BY p.id, p.project_name, p.city
-                    ORDER BY value_wan DESC LIMIT 5
-                    """, tenantId);
+            Map<String, Object> invSummary = reports.inventory(tenantId);
+            long visitCount = reports.visits(tenantId, false);
+            long followUpCount = reports.followUps(tenantId);
+            long orderCount = reports.orders(tenantId);
+            List<Map<String, Object>> topProjects = reports.topProjects(tenantId);
 
             long totalUnits = invSummary.get("total_units") instanceof Number n ? n.longValue() : 0L;
             long soldUnits = invSummary.get("sold_units") instanceof Number n ? n.longValue() : 0L;
@@ -86,9 +68,9 @@ public class RealEstateSalesPerformanceTool implements AiToolHandler {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("inventory", invSummary);
             payload.put("sellThroughPct", sellThroughPct);
-            payload.put("visitCount", visitCount != null ? visitCount : 0L);
-            payload.put("followUpCount", followUpCount != null ? followUpCount : 0L);
-            payload.put("orderCount", orderCount != null ? orderCount : 0L);
+            payload.put("visitCount", visitCount);
+            payload.put("followUpCount", followUpCount);
+            payload.put("orderCount", orderCount);
             payload.put("topProjects", topProjects);
 
             String summary = String.format(
@@ -98,13 +80,13 @@ public class RealEstateSalesPerformanceTool implements AiToolHandler {
                     invSummary.get("for_sale_units"),
                     sellThroughPct,
                     invSummary.get("total_value_wan"),
-                    followUpCount != null ? followUpCount : 0L,
-                    visitCount != null ? visitCount : 0L,
-                    orderCount != null ? orderCount : 0L
+                    followUpCount,
+                    visitCount,
+                    orderCount
             );
             return AiToolExecutionResult.ok(summary, objectMapper.writeValueAsString(payload));
         } catch (Exception e) {
-            return AiToolExecutionResult.error("汇总房产经营业绩失败: " + e.getMessage());
+            return AiToolExecutionResult.error("汇总房产经营业绩失败，请稍后重试");
         }
     }
 }

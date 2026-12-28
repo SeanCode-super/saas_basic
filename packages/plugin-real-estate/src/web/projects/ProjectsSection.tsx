@@ -1,3 +1,5 @@
+import { InventoryIntake } from "./InventoryIntake";
+import { requestIntake } from "./requestIntake";
 import {
   useCallback,
   useEffect,
@@ -75,6 +77,7 @@ import {
   extractErrorMessage,
   maskPhone,
   parseUnitsFromTableText,
+  projectDetailPage,
   useProjectsAuth,
   useProjectsWorkspaceStore,
   type ParsedUnitImportRow
@@ -90,6 +93,7 @@ import { ReAiProjectMaterialDialog } from "./ReAiProjectMaterialDialog";
 import { RePublishedBuildingModels } from "./RePublishedBuildingModels";
 import { ReProjectFloorPlans } from "./ReProjectFloorPlans";
 import { ReProjectLocationPicker, type ProjectLocationValue } from "./ReProjectLocationPicker";
+import { PublicCatalogImportDialog } from "./PublicCatalogImportDialog";
 import "./projects-workspace.css";
 
 export interface ProjectsSectionProps {
@@ -196,6 +200,13 @@ function unitStatusTone(status: string): "success" | "warning" | "neutral" | "da
   return "danger";
 }
 
+function inventoryPrice(row: ReUnitRow) {
+  if ("sourceType" in row && row.sourceType === "VERIFIED_INTAKE") {
+    return "含费 " + formatExactMoney(row.totalPrice, false);
+  }
+  return formatExactMoney(row.totalPrice);
+}
+
 export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: ProjectsSectionProps) {
   const paneRoute = useRePaneRoute();
   const rawLocation = useLocation();
@@ -209,7 +220,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
   const navigate = useNavigate();
   const params = useParams<{ domain?: string; page?: string; recordId?: string }>();
   const qc = useQueryClient();
-  const { hasPermission } = useProjectsAuth();
+  const { hasPermission, identity: intakeOwner } = useProjectsAuth();
 
   const {
     selectedProjectId,
@@ -246,10 +257,15 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
   }, [paneRoute, rawLocation.pathname, params.domain, params.page, params.recordId]);
 
   const { domain, page, recordId } = routeInfo;
+  const roomRoute = projectDetailPage("inventory");
   const isCityHome = domain === "projects" && page === "list" && !recordId && queryParams.get("view") !== "ledger";
   const ledgerView = page === "list" && !recordId && queryParams.get("view") === "ledger";
 
   const canEditUnit = hasPermission("biz_real_estate:unit");
+  const canIntake = canEditUnit && hasPermission("biz_real_estate:query");
+  const [intakeOpen, setIntakeOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [intakeRefresh, setIntakeRefresh] = useState(0);
   const canTrade = hasPermission("biz_real_estate:trade");
 
   const cityOverviewRef = useRef<ProjectCityOverviewHandle>(null);
@@ -270,6 +286,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
 
   const cachedProjects = qc.getQueryData<ReProjectRow[]>(RE_QUERY_KEYS.projectsList());
   const [loadingProjects, setLoadingProjects] = useState(false);
+  const [poiRefreshKey, setPoiRefreshKey] = useState(0);
   const [hasMoreProjects, setHasMoreProjects] = useState(false);
   const [listCursor, setListCursor] = useState<number | undefined>(undefined);
   const [projectLoadIssue, setProjectLoadIssue] = useState("");
@@ -544,8 +561,8 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
 
   const linkedRoom = useMemo(() => {
     const id = Number(queryParams.get("unitId"));
-    return page === "inventory" && Number.isSafeInteger(id) && id > 0 ? id : undefined;
-  }, [page, queryParams]);
+    return (page === "inventory" || (page === "list" && !!recordId)) && Number.isSafeInteger(id) && id > 0 ? id : undefined;
+  }, [page, queryParams, recordId]);
 
   const scopeChoices = useMemo(() => {
     if (layerForm.scopeLevel === "UNIT") return units.map((r) => r.unitLabel);
@@ -627,6 +644,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
         qc.setQueryData(RE_QUERY_KEYS.projectsList(), projList);
       }
       setProjects(projList);
+      setPoiRefreshKey(sequence);
       setProjectListReady(true);
       setStoreProjects(projList);
       if (!linkedId && !projList.some((p) => p.id === selectedProjectIdRef.current) && projList.length) {
@@ -740,7 +758,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
     if (recordId && recordId > 0) setSelectedProjectId(recordId);
     setProjectViewMode(page === "list" && !recordId ? "LIST" : "WORKSPACE");
     setActiveSubTab(
-      page === "materials"
+      page === "materials" || (page === "list" && queryParams.get("tab") === "model")
         ? "model3d"
         : queryParams.get("tab") === "facts"
           ? "layers"
@@ -895,7 +913,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
 
   // Navigation helpers
   const enterProjectWorkspace = (projectId: number) => {
-    navigate(buildUrl(`/apps/real_estate/projects/inventory/${projectId}`, mapReturnContext()));
+    navigate(buildUrl(`/apps/real_estate/projects/${roomRoute}/${projectId}`, mapReturnContext()));
   };
 
   const openNearby = (project: ReProjectRow) => {
@@ -911,7 +929,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
   const openBuildingRooms = (code: string) => {
     if (selectedProject) {
       navigate(
-        buildUrl(`/apps/real_estate/projects/inventory/${selectedProject.id}`, {
+        buildUrl(`/apps/real_estate/projects/${roomRoute}/${selectedProject.id}`, {
           ...mapReturnContext(),
           building: code,
           saleable: "1"
@@ -929,7 +947,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
       delete query.mapBuilding;
       delete query.mapSaleable;
     }
-    navigate(buildUrl(`/apps/real_estate/projects/${leaf === "list" ? "inventory" : leaf}/${id}`, query));
+    navigate(buildUrl(`/apps/real_estate/projects/${leaf === "list" ? roomRoute : leaf}/${id}`, query));
   };
 
   const switchTab = (tab: "units" | "floorplans" | "layers" | "model3d" | "map") => {
@@ -943,12 +961,12 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
     }
     if (tab === activeSubTab) return;
     if (!selectedProject) return;
-    if (tab === "units" && page === "inventory") {
+    if (tab === "units" && page === roomRoute) {
       setActiveSubTab("units");
       return;
     }
     if (tab === "units") {
-      navigate(buildUrl(`/apps/real_estate/projects/inventory/${selectedProject.id}`, mapReturnContext()));
+      navigate(buildUrl(`/apps/real_estate/projects/${roomRoute}/${selectedProject.id}`, mapReturnContext()));
     }
   };
 
@@ -1158,8 +1176,8 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
         return;
       }
       await loadSelectedProjectDetails();
-      const leaf = model ? "materials" : "inventory";
-      navigate(`/apps/real_estate/projects/${leaf}/${saved.id}`);
+      const leaf = projectDetailPage(model ? "materials" : "inventory");
+      navigate(buildUrl(`/apps/real_estate/projects/${leaf}/${saved.id}`, { tab: model && leaf === "list" ? "model" : undefined }));
     } catch (err) {
       if (persisted) toast.warning("项目已保存，暂未刷新显示，可从项目台账重新打开。");
       else toast.error(extractErrorMessage(err, "项目保存失败，请核对后重试"));
@@ -1629,6 +1647,8 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
       {isCityHome ? (
         <ProjectCityOverview
           ref={cityOverviewRef}
+          key={intakeRefresh}
+          onIntake={canIntake ? () => setIntakeOpen(true) : undefined}
           config={mapConfig}
           configIssue={mapLoadIssue}
           canCreate={canEditUnit}
@@ -1716,6 +1736,12 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
                         ]}
                       />
                     </div>
+                    {canIntake && (ledgerView || !selectedProject) && (
+                      <Button variant="outline" size="sm" onClick={() => setIntakeOpen(true)}>资料建盘</Button>
+                    )}
+                    {canEditUnit && (ledgerView || !selectedProject) && (
+                      <Button variant="soft" size="sm" onClick={() => setCatalogOpen(true)}>公共盘库引用</Button>
+                    )}
                     {canEditUnit && (ledgerView || !selectedProject) && (
                       <Button
                         variant="primary"
@@ -1725,7 +1751,15 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
                         新建项目
                       </Button>
                     )}
-                    <Button variant="outline" size="sm" onClick={() => void loadProjects()}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={loadingProjects}
+                      onClick={() => {
+                        void loadProjects();
+                        if (activeSubTab === "model3d") void loadCityConfig();
+                      }}
+                    >
                       刷新项目
                     </Button>
                   </div>
@@ -1934,7 +1968,13 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
                           </Button>
                         </>
                       )}
-                      {(page === "inventory" || !page) && (
+                      {hasPermission("biz_real_estate:ai") && (
+                        <Button size="xs" variant="soft" onClick={() => navigate("/apps/real_estate/matching/selection" +
+                          (selectedOpportunityId ? "?opportunityId=" + selectedOpportunityId : ""))}>
+                          智能选盘
+                        </Button>
+                      )}
+                      {(page === roomRoute || !page) && (
                         <Button variant="soft" size="xs" onClick={() => onGoMatch?.(selectedOpportunityId)}>
                           去帮客户选房
                         </Button>
@@ -2155,7 +2195,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
                                           <div className="u-meta">
                                             {unit.layoutText || "-"} · {unit.areaSqm || "-"}㎡
                                           </div>
-                                          <div className="u-price">{formatExactMoney(unit.totalPrice)}</div>
+                                          <div className="u-price">{inventoryPrice(unit)}</div>
                                         </button>
                                       );
                                     })}
@@ -2191,7 +2231,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
                                     <td className="px-2.5 py-2">{row.layoutText || "-"}</td>
                                     <td className="px-2.5 py-2 tabular-nums">{row.areaSqm ?? "-"}</td>
                                     <td className="px-2.5 py-2 tabular-nums font-medium">
-                                      {formatExactMoney(row.totalPrice)}
+                                      {inventoryPrice(row)}
                                     </td>
                                     {page === "pricing" && (
                                       <td className="px-2.5 py-2 tabular-nums">
@@ -2476,6 +2516,15 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
                         key={`${selectedProject.id}-${mapConfig.mapJsKey || "local"}`}
                         projectId={selectedProject.id}
                         projectName={selectedProject.projectName}
+                        poiRefreshKey={poiRefreshKey}
+                        tour={{
+                          project:selectedProject, units:units.filter(u=>u.projectId===selectedProject.id),
+                          opportunityId:selectedOpportunityId, canEdit:canEditUnit, canTrade,
+                          canManage:hasPermission("biz_real_estate:team")||hasPermission("biz_real_estate:manage"),
+                          canMatch:hasPermission("biz_real_estate:ai"),canVisit:hasPermission("biz_real_estate:visit"),
+                          canRecord:hasPermission("biz_real_estate:followup"),
+                          inspect:openUnitInspector,visit:onScheduleVisit,quote:onGoQuote,goMatch:onGoMatch
+                        }}
                         centerGcj02={normalizeToGcj02(
                           selectedProject.longitude,
                           selectedProject.latitude,
@@ -2896,6 +2945,24 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
           )}
         </div>
       </ModalDialog>
+
+      {canIntake && intakeOpen && (
+        <InventoryIntake
+          key={intakeOwner}
+          call={requestIntake}
+          canOcr={hasPermission("biz_real_estate:ai")}
+          close={() => setIntakeOpen(false)}
+          refresh={() => {
+            void invalidateReDomain(qc, ["projects"]);
+            if (isCityHome) setIntakeRefresh(n => n + 1);
+            else void loadProjects();
+          }}
+          openProject={id => {
+            setIntakeOpen(false);
+            enterProjectWorkspace(Number(id));
+          }}
+        />
+      )}
 
       <ReAiProjectMaterialDialog
         open={aiMaterialVisible}
@@ -3360,7 +3427,7 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
               </div>
               <div className="text-right">
                 <div className="text-lg font-bold text-brand-text">
-                  {formatExactMoney(inspectedUnit.totalPrice)}
+                  {inventoryPrice(inspectedUnit)}
                 </div>
                 <div className="text-xs text-fg-muted">
                   {inspectedUnitPrice && <span>约 ¥{inspectedUnitPrice.toLocaleString()}/㎡</span>}
@@ -3586,6 +3653,14 @@ export function ProjectsSection({ onGoMatch, onScheduleVisit, onGoQuote }: Proje
         onOpenChange={setQuoteSheetVisible}
         project={selectedProject}
         unit={quoteSheetUnit}
+      />
+
+      <PublicCatalogImportDialog
+        open={catalogOpen}
+        onClose={() => setCatalogOpen(false)}
+        onImported={() => {
+          void loadProjects();
+        }}
       />
     </section>
   );

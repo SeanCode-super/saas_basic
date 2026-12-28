@@ -350,7 +350,7 @@ export function ReManagementAiBriefingPanel({ deptId, month }: ReManagementAiBri
         <div className="ma-body">
           <div className="ma-toolbar">
             <span className="ma-muted">
-              {lossData?.scopeLabel || "管辖范围"} · 周期 {lossData?.periodMonth || month || "本月"}
+              {lossData?.scopeLabel || "管辖范围"} · 建档月 {lossData?.periodMonth || month || "本月"}
             </span>
             <Button variant="outline" size="xs" loading={lossLoading} onClick={() => void loadLossAttribution()}>
               <RefreshCw className="h-3.5 w-3.5" />
@@ -366,7 +366,7 @@ export function ReManagementAiBriefingPanel({ deptId, month }: ReManagementAiBri
                   <strong>{springTotalAnalyzed}</strong>
                 </div>
                 <div className="ma-kpi">
-                  <span>停滞 / 流失客户</span>
+                  <span>待复核客户</span>
                   <strong className="is-warn">{springStalledCount}</strong>
                 </div>
                 <div className="ma-kpi">
@@ -374,7 +374,7 @@ export function ReManagementAiBriefingPanel({ deptId, month }: ReManagementAiBri
                   <strong>{springVisitedNotSub}</strong>
                 </div>
                 <div className="ma-kpi">
-                  <span>潜在风险货值</span>
+                  <span>已知人民币预算上限合计</span>
                   <strong className="is-bad">{fmtWan(springAtRiskGmv)}</strong>
                 </div>
               </div>
@@ -382,6 +382,7 @@ export function ReManagementAiBriefingPanel({ deptId, month }: ReManagementAiBri
               <div className="ma-diag-box">
                 <div className="ma-section-lbl">AI 营销归因诊断（{lossData.aiSource || "AI"}）</div>
                 <p className="ma-diag-txt">{lossData.executiveDiagnosis}</p>
+                <p className="ma-diag-txt">按所选月份建档客户的当前进度核对。{lossData.unknownBudgetCount ?? 0} 组预算未知或非人民币，未计金额。含到访未认购，原因可多选，占比按命中次数计算，预算不等于损失。</p>
               </div>
 
               {lossData.topDrivers.length > 0 && (
@@ -397,7 +398,7 @@ export function ReManagementAiBriefingPanel({ deptId, month }: ReManagementAiBri
                           <span>
                             {d.count} 组（{d.sharePct}%）
                           </span>
-                          <span className="is-bad">风险货值 {fmtWan(d.estimatedLostGmv)}</span>
+                          <span className="is-bad">已知预算 {fmtWan(d.estimatedLostGmv)}</span>
                         </div>
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-hover">

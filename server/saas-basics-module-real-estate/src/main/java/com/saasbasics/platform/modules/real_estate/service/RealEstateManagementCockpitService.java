@@ -117,6 +117,30 @@ public class RealEstateManagementCockpitService {
         return total;
     }
 
+    private List<ReCockpitMapper.CohortRow> cohort(AuthPrincipal a, boolean all, List<Long> depts,
+            Long selectedDept, String month, boolean details) {
+        var start = java.time.YearMonth.parse(month).atDay(1).atStartOfDay();
+        return mapper.cohort(a.tenantId(),all,depts,a.userId(),RealEstateRoleAccess.managesOpportunities(a),
+                selectedDept != null,start,start.plusMonths(1),details);
+    }
+
+    @Transactional(readOnly=true)
+    public FunnelPage funnel(Long deptId,String month,String stage,String status,Long ownerId,int page) {
+        var a = actor();
+        RealEstateRoleAccess.require(a,"query");
+        if (month == null || !month.matches("[0-9]{4}-(0[1-9]|1[0-2])"))
+            throw new BizException("INVALID_MONTH","请选择建档月份");
+        var scope = operations.scope(a);
+        List<Long> depts = scope.departments();
+        if (deptId != null) {
+            if (!scope.all() && !depts.contains(deptId)) throw new BizException("FORBIDDEN","无权查看该部门");
+            depts = mapper.listSubtreeDeptIds(a.tenantId(),deptId).stream()
+                    .filter(id -> scope.all() || scope.departments().contains(id)).toList();
+        }
+        var rows = cohort(a,scope.all() && deptId == null,depts,deptId,month,true);
+        return RealEstateFunnel.page(rows,stage,status,ownerId,page);
+    }
+
     public CockpitOverviewResponse overview(Long requestedDeptId, String rawMonth) {
         AuthPrincipal a = actor();
         String month = (rawMonth == null || !rawMonth.matches("[0-9]{4}-(0[1-9]|1[0-2])"))
@@ -175,23 +199,7 @@ public class RealEstateManagementCockpitService {
                 pct(signedGmv, targetAmt)
         );
 
-        // 2. 6-Stage Conversion Funnel
-        Map<String, Object> fn = mapper.queryFunnelCounts(a.tenantId(), queryAll, effectiveDepts, a.userId(), month);
-        long newOpps = asLongVal(fn.get("newOpps"));
-        long followed = asLongVal(fn.get("followedOpps"));
-        long invited = asLongVal(fn.get("invitedOpps"));
-        long visited = asLongVal(fn.get("visitedOpps"));
-        long subscribed = asLongVal(fn.get("subscribedOpps"));
-        long signed = asLongVal(fn.get("signedOpps"));
-        long base = Math.max(1L, Math.max(newOpps, followed));
-        List<FunnelStageItem> funnel = List.of(
-                new FunnelStageItem("NEW", "新客建档", newOpps, pct(BigDecimal.valueOf(newOpps), BigDecimal.valueOf(base))),
-                new FunnelStageItem("FOLLOWED", "有效跟进", followed, pct(BigDecimal.valueOf(followed), BigDecimal.valueOf(base))),
-                new FunnelStageItem("INVITED", "邀约到访", invited, pct(BigDecimal.valueOf(invited), BigDecimal.valueOf(base))),
-                new FunnelStageItem("VISITED", "实际带看", visited, pct(BigDecimal.valueOf(visited), BigDecimal.valueOf(base))),
-                new FunnelStageItem("SUBSCRIBED", "认购锁定", subscribed, pct(BigDecimal.valueOf(subscribed), BigDecimal.valueOf(base))),
-                new FunnelStageItem("SIGNED", "正式签约", signed, pct(BigDecimal.valueOf(signed), BigDecimal.valueOf(base)))
-        );
+        var funnel = RealEstateFunnel.summary(cohort(a, queryAll, effectiveDepts, requestedDeptId, month, false));
 
         // 3. Direct Child-Node PK Rollup (arbitrary depth!)
         List<OrgNodeItem> directChildren;

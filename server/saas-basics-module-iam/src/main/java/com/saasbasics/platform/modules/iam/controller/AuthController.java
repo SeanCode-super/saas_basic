@@ -116,8 +116,9 @@ public class AuthController {
             @RequestParam(required = false, defaultValue = "WECOM") String channel,
             @RequestParam(required = false) String redirectUri,
             @RequestParam(required = false) String codeChallenge,
-            @RequestParam(required = false) String codeChallengeMethod) {
-        return ApiResponse.success(authService.getSsoAuthorizeUrl(channel, redirectUri, codeChallenge, codeChallengeMethod));
+            @RequestParam(required = false) String codeChallengeMethod,
+            @RequestParam(required = false) String tenantCode) {
+        return ApiResponse.success(authService.getSsoAuthorizeUrl(channel, redirectUri, codeChallenge, codeChallengeMethod, tenantCode));
     }
 
     @PostMapping("/sso/callback")

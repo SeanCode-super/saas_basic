@@ -2,13 +2,61 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.saasbasics.platform.modules.integration.mapper.PayOrderMapper">
 
-    <select id="selectByOrderNoOrTradeNo" resultType="com.saasbasics.platform.modules.integration.entity.PayOrderEntity">
-        SELECT *
-        FROM pay_order
-        WHERE (order_no = #{orderNoOrTradeNo} OR pay_trade_no = #{orderNoOrTradeNo})
-          AND deleted = 0
-        ORDER BY id DESC
-        LIMIT 1
+    <select id="lockAccount" resultType="com.saasbasics.platform.modules.integration.mapper.PayOrderMapper$Account">
+        SELECT t.status, w.public_id, w.kind, w.seats, p.rate_version, p.currency, p.base_seats,
+               p.base_amount, p.extra_seat_amount, p.duration_days, (t.expire_at IS NOT NULL AND t.expire_at&lt;=NOW(3)) AS expired
+        FROM plat_tenant t
+        LEFT JOIN plat_workspace w ON w.local_tenant_id=t.id
+        LEFT JOIN plat_pay_tariff p ON p.workspace_type=w.kind
+        WHERE t.id=#{tenant} AND t.deleted=0 FOR UPDATE
     </select>
 
+    <select id="lockFounder" resultType="long">
+        SELECT u.id FROM plat_workspace w
+        JOIN plat_workspace_member m ON m.local_tenant_id=w.local_tenant_id AND m.account_code=w.founder
+        JOIN iam_user u ON u.tenant_id=m.local_tenant_id AND u.id=m.local_user_id
+        JOIN iam_employee e ON e.tenant_id=u.tenant_id AND e.id=u.employee_id
+        JOIN iam_position p ON p.tenant_id=u.tenant_id AND p.id=e.position_id AND p.position_code=m.role_code
+        JOIN iam_department d ON d.tenant_id=u.tenant_id AND d.id=e.dept_id
+        JOIN iam_user_role ur ON ur.tenant_id=u.tenant_id AND ur.user_id=u.id
+        JOIN iam_role r ON r.tenant_id=u.tenant_id AND r.id=ur.role_id AND r.role_code=m.role_code
+        WHERE w.local_tenant_id=#{tenant} AND m.local_user_id=#{actor}
+          AND ((w.kind='PERSONAL' AND m.role_code='re_advisor') OR (w.kind='TEAM' AND m.role_code='re_store_manager'))
+          AND m.status='ACTIVE' AND u.deleted=0 AND u.status='ENABLED'
+          AND e.deleted=0 AND e.employee_status='ACTIVE' AND d.deleted=0 AND d.status='ENABLED'
+          AND p.deleted=0 AND p.status='ENABLED' AND ur.deleted=0 AND r.deleted=0 AND r.status='ENABLED'
+          AND (ur.expire_at IS NULL OR ur.expire_at&gt;NOW(3)) FOR UPDATE
+    </select>
+
+    <select id="lockOrder" resultType="com.saasbasics.platform.modules.integration.entity.PayOrderEntity">
+        SELECT * FROM pay_order
+        WHERE tenant_id=#{tenant} AND (order_no=#{key}<if test="allowTradeNo"> OR pay_trade_no=#{key}</if>)
+        FOR UPDATE
+    </select>
+
+    <insert id="claimChannelTrade">
+        INSERT INTO plat_pay_channel_claim(channel,channel_trade_no,tenant_id,pay_trade_no)
+        VALUES(#{order.channel},#{reference},#{order.tenantId},#{order.payTradeNo})
+    </insert>
+
+    <update id="markPaid">
+        UPDATE pay_order SET status='SUCCESS', success_at=#{paidAt}, channel_trade_no=#{reference}, version=version+1
+        WHERE id=#{order.id} AND tenant_id=#{order.tenantId} AND status='PENDING' AND deleted=0
+          AND channel_trade_no IS NULL AND version=#{order.version} AND expire_at&gt;=#{paidAt}
+    </update>
+
+    <update id="markRefunded">
+        UPDATE pay_order SET status='REFUNDED',version=version+1
+        WHERE id=#{order.id} AND tenant_id=#{order.tenantId} AND status='SUCCESS' AND deleted=0
+          AND version=#{order.version}
+    </update>
+
+    <select id="databaseTime" resultType="java.time.LocalDateTime" flushCache="true">
+        SELECT NOW(3)
+    </select>
+
+    <select id="prepaidBalance" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(amount),0.00) FROM plat_pay_prepaid_ledger
+        WHERE tenant_id=#{tenant} AND currency=#{currency} AND state='APPLIED'
+    </select>
 </mapper>

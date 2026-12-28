@@ -12,6 +12,44 @@
         ORDER BY monthly_spend DESC, id ASC
     </select>
 
+    <!-- One opportunity, at most one plan. A platform name alone is not a campaign identifier. -->
+    <select id="channelCohort" resultType="map">
+        SELECT m.plan_id, COUNT(*) AS leads,
+               SUM(o.intent_level >= 4) AS high_intent,
+               SUM(EXISTS(SELECT 1 FROM biz_re_call_record c
+                       WHERE c.tenant_id=o.tenant_id AND c.opportunity_id=o.id AND c.deleted=0
+                         AND c.connect_status='CONNECTED')) AS connected,
+               SUM(EXISTS(SELECT 1 FROM biz_re_call_record c
+                       WHERE c.tenant_id=o.tenant_id AND c.opportunity_id=o.id AND c.deleted=0
+                         AND c.valid_call=1)) AS valid_calls,
+               SUM(EXISTS(SELECT 1 FROM biz_re_visit_appointment v
+                       WHERE v.tenant_id=o.tenant_id AND v.opportunity_id=o.id AND v.deleted=0
+                         AND v.status IN ('COMPLETED','LATE_COMPLETED'))) AS visits,
+               SUM(EXISTS(SELECT 1 FROM biz_re_order b
+                       WHERE b.tenant_id=o.tenant_id AND b.opportunity_id=o.id AND b.deleted=0
+                         AND b.order_status IN ('SIGNED','SUBSCRIBED','SWAP_PENDING'))) AS deals
+        FROM (SELECT p.tenant_id,p.id,IF(COUNT(*)=1,MIN(a.id),0) AS plan_id
+              FROM biz_re_opportunity p
+              JOIN biz_re_ad_channel_budget a ON a.tenant_id=p.tenant_id AND a.deleted=0 AND a.budget_month=#{month}
+                AND ((TRIM(a.channel_code)!='' AND TRIM(a.channel_code) IN
+                      (TRIM(p.original_source),TRIM(p.source_type),TRIM(p.origin_channel)))
+                  OR (TRIM(a.channel_name)!='' AND TRIM(a.channel_name)=TRIM(p.original_source)))
+              WHERE p.tenant_id=#{tenantId} AND p.deleted=0 AND p.in_pool=0 AND p.owner_user_id IS NOT NULL
+                AND p.created_at >= #{from} AND p.created_at &lt; #{until}
+              <choose>
+                <when test="team">
+                  AND (p.owner_user_id=#{viewer} OR p.visibility_scope!='SUMMARY_ONLY')
+                  <if test="departments != null">
+                    AND p.dept_id IN <foreach collection="departments" item="did" open="(" separator="," close=")">#{did}</foreach>
+                  </if>
+                </when>
+                <otherwise>AND p.owner_user_id=#{viewer}</otherwise>
+              </choose>
+              GROUP BY p.tenant_id,p.id) m
+        JOIN biz_re_opportunity o ON o.tenant_id=m.tenant_id AND o.id=m.id
+        GROUP BY m.plan_id
+    </select>
+
     <insert id="upsertChannelBudget">
         INSERT INTO biz_re_ad_channel_budget (
             tenant_id, budget_month, channel_code, channel_name, platform_name,
@@ -46,6 +84,11 @@
                o.budget_max,
                o.in_pool,
                o.next_action,
+               CASE WHEN 1=1 <include refid="canRescue"/> THEN 1 ELSE 0 END AS rescue_eligible,
+               (SELECT COUNT(*) FROM biz_re_call_record c WHERE c.tenant_id=o.tenant_id
+                   AND c.opportunity_id=o.id AND c.deleted=0) AS call_attempts,
+               (SELECT MAX(c.duration_sec) FROM biz_re_call_record c WHERE c.tenant_id=o.tenant_id
+                   AND c.opportunity_id=o.id AND c.deleted=0) AS max_duration,
                o.created_at,
                o.updated_at,
                COALESCE(
@@ -58,10 +101,12 @@
                 WHERE va.tenant_id = o.tenant_id AND va.opportunity_id = o.id AND va.deleted = 0) AS visit_count,
                (SELECT COUNT(*) FROM biz_re_visit_appointment va
                 WHERE va.tenant_id = o.tenant_id AND va.opportunity_id = o.id AND va.deleted = 0
-                  AND va.status IN ('COMPLETED', 'CHECKED_IN', 'VISITED')) AS completed_visit_count
+                  AND va.status IN ('COMPLETED', 'LATE_COMPLETED')) AS completed_visit_count
         FROM biz_re_opportunity o
         WHERE o.tenant_id = #{tenantId}
-          AND o.deleted = 0
+          AND o.deleted = 0 AND o.in_pool=0 AND o.owner_user_id IS NOT NULL
+          AND (o.owner_user_id=#{viewerUserId} OR o.visibility_scope!='SUMMARY_ONLY')
+          <include refid="com.saasbasics.platform.modules.real_estate.mapper.ReSmartReminderMapper.activeFollowTarget"/>
           <choose>
             <when test="scopeAll"/>
             <when test="deptIds != null and deptIds.size() > 0">
@@ -169,6 +214,12 @@
         WHERE u.tenant_id = #{tenantId}
           AND u.deleted = 0
           AND u.status = 'ENABLED'
+          AND emp.id IS NOT NULL
+          <if test="departments != null">
+            AND emp.dept_id IN <foreach collection="departments" item="did" open="(" separator="," close=")">#{did}</foreach>
+          </if>
+          AND EXISTS (SELECT 1 FROM biz_re_call_record c WHERE c.tenant_id=u.tenant_id
+                      AND c.advisor_user_id=u.id AND c.deleted=0 AND c.valid_call=1)
         ORDER BY valid_calls DESC, avg_duration_sec DESC, active_leads ASC
         LIMIT 30
     </select>
@@ -182,25 +233,33 @@
         LIMIT 1
     </select>
 
-    <select id="findUserBasic" resultType="map">
-        SELECT id, COALESCE(NULLIF(nickname, ''), username) AS user_name
-        FROM iam_user
-        WHERE tenant_id = #{tenantId}
-          AND id = #{userId}
-          AND deleted = 0
-        LIMIT 1
-    </select>
+    <sql id="canRescue">
+        AND NOT <include refid="com.saasbasics.platform.modules.real_estate.mapper.ReSalesSignalMapper.pending"/>
+        AND o.owner_user_id IS NOT NULL AND o.in_pool=0
+        AND (o.next_action_due_at IS NULL OR o.next_action_due_at &lt;= NOW())
+        AND NOT EXISTS (SELECT 1 FROM biz_re_work_plan wp WHERE wp.tenant_id=o.tenant_id AND wp.opportunity_id=o.id
+                AND wp.deleted=0 AND wp.status='TODO' AND LEFT(wp.task_type,8)='PROMISE_')
+        AND NOT EXISTS (SELECT 1 FROM biz_re_follow_up f WHERE f.tenant_id=o.tenant_id AND f.opportunity_id=o.id
+                AND f.deleted=0 AND f.effective_comm=1 AND COALESCE(f.channel,'') NOT IN ('NOTE_ONLY','AI_SYNC'))
+        AND NOT EXISTS (SELECT 1 FROM biz_re_visit_appointment v WHERE v.tenant_id=o.tenant_id AND v.opportunity_id=o.id
+                AND v.deleted=0 AND v.status IN ('SCHEDULED','CONFIRMED','IN_PROGRESS','COMPLETED','LATE_COMPLETED'))
+        AND NOT EXISTS (SELECT 1 FROM biz_re_call_record c WHERE c.tenant_id=o.tenant_id AND c.opportunity_id=o.id
+                AND c.deleted=0 AND c.valid_call=1)
+        AND NOT EXISTS (SELECT 1 FROM biz_re_opportunity_assignment a WHERE a.tenant_id=o.tenant_id AND a.opportunity_id=o.id
+                AND a.from_user_id=o.owner_user_id AND a.status='PENDING_ACCEPT' AND a.accept_deadline>NOW())
+    </sql>
 
-    <update id="reassignOpportunityOwner">
-        UPDATE biz_re_opportunity
-        SET owner_user_id = #{newOwnerUserId},
-            owner_user_name = COALESCE(#{newOwnerUserName}, ''),
-            in_pool = 0,
-            updated_at = NOW()
-        WHERE tenant_id = #{tenantId}
-          AND id = #{opportunityId}
-          AND deleted = 0
-    </update>
+    <select id="eligibleForTransfer" resultType="long">
+        SELECT o.id FROM biz_re_opportunity o
+        WHERE o.tenant_id=#{tenantId} AND o.id=#{opportunityId} AND o.deleted=0
+          AND o.created_at &lt;= DATE_SUB(NOW(),INTERVAL 5 MINUTE)
+          <if test="departments != null">
+            AND o.dept_id IN <foreach collection="departments" item="did" open="(" separator="," close=")">#{did}</foreach>
+          </if>
+          <include refid="com.saasbasics.platform.modules.real_estate.mapper.ReSmartReminderMapper.activeFollowTarget"/>
+          <include refid="canRescue"/>
+        FOR UPDATE
+    </select>
 
     <select id="findCallRecordById" resultType="map">
         SELECT *

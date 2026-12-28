@@ -117,7 +117,10 @@ export function ReSalesPosterDialog({ open, onOpenChange, payload }: ReSalesPost
   const [advisorPhoneInput, setAdvisorPhoneInput] = useState("");
   const [advisorTitleInput, setAdvisorTitleInput] = useState("资深置业顾问");
 
-  const storageKey = useMemo(() => `re_advisor_card_${currentUser?.userId || "me"}`, [currentUser?.userId]);
+  const storageKey = useMemo(
+    () => `re_advisor_card_${currentUser?.tenantId || "t"}_${currentUser?.userId || "me"}`,
+    [currentUser?.tenantId, currentUser?.userId]
+  );
   const advisorName = useMemo(
     () => payload?.advisorName || currentUser?.nickname || currentUser?.username || "专属置业顾问",
     [payload?.advisorName, currentUser?.nickname, currentUser?.username]

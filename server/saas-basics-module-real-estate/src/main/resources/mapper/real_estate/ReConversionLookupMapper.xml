@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReConversionLookupMapper">
+    <select id="aiEnabled" resultType="boolean" useCache="false" flushCache="true">
+        <include refid="com.saasbasics.platform.modules.real_estate.mapper.ReManagementAiMapper.liveAiGrant"/>
+    </select>
+
+    <select id="candidateProjects" resultType="java.util.LinkedHashMap">
+        SELECT id, project_code, project_name, COALESCE(district, '') AS district
+        FROM biz_re_project WHERE tenant_id=#{tenant} AND deleted=0 AND sale_status='ON_SALE' ORDER BY id LIMIT 60
+    </select>
+
+    <!-- Send only to the responsible store or a tenant-wide estate administrator.
+         Reapply the same active grants to previously issued notifications. -->
+    <sql id="activeRiskManager">
+        o.deleted=0 AND COALESCE(o.visibility_scope, '') &lt;&gt; 'SUMMARY_ONLY'
+        AND u.deleted=0 AND u.status='ENABLED' AND u.tenant_id=o.tenant_id
+        AND (u.employee_id IS NULL OR u.employee_id=0 OR EXISTS (
+            SELECT 1 FROM iam_employee active
+            WHERE active.tenant_id=u.tenant_id AND active.id=u.employee_id AND active.deleted=0
+                AND active.employee_status='ACTIVE'
+        ))
+        AND EXISTS (
+            SELECT 1 FROM iam_user_role ur
+            JOIN iam_role r ON r.tenant_id=ur.tenant_id AND r.id=ur.role_id AND r.deleted=0 AND r.status='ENABLED'
+            JOIN iam_role_api ra ON ra.tenant_id=r.tenant_id AND ra.role_id=r.id AND ra.deleted=0
+            JOIN iam_api_resource ar ON ar.tenant_id=ra.tenant_id AND ar.id=ra.api_resource_id
+                AND ar.deleted=0 AND ar.status='ENABLED' AND ar.resource_code IN ('biz_real_estate:query','*','*:*:*')
+            WHERE ur.user_id=u.id AND ur.tenant_id=u.tenant_id AND ur.deleted=0
+              AND (ur.expire_at IS NULL OR ur.expire_at &gt; NOW())
+              AND ((r.role_code='re_app_admin' AND r.data_scope_type IN ('ALL','TENANT'))
+                OR (r.role_code='re_store_manager' AND r.data_scope_type IN ('DEPT_ONLY','DEPT_AND_CHILDREN','ALL','TENANT')
+                    AND EXISTS (
+                        SELECT 1 FROM iam_employee e
+                        JOIN iam_department d ON d.id=e.dept_id AND d.tenant_id=e.tenant_id AND d.deleted=0 AND d.status='ENABLED'
+                        WHERE e.tenant_id=u.tenant_id AND e.id=u.employee_id AND e.deleted=0
+                            AND e.employee_status='ACTIVE' AND e.dept_id=o.dept_id AND e.dept_id &gt; 0)))
+        )
+    </sql>
+
+    <select id="alertRecipients" resultType="long">
+        SELECT u.id FROM biz_re_opportunity o JOIN iam_user u ON u.tenant_id=o.tenant_id
+        WHERE o.tenant_id=#{tenant} AND o.id=#{opportunity} AND <include refid="activeRiskManager"/>
+        ORDER BY u.id LIMIT 10
+    </select>
+
+    <select id="unreadAlerts" resultType="java.util.LinkedHashMap">
+        SELECT n.id, n.opportunity_id AS opportunityId, n.title, n.sanitized_body AS summary,
+               DATE_FORMAT(n.created_at, '%m-%d %H:%i') AS timeText
+        FROM biz_re_notification_route n
+        JOIN biz_re_opportunity o ON o.id=n.opportunity_id AND o.tenant_id=n.tenant_id
+        JOIN iam_user u ON u.id=n.target_user_id AND u.tenant_id=n.tenant_id
+        WHERE n.tenant_id=#{tenant} AND n.target_user_id=#{recipient} AND n.event_type='BYPASS_RISK_ALERT'
+            AND n.read_flag=0 AND <include refid="activeRiskManager"/>
+        ORDER BY n.id DESC LIMIT 5
+    </select>
+</mapper>

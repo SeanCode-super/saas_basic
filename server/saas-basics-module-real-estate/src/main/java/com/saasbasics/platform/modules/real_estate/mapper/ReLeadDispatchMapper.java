@@ -24,7 +24,8 @@ public interface ReLeadDispatchMapper {
             @Param("dispatchedAt") LocalDateTime dispatchedAt
     );
 
-    List<Map<String, Object>> listDispatchedLeads(@Param("tenantId") Long tenantId);
+    @com.saasbasics.platform.common.auth.DataScope(resource="real_estate:opportunity", tableAlias="o", orgColumn="dept_id", unitColumn="dept_id", userColumn="owner_user_id")
+    List<Map<String, Object>> listDispatchedLeads(@Param("tenantId") Long tenantId,@Param("managed") boolean managed);
 
     List<Map<String, Object>> listDispatchHistory(
             @Param("tenantId") Long tenantId,

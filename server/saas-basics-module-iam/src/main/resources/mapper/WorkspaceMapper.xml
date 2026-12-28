@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper">
+    <sql id="MEMBER">
+        SELECT member_id,account_code,local_tenant_id,local_user_id,role_code,primary_login,status,revision FROM plat_workspace_member
+    </sql>
+    <sql id="AREA">
+        SELECT w.public_id,w.local_tenant_id,t.tenant_code,t.tenant_name,w.kind,w.founder,w.request_id,
+          w.seats,w.monthly_gift_fen,w.revision,t.expire_at,t.status,t.version,
+          w.trial_ends_at,(t.expire_at IS NOT NULL AND t.expire_at&lt;=NOW(3)) AS expired,NOW(3) AS database_now
+        FROM plat_workspace w JOIN plat_tenant t ON t.id=w.local_tenant_id AND t.deleted=0
+    </sql>
+    <sql id="OFFER">
+        SELECT invite_id,local_tenant_id,target_account,status,expires_at,request_id,actor_id,accepted_request FROM plat_workspace_invite
+    </sql>
+    <sql id="CODE">
+        SELECT code_hash,code_enc,kind,expires_at,used_request,local_tenant_id FROM plat_workspace_activation
+    </sql>
+    <sql id="PENDING">
+        SELECT i.invite_id,t.tenant_name,i.expires_at,RIGHT(i.target_account,8) FROM plat_workspace_invite i
+        JOIN plat_tenant t ON t.id=i.local_tenant_id AND t.deleted=0 AND t.status IN ('ACTIVE','ENABLED','TRIAL')
+        WHERE i.status='PENDING' AND i.expires_at&gt;NOW(3) AND (t.expire_at IS NULL OR t.expire_at&gt;NOW(3))
+    </sql>
+
+    <select id="current" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Member">
+        <include refid="MEMBER"/> WHERE local_tenant_id=#{tenant} AND local_user_id=#{user}
+    </select>
+
+    <select id="anchor" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Member">
+        <include refid="MEMBER"/> WHERE account_code=#{account} AND primary_login=1 AND status='ACTIVE'
+    </select>
+
+    <select id="lockAccount" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Member">
+        <include refid="MEMBER"/> WHERE account_code=#{account} AND primary_login=1 AND status='ACTIVE' FOR UPDATE
+    </select>
+
+    <select id="memberships" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Member">
+        <include refid="MEMBER"/> WHERE account_code=#{account} AND status='ACTIVE' ORDER BY primary_login DESC,created_at
+    </select>
+
+    <select id="target" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Member">
+        <include refid="MEMBER"/> WHERE local_tenant_id=#{tenant} AND account_code=#{account} FOR UPDATE
+    </select>
+
+    <select id="byId" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Member">
+        <include refid="MEMBER"/> WHERE local_tenant_id=#{tenant} AND member_id=#{id} FOR UPDATE
+    </select>
+
+    <select id="members" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Member">
+        <include refid="MEMBER"/> WHERE local_tenant_id=#{tenant} AND status='ACTIVE' ORDER BY created_at
+    </select>
+
+    <select id="occupied" resultType="int">
+        SELECT COUNT(*) FROM plat_workspace_member WHERE local_tenant_id=#{tenant} AND status='ACTIVE'
+    </select>
+
+    <select id="area" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Area">
+        <include refid="AREA"/> WHERE w.local_tenant_id=#{tenant}
+    </select>
+
+    <select id="lockArea" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Area">
+        <include refid="AREA"/> WHERE w.local_tenant_id=#{tenant} FOR UPDATE
+    </select>
+
+    <select id="byRequest" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Area">
+        <include refid="AREA"/> WHERE w.request_id=#{request} LIMIT 1
+    </select>
+
+    <select id="owned" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Area">
+        <include refid="AREA"/> JOIN plat_workspace_member m ON m.local_tenant_id=w.local_tenant_id WHERE m.account_code=#{account} AND m.status='ACTIVE' AND w.public_id=#{publicId}
+    </select>
+
+    <select id="founded" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Area">
+        <include refid="AREA"/> WHERE w.founder=#{account} AND (w.kind=#{kind} OR w.request_id=#{request})
+    </select>
+
+    <insert id="addArea">
+        INSERT INTO plat_workspace(public_id,local_tenant_id,kind,founder,request_id,seats,monthly_gift_fen,trial_ends_at)
+        SELECT #{id},#{tenant},#{kind},#{founder},#{request},#{seats},#{gift},
+          CASE WHEN #{kind} IN ('PERSONAL','TEAM') THEN expire_at END FROM plat_tenant WHERE id=#{tenant}
+    </insert>
+
+    <update id="upgradeAreaToTeam">
+        UPDATE plat_workspace
+        SET kind='TEAM', seats=5, monthly_gift_fen=5000, revision=revision+1
+        WHERE local_tenant_id=#{tenant} AND kind='PERSONAL'
+    </update>
+
+    <update id="promoteFounderMember">
+        UPDATE plat_workspace_member
+        SET role_code=#{role}, revision=revision+1
+        WHERE local_tenant_id=#{tenant} AND account_code=#{account} AND status='ACTIVE'
+    </update>
+
+    <insert id="addMember">
+        INSERT INTO plat_workspace_member(member_id,account_code,local_tenant_id,local_user_id,role_code,primary_login)
+        VALUES(#{id},#{account},#{tenant},#{user},#{role},#{primary})
+    </insert>
+
+    <update id="rejoin">
+        UPDATE plat_workspace_member SET member_id=#{next},local_user_id=#{user},status='ACTIVE',revision=revision+1,
+          revoked_at=NULL WHERE member_id=#{previous} AND local_tenant_id=#{tenant} AND status='REVOKED' AND primary_login=0
+    </update>
+
+    <update id="revoke">
+        UPDATE plat_workspace_member SET status='REVOKED',revoked_at=NOW(3),revision=revision+1
+          WHERE local_tenant_id=#{tenant} AND member_id=#{id} AND primary_login=0 AND status='ACTIVE'
+    </update>
+
+    <select id="lockExisting" resultType="java.lang.String">
+        SELECT tenant_type FROM plat_tenant WHERE id=#{tenant} AND deleted=0 AND status IN ('ACTIVE','ENABLED','TRIAL') FOR UPDATE
+    </select>
+
+    <select id="job" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Job">
+        SELECT u.nickname,u.user_type,u.public_id,u.employee_id,e.dept_id,e.position_id,p.position_code,
+          COALESCE(e.version,0),COALESCE(d.version,0),COALESCE(p.version,0),u.mfa_enabled,u.password_changed_at
+        FROM iam_user u
+        LEFT JOIN iam_employee e ON e.tenant_id=u.tenant_id AND e.id=u.employee_id AND e.deleted=0 AND e.employee_status='ACTIVE'
+        LEFT JOIN iam_department d ON d.tenant_id=e.tenant_id AND d.id=e.dept_id AND d.deleted=0 AND d.status='ENABLED'
+        LEFT JOIN iam_position p ON p.tenant_id=e.tenant_id AND p.id=e.position_id AND p.deleted=0 AND p.status='ENABLED'
+        WHERE u.tenant_id=#{tenant} AND u.id=#{user} AND u.status='ENABLED' AND u.deleted=0
+          AND (u.employee_id IS NULL OR u.employee_id=0 OR (e.id IS NOT NULL AND (e.dept_id IS NULL OR e.dept_id=0 OR d.id IS NOT NULL)
+            AND (e.position_id IS NULL OR e.position_id=0 OR p.id IS NOT NULL)))
+    </select>
+
+    <select id="roles" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Role">
+        SELECT r.id,r.role_code,r.version,r.data_scope_type,ur.expire_at FROM iam_user_role ur
+        JOIN iam_role r ON r.tenant_id=ur.tenant_id AND r.id=ur.role_id
+        WHERE ur.tenant_id=#{tenant} AND ur.user_id=#{user} AND ur.deleted=0 AND r.deleted=0
+          AND r.status='ENABLED' AND (ur.expire_at IS NULL OR ur.expire_at&gt;NOW(3)) ORDER BY r.id
+    </select>
+
+    <sql id="installation">
+        SELECT COUNT(*) FROM plat_tenant_app a JOIN plat_tenant t ON t.id=a.tenant_id
+         WHERE a.tenant_id=#{tenant} AND a.app_code='real_estate' AND t.deleted=0
+          AND t.status IN ('ACTIVE','ENABLED','TRIAL')
+          AND a.status='ENABLED' AND a.deleted=0 AND a.installed_revision&gt;0
+          AND (a.expired_at IS NULL OR a.expired_at&gt;NOW(3))
+    </sql>
+    <select id="installed" resultType="int">
+        <include refid="installation"/> AND (t.expire_at IS NULL OR t.expire_at&gt;NOW(3))
+    </select>
+    <select id="installedForSession" resultType="int">
+        <include refid="installation"/>
+    </select>
+
+    <select id="lockUser" resultType="java.lang.Long">
+        SELECT id FROM iam_user WHERE id=#{user} AND tenant_id=#{tenant} AND deleted=0 AND status='ENABLED' FOR UPDATE
+    </select>
+
+    <select id="username" resultType="java.lang.String">
+        SELECT username FROM iam_user WHERE id=#{user} AND tenant_id=#{tenant} AND deleted=0
+    </select>
+
+    <update id="retire">
+        UPDATE iam_user SET deleted=1,deleted_at=NOW(3),status='DISABLED',version=version+1 WHERE tenant_id=#{tenant} AND id=#{user} AND deleted=0
+    </update>
+
+    <update id="retireEmployee">
+        UPDATE iam_employee SET employee_status='INACTIVE',version=version+1 WHERE tenant_id=#{tenant} AND id=#{employee}
+    </update>
+
+    <update id="signOut">
+        UPDATE iam_session SET status='OFFLINE',refresh_expire_at=NOW(3),expire_at=NOW(3) WHERE tenant_id=#{tenant} AND user_id=#{user} AND status='ONLINE'
+    </update>
+
+    <select id="sessionVersion" resultType="java.lang.String">
+        SELECT auth_version FROM plat_workspace_session WHERE session_id=#{session} AND local_tenant_id=#{tenant} AND local_user_id=#{user}
+    </select>
+
+    <insert id="bindSession">
+        INSERT INTO plat_workspace_session(session_id,local_tenant_id,local_user_id,auth_version,source_session_id)
+        VALUES(#{session},#{tenant},#{user},#{version},#{source})
+    </insert>
+
+    <insert id="event">
+        INSERT INTO plat_workspace_event(local_tenant_id,actor_id,event_type,reference_id)
+        VALUES(#{tenant},#{actor},#{type},#{ref})
+    </insert>
+
+    <select id="issued" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Activation">
+        <include refid="CODE"/> WHERE issuer_id=#{issuer} AND issue_request=#{request} FOR UPDATE
+    </select>
+
+    <select id="lockCode" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Activation">
+        <include refid="CODE"/> WHERE code_hash=#{hash} FOR UPDATE
+    </select>
+
+    <insert id="issue">
+        INSERT INTO plat_workspace_activation(code_hash,code_enc,kind,issuer_id,issue_request,expires_at)
+        VALUES(#{hash},#{encrypted},#{kind},#{issuer},#{request},#{expires})
+    </insert>
+
+    <update id="consume">
+        UPDATE plat_workspace_activation SET used_at=NOW(3),code_enc=NULL,used_request=#{request},local_tenant_id=#{tenant}
+        WHERE code_hash=#{hash} AND used_at IS NULL AND expires_at&gt;NOW(3)
+    </update>
+
+    <select id="sent" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Offer">
+        <include refid="OFFER"/> WHERE local_tenant_id=#{tenant} AND actor_id=#{actor} AND request_id=#{request}
+    </select>
+
+    <select id="received" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Offer">
+        <include refid="OFFER"/> WHERE invite_id=#{id} AND target_account=#{account}
+    </select>
+
+    <select id="lockOffer" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Offer">
+        <include refid="OFFER"/> WHERE invite_id=#{id} AND local_tenant_id=#{tenant} FOR UPDATE
+    </select>
+
+    <select id="incoming" resultType="com.saasbasics.platform.modules.iam.dto.WorkspaceDtos$Invitation">
+        <include refid="PENDING"/> AND i.target_account=#{account} ORDER BY i.created_at DESC
+    </select>
+
+    <select id="outgoing" resultType="com.saasbasics.platform.modules.iam.dto.WorkspaceDtos$Invitation">
+        <include refid="PENDING"/> AND i.local_tenant_id=#{tenant} ORDER BY i.created_at DESC
+    </select>
+
+    <select id="pending" resultType="com.saasbasics.platform.modules.iam.mapper.WorkspaceMapper$Offer">
+        <include refid="OFFER"/> WHERE local_tenant_id=#{tenant} AND target_account=#{account} AND status='PENDING' AND expires_at&gt;NOW(3) LIMIT 1
+    </select>
+
+    <insert id="offer">
+        INSERT INTO plat_workspace_invite(invite_id,local_tenant_id,actor_id,target_account,request_id,expires_at)
+        VALUES(#{id},#{tenant},#{actor},#{account},#{request},#{expires})
+    </insert>
+
+    <update id="finish">
+        UPDATE plat_workspace_invite SET status=#{status},accepted_request=#{request}
+        WHERE invite_id=#{id} AND local_tenant_id=#{tenant} AND status='PENDING' AND expires_at&gt;NOW(3)
+    </update>
+</mapper>

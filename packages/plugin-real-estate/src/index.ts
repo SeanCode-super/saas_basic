@@ -4,6 +4,7 @@ import type { FrontendPluginManifest } from "@saas-basics/plugin-sdk";
 import { EstateJobContextBar, type EstateJobContextUser } from "./web/EstateJobContextBar";
 import { KnowledgeSyncSlotButton } from "./web/KnowledgeSyncSlotButton";
 import { ReNotificationCenter } from "./web/ReNotificationCenter";
+import { PublicStudio } from "./web/acquisition/PublicStudio";
 import { RealEstateView } from "./web/RealEstateView";
 import { ReExecutiveDashboard } from "./web/ReExecutiveDashboard";
 import { prefetchRealEstateRoute } from "./web/reQueryCache";
@@ -71,6 +72,13 @@ export const realEstatePlugin: FrontendPluginManifest = {
       title: "房产集团经营战情大屏",
       layout: "blank",
       component: FullRealEstateDataScreen
+    },
+    {
+      path: "/public/re-studio/:token",
+      title: "顾问选房手记",
+      layout: "blank",
+      public: true,
+      component: PublicStudio
     },
     {
       path: "/share/:token",

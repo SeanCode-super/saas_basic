@@ -93,7 +93,7 @@ class RealEstateV13CompletionTest {
                 deficitMapper, notificationMapper, notificationPrefMapper, shareMapper,
                 opportunityMapper, preferenceMapper, followUpMapper, tenantConfigMapper,
                 unitMapper, projectMapper, commissionLedgerMapper, tradeService, securityService,
-                new ObjectMapper());
+                new ObjectMapper(), (tenant,user,requireShare) -> tenant==10L && user==101L && requireShare);
 
         AuthContext.set(new AuthPrincipal(
                 10L, 10L, "alpha", 101L, "sales_a", "顾问A",
@@ -182,6 +182,7 @@ class RealEstateV13CompletionTest {
         ReShareGrantEntity storedShare = new ReShareGrantEntity();
         storedShare.setId(1L);
         storedShare.setTenantId(10L);
+        storedShare.setCreatorUserId(101L);
         storedShare.setOpportunityId(200L);
         storedShare.setShareToken(created.shareToken());
         storedShare.setRecipientPhoneLast4("8888");
@@ -195,8 +196,28 @@ class RealEstateV13CompletionTest {
         assertThatThrownBy(() -> v13Service.viewGuestShare(created.shareToken(), "9999"))
                 .isInstanceOf(BizException.class)
                 .hasMessageContaining("手机尾号核验未通过");
+        opp.setVisibilityScope("SUMMARY_ONLY");
+        assertThatThrownBy(() -> v13Service.viewGuestShare(created.shareToken(), "8888")).isInstanceOf(BizException.class);
+        opp.setVisibilityScope(null);
+        opp.setInPool(1);
+        assertThatThrownBy(() -> v13Service.viewGuestShare(created.shareToken(), "8888")).isInstanceOf(BizException.class);
+        opp.setInPool(0);
+        opp.setOwnerUserId(999L);
+        assertThatThrownBy(() -> v13Service.viewGuestShare(created.shareToken(), "8888")).isInstanceOf(BizException.class);
+        opp.setOwnerUserId(101L);
         PublicShareGuestViewResponse guestView = v13Service.viewGuestShare(created.shareToken(), "8888");
         assertThat(guestView.disclaimerText()).contains("法定免责声明");
+        assertThat(guestView.units()).isEmpty();
+        var other = new ReUnitEntity();
+        other.setId(101L);
+        other.setCurrency("CNY");
+        storedShare.setUnitIdsJson("[101,100]");
+        when(unitMapper.searchCandidateUnits(eq(10L), isNull(), any(), eq(List.of(101L,100L)), eq(2)))
+                .thenReturn(List.of(available,other));
+        var ordered = v13Service.viewGuestShare(created.shareToken(), "8888").units();
+        assertThat(ordered).extracting(PublicShareUnitCard::unitId).containsExactly(101L,100L);
+        assertThat(ordered.get(0).currency()).isEqualTo("CNY");
+        storedShare.setUnitIdsJson("[100]");
 
         // 仅内部可见(ADVISOR_ONLY)反馈不得泄漏到公开访问视图
         PublicShareGuestViewResponse afterAdvisorNote = v13Service.submitGuestFeedback(
@@ -204,9 +225,15 @@ class RealEstateV13CompletionTest {
         assertThat(afterAdvisorNote.memberFeedbackJson()).isNull();
 
         // 群内可见(GROUP)反馈可返回且不会暴露同链接其他成员的 ADVISOR_ONLY 记录
+        when(shareMapper.sharedRooms(10L,List.of(100L))).thenReturn(List.of(
+                new ReShareGrantMapper.SharedRoom(100L,"江岸","101"),
+                new ReShareGrantMapper.SharedRoom(101L,"江岸","102")));
+        v13Service.submitGuestFeedback(created.shareToken(), new PublicShareGuestFeedbackRequest(
+                "8888","ADVISOR_ONLY","{\"room\":\"101\",\"revisit\":true}"));
+        assertThat(storedShare.getMemberFeedbackJson()).contains("receivedAt","江岸","101").doesNotContain("102");
         PublicShareGuestViewResponse afterGroupNote = v13Service.submitGuestFeedback(
                 created.shareToken(), new PublicShareGuestFeedbackRequest("8888", "GROUP", "{\"like\":\"100\"}"));
-        assertThat(afterGroupNote.memberFeedbackJson()).contains("GROUP").doesNotContain("仅顾问");
+        assertThat(afterGroupNote.memberFeedbackJson()).contains("GROUP").doesNotContain("仅顾问","receivedAt","rooms");
     }
 
     @Test
@@ -231,5 +258,44 @@ class RealEstateV13CompletionTest {
         int escalatedCount = v13Service.escalateOverdueCriticalNotifications();
         assertThat(escalatedCount).isEqualTo(1);
         verify(notificationMapper, times(1)).insertOnce(argThat((ReNotificationRouteEntity n) -> n.getTargetUserId().equals(999L)));
+    }
+
+    @Test
+    void guestTourRequiresConsentAndLiveInventory() throws ReflectiveOperationException {
+        var guestTour=mock(RealEstateGuestTour.class);
+        var field=RealEstateV13CompletionService.class.getDeclaredField("guestTour");
+        field.setAccessible(true);
+        field.set(v13Service,guestTour);
+        var opportunity=new ReOpportunityEntity();
+        opportunity.setId(200L);
+        opportunity.setTenantId(10L);
+        opportunity.setOwnerUserId(101L);
+        opportunity.setDeleted(0);
+        when(opportunityMapper.selectById(200L)).thenReturn(opportunity);
+        var grant=new ReShareGrantEntity();
+        grant.setId(1L);
+        grant.setTenantId(10L);
+        grant.setCreatorUserId(101L);
+        grant.setOpportunityId(200L);
+        grant.setShareToken("test-tour");
+        grant.setRecipientPhoneLast4("1111");
+        grant.setUnitIdsJson("[100,101]");
+        grant.setRevoked(0);
+        grant.setExpiresAt(LocalDateTime.now().plusDays(1));
+        when(shareMapper.selectOne(any())).thenReturn(grant);
+        var available=new ReUnitEntity();
+        available.setId(101L);
+        when(unitMapper.searchCandidateUnits(eq(10L),isNull(),any(),eq(List.of(100L,101L)),eq(2)))
+            .thenReturn(List.of(available));
+        AuthContext.clear();
+        assertThat(v13Service.viewGuestShare("test-tour","1111").tours()).isEmpty();
+        grant.setIncludeTour(1);
+        assertThatThrownBy(()->v13Service.viewGuestShare("test-tour","2222")).isInstanceOf(BizException.class);
+        verifyNoInteractions(guestTour);
+        v13Service.viewGuestShare("test-tour","1111");
+        verify(guestTour).scenes(10L,List.of(available));
+        grant.setRevoked(1);
+        assertThatThrownBy(()->v13Service.viewGuestShare("test-tour","1111")).isInstanceOf(BizException.class);
+        verifyNoMoreInteractions(guestTour);
     }
 }

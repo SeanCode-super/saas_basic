@@ -28,6 +28,14 @@ public class RealEstateAiRecapService {
 
     private static final String PROMPT_VERSION = "re-recap-v1.1";
 
+    // Display and dispatch policy are separate from the recording consent switch.
+    @org.springframework.beans.factory.annotation.Value("${saas.real-estate.recap.approved-tenants:}")
+    private String textTenants="";
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private RealEstateModelRoute route;
+    @org.springframework.beans.factory.annotation.Autowired
+    private RealEstateUsage livePermissions;
     private final ReAiRecapDraftMapper draftMapper;
     private final ReOpportunityMapper opportunityMapper;
     private final ReTenantConfigMapper tenantConfigMapper;
@@ -59,6 +67,7 @@ public class RealEstateAiRecapService {
     @Transactional
     public AiRecapDraftResponse generateDraft(AiRecapGenerateRequest req) {
         AuthPrincipal actor = requirePrincipal();
+        for (var action:List.of("ai","query","followup")) RealEstateRoleAccess.require(actor,action);
         Long tenantId = actor.tenantId();
         ReOpportunityEntity opp = opportunityMapper.selectById(req.opportunityId());
         if (opp == null || Integer.valueOf(1).equals(opp.getDeleted()) || !tenantId.equals(opp.getTenantId())) {
@@ -87,8 +96,19 @@ public class RealEstateAiRecapService {
 
         LocalDateTime occurredAt = req.occurredAt() != null ? req.occurredAt() : LocalDateTime.now();
         String transcript = req.transcript().trim();
-        Map<String, Object> extracted = extractRecapWithGatewayOrFallback(transcript, occurredAt);
+        boolean requestModel="DEIDENTIFIED_OPT_IN".equals(inputMode);
+        if (requestModel && (!textAllowed(actor,opp) || containsIdentity(transcript))) {
+            throw new BizException("RECAP_EGRESS_DENIED","请去除个人识别信息并核实工作区的模型授权，或取消勾选后本地整理");
+        }
+        Map<String, Object> extracted = extractRecapWithGatewayOrFallback(transcript, req.occurredAt(), requestModel,req.requestId());
 
+        if (requestModel) {
+            // A model may return after the opportunity was transferred. Lock the current row, not the pre-call snapshot.
+            var current=opportunityMapper.lockForNeeds(tenantId,req.opportunityId());
+            if (current==null || !textAllowed(actor,current))
+                throw new BizException("RECAP_EGRESS_DENIED","客户归属或授权已变更，不能保留本次复盘");
+            securityService.requireOpportunityDetails(current,actor);
+        }
         String modelId = String.valueOf(extracted.remove("_modelId"));
         String runNo = String.valueOf(extracted.remove("_runNo"));
         extracted.put("occurredAt", occurredAt.toString());
@@ -117,6 +137,7 @@ public class RealEstateAiRecapService {
     public AiRecapDraftResponse confirmDraft(Long draftId, AiRecapConfirmRequest req, String idempotencyKey) {
         AuthPrincipal actor = requirePrincipal();
         Long tenantId = actor.tenantId();
+        for (var action:List.of("ai","query","followup")) RealEstateRoleAccess.require(actor,action);
         ReAiRecapDraftEntity draft = draftMapper.lockForReview(tenantId, draftId);
         if (draft == null || !tenantId.equals(draft.getTenantId())) {
             throw new BizException("AI_DRAFT_NOT_FOUND", "AI 复盘草稿不存在");
@@ -220,17 +241,41 @@ public class RealEstateAiRecapService {
         return draftMapper.selectList(new LambdaQueryWrapper<ReAiRecapDraftEntity>()
                         .eq(ReAiRecapDraftEntity::getTenantId, actor.tenantId())
                         .eq(ReAiRecapDraftEntity::getOpportunityId, opportunityId)
+                        .eq(ReAiRecapDraftEntity::getAuthorUserId, actor.userId())
                         .orderByDesc(ReAiRecapDraftEntity::getId)
                         .last("LIMIT 50"))
                 .stream().map(this::toResponse).toList();
     }
 
-    private Map<String, Object> extractRecapWithGatewayOrFallback(String transcript, LocalDateTime occurredAt) {
+    public boolean textAvailable(long opportunityId) {
+        var actor=requirePrincipal();
+        var opportunity=opportunityMapper.selectById(opportunityId);
+        return opportunity!=null && textAllowed(actor,opportunity);
+    }
+
+    private boolean textAllowed(AuthPrincipal actor,ReOpportunityEntity opp) {
+        return actor.tenantId().equals(opp.getTenantId()) && actor.userId().equals(opp.getOwnerUserId())
+                && !Integer.valueOf(1).equals(opp.getDeleted()) && !Integer.valueOf(1).equals(opp.getInPool())
+                && !"SUMMARY_ONLY".equalsIgnoreCase(opp.getVisibilityScope())
+                && List.of("ai","query","followup").stream().allMatch(a->RealEstateRoleAccess.has(actor,a))
+                && (livePermissions==null || livePermissions.recapAllowed(actor))
+                && Arrays.asList(textTenants.strip().split("\\s*,\\s*")).contains(actor.tenantId().toString())
+                && aiGatewayProvider!=null && aiGatewayProvider.getIfAvailable()!=null
+                && aiGatewayProvider.getIfAvailable().hasUsableModel();
+    }
+
+    private static boolean containsIdentity(String text) {
+        String compact=java.text.Normalizer.normalize(text,java.text.Normalizer.Form.NFKC)
+                .replaceAll("[\\s.()\\-]","");
+        return compact.matches("(?is).*(?:[0-9零一二三四五六七八九幺两]{7}|@|手机|电话|微信|身份证|联系地址|住址|姓名|先生|女士|小姐|https?://).*");
+    }
+
+    private Map<String, Object> extractRecapWithGatewayOrFallback(String transcript, LocalDateTime occurredAt,boolean requestModel,String requestId) {
         String draftSource = "rule-fallback";
-        AiGatewayFacade gateway = aiGatewayProvider != null ? aiGatewayProvider.getIfAvailable() : null;
+        AiGatewayFacade gateway = requestModel && aiGatewayProvider != null ? aiGatewayProvider.getIfAvailable() : null;
         if (gateway != null) {
             try {
-                var output = gateway.complete(new AiGatewayFacade.ChatCompletionCommand(
+                var cmd = new AiGatewayFacade.ChatCompletionCommand(
                         null,
                         "REAL_ESTATE_RECAP",
                         List.of(
@@ -238,8 +283,15 @@ public class RealEstateAiRecapService {
                                         "整理顾问的口述。只返回 JSON 对象，键为 speakerLabel、memberPreferences、rawTimePhrase、timeToConfirm、nextAction。memberPreferences 是口述中逐字存在的购房要求句子。speakerLabel 和 rawTimePhrase 须为原文，不明确时写待确认。timeToConfirm 为布尔值。没有约定时 nextAction 留空。"),
                                 new AiGatewayFacade.ChatMessage("user", "发生时间=" + occurredAt + "；内容=" + transcript)
                         ),
-                        0.1
-                ));
+                        0.1,requestId
+                );
+                if (route!=null && route.applies()) return route.textChecked(cmd,output->{
+                    Map<String,Object> parsed=reviewFields(output.reply(),transcript);
+                    parsed.put("_modelId",output.modelId());
+                    parsed.put("_runNo",output.runNo());
+                    return parsed;
+                });
+                var output=gateway.complete(cmd);
                 if (output != null && output.reply() != null && output.reply().trim().startsWith("{")) {
                     Map<String, Object> parsed = reviewFields(output.reply(),transcript);
                     parsed.put("_modelId", output.modelId() != null ? output.modelId() : "ai-gateway");
@@ -247,6 +299,7 @@ public class RealEstateAiRecapService {
                     return parsed;
                 }
             } catch (RuntimeException ignored) {
+                if (ignored instanceof BizException b && b.getCode().startsWith("USAGE_")) throw b;
                 draftSource = "manual-review";
             }
         }

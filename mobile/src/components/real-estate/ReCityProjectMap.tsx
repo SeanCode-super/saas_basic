@@ -46,6 +46,7 @@ export interface ReCityProjectMapProps {
   visible: boolean;
   onDetail: (leaf: string, id: number, state: MapReturnState) => void;
   onArchive: (state: MapReturnState) => void;
+  onIntake?: () => void;
   onCreate: (state: MapReturnState) => void;
 }
 
@@ -93,6 +94,7 @@ export function ReCityProjectMap({
   visible,
   onDetail,
   onArchive,
+  onIntake,
   onCreate
 }: ReCityProjectMapProps) {
   const [city, setCity] = useState(() => displayProjectCity(initial.city));
@@ -705,6 +707,9 @@ export function ReCityProjectMap({
               <Button className="atlas-link archive-link" onClick={() => onArchive(currentState())}>
                 台账
               </Button>
+              {canCreate && onIntake && (
+                <Button className="atlas-link archive-link" onClick={onIntake}>资料建盘</Button>
+              )}
               {canCreate && (
                 <Button className="create-project" onClick={() => onCreate(currentState())}>
                   <AppIcon name="plus" size={12} />

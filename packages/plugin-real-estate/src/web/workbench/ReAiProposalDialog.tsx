@@ -1,6 +1,7 @@
+import { VerifiedProposalShare } from "./VerifiedProposalShare";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Copy, RefreshCw, Sparkles } from "lucide-react";
+import { RefreshCw, Sparkles } from "lucide-react";
 import { Button, EmptyState, Input, ModalDialog, Select } from "@saas-basics/ui";
 import { generateReBuyerProposal, type ReAiProposalResult } from "../../api";
 import { extractErrMsg } from "./_workbenchHelpers";
@@ -23,10 +24,12 @@ export function ReAiProposalDialog({
   const [loanYears, setLoanYears] = useState(30);
   const [annualRatePct, setAnnualRatePct] = useState(3.2);
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<ReAiProposalResult | null>(null);
+  const [estimate, setResult] = useState<ReAiProposalResult | null>(null);
+  const result = estimate?.opportunityId === opportunityId ? estimate : null;
 
   const generate = useCallback(async () => {
     if (!opportunityId) return;
+    setResult(null);
     setLoading(true);
     try {
       setResult(
@@ -49,16 +52,6 @@ export function ReAiProposalDialog({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, opportunityId]);
-
-  const copyShareText = async () => {
-    if (!result?.wechatShareText) return;
-    try {
-      await navigator.clipboard.writeText(result.wechatShareText);
-      toast.success("已复制《专属置业方案》，可直接粘贴发送给客户微信");
-    } catch {
-      toast.warning("请手动选中下方文案复制");
-    }
-  };
 
   return (
     <ModalDialog
@@ -120,12 +113,6 @@ export function ReAiProposalDialog({
           <RefreshCw className="h-3 w-3" />
           重新测算方案
         </Button>
-        {result && (
-          <Button variant="soft" size="xs" onClick={() => void copyShareText()}>
-            <Copy className="h-3 w-3" />
-            一键复制发微信
-          </Button>
-        )}
       </div>
 
       <div className="min-h-[220px]">
@@ -177,16 +164,7 @@ export function ReAiProposalDialog({
               <EmptyState title="当前暂无匹配在售房源" description="请先在楼栋销控表录入可售房源" />
             )}
 
-            <section className="re-prop-share-box">
-              <div className="re-prop-share-head">
-                <strong>客户微信转发版（排版已优化）</strong>
-                <Button variant="link" size="xs" onClick={() => void copyShareText()}>
-                  <Copy className="h-3 w-3" />
-                  复制全文
-                </Button>
-              </div>
-              <pre>{result.wechatShareText}</pre>
-            </section>
+            <VerifiedProposalShare preview={result} terms={{downPaymentPct,loanYears,annualRatePct}} />
           </>
         )}
       </div>

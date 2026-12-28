@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReNotificationRouteMapper">
+ <select id="requiresWorkspaceCheck" resultType="boolean">
+   SELECT EXISTS(SELECT 1 FROM plat_workspace WHERE local_tenant_id=#{tenant} AND kind IN ('PERSONAL','TEAM')
+     UNION ALL SELECT 1 FROM plat_tenant_app WHERE tenant_id=#{tenant} AND app_code='real_estate')
+ </select>
  <insert id="insertOnce" useGeneratedKeys="true" keyProperty="id">
    INSERT INTO biz_re_notification_route(tenant_id,event_type,target_user_id,opportunity_id,biz_version,title,sanitized_body,critical_flag,read_flag,escalated,escalated_to_user_id,escalate_deadline_at,created_at)
    VALUES(#{tenantId},#{eventType},#{targetUserId},#{opportunityId},#{bizVersion},#{title},#{sanitizedBody},#{criticalFlag},0,0,#{escalatedToUserId},#{escalateDeadlineAt},#{createdAt})
@@ -12,7 +16,10 @@
  <select id="recipientExists" resultType="boolean">SELECT EXISTS(SELECT 1 FROM iam_user WHERE tenant_id=#{tenant} AND id=#{user} AND status='ENABLED' AND deleted=0)</select>
  <select id="due" resultType="com.saasbasics.platform.modules.real_estate.entity.ReNotificationRouteEntity">
   SELECT n.id,n.tenant_id,n.event_type,n.target_user_id,n.opportunity_id,n.biz_version,m.id AS escalated_to_user_id
-  FROM biz_re_notification_route n JOIN iam_user u ON u.tenant_id=n.tenant_id AND u.id=n.target_user_id AND u.deleted=0
+  FROM biz_re_notification_route n
+   JOIN plat_tenant t ON t.id=n.tenant_id AND t.deleted=0 AND t.status IN ('ACTIVE','ENABLED','TRIAL')
+     AND (t.expire_at IS NULL OR t.expire_at&gt;NOW(3))
+   JOIN iam_user u ON u.tenant_id=n.tenant_id AND u.id=n.target_user_id AND u.deleted=0 AND u.status='ENABLED'
    JOIN iam_employee e ON e.tenant_id=u.tenant_id AND e.id=u.employee_id AND e.deleted=0
    JOIN iam_department d ON d.tenant_id=e.tenant_id AND d.id=e.dept_id AND d.deleted=0
    LEFT JOIN iam_department parent ON parent.tenant_id=d.tenant_id AND parent.id=d.parent_id AND parent.deleted=0
@@ -20,7 +27,10 @@
   WHERE n.critical_flag=1 AND n.read_flag=0 AND n.escalated=0 AND n.escalate_deadline_at &lt;= #{now}
   ORDER BY n.escalate_deadline_at,n.id LIMIT 100
  </select>
- <update id="claim">UPDATE biz_re_notification_route SET escalated=1,escalated_to_user_id=#{manager} WHERE tenant_id=#{tenant} AND id=#{id} AND read_flag=0 AND escalated=0 AND escalate_deadline_at &lt;= #{now}</update>
+ <update id="claim">UPDATE biz_re_notification_route SET escalated=1,escalated_to_user_id=#{manager} WHERE tenant_id=#{tenant} AND id=#{id} AND read_flag=0 AND escalated=0 AND escalate_deadline_at &lt;= #{now}
+   AND EXISTS (SELECT 1 FROM plat_tenant t WHERE t.id=#{tenant} AND t.deleted=0
+               AND t.status IN ('ACTIVE','ENABLED','TRIAL') AND (t.expire_at IS NULL OR t.expire_at&gt;NOW(3)))
+ </update>
  <update id="readOwn">UPDATE biz_re_notification_route SET read_flag=1,read_at=COALESCE(read_at,NOW()) WHERE tenant_id=#{tenant} AND id=#{id} AND target_user_id=#{actor}</update>
  <select id="inbox" resultType="com.saasbasics.platform.modules.real_estate.entity.ReNotificationRouteEntity">
    SELECT n.*,CASE WHEN n.event_type IN ('RE_OPPORTUNITY_CREATED','RE_POOL_CLAIMED')

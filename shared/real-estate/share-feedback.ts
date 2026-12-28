@@ -5,7 +5,10 @@ export interface FamilyShareNote {
   note: string;
   mine: boolean;
   revisit: boolean;
+  visitAt?: string;
+  visitUnit?: number;
   room?: string;
+  priority?: string;
   reactions: Record<string, UnitReactionKind>;
 }
 
@@ -36,13 +39,18 @@ export function familyShareNotes(raw?: string): FamilyShareNote[] {
           if (v === "FAVORITE" || v === "EXCLUDE") reactions[k] = v;
         }
       }
-      if (!note.trim() && Object.keys(reactions).length === 0) return [];
+      const revisit = (entry.scope === "GROUP" || entry.scope === "ADVISOR_ONLY") && message.revisit === true;
+      const priority = ["总价","通勤","采光","安静","空间","交付"].includes(message.priority) ? message.priority : undefined;
+      if (!priority && !note.trim() && Object.keys(reactions).length === 0 && !revisit) return [];
       return [
         {
           scope: String(entry.scope || ""),
           note: note.trim(),
+          ...(priority ? { priority } : {}),
           mine: entry.mine === "true",
-          revisit: entry.scope === "GROUP" && message.revisit === true,
+          revisit,
+          ...(revisit && entry.scope==="ADVISOR_ONLY" && entry.mine==="true" && typeof message.visitAt==="string" && Number.isSafeInteger(message.visitUnit)
+            ? { visitAt:message.visitAt,visitUnit:message.visitUnit }:{}),
           room: typeof message.room === "string" && message.room.trim() ? message.room.trim() : undefined,
           reactions
         }
@@ -78,4 +86,18 @@ export function revisitQuestions(raw?: string): string {
     .map((entry) => (entry.room ? `${entry.room} · ` : "") + entry.note)
     .join("\n")
     .slice(0, 256);
+}
+
+/** A member can withdraw activity even if they never entered text or voted. */
+export function hasOwnActivity(raw?: string): boolean {
+  try {
+    const entries: unknown = JSON.parse(raw || "[]");
+    return Array.isArray(entries) && entries.some((e) => {
+      if (e?.mine !== "true" || e?.scope !== "ADVISOR_ONLY" || typeof e?.payload !== "string") return false;
+      try {
+        const payload = JSON.parse(e.payload);
+        return payload?.shareActivity === true && Object.keys(payload?.interest ?? {}).length > 0;
+      } catch { return false; }
+    });
+  } catch { return false; }
 }

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.saasbasics.platform.common.auth.AuthContext;
 import com.saasbasics.platform.common.auth.AuthPrincipal;
+import com.saasbasics.platform.common.crm.CustomerPrivacyExtension;
 import com.saasbasics.platform.common.exception.BizException;
 import com.saasbasics.platform.modules.ai.api.AiBriefingContributor;
 import com.saasbasics.platform.modules.ai.api.AiBriefingContributor.BriefingActionCard;
@@ -14,20 +15,20 @@ import com.saasbasics.platform.modules.ai.api.WorkflowAiReviewContributor;
 import com.saasbasics.platform.modules.ai.api.WorkflowAiReviewContributor.ReviewCheckItem;
 import com.saasbasics.platform.modules.ai.api.WorkflowAiReviewContributor.ReviewContribution;
 import com.saasbasics.platform.modules.ai.application.dto.AiPlatformDtos.KnowledgeCitationDTO;
+import com.saasbasics.platform.modules.ai.infrastructure.persistence.mapper.AiPlatformQueryMapper;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /**
@@ -40,7 +41,8 @@ public class AiProactiveService {
 
     private static final Logger log = LoggerFactory.getLogger(AiProactiveService.class);
 
-    private final JdbcTemplate jdbcTemplate;
+    private final AiPlatformQueryMapper queries;
+    private final ObjectProvider<CustomerPrivacyExtension> customerPrivacy;
     private final AiChatGatewayService chatGatewayService;
     private final KnowledgeRagService knowledgeRagService;
     private final ObjectProvider<AiBriefingContributor> briefingContributors;
@@ -48,14 +50,16 @@ public class AiProactiveService {
     private final ObjectMapper objectMapper;
 
     public AiProactiveService(
-            JdbcTemplate jdbcTemplate,
+            AiPlatformQueryMapper queries,
             AiChatGatewayService chatGatewayService,
             KnowledgeRagService knowledgeRagService,
             ObjectProvider<AiBriefingContributor> briefingContributors,
             ObjectProvider<WorkflowAiReviewContributor> workflowReviewContributors,
+            ObjectProvider<CustomerPrivacyExtension> customerPrivacy,
             ObjectMapper objectMapper
     ) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.queries = queries;
+        this.customerPrivacy = customerPrivacy;
         this.chatGatewayService = chatGatewayService;
         this.knowledgeRagService = knowledgeRagService;
         this.briefingContributors = briefingContributors;
@@ -92,8 +96,8 @@ public class AiProactiveService {
 
     public DailyAiBriefingResponse buildTodayBriefing() {
         AuthPrincipal principal = AuthContext.requirePrincipal();
-        Long tenantId = principal.tenantId() != null ? principal.tenantId() : 1L;
-        Long userId = principal.userId() != null ? principal.userId() : 1L;
+        Long tenantId = principal.tenantId();
+        Long userId = principal.userId();
         String username = principal.username() != null ? principal.username() : "用户";
         List<String> roles = loadUserRoleCodes(tenantId, userId, principal);
         List<String> permissions = principal.permissions() != null ? new ArrayList<>(principal.permissions()) : List.of();
@@ -125,15 +129,9 @@ public class AiProactiveService {
         }
 
         // 2. Platform universal signals: Pending approvals & CRM high-value backlog
-        long myPendingApprovals = countSafe(
-                "SELECT COUNT(*) FROM wf_task WHERE tenant_id = ? AND deleted = 0 AND status IN ('PENDING', 'TODO', 'OPEN') AND (assignee_id = ? OR assignee_id IS NULL OR assignee_id = 0)",
-                tenantId, userId);
-        long totalRunningWf = countSafe(
-                "SELECT COUNT(*) FROM wf_process_instance WHERE tenant_id = ? AND deleted = 0 AND status = 'RUNNING'",
-                tenantId);
-        long crmPoolCount = countSafe(
-                "SELECT COUNT(*) FROM crm_customer WHERE tenant_id = ? AND deleted = 0 AND is_pool = 1",
-                tenantId);
+        long myPendingApprovals = countSafe(() -> queries.countMyPendingTasks(tenantId, userId));
+        long totalRunningWf = countSafe(() -> queries.countRunningInstances(tenantId));
+        long crmPoolCount = countSafe(() -> customerPrivacy.getObject().countVisiblePoolCustomers(tenantId, userId));
 
         metrics.add(new BriefingMetric(
                 "pending_approvals",
@@ -229,26 +227,18 @@ public class AiProactiveService {
 
     public WorkflowAiReviewResponse reviewWorkflowInstance(Long instanceId) {
         AuthPrincipal principal = AuthContext.requirePrincipal();
-        Long tenantId = principal.tenantId() != null ? principal.tenantId() : 1L;
+        Long tenantId = principal.tenantId();
 
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT id, instance_no, process_code, process_name, title, category,
-                       initiator_id, initiator_name, initiator_dept_name, form_data_json,
-                       current_node_name, status, start_time, created_at
-                FROM wf_process_instance
-                WHERE id = ? AND tenant_id = ? AND deleted = 0
-                LIMIT 1
-                """, instanceId, tenantId);
-        if (rows.isEmpty()) {
+        var inst = queries.findReviewInstance(tenantId, instanceId);
+        if (inst == null) {
             throw new BizException("WORKFLOW_NOT_FOUND", "未找到审批流程实例: " + instanceId);
         }
-        Map<String, Object> inst = rows.getFirst();
-        String instanceNo = str(inst.get("instance_no"));
-        String processCode = str(inst.get("process_code"));
-        String processName = str(inst.get("process_name"));
-        String title = str(inst.get("title"));
-        String initiatorName = str(inst.get("initiator_name"));
-        Map<String, Object> formData = parseJsonMap(str(inst.get("form_data_json")));
+        String instanceNo = str(inst.instanceNo());
+        String processCode = str(inst.processCode());
+        String processName = str(inst.processName());
+        String title = str(inst.title());
+        String initiatorName = str(inst.initiatorName());
+        Map<String, Object> formData = parseJsonMap(inst.formDataJson());
 
         List<ReviewCheckItem> checks = new ArrayList<>();
         List<String> riskSignals = new ArrayList<>();
@@ -296,9 +286,8 @@ public class AiProactiveService {
         }
 
         // 4. Recent duplicate submission check by same initiator
-        long recentSame = countSafe(
-                "SELECT COUNT(*) FROM wf_process_instance WHERE tenant_id = ? AND deleted = 0 AND initiator_id = ? AND process_code = ? AND id <> ? AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)",
-                tenantId, inst.get("initiator_id") != null ? inst.get("initiator_id") : 0L, processCode, instanceId);
+        long recentSame = countSafe(() -> queries.countRecentSimilarInstances(
+                tenantId, inst.initiatorId() != null ? inst.initiatorId() : 0L, processCode, instanceId));
         if (recentSame >= 2) {
             checks.add(new ReviewCheckItem("DUPLICATE_FREQUENCY", "近 7 日同类型频次校验", "WARN",
                     "申请人近 7 日已发起 " + recentSame + " 笔同类型「" + processName + "」申请，请留意是否重复提报。"));
@@ -394,12 +383,7 @@ public class AiProactiveService {
 
     private List<String> loadUserRoleCodes(Long tenantId, Long userId, AuthPrincipal principal) {
         try {
-            List<String> codes = jdbcTemplate.queryForList("""
-                    SELECT r.role_code
-                    FROM iam_user_role ur
-                    JOIN iam_role r ON r.id = ur.role_id AND r.deleted = 0
-                    WHERE ur.tenant_id = ? AND ur.user_id = ? AND ur.deleted = 0
-                    """, String.class, tenantId, userId);
+            List<String> codes = queries.findActiveRoleCodes(tenantId, userId);
             if (!codes.isEmpty()) {
                 return codes;
             }
@@ -408,9 +392,9 @@ public class AiProactiveService {
         return principal.isSuperAdmin() ? List.of("platform_super_admin") : List.of();
     }
 
-    private long countSafe(String sql, Object... args) {
+    private long countSafe(Supplier<Long> query) {
         try {
-            Long val = jdbcTemplate.queryForObject(sql, Long.class, args);
+            Long val = query.get();
             return val != null ? val : 0L;
         } catch (Exception ex) {
             return 0L;

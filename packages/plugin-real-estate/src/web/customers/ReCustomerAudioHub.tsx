@@ -96,21 +96,6 @@ export function ReCustomerAudioHub({ opportunityId }: ReCustomerAudioHubProps) {
               </div>
             </div>
             <div className="flex items-center gap-4">
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-xs text-fg-muted">综合成交胜率</span>
-                <span
-                  className={cn(
-                    "text-[22px] font-bold tracking-tight tabular-nums",
-                    data.dealWinProbabilityPct >= 75
-                      ? "text-emerald-600"
-                      : data.dealWinProbabilityPct >= 50
-                        ? "text-amber-600"
-                        : "text-red-600"
-                  )}
-                >
-                  {data.dealWinProbabilityPct}%
-                </span>
-              </div>
               <Button size="xs" variant="outline" loading={loading} onClick={() => void load(true)}>
                 重新研判
               </Button>

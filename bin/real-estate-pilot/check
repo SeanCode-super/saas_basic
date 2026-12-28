@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Build independent, versioned evidence for this working tree. No deployment commands."""
+import argparse
+import csv
+import datetime
+import hashlib
+import json
+import os
+import re
+import tomllib
+from pathlib import Path
+import subprocess
+import sys
+
+BIN = Path(__file__).resolve().parent
+ROOT = BIN.parents[1]
+PACK = ROOT / 'docs/reviews/assets/2026-12-27-saas'
+p = argparse.ArgumentParser(description=__doc__)
+p.add_argument('--write', action='store_true', help='regenerate menus and Markdown views')
+p.add_argument('--pack', action='store_true', help='replace the reviewed ZIP and walk.json after local checks')
+p.add_argument('--full', action='store_true', help='include real development module checks')
+p.add_argument('--release', action='store_true', help='also verify pilot signoffs')
+opt=p.parse_args()
+if not __debug__ or os.getenv('PYTHONOPTIMIZE'):
+    sys.exit('Enable Python assertions before verification')
+os.chdir(ROOT)
+now=datetime.datetime.now(datetime.timezone.utc)
+dest=ROOT/'output/real-estate-pilot'/now.strftime('%Y%m%dT%H%M%S.%fZ')
+dest.mkdir(parents=True)
+os.environ.update(QA=str(dest),PYTHONDONTWRITEBYTECODE='1')
+print('Evidence',dest,flush=True)
+write=['--write'] if opt.write else []
+pack=['--pack'] if opt.pack else []
+py=[sys.executable,'-B']
+full=opt.full or opt.release
+mvn=[str(ROOT/'bin/with-jdk'),'mvn','-B','-ntp']
+if os.getenv('MAVEN_OFFLINE')=='1': mvn.append('-o')
+
+def fingerprint():
+    paths=[BIN,PACK,PACK.parents[1]/'2026-12-27-天枢房产产品总设计与AI选型.md',ROOT/'.codex/agents',ROOT/'.agents/skills/tianshu-dev-team',ROOT/'AGENTS.md',ROOT/'GEMINI.md']
+    if full:
+        paths.extend(ROOT/f for f in ['package.json','pnpm-workspace.yaml','Makefile','.github/workflows/ci.yml','bin/with-jdk','server/pom.xml',
+            'packages/plugin-real-estate/src','packages/core-sdk/src','packages/core-sdk/package.json','shared/real-estate','web/src','web/stylelint.config.mjs','mobile/src','mobile/scripts','mobile/config','mobile/tests','pnpm-lock.yaml','mobile/package.json','web/package.json'])
+        # Include all modules consumed by -am, the tenant fixture and Flyway migrations.
+        paths.extend((ROOT/'server').glob('saas-basics-*/pom.xml'))
+        paths.extend((ROOT/'server').glob('saas-basics-*/src'))
+    digest=hashlib.sha256()
+    files={f for group in paths for f in (group.rglob('*') if group.is_dir() else [group]) if f.is_file()
+           and f.name!='walk.json' and not f.name.startswith('.') and '__pycache__' not in f.parts}
+    for file in sorted(files):
+        digest.update(str(file.relative_to(ROOT)).encode()+b'\0'+hashlib.sha256(file.read_bytes()).digest())
+    return digest.hexdigest()
+
+report={'started':now.isoformat(), 'revision':subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),
+        'options':vars(opt),'steps':{},'version':fingerprint()}
+def record(name,status):
+    report['steps'][name]=status
+    (dest/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
+    print(name,status,flush=True)
+def run(name,cmd,cwd=ROOT):
+    with (dest/(name+'.log')).open('w') as log:
+        try:
+            result=subprocess.run(cmd,cwd=cwd,stdout=log,stderr=subprocess.STDOUT).returncode
+        except OSError as e:
+            print(e,file=log)
+            result=127
+    if not result:
+        # A green command that did not collect any tests cannot satisfy verification.
+        text = re.sub(r'\x1b\[[0-9;]*m', '', (dest/(name+'.log')).read_text(errors='replace'))
+        patterns = {
+            'evaluation': (1, r'Ran (\d+) tests? in '),
+            'web-business': (1, r'Tests\s+(\d+) passed \(\d+\)'),
+            'web-ci': (1, r'Tests\s+(\d+) passed \(\d+\)'),
+            'shared': (2, r'Tests\s+(\d+) passed \(\d+\)'),
+            'mobile-business': (1, r'(?:ℹ|#) pass (\d+)'),
+            'mapper-scan': (1, r'Tests run: (\d+), Failures: 0, Errors: 0, Skipped: 0[^\n]+DbMapperScanConfigTest'),
+            'persistence': (1, r'Tests run: (\d+), Failures: 0, Errors: 0, Skipped: 0[^\n]+PersistenceBoundaryTest')
+        }
+        if name in patterns:
+            size, pattern=patterns[name]
+            counts=[int(n) for n in re.findall(pattern,text)]
+            report.setdefault('testCounts',{})[name]=sum(counts)
+            if len(counts)!=size or not all(counts) or re.search(r'\b[1-9]\d* (?:skipped|todo)|(?:ℹ|#) (?:skipped|todo) [1-9]|skipped=[1-9]',text):
+                result='missing or skipped tests'
+    record(name,result)
+    if result:
+        print((dest/(name+'.log')).read_text(errors='replace')[-900:],flush=True)
+    return not result
+
+for role in ('dev','review','qa'):
+    name='tianshu_estate_'+role
+    spec=tomllib.loads((ROOT/'.codex/agents'/(name+'.toml')).read_text())
+    assert spec['name']==name and spec['developer_instructions'].strip() and spec['description'].strip()
+    if role=='review': assert spec.get('sandbox_mode')=='read-only'
+assert (ROOT/'.agents/skills/tianshu-dev-team/SKILL.md').is_file()
+record('role-files',0)
+run('allowance',['node',str(BIN/'allowance.cjs')])
+run('menus',['node',str(BIN/'menus.cjs'),*write])
+run('render',['uv','run','--no-project','--with','markdown==3.11.5','python','-B',str(BIN/'render.py'),*write])
+if write: report['version']=fingerprint()
+run('evaluation',py+['test_evaluation.py'],PACK)
+run('decimal-boundaries',py+[str(BIN/'money_boundaries.py')])
+for scope in ['walk','flows','roles']:
+    run(scope,['node',str(BIN/(scope+'.cjs'))])
+if not any(report['steps'].values()) and report['version']==fingerprint():
+    run('review',py+[str(BIN/'verify.py'),*pack])
+else:
+    record('review','blocked')
+if full:
+    run('web-types',['pnpm','--filter','@saas-basics/plugin-real-estate','typecheck'])
+    run('web-business',['pnpm','--dir','web','exec','vitest','run','src/stores/real-estate-manager-help.spec.tsx','src/stores/real-estate-decision.spec.tsx','src/stores/real-estate-poster.spec.tsx','src/stores/real-estate-image-draft.spec.tsx',
+        'src/stores/advisor-memo.spec.tsx','src/stores/real-estate-intake.spec.tsx','src/stores/real-estate-team-progress.spec.tsx',
+        'src/stores/real-estate-studio-consent.spec.tsx','src/stores/workspaces.spec.ts','src/stores/real-estate-daily-queue.spec.tsx'])
+    run('shared',['pnpm','--filter','@saas-basics/core-sdk','--filter','@saas-basics/shared-domain','run','test:run'])
+    run('web-ci',['pnpm','--dir','web','run','check'])
+    run('mobile-business',['pnpm','--dir','mobile','run','test:run'])
+    run('mobile-types',['pnpm','--dir','mobile','typecheck'])
+    run('mobile-build',['pnpm','--dir','mobile','run','build:h5'])
+    if run('estate',mvn+['-pl','saas-basics-module-real-estate,saas-basics-module-tenant,saas-basics-module-iam','-am','test'],ROOT/'server'):
+        log=(dest/'estate.log').read_text()
+        for label,package in [('estate','real_estate'),('ai','ai'),('tenant','tenant'),('integration','integration')]:
+            suites=re.findall(r'Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+).*? -- in .*?\.modules\.' + package + r'\.',log)
+            total=sum(int(r[0]) for r in suites)
+            report[label+'Tests']=total
+            ok=total and not any(int(n) for r in suites for r in [r] for n in r[1:])
+            record(label+'-execution',0 if ok else 'missing or skipped')
+    run('mapper-scan',mvn+['-pl','saas-basics-app','-am','-Dtest=DbMapperScanConfigTest','-Dsurefire.failIfNoSpecifiedTests=false','test'],ROOT/'server')
+    run('persistence',mvn+['-pl','saas-basics-app','-am','-Dtest=PersistenceBoundaryTest','-Dsurefire.failIfNoSpecifiedTests=false','test'],ROOT/'server')
+if opt.release:
+    with (PACK/'backlog.csv').open(encoding='utf-8-sig',newline='') as f:
+        missing=[row[0] for row in list(csv.reader(f))[1:] if row[7]=='首轮试点' and (row[11]!='已验收' or not all(x.strip() for x in row[12:15]))]
+    record('pilot-evidence',('pending '+','.join(missing)) if missing else 0)
+report['scope']='project architecture and pilot checklist' if opt.release else ('product modules' if full else 'local review')
+report['finished']=datetime.datetime.now(datetime.timezone.utc).isoformat()
+record('same-version',0 if fingerprint()==report['version'] else 'sources changed, rerun required')
+sys.exit(int(any(report['steps'].values())))

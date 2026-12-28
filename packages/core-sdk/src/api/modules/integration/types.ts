@@ -120,7 +120,9 @@ export interface MessageLogItem {
 }
 
 export interface PayOrderCreatePayload {
-  orderNo?: string;
+  orderNo: string;
+  purpose: "SUBSCRIPTION" | "TOP_UP" | "PROPERTY_PAYMENT";
+  currency: "CNY";
   amount: number;
   channel: "WECHAT" | "ALIPAY" | "MOCK_SANDBOX";
   subject?: string;
@@ -133,10 +135,13 @@ export interface PayOrderRow {
   amount: number;
   channel: string;
   status: "PENDING" | "SUCCESS" | "REFUNDED" | "FAILED" | "EXPIRED" | "NOT_FOUND";
-  payUrl: string;
-  qrCodeUrl: string;
+  purpose: PayOrderCreatePayload["purpose"];
+  currency: string;
+  durationDays?: number;
+  payUrl?: string | null;
+  qrCodeUrl?: string | null;
   expireAt: string;
-  paidAt?: string;
+  successAt?: string;
 }
 
 export interface OpenAppRow {

@@ -30,7 +30,7 @@ export function personalPlanTiming(form:PlanTimeForm):PlanTimeResult {
 
 export function workPlanSlot(plan:{taskType:string} & WorkPlanTiming,day:string) {
   const start=plan.allDay ? undefined : plan.scheduledStartAt;
-  const kind=plan.taskType==="CALL_BACK"?"回电待办":"个人计划";
+  const kind=plan.taskType?.startsWith("PROMISE_") ? "客户承诺" : plan.taskType==="INTERNAL_REVIEW" ? "内部督办" : plan.taskType==="CALL_BACK"?"回电待办":"个人计划";
   const end=plan.scheduledEndAt;
   const interval=start && end && (plan.taskType==="PERSONAL" || plan.taskType==="SELF_TASK") && end>start
     ? "–"+(end.slice(0,10)===start.slice(0,10) ? end.slice(11,16) : end.slice(5,16).replace("T"," "))
@@ -42,6 +42,7 @@ export function workPlanSlot(plan:{taskType:string} & WorkPlanTiming,day:string)
 }
 
 export function workPlanTitle(plan:{taskType:string;title:string},customer?:{opportunityCode:string;title:string;summaryRestricted?:boolean}) {
+  if (customer?.title && !customer.summaryRestricted && plan.taskType?.startsWith("PROMISE_")) return customer.title + " · " + plan.title;
   if (customer?.title && !customer.summaryRestricted && plan.taskType==="CALL_BACK" && plan.title==="婉拒后跟进："+customer.opportunityCode) {
     return "回电确认下次带看 · "+customer.title;
   }

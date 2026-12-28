@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import FunnelPanel from "./FunnelPanel";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Taro from "@tarojs/taro";
 import { Button, Picker, Text, View } from "@tarojs/components";
 import { reGet, rePost } from "@/utils/re-queues";
@@ -52,14 +53,19 @@ export function ReMobileCockpit({ mode }: ReMobileCockpitProps) {
     return orgNodes.find((n) => n.id === selectedDeptId)?.deptName || "已选组织";
   }, [selectedDeptId, orgNodes]);
 
+  const overviewRequest = useRef(0);
   const loadData = useCallback(async () => {
+    const request = ++overviewRequest.current;
+    setOverview(null);
     setLoading(true);
     setError("");
     try {
       const tree = await reGet<any>("cockpit/org-tree");
+      if (request !== overviewRequest.current) return;
       setOrgNodes(tree?.nodes || []);
       if (mode === "overview") {
-        setOverview(await reGet<any>("cockpit/overview", { deptId: selectedDeptId, month: periodMonth }));
+        const data = await reGet<any>("cockpit/overview", { deptId: selectedDeptId, month: periodMonth });
+        if (request === overviewRequest.current) setOverview(data);
       } else if (mode === "rankings") {
         setRankings(
           await reGet<any>("cockpit/rankings", {
@@ -75,7 +81,7 @@ export function ReMobileCockpit({ mode }: ReMobileCockpitProps) {
         setFinanceRisk(await reGet<any>("cockpit/finance-risk"));
       }
     } catch (e: any) {
-      setError(e?.message || "加载经营看板失败，请重试");
+      if (request === overviewRequest.current) setError(e?.message || "加载经营看板失败，请重试");
     } finally {
       setLoading(false);
     }
@@ -387,17 +393,8 @@ export function ReMobileCockpit({ mode }: ReMobileCockpitProps) {
             </View>
           )}
 
-          <View className="mc-card">
-            <Text className="mc-title">6 阶段转化漏斗</Text>
-            {(overview.funnel || []).map((f: any) => (
-              <View key={f.stageKey} className="mc-between mc-funnel-row">
-                <Text>{f.stageLabel}</Text>
-                <Text className="mc-strong">
-                  {f.count}（{f.conversionPct}%）
-                </Text>
-              </View>
-            ))}
-          </View>
+          <FunnelPanel key={periodMonth + "/" + selectedDeptId} stages={overview.funnel}
+            month={periodMonth} deptId={selectedDeptId} />
 
           {overview.memberRankings?.length > 0 && (
             <View className="mc-card">

@@ -24,6 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class RealEstatePoolAndTransferService {
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private RealEstateTeamProgress teamProgress;
 
     private final RePoolConfigMapper poolConfigMapper;
     private final ReOpportunityMapper opportunityMapper;
@@ -114,6 +117,7 @@ public class RealEstatePoolAndTransferService {
 
     public List<RePoolConfigEntity> listPools() {
         AuthPrincipal actor = requirePrincipal();
+        if (teamProgress!=null) teamProgress.checkPoolRead(actor);
         return poolConfigMapper.selectList(new LambdaQueryWrapper<RePoolConfigEntity>()
                 .eq(RePoolConfigEntity::getTenantId, actor.tenantId())
                 .eq(RePoolConfigEntity::getDeleted, 0)
@@ -152,6 +156,7 @@ public class RealEstatePoolAndTransferService {
 
     public List<AssignmentResponse> listPendingAssignments() {
         AuthPrincipal actor = requirePrincipal();
+        if (teamProgress!=null) teamProgress.checkPoolRead(actor);
         LambdaQueryWrapper<ReOpportunityAssignmentEntity> qw = new LambdaQueryWrapper<ReOpportunityAssignmentEntity>()
                 .eq(ReOpportunityAssignmentEntity::getTenantId, actor.tenantId())
                 .eq(ReOpportunityAssignmentEntity::getStatus, "PENDING_ACCEPT")
@@ -160,13 +165,19 @@ public class RealEstatePoolAndTransferService {
                 .stream().map(this::toAssignmentResponse).toList();
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public AssignmentResponse assignOrTransfer(Long opportunityId, AssignOpportunityRequest req) {
         AuthPrincipal actor = requirePrincipal();
         Long tenantId = actor.tenantId();
+        boolean team=teamProgress!=null && teamProgress.checkTeamAction(actor,req.toUserId(),true);
         ReOpportunityEntity opp = opportunityMapper.lockForNeeds(tenantId, opportunityId);
         securityService.requireOpportunityDetails(opp, actor);
         if (Integer.valueOf(1).equals(opp.getInPool())) throw new BizException("POOL_CLAIM_REQUIRED", "请先认领公海需求");
+        if (team) {
+            teamProgress.checkTransfer(actor,opp,req.toUserId());
+            if (req.reason()!=null && !req.reason().isBlank()) RealEstateTeamProgress.description(req.reason());
+            if (req.visibleFieldsNotice()!=null && !req.visibleFieldsNotice().isBlank()) RealEstateTeamProgress.description(req.visibleFieldsNotice());
+        }
         if (opportunityMapper.lockRecipient(tenantId, req.toUserId()) == null) throw new BizException("RECIPIENT_NOT_FOUND", "接手人不可用");
         boolean isManager = securityService.isManagerViewer(actor);
         if (!isManager && !Objects.equals(opp.getOwnerUserId(), actor.userId())) {
@@ -212,10 +223,11 @@ public class RealEstatePoolAndTransferService {
         return toAssignmentResponse(assignment);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public AssignmentResponse respondAssignment(Long assignmentId, boolean accept, String rejectReason, String toUserName) {
         AuthPrincipal actor = requirePrincipal();
         Long tenantId = actor.tenantId();
+        boolean team=teamProgress!=null && teamProgress.checkTeamAction(actor,null,false);
         ReOpportunityAssignmentEntity assignment = opportunityMapper.lockAssignment(tenantId, assignmentId);
         if (assignment == null || !tenantId.equals(assignment.getTenantId())) {
             throw new BizException("ASSIGNMENT_NOT_FOUND", "转交派单记录不存在");
@@ -244,6 +256,10 @@ public class RealEstatePoolAndTransferService {
                 || (assignment.getAcceptDeadline() != null && now.isAfter(assignment.getAcceptDeadline()))) {
             throw new BizException("ASSIGNMENT_EXPIRED", "经办人已变更或签收已过期，请刷新派单");
         }
+        if (team) {
+            teamProgress.checkTransfer(actor,opp,actor.userId());
+            toUserName=actor.nickname();
+        }
         Long prevOwnerId = opp.getOwnerUserId();
         String prevOwnerName = opp.getOwnerUserName();
         Long prevDeptId = opp.getDeptId();
@@ -267,6 +283,7 @@ public class RealEstatePoolAndTransferService {
         syncBusinessOwner(tenantId, opp);
         assignment.setStatus("ACCEPTED");
         assignmentMapper.updateById(assignment);
+        if (team) teamProgress.accepted(actor,opp,prevOwnerId,"ACCEPT");
 
         recordContribution(tenantId, opp.getId(), actor.userId(), opp.getOwnerUserName(),
                 opp.getDeptId(), "TRANSFER_RECEIVER", assignment.getActionType(),
@@ -274,10 +291,12 @@ public class RealEstatePoolAndTransferService {
         return toAssignmentResponse(assignment);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public AssignmentResponse dropToPool(Long opportunityId, DropToPoolRequest req) {
         AuthPrincipal actor = requirePrincipal();
         Long tenantId = actor.tenantId();
+        if (teamProgress!=null && teamProgress.checkTeamAction(actor,req.handoverOwnerUserId(),false))
+            RealEstateTeamProgress.description(req.reason());
         ReOpportunityEntity opp = opportunityMapper.lockForNeeds(tenantId, opportunityId);
         securityService.requireOpportunityDetails(opp, actor);
         if (Integer.valueOf(1).equals(opp.getInPool())) throw new BizException("POOL_ALREADY_OPEN", "该条需求已在公海");
@@ -299,6 +318,7 @@ public class RealEstatePoolAndTransferService {
             throw new BizException("FUTURE_VISIT_REQUIRES_HANDOVER", "存在未履约带看预约，投海前须指定接办人或先改约");
         }
 
+        if (teamProgress!=null) teamProgress.checkPool(actor,opp,true);
         Long targetPool = req.poolId();
         if (targetPool == null) {
             var choices = listPools();
@@ -381,9 +401,21 @@ public class RealEstatePoolAndTransferService {
             }
         }
         LocalDateTime now = LocalDateTime.now();
+        boolean team=teamProgress!=null && teamProgress.managedTeam(actor);
         return rawCards.stream()
+                .filter(c -> oppMap.containsKey(c.opportunityId()) && Integer.valueOf(1).equals(oppMap.get(c.opportunityId()).getInPool()))
+                .map(c -> team ? protectedCard(c) : c)
                 .map(c -> enrichPoolCardAi(c, oppMap.get(c.opportunityId()), actor.userId(), now))
                 .toList();
+    }
+
+    // A title or follow-up text can contain an unmasked name, phone or messaging ID.
+    // Before an atomic claim, expose only structured screening fields and reason categories.
+    private PoolOpportunityCardResponse protectedCard(PoolOpportunityCardResponse c) {
+        var common=Set.of("客户暂缓购置","预算区域不符","多次未接通","主动释放公海");
+        var reason=c.dropReason()!=null && common.contains(c.dropReason())?c.dropReason():"团队公海待认领";
+        return new PoolOpportunityCardResponse(c.opportunityId(),c.opportunityCode(),"公海客户 · "+c.opportunityCode(),
+            c.stage(),c.budgetBand(),reason,null,c.protectionUntil(),c.poolId(),null,null,c.prevOwnerUserName(),c.droppedAt(),c.poolName());
     }
 
     private String formatBudgetBandReadable(String raw) {
@@ -458,15 +490,18 @@ public class RealEstatePoolAndTransferService {
         }
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public AssignmentResponse claimFromPool(Long opportunityId) {
         AuthPrincipal actor = requirePrincipal();
         Long tenantId = actor.tenantId();
-        opportunityMapper.lockRecipient(tenantId, actor.userId());
+        boolean team=teamProgress!=null && teamProgress.checkTeamAction(actor,null,false);
+        if (team && opportunityMapper.lockRecipient(tenantId,actor.userId())==null)
+            throw new BizException("RECIPIENT_NOT_FOUND","当前岗位已不可用");
         ReOpportunityEntity opp = opportunityMapper.lockForNeeds(tenantId, opportunityId);
         if (opp == null || !Integer.valueOf(1).equals(opp.getInPool())) {
             throw new BizException("POOL_CLAIM_CONFLICT", "该购房机会已被其他顾问认领");
         }
+        if (teamProgress!=null) teamProgress.checkPool(actor,opp,false);
         RePoolConfigEntity pool = opp.getCurrentPoolId() != null ? poolConfigMapper.selectById(opp.getCurrentPoolId()) : null;
         if (!mayUsePool(actor, pool)) throw new BizException("POOL_CLAIM_CONFLICT", "需求已不可领取，请刷新公海");
         int protectDays = pool != null && pool.getProtectDays() != null ? pool.getProtectDays() : defaultProtectDays(tenantId);
@@ -503,6 +538,7 @@ public class RealEstatePoolAndTransferService {
         }
 
         syncBusinessOwner(tenantId, opp);
+        if (teamProgress!=null) teamProgress.accepted(actor,opp,opp.getOwnerUserId(),"CLAIM");
         opportunityMapper.closePoolEntry(tenantId, opportunityId);
         ReOpportunityAssignmentEntity claimRec = new ReOpportunityAssignmentEntity();
         claimRec.setTenantId(tenantId);

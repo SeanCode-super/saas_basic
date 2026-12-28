@@ -36,6 +36,9 @@ import {
   fetchWorkflowInstances
 } from "@saas-basics/core-sdk/api/workflow";
 import { queryClient } from "@/app/queryClient";
+import { useMenuStore } from "@/stores/menu";
+import { useTenantStore } from "@/stores/tenant";
+import { allowedWorkspacePath } from "./workspaceAccess";
 import { iamQueryKeys } from "@/views/iam/iamMeta";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -300,6 +303,7 @@ function prefetchRouteData(cleanPath: string): Promise<void> {
 export function prefetchRoute(rawPath?: string | null): Promise<void> {
   if (!rawPath) return Promise.resolve();
   const cleanPath = rawPath.split("?")[0].replace(/\/+$/, "") || "/";
+  if (!allowedWorkspacePath(useTenantStore.getState().current, useMenuStore.getState().enabledMenus, cleanPath)) return Promise.resolve();
   const key = matchViewKey(cleanPath);
   const tasks: Array<Promise<void>> = [];
   if (key) {

@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
   ArrowLeftRight,
-  Building2,
   ChevronDown,
   ChevronRight,
   Command as CommandIcon,
@@ -48,7 +47,10 @@ import { useAuthStore } from "@/stores/auth";
 import { useAuthImageUrl } from "@/hooks/useAuthImageUrl";
 import { useMenuStore, type MenuNavItem } from "@/stores/menu";
 import { useTabsStore } from "@/stores/tabs";
-import { useTenantStore } from "@/stores/tenant";
+import { isPilotWorkspace, useTenantStore } from "@/stores/tenant";
+import { ReadOnlyHome } from "@/components/workspaces/ReadOnlyHome";
+import { WorkspaceButton } from "@/components/workspaces/WorkspaceButton";
+import { ForcePasswordResetModal } from "@/components/auth/ForcePasswordResetModal";
 import { useThemeStore } from "@/stores/theme";
 import {
   buildNavLink,
@@ -127,6 +129,14 @@ function formatTenantDisplayName(name?: string | null, code?: string | null): st
 }
 
 export function ConsoleLayout() {
+  const { current } = useTenantStore();
+  if (current?.serviceStatus === "READ_ONLY") {
+    return <ReadOnlyHome key={current.workspacePublicId + current.version} name={current.tenantName} />;
+  }
+  return <ActiveConsoleLayout />;
+}
+
+function ActiveConsoleLayout() {
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -137,9 +147,12 @@ export function ConsoleLayout() {
   useEffect(() => {
     setHeaderAvatarBroken(false);
   }, [resolvedUserAvatarUrl]);
-  const { navigation, loading: menusLoading, error: menusError, bootstrap: bootstrapMenus } = useMenuStore();
-  const { currentTenant, tenantOptions, switchTenant } = useTenantStore();
-  const { tabs, addTab } = useTabsStore();
+  const { navigation, enabledMenus, loading: menusLoading, error: menusError, bootstrap: bootstrapMenus } = useMenuStore();
+  const { currentTenant, current } = useTenantStore();
+  const pilot = isPilotWorkspace(current);
+  const estateEnabled = current?.kind !== "PLATFORM" && enabledMenus.some((m) => m.visible && m.appCode === "real_estate");
+  const generalAssistant = !pilot && enabledMenus.some((m) => m.visible && m.appCode === "ai_center");
+  const { tabs, addTab, pruneTabs } = useTabsStore();
   const { isDark, sidebarCollapsed, toggleSidebar, resetPreferences } = useThemeStore();
 
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -148,6 +161,7 @@ export function ConsoleLayout() {
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!generalAssistant) return;
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<{ prompt?: string }>).detail;
       if (detail?.prompt) {
@@ -170,7 +184,7 @@ export function ConsoleLayout() {
       window.removeEventListener("tianshu:open-ai-copilot", handler);
       window.removeEventListener("keydown", keyHandler);
     };
-  }, []);
+  }, [generalAssistant]);
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [viewRefreshKey, setViewRefreshKey] = useState(0);
   const [sidebarSearch, setSidebarSearch] = useState("");
@@ -213,8 +227,8 @@ export function ConsoleLayout() {
   const userScope = `${currentTenant?.id ?? currentUser?.tenantId ?? 0}:${currentUser?.userId ?? 0}:${currentUser?.subjectBindingPublicId ?? ""}`;
 
   useEffect(() => {
-    warmCoreRouteChunks();
-  }, []);
+    if (!pilot) warmCoreRouteChunks();
+  }, [pilot]);
 
   useEffect(() => {
     const onBadges = (ev: Event) => {
@@ -246,12 +260,13 @@ export function ConsoleLayout() {
   );
 
   const workspaceScopeLabel = useMemo(() => {
-    if (isSuperAdmin()) return "平台运营总控";
+    if (pilot) return current?.role;
+    if (isPlatformScope) return "平台运营";
     if (hasPermission("biz_real_estate:governance")) return "房产总管理空间";
     if (hasPermission("biz_real_estate:manage") || hasPermission("biz_real_estate:assign")) return "门店管理工作台";
     if (location.pathname.startsWith("/apps/real_estate") || hasPermission("biz_real_estate:query")) return "置业顾问工作台";
     return "企业工作空间";
-  }, [hasPermission, isSuperAdmin, location.pathname]);
+  }, [hasPermission, pilot, current?.role, isPlatformScope, location.pathname]);
 
   // Build 7-domain cluster groups matching archived Vue ConsoleLayout + app-taxonomy 1:1
   const appGroups = useMemo<NavClusterGroup[]>(() => {
@@ -444,16 +459,22 @@ export function ConsoleLayout() {
     new URLSearchParams(location.search).forEach((v, k) => {
       queryObj[k] = v;
     });
-    const title = resolveRouteTagTitle({
+    const rawTitle = resolveRouteTagTitle({
       path: location.pathname,
       query: queryObj,
       navigation
     });
-    addTab({
-      path: location.pathname,
-      fullPath: `${location.pathname}${location.search}`,
-      title
-    });
+    const title = rawTitle.replace(/^房地产销售平台\s*[·・-]\s*/, "");
+    if (pilot) {
+      pruneTabs((t) => t.path !== "/dashboard");
+    }
+    if (!pilot || location.pathname !== "/dashboard") {
+      addTab({
+        path: location.pathname,
+        fullPath: `${location.pathname}${location.search}`,
+        title
+      });
+    }
 
     if (currentApp) {
       const meta = resolveAppMeta(currentApp.code, currentApp.title, currentApp.metaJson);
@@ -482,7 +503,7 @@ export function ConsoleLayout() {
     if (activeParentIds.length > 0) {
       setExpandedAppIds((prev) => Array.from(new Set([...prev, ...activeParentIds])));
     }
-  }, [location.pathname, location.search, navigation, currentApp, addTab, sidebarAccordion, persistExpandedClusters]);
+  }, [location.pathname, location.search, navigation, currentApp, addTab, pruneTabs, pilot, sidebarAccordion, persistExpandedClusters]);
 
   // Sync spring active indicator inside left rail
   useEffect(() => {
@@ -513,7 +534,7 @@ export function ConsoleLayout() {
     };
   }, [location.pathname, location.search, layoutMode, sidebarCollapsed, expandedClusters, expandedAppIds, navigation]);
 
-  const headerRightPluginSlots = pluginRegistry.getSlots("shell.header.right");
+  const headerRightPluginSlots = estateEnabled && !pilot ? pluginRegistry.getSlots("shell.header.right") : [];
   const currentTabTitle = tabs.find((tab) => tab.path === location.pathname)?.title ?? "工作台";
   const isDarkRail = railTheme === "dark";
 
@@ -858,7 +879,7 @@ export function ConsoleLayout() {
                 <input
                   value={sidebarSearch}
                   onChange={(e) => setSidebarSearch(e.target.value)}
-                  placeholder="搜功能（如：客户、审批、导出）"
+                  placeholder={pilot ? "搜索客户、楼盘、带看等功能" : "搜功能（如：客户、审批、导出）"}
                   className="w-full min-w-0 bg-transparent text-xs text-fg placeholder:text-fg-muted focus:outline-none"
                 />
                 {sidebarSearch && (
@@ -872,7 +893,7 @@ export function ConsoleLayout() {
                 <div className="absolute left-2.5 right-2.5 top-full mt-0.5 z-40 max-h-72 overflow-y-auto rounded-xl border border-line bg-surface-elevated p-1.5 shadow-xl">
                   {quickFoundMenus.length === 0 ? (
                     <div className="px-2.5 py-4 text-center text-xs text-fg-muted">
-                      未找到匹配功能，可尝试输入“客户 / 审批 / 员工 / AI”
+                      未找到匹配功能，请换个关键词
                     </div>
                   ) : (
                     quickFoundMenus.map(({ item, parentTitle }) => (
@@ -1146,20 +1167,20 @@ export function ConsoleLayout() {
               </kbd>
             </button>
 
-            <span className="hidden 2xl:inline-flex h-7 items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+            {!pilot && <span className="hidden 2xl:inline-flex h-7 items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
               运行正常
-            </span>
+            </span>}
 
             {/* Quick Launchpad Hub */}
-            <QuickLaunchpadPopover
+            {!pilot && <QuickLaunchpadPopover
               layoutMode={layoutMode}
               onChangeLayout={setLayoutMode}
               onOpenPreferences={() => setPrefsOpen(true)}
-            />
+            />}
 
             {/* Global AI Assistant Drawer Trigger */}
-            <Button
+            {generalAssistant && <Button
               variant="soft"
               size="xs"
               title="呼出 AI 经营助手（快捷键 ⌘J / Ctrl+J / Alt+A）"
@@ -1170,10 +1191,10 @@ export function ConsoleLayout() {
               <kbd className="hidden xl:inline-block rounded bg-brand/10 px-1 py-0 text-[10px] font-mono text-brand-text">
                 ⌘J
               </kbd>
-            </Button>
+            </Button>}
 
             {/* Notifications (plugin-replaceable for domain reminder inbox) */}
-            {pluginRegistry.getSlots("shell.notification.replace").length > 0 ? (
+            {!pilot && (estateEnabled && pluginRegistry.getSlots("shell.notification.replace").length > 0 ? (
               pluginRegistry.getSlots("shell.notification.replace").slice(0, 1).map((slot) => (
                 <Fragment key={slot.id}>
                   {slot.render({
@@ -1187,7 +1208,7 @@ export function ConsoleLayout() {
               ))
             ) : (
               <NotificationCenter />
-            )}
+            ))}
 
             {/* Plugin Header Slots (e.g. Real Estate Job Context) */}
             {headerRightPluginSlots.map((slot) => (
@@ -1222,36 +1243,7 @@ export function ConsoleLayout() {
               <SlidersHorizontal className="h-4 w-4" />
             </button>
 
-            {/* Tenant Context Switcher */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  className="hidden md:flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface-subtle px-2.5 text-xs font-medium text-fg transition-colors hover:border-line-strong cursor-pointer"
-                >
-                  <Building2 className="h-3.5 w-3.5 text-brand" />
-                  <span className="max-w-[128px] truncate">
-                    {formatTenantDisplayName(currentTenant.name, currentTenant.code)}
-                  </span>
-                  {tenantOptions.length > 1 && <ChevronDown className="h-3 w-3 text-fg-muted" />}
-                </button>
-              </DropdownMenuTrigger>
-              {tenantOptions.length > 1 && (
-                <DropdownMenuContent align="end">
-                  <DropdownMenuLabel>切换租户上下文</DropdownMenuLabel>
-                  {tenantOptions.map((item) => (
-                    <DropdownMenuItem
-                      key={item.code}
-                      onClick={() => switchTenant(item.code)}
-                      className={item.code === currentTenant.code ? "text-brand-text font-medium" : ""}
-                    >
-                      <Building2 className="h-3.5 w-3.5" />
-                      <span className="truncate">{formatTenantDisplayName(item.name, item.code)}</span>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              )}
-            </DropdownMenu>
+            <WorkspaceButton />
 
             {/* User Profile Dropdown */}
             <DropdownMenu>
@@ -1299,10 +1291,7 @@ export function ConsoleLayout() {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   danger
-                  onClick={async () => {
-                    await logout();
-                    navigate("/login", { replace: true });
-                  }}
+                  onClick={() => void logout()}
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   安全退出登录
@@ -1391,14 +1380,15 @@ export function ConsoleLayout() {
           toast.success("已恢复工作区默认设置");
         }}
       />
-      <AiAssistantDrawer
+      {generalAssistant && <AiAssistantDrawer
         open={aiDrawerOpen}
         onOpenChange={setAiDrawerOpen}
         initialPrompt={aiInitialPrompt}
         onInitialPromptConsumed={() => setAiInitialPrompt(null)}
-      />
-      <TextSelectionAiBubble />
+      />}
+      {generalAssistant && <TextSelectionAiBubble />}
       <CommandPaletteDialog open={paletteOpen} onOpenChange={setPaletteOpen} />
+      <ForcePasswordResetModal />
     </div>
   );
 }

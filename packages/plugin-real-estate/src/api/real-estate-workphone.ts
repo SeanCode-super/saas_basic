@@ -183,11 +183,16 @@ export function resolveWorkphoneAudioUrl(recordingUrl?: string): string {
   if (!recordingUrl) return "";
   if (/^https?:\/\//i.test(recordingUrl)) return recordingUrl;
   const apiBase = "/api";
-  if (recordingUrl.startsWith("/api/")) {
-    const hostOrigin = apiBase.endsWith("/api") ? apiBase.slice(0, -4) : "";
-    return hostOrigin ? `${hostOrigin}${recordingUrl}` : recordingUrl;
+  let resolved = recordingUrl.startsWith("/api/")
+    ? (apiBase.endsWith("/api") && apiBase.length > 4 ? `${apiBase.slice(0, -4)}${recordingUrl}` : recordingUrl)
+    : `${apiBase}${recordingUrl.startsWith("/") ? "" : "/"}${recordingUrl}`;
+  if (resolved.includes("/api/real-estate/workphone/calls/") && resolved.endsWith("/audio") && !resolved.includes("token=")) {
+    const token = typeof window !== "undefined" ? window.localStorage.getItem("sb-access-token") : null;
+    if (token) {
+      resolved += `${resolved.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`;
+    }
   }
-  return `${apiBase}${recordingUrl.startsWith("/") ? "" : "/"}${recordingUrl}`;
+  return resolved;
 }
 
 export async function getWorkphoneConfig(): Promise<WorkphoneConfigDto> {

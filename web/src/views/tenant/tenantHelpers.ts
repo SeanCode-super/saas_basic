@@ -4,6 +4,49 @@ export type TenantTabKey = "overview" | "ledger" | "packages" | "isolation";
 
 export type IsolationModeCode = "SHARED_SCHEMA" | "SEPARATE_SCHEMA" | "SEPARATE_DB";
 
+export type TenantSpaceCategory = "PERSONAL" | "TEAM" | "COMPANY" | "GROUP" | "PLATFORM";
+
+export function resolveTenantSpaceCategory(row: {
+  id?: number;
+  tenantCode?: string | null;
+  tenantType?: string | null;
+  workspaceKind?: string | null;
+  isolationMode?: string | null;
+}): TenantSpaceCategory {
+  const workspaceKind = (row.workspaceKind ?? "").toUpperCase();
+  if (workspaceKind === "PERSONAL") return "PERSONAL";
+  if (workspaceKind === "TEAM") return "TEAM";
+  const tenantType = (row.tenantType ?? "").toUpperCase();
+  if (tenantType === "GROUP") return "GROUP";
+  if (
+    tenantType === "PLATFORM" ||
+    row.id === 1 ||
+    (row.tenantCode ?? "").toLowerCase() === "platform" ||
+    (row.isolationMode ?? "").toUpperCase() === "PLATFORM"
+  ) {
+    return "PLATFORM";
+  }
+  return "COMPANY";
+}
+
+export function getTenantSpaceCategoryMeta(category: TenantSpaceCategory): {
+  label: string;
+  tone: StatusBadgeProps["tone"];
+} {
+  switch (category) {
+    case "PERSONAL":
+      return { label: "个人版", tone: "primary" };
+    case "TEAM":
+      return { label: "团队版", tone: "success" };
+    case "GROUP":
+      return { label: "集团版", tone: "warning" };
+    case "PLATFORM":
+      return { label: "平台空间", tone: "neutral" };
+    default:
+      return { label: "公司版", tone: "neutral" };
+  }
+}
+
 export const TENANT_TAB_PATHS: Record<TenantTabKey, string> = {
   overview: "/tenant/overview",
   ledger: "/tenant/ledger",
@@ -59,7 +102,7 @@ export function resolveTenantRouteState(
 
 export function isTenantActive(status?: string | null): boolean {
   const code = (status ?? "").toUpperCase();
-  return code === "ACTIVE" || code === "ENABLED";
+  return code === "ACTIVE" || code === "ENABLED" || code === "TRIAL" || code === "EXPIRING";
 }
 
 export function getTenantStatusMeta(status?: string | null): {

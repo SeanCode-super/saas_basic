@@ -29,6 +29,7 @@ import {
   type RePurchaseSituation
 } from "../../api";
 import { formatExactMoney, formatExactMoneyRange } from "../../utils/re-money";
+import { PublicShareIssuer, type ShareIssued } from "../../../../../shared/real-estate/public-share";
 import {
   familyShareNotes,
   revisitQuestions,
@@ -95,7 +96,7 @@ export function MatchSection({
   onOpenCustomer
 }: MatchSectionProps = {}) {
   const navigate = useNavigate();
-  const { hasPermission, menus } = useCurrentAuth();
+  const { user, hasPermission, menus } = useCurrentAuth();
   const { page, handle, pageLabel, searchParams, isActive } = useReWorkPage();
 
   const opportunities = useTradeGovernanceStore((s) => s.opportunities);
@@ -111,6 +112,8 @@ export function MatchSection({
   );
 
   const canTrade = hasPermission("biz_real_estate:trade");
+  const canShare = hasPermission("biz_real_estate:query") && (canTrade || hasPermission("biz_real_estate:share"));
+  const shareScope = JSON.stringify([user?.tenantId, user?.userId, user?.subjectBindingPublicId, canShare]);
 
   const [localStep, setLocalStep] = useState<MatchStepKey>(initialStep || "recommendations");
   const activeStep: MatchStepKey = useMemo(() => {
@@ -161,11 +164,20 @@ export function MatchSection({
   const [orientation, setOrientation] = useState("");
   const [floorBand, setFloorBand] = useState("");
 
-  const [selectedUnitIds, setSelectedUnitIds] = useState<number[]>([]);
+  const selectedUnitIds = useTradeGovernanceStore((s) => s.matchDraft.unitIds);
+  const updateMatch = useTradeGovernanceStore((s) => s.updateMatch);
+  const setSelectedUnitIds = (ids: number[] | ((prev: number[]) => number[])) => {
+    if (selectedOpportunityId) updateMatch(selectedOpportunityId, {
+      unitIds: typeof ids === "function" ? ids(useTradeGovernanceStore.getState().matchDraft.unitIds) : ids
+    });
+  };
   const [recipientPhoneLast4, setRecipientPhoneLast4] = useState("");
+  const [includeTour, setIncludeTour] = useState(false);
   const [shareValidDays, setShareValidDays] = useState(7);
   const [sharePreviewVisible, setSharePreviewVisible] = useState(false);
-  const [lastCreatedShareUrl, setLastCreatedShareUrl] = useState("");
+  const [lastCreated, setLastCreated] = useState<ShareIssued>();
+  const [issuer] = useState(() => new PublicShareIssuer());
+  const [sharing, setSharing] = useState(false);
 
   const [rejectDialogVisible, setRejectDialogVisible] = useState(false);
   const [rejectTarget, setRejectTarget] = useState<ReAiMatchedUnit | null>(null);
@@ -181,6 +193,14 @@ export function MatchSection({
   }, [matchResult, selectedUnitIds]);
 
   const top3Candidates = useMemo(() => (matchResult?.candidates || []).slice(0, 3), [matchResult]);
+  const selectedStock = JSON.stringify(selectedCandidates.map(({ unit: u }) => [u.id, u.version, u.totalPrice, u.unitStatus]));
+  const readyToShare = canShare && !loading && !sharing && !revoking && selectedUnitIds.length > 0
+    && selectedCandidates.length === selectedUnitIds.length;
+  useEffect(() => {
+    setLastCreated(undefined);
+    setSharePreviewVisible(false);
+    return () => issuer.reset();
+  }, [issuer, shareScope, isActive, selectedOpportunityId, selectedUnitIds, selectedStock, recipientPhoneLast4, includeTour, shareValidDays]);
 
   const toggleUnitSelected = (unitId: number) => {
     setSelectedUnitIds((prev) => (prev.includes(unitId) ? prev.filter((id) => id !== unitId) : [...prev, unitId]));
@@ -188,7 +208,7 @@ export function MatchSection({
 
   const loadSeqRef = useRef(0);
   const loadCustomerMatchWorkspace = useCallback(
-    async (overrideOppId?: number, overrideBudget?: number) => {
+    async (overrideOppId?: number) => {
       const oppId = overrideOppId ?? selectedOpportunityId;
       const sequence = ++loadSeqRef.current;
       setMatchResult(null);
@@ -202,7 +222,7 @@ export function MatchSection({
         const [sit, autoList, shares, rejList] = await Promise.all([
           getRePurchaseSituation(oppId).catch(() => null),
           listReAutoRecommendations(oppId).catch(() => []),
-          listReShareGrants(oppId).catch(() => []),
+          canShare ? listReShareGrants(oppId).catch(() => []) : Promise.resolve([]),
           listReMatchRejections(oppId).catch(() => [])
         ]);
         if (sequence !== loadSeqRef.current) return;
@@ -211,23 +231,28 @@ export function MatchSection({
         setShareGrants(shares);
         setRejections(rejList);
 
-        const effectiveMaxBudget = overrideBudget !== undefined ? overrideBudget : maxBudget;
+        const filters = overrideOppId ? useTradeGovernanceStore.getState().matchDraft
+          : { projectId, maxBudget, productType, layoutKeyword, minArea, maxArea, orientation, floorBand };
         const result = await matchReAiUnits({
           opportunityId: oppId,
-          projectId,
-          maxBudget: effectiveMaxBudget,
-          productType: productType || undefined,
-          layoutKeyword: layoutKeyword.trim() || undefined,
-          minArea,
-          maxArea,
-          orientation: orientation || undefined,
-          floorBand: floorBand || undefined,
+          projectId: filters.projectId,
+          maxBudget: filters.maxBudget,
+          productType: filters.productType || undefined,
+          layoutKeyword: filters.layoutKeyword?.trim() || undefined,
+          minArea: filters.minArea,
+          maxArea: filters.maxArea,
+          orientation: filters.orientation || undefined,
+          floorBand: filters.floorBand || undefined,
           limit: 10
         });
         if (sequence !== loadSeqRef.current) return;
+        const state = useTradeGovernanceStore.getState();
+        if (state.selectedOpportunityId !== oppId) return;
         setMatchResult(result);
         const validIds = new Set(result.candidates.map((c) => c.unit.id));
-        setSelectedUnitIds((prev) => prev.filter((id) => validIds.has(id)));
+        const unitIds = state.matchDraft.unitIds.filter((id) => validIds.has(id));
+        if (unitIds.length < state.matchDraft.unitIds.length) toast.warning("部分房源已不在可售候选中，请重新核对");
+        updateMatch(oppId, { ...filters, unitIds });
       } catch (err) {
         if (sequence === loadSeqRef.current) {
           if (isOpportunityNotFoundError(err)) {
@@ -241,7 +266,7 @@ export function MatchSection({
         if (sequence === loadSeqRef.current) setLoading(false);
       }
     },
-    [selectedOpportunityId, setSelectedOpportunityId, projectId, maxBudget, productType, layoutKeyword, minArea, maxArea, orientation, floorBand]
+    [canShare, selectedOpportunityId, setSelectedOpportunityId, updateMatch, projectId, maxBudget, productType, layoutKeyword, minArea, maxArea, orientation, floorBand]
   );
 
   useEffect(() => {
@@ -255,11 +280,14 @@ export function MatchSection({
     })();
   }, [isActive, ensureOpportunities, ensureProjects, searchParams, setSelectedOpportunityId]);
 
-  const lastLoadedOppIdRef = useRef<number | undefined>(undefined);
+  const lastLoadedOppIdRef = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (!isActive) return;
-    if (!selectedOpportunityId) {
+    setRevokeTargetId(null);
+    setRevoking(false);
+    if (!isActive || !selectedOpportunityId) {
+      loadSeqRef.current++;
       lastLoadedOppIdRef.current = undefined;
+      if (!isActive) return;
       setMatchResult(null);
       setSituation(null);
       setAutoRecommendations([]);
@@ -267,16 +295,23 @@ export function MatchSection({
       setRejections([]);
       return;
     }
-    if (lastLoadedOppIdRef.current === selectedOpportunityId) return;
-    lastLoadedOppIdRef.current = selectedOpportunityId;
+    const current = shareScope + "/" + selectedOpportunityId;
+    if (lastLoadedOppIdRef.current === current) return;
+    lastLoadedOppIdRef.current = current;
     setRecipientPhoneLast4("");
-    setLastCreatedShareUrl("");
-    setSelectedUnitIds([]);
-    const budget = selectedOpportunity?.budgetMax;
-    setMaxBudget(budget);
-    void loadCustomerMatchWorkspace(selectedOpportunityId, budget);
+    setIncludeTour(false);
+    const draft = useTradeGovernanceStore.getState().matchDraft;
+    setProjectId(draft.projectId);
+    setMaxBudget(draft.maxBudget ?? selectedOpportunity?.budgetMax);
+    setLayoutKeyword(draft.layoutKeyword ?? "");
+    setProductType(draft.productType ?? "");
+    setMinArea(draft.minArea);
+    setMaxArea(draft.maxArea);
+    setOrientation(draft.orientation ?? "");
+    setFloorBand(draft.floorBand ?? "");
+    void loadCustomerMatchWorkspace(selectedOpportunityId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, selectedOpportunityId]);
+  }, [isActive, selectedOpportunityId, shareScope]);
 
   const handleAutoRecommend = async () => {
     if (!selectedOpportunityId) return;
@@ -336,6 +371,7 @@ export function MatchSection({
   };
 
   const openSharePreview = () => {
+    if (!readyToShare) return;
     if (!selectedOpportunityId) {
       toast.warning("请先选定客户家庭");
       return;
@@ -352,31 +388,36 @@ export function MatchSection({
   };
 
   const handleCreateShare = async () => {
-    if (!selectedOpportunityId) return;
+    if (!selectedOpportunityId || !readyToShare || issuer.busy || !/^\d{4}$/.test(recipientPhoneLast4.trim())) return;
+    setLastCreated(undefined);
+    setSharing(true);
     try {
-      const expires = new Date(Date.now() + shareValidDays * 86400_000);
-      const pad = (n: number) => String(n).padStart(2, "0");
-      const expiresAt = `${expires.getFullYear()}-${pad(expires.getMonth() + 1)}-${pad(expires.getDate())}T${pad(expires.getHours())}:${pad(expires.getMinutes())}:00`;
-      const share = await createPublicReShare({
+      const share = await issuer.submit(shareScope, {
         opportunityId: selectedOpportunityId,
-        unitIds: selectedUnitIds,
+        unitIds: [...selectedUnitIds],
         recipientPhoneLast4: recipientPhoneLast4.trim(),
-        expiresAt
-      });
+        includeTour
+      }, createPublicReShare, shareValidDays);
+      if (!share) return;
       setSharePreviewVisible(false);
-      const token = share.shareToken || "";
-      setLastCreatedShareUrl(`${window.location.origin}/public/re-share/${token}`);
+      setLastCreated(share);
+      // The issuance receipt is authoritative. A second failed read must not prompt another issue.
+      setShareGrants(rows => rows.some(row => row.id === share.id) ? rows : [share, ...rows]);
       toast.success(`已生成包含 ${selectedUnitIds.length} 套房源的外客分享页（有效期 ${shareValidDays} 天）`);
-      setShareGrants(await listReShareGrants(selectedOpportunityId));
     } catch (e) {
       toast.error(errMsg(e, "生成分享链接失败"));
+    } finally {
+      setSharing(false);
     }
   };
 
-  const copyShareUrl = async (tokenOrUrl: string) => {
-    const full = tokenOrUrl.startsWith("http")
-      ? tokenOrUrl
-      : `${window.location.origin}/public/re-share/${tokenOrUrl}`;
+  const copyShareUrl = async (row: ShareIssued) => {
+    if (!canShare || !row.shareToken || row.revoked || row.opportunityId !== selectedOpportunityId
+        || !(Date.parse(row.expiresAt) > Date.now())) {
+      setLastCreated(undefined);
+      return toast.warning("请刷新后核对选房单有效期和状态");
+    }
+    const full = `${window.location.origin}/public/re-share/${encodeURIComponent(row.shareToken)}`;
     try {
       await navigator.clipboard.writeText(full);
       toast.success("分享链接已复制到剪贴板");
@@ -386,17 +427,20 @@ export function MatchSection({
   };
 
   const confirmRevokeShare = async () => {
-    if (!revokeTargetId) return;
+    if (!canShare || !revokeTargetId || revoking || sharing) return;
+    const seq = loadSeqRef.current;
+    if (lastCreated?.id === revokeTargetId) setLastCreated(undefined);
+    setShareGrants(rows => rows.map(row => row.id === revokeTargetId ? { ...row, shareToken: "" } : row));
     setRevoking(true);
     try {
-      await revokeReShareGrant(revokeTargetId);
+      const result = await revokeReShareGrant(revokeTargetId);
+      if (seq !== loadSeqRef.current) return;
+      if (!result?.revoked) throw new Error("未确认撤回，请重试");
+      setShareGrants(rows => rows.map(row => row.id === revokeTargetId ? { ...row, revoked: true } : row));
       toast.success("分享链接已撤回");
       setRevokeTargetId(null);
-      if (selectedOpportunityId) {
-        setShareGrants(await listReShareGrants(selectedOpportunityId));
-      }
     } catch (e) {
-      toast.error(errMsg(e, "撤回失败"));
+      if (seq === loadSeqRef.current) toast.error(errMsg(e, "撤回未确认，请重试"));
     } finally {
       setRevoking(false);
     }
@@ -453,6 +497,10 @@ export function MatchSection({
               ...opportunities.map((o) => ({ value: String(o.id), label: o.title }))
             ]}
           />
+          {hasPermission("biz_real_estate:ai") && <Button size="sm" variant="soft"
+            onClick={() => navigate("/apps/real_estate/matching/selection" + (selectedOpportunityId ? "?opportunityId=" + selectedOpportunityId : ""))}>
+            智能选盘
+          </Button>}
           {selectedOpportunityId && (
             <Button variant="outline" size="sm" loading={loading} onClick={() => void loadCustomerMatchWorkspace()}>
               刷新数据
@@ -484,7 +532,6 @@ export function MatchSection({
         <MatchComparePane
           opportunityId={selectedOpportunityId}
           selectedCandidates={selectedCandidates}
-          allCandidates={matchResult?.candidates || []}
           onGoShare={() => goStep("shares")}
           onGoQuote={(oppId, pid, uid) => onGoQuote?.(oppId, pid, uid)}
           onScheduleVisit={(oppId, pCode, uLbl) => onScheduleVisit?.(oppId, pCode, uLbl)}
@@ -719,7 +766,7 @@ export function MatchSection({
                   >
                     去横向对比与月供测算（{selectedCandidates.length}）
                   </Button>
-                  {activeStep !== "shares" && (
+                  {canShare && activeStep !== "shares" && (
                     <Button
                       size="xs"
                       variant="soft"
@@ -839,7 +886,7 @@ export function MatchSection({
               onSizeChange={candPager.setSize}
             />
 
-            {(activeStep === "shares" || !handle) && (
+            {canShare && (activeStep === "shares" || !handle) && (
               <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-line pt-3">
                 <div>
                   <strong className="text-xs text-fg">对受邀家庭成员发出只读选房单</strong>
@@ -871,13 +918,14 @@ export function MatchSection({
                   <Button
                     variant="primary"
                     size="sm"
-                    disabled={!selectedUnitIds.length}
+                    disabled={!readyToShare}
                     onClick={openSharePreview}
                   >
                     预览并生成分享链接
                   </Button>
-                  {lastCreatedShareUrl && (
-                    <Button variant="outline" size="sm" onClick={() => void copyShareUrl(lastCreatedShareUrl)}>
+                  <label className="inline-flex items-center gap-1 text-xs"><input type="checkbox" checked={includeTour} onChange={e=>setIncludeTour(e.target.checked)}/>附上已核验的楼栋与配套</label>
+                  {lastCreated && (
+                    <Button variant="outline" size="sm" onClick={() => void copyShareUrl(lastCreated)}>
                       复制最新链接
                     </Button>
                   )}
@@ -888,7 +936,7 @@ export function MatchSection({
 
           {/* 下半区 */}
           <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
-            {(activeStep === "shares" || !handle) && (
+            {canShare && (activeStep === "shares" || !handle) && (
               <div className="lg:col-span-12">
                 <SurfaceCard>
                   <SectionCardHeader title="已发外客选房单 · 家人收藏/排除与复看问题（支持即时撤回）" />
@@ -913,12 +961,14 @@ export function MatchSection({
                       ) : (
                         sharePager.pagedRows.map((row) => {
                           const entries = shareReactionEntries(row.memberFeedbackJson);
+                          const expired = !(Date.parse(row.expiresAt) > Date.now());
+                          const usable = !row.revoked && !expired && !!row.shareToken;
                           return (
                             <tr key={row.id} className="hover:bg-surface-hover/50">
-                              <td className={TD_CLS}>{String(row.shareToken || "").slice(0, 10)}…</td>
+                              <td className={TD_CLS}>{usable ? String(row.shareToken).slice(0, 10) + "…" : "—"}</td>
                               <td className={TD_CLS}>
-                                <StatusBadge tone={!row.revoked ? "success" : "neutral"}>
-                                  {!row.revoked ? "生效中" : "已撤回"}
+                                <StatusBadge tone={usable ? "success" : "neutral"}>
+                                  {row.revoked ? "已撤回" : expired ? "已过期" : usable ? "已发出" : "待核对"}
                                 </StatusBadge>
                               </td>
                               <td className={TD_CLS}>{String(row.expiresAt || "").slice(0, 16) || "-"}</td>
@@ -938,7 +988,7 @@ export function MatchSection({
                               <td className={TD_CLS}>{parseFeedbackNote(row.memberFeedbackJson)}</td>
                               <td className={TD_CLS}>
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                  {!row.revoked && revisitQuestions(row.memberFeedbackJson) && (
+                                  {usable && revisitQuestions(row.memberFeedbackJson) && (
                                     <Button
                                       size="xs"
                                       variant="link"
@@ -949,13 +999,14 @@ export function MatchSection({
                                       带着问题约复看
                                     </Button>
                                   )}
-                                  <Button size="xs" variant="link" onClick={() => void copyShareUrl(row.shareToken)}>
+                                  {usable && <Button size="xs" variant="link" onClick={() => void copyShareUrl(row)}>
                                     复制
-                                  </Button>
+                                  </Button>}
                                   {!row.revoked && (
                                     <Button
                                       size="xs"
                                       variant="dangerOutline"
+                                      disabled={sharing || revoking}
                                       onClick={() => setRevokeTargetId(row.id)}
                                     >
                                       撤回
@@ -1127,7 +1178,7 @@ export function MatchSection({
 
       {/* 发送前合规预览弹窗 */}
       <ModalDialog
-        open={sharePreviewVisible}
+        open={canShare && sharePreviewVisible}
         onOpenChange={setSharePreviewVisible}
         title="发送前外客选房单合规预览"
         maxWidth="600px"
@@ -1136,7 +1187,7 @@ export function MatchSection({
             <Button variant="outline" size="sm" onClick={() => setSharePreviewVisible(false)}>
               返回修改
             </Button>
-            <Button variant="primary" size="sm" onClick={() => void handleCreateShare()}>
+            <Button variant="primary" size="sm" disabled={!readyToShare} onClick={() => void handleCreateShare()}>
               确认生成外客链接
             </Button>
           </>
@@ -1151,6 +1202,7 @@ export function MatchSection({
             <strong className="text-fg">受邀核验尾号：</strong>
             {recipientPhoneLast4} · <strong className="text-fg">有效期：</strong>
             {shareValidDays} 天
+            {includeTour ? " · 附已核验的楼栋与配套" : ""}
           </p>
           <DataTableShell>
             <thead>
@@ -1176,7 +1228,7 @@ export function MatchSection({
       </ModalDialog>
 
       <ConfirmDialog
-        open={revokeTargetId !== null}
+        open={canShare && revokeTargetId !== null}
         onOpenChange={(o) => {
           if (!o) setRevokeTargetId(null);
         }}

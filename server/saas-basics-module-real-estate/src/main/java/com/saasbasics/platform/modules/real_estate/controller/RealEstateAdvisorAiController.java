@@ -9,6 +9,7 @@ import com.saasbasics.platform.modules.real_estate.dto.ReAdvisorAiDtos.*;
 import com.saasbasics.platform.modules.real_estate.service.RealEstateAdvisorAgentService;
 import com.saasbasics.platform.modules.real_estate.service.RealEstateAdvisorAiService;
 import com.saasbasics.platform.modules.real_estate.service.RealEstateApplication;
+import com.saasbasics.platform.modules.real_estate.service.RealEstateDailyQueueService;
 import com.saasbasics.platform.modules.real_estate.service.RealEstateKnowledgeRagBridge;
 import java.util.List;
 import org.springframework.http.MediaType;
@@ -22,14 +23,17 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
         message = "当前租户尚未开通房地产销售平台或已被停用")
 public class RealEstateAdvisorAiController {
 
+    private final RealEstateDailyQueueService queue;
     private final RealEstateAdvisorAiService advisorAiService;
     private final RealEstateAdvisorAgentService advisorAgentService;
     private final RealEstateKnowledgeRagBridge knowledgeRagBridge;
 
     public RealEstateAdvisorAiController(
+            RealEstateDailyQueueService queue,
             RealEstateAdvisorAiService advisorAiService,
             RealEstateAdvisorAgentService advisorAgentService,
             RealEstateKnowledgeRagBridge knowledgeRagBridge) {
+        this.queue = queue;
         this.advisorAiService = advisorAiService;
         this.advisorAgentService = advisorAgentService;
         this.knowledgeRagBridge = knowledgeRagBridge;
@@ -84,11 +88,16 @@ public class RealEstateAdvisorAiController {
         return ApiResponse.success(advisorAiService.getBattleCard(opportunityId, refresh));
     }
 
-    /** 4. 首页·今日 AI 赚钱行动队列 */
     @GetMapping("/daily-actions")
     @RequirePermission("biz_real_estate:query")
-    public ApiResponse<DailyActionQueueResponse> getDailyActionQueue() {
-        return ApiResponse.success(advisorAiService.getDailyActionQueue());
+    public ApiResponse<DailyActionQueueResponse> getDailyActionQueue(
+            @RequestParam(defaultValue = "false") boolean team,
+            @RequestParam(required = false) Long deptId,
+            @RequestParam(required = false) Long ownerId,
+            @RequestParam(required = false) Integer review,
+            @RequestParam(defaultValue = "1") int page) {
+        return ApiResponse.success(review == null ? queue.load(team, deptId, ownerId, page)
+                : queue.review(team, deptId, ownerId, page, review));
     }
 
     /** 5. 成交助攻·客户专属《置业算价对比方案卡》 */

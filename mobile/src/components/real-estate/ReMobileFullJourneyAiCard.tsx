@@ -56,7 +56,6 @@ export function ReMobileFullJourneyAiCard({ opportunityId }: ReMobileFullJourney
           <View className="mfj-hero">
             <Text className="verdict">{data.currentSituationVerdict}</Text>
             <View className="nums">
-              <Text className="pill ok">胜率 {data.winProbabilityPct}%</Text>
               <Text className="pill">健康度 {data.journeyHealthScore}分</Text>
               {data.aiSource ? <Text className="pill">{data.aiSource}</Text> : null}
             </View>

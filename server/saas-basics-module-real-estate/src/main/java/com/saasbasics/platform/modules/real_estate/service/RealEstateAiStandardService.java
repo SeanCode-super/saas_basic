@@ -8,6 +8,7 @@ import com.saasbasics.platform.common.exception.BizException;
 import com.saasbasics.platform.modules.ai.api.AiGatewayFacade;
 import com.saasbasics.platform.modules.real_estate.dto.ReAiStandardDtos.*;
 import com.saasbasics.platform.modules.real_estate.mapper.ReAiStandardMapper;
+import com.saasbasics.platform.modules.real_estate.mapper.ReOpportunityMapper;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -29,17 +30,17 @@ public class RealEstateAiStandardService {
             "你是拥有10年北京/环京新房渠道操盘经验的金牌销售总监与转化诊断专家。"
                     + "无论底层接入 DeepSeek / 通义千问 / 豆包 / Gemini / GPT 哪种模型，必须严格遵守："
                     + "1. 双向拆解顾问动作与客户隐性抗性；"
-                    + "2. 基于客户 6 维完整链路事实（来源、通话、微信、报备保护期、带看算价、合规风控）研判真实胜率；"
+                    + "2. 基于客户 6 维完整链路事实（来源、通话、微信、报备保护期、带看算价、合规风控）分析客户进展，不能虚构优惠、政策、服务或成交概率；"
                     + "3. 输出话术必须优先融合本公司《底层销冠话术库》，严禁触碰《合规红线》；"
                     + "4. 严格按统一 JSON Schema 契约输出。";
 
     private static final SopWeights DEFAULT_WEIGHTS = new SopWeights(20, 20, 20, 20, 20);
 
     private static final List<PlaybookEntry> DEFAULT_PLAYBOOK = List.of(
-            new PlaybookEntry("总价略超预算/嫌贵", "姐您看表价是780万，这周案场给渠道放了3套经理特批98折内部工抵房，算下来直接省出车位钱，我先发您一房一价明细对比下！"),
-            new PlaybookEntry("首呼说在开会/没空", "理解理解不打扰您开会！我把您刚看那个盘的125平南北通透户型图和本周特价表发您微信，您忙完随时瞄一眼就行。"),
-            new PlaybookEntry("保护期临期/已报备未到访", "哥提醒您一下，咱们之前在案场给您锁定的15天渠道98折报备保护期快到期了，这周六上午10点您看方便顺路去签个到看眼样板间吗？先把折扣资格保住！"),
-            new PlaybookEntry("说要回家跟家人商量", "买房大事肯定得和家里人一起定！我把周边学区、实景采光视频和首付月供测算表打个包发您，您直接转发给爱人，周末咱专车接全家人实地转20分钟看看感受。")
+            new PlaybookEntry("总价略超预算/嫌贵", "您方便说一下可接受的总价上限吗？我可以按预算核对在售房源和首付情况。"),
+            new PlaybookEntry("首呼说在开会/没空", "先不打扰您。您希望我晚些时候联系，还是先把想了解的问题留给我？"),
+            new PlaybookEntry("保护期临期/已报备未到访", "您还考虑到现场看看吗？如果需要，我先核实报备状态和可约时间。"),
+            new PlaybookEntry("说要回家跟家人商量", "家人看房最关心哪些问题？我可以先核对资料，方便大家一起比较。")
     );
 
     private static final List<String> DEFAULT_REDLINES = List.of(
@@ -50,14 +51,20 @@ public class RealEstateAiStandardService {
     );
 
     private final ReAiStandardMapper standardMapper;
+    private final ReOpportunityMapper opportunities;
+    private final RealEstateSecurityService security;
     private final ObjectProvider<AiGatewayFacade> aiGatewayProvider;
     private final ObjectMapper objectMapper;
 
     public RealEstateAiStandardService(
             ReAiStandardMapper standardMapper,
+            ReOpportunityMapper opportunities,
+            RealEstateSecurityService security,
             ObjectProvider<AiGatewayFacade> aiGatewayProvider,
             ObjectMapper objectMapper) {
         this.standardMapper = standardMapper;
+        this.opportunities = opportunities;
+        this.security = security;
         this.aiGatewayProvider = aiGatewayProvider;
         this.objectMapper = objectMapper;
     }
@@ -188,6 +195,7 @@ public class RealEstateAiStandardService {
     public CustomerFullJourneyAnalysisResponse analyzeCustomerFullJourney(Long opportunityId, boolean forceRefresh) {
         AuthPrincipal actor = requireActor();
         Long tenantId = actor.tenantId();
+        security.requireOpportunityDetails(opportunities.selectById(opportunityId), actor);
         AiAnalysisProfileDto profile = loadProfileInternal(tenantId);
 
         Map<String, Object> opp = standardMapper.findOpportunityFullMeta(tenantId, opportunityId);
@@ -204,7 +212,7 @@ public class RealEstateAiStandardService {
 
         // 基于全链路最新数据与话术规范计算指纹哈希，未变化时直接从持久化快照秒开
         String dataHash = Integer.toHexString((
-                str(opp.get("stage")) + "|" + str(opp.get("updated_at")) + "|"
+                "events-v2|" + str(opp.get("stage")) + "|" + str(opp.get("updated_at")) + "|"
                 + calls.size() + ":" + (calls.isEmpty() ? "" : str(calls.getFirst().get("id")) + ":" + str(calls.getFirst().get("transcript_text")).hashCode()) + "|"
                 + wechats.size() + ":" + (wechats.isEmpty() ? "" : str(wechats.getFirst().get("id"))) + "|"
                 + followups.size() + "|" + filings.size() + "|" + visits.size() + "|"
@@ -295,8 +303,8 @@ public class RealEstateAiStandardService {
         healthList.add(new JourneyNodeHealth(
                 "TRADE", "⑤ 带看、算价与锁房",
                 orderCount > 0 || holdCount > 0 ? "HEALTHY" : (visitCount > 0 || quoteCount > 0 ? "WARNING" : "PENDING"),
-                "带看 " + visitCount + " · 报价 " + quoteCount + " · 认购 " + orderCount,
-                orderCount > 0 ? "已进入认购/签约成交闭环" : (visitCount > 0 ? "已到访看房，需趁热出算价单逼定锁房" : "尚未完成实地带看，当前核心目标是邀约到访")
+                "完成带看 " + visitCount + " · 获批报价 " + quoteCount + " · 认购 " + orderCount,
+                orderCount > 0 ? "已进入认购/签约成交闭环" : (visitCount > 0 ? "已到访看房，请核对实际需求和报价" : "尚未完成实地带看，当前核心目标是邀约到访")
         ));
         healthList.add(new JourneyNodeHealth(
                 "COMPLIANCE", "⑥ 防飞单合规安全",
@@ -353,42 +361,42 @@ public class RealEstateAiStandardService {
             bottleneck = "客户具备较高成交潜力（通话/微信互动活跃），但检测到疑似私返佣/私加微信或撤回消息，存在严重飞单风险。";
             matchedScenario = "总价略超预算/嫌贵";
             actions.add("Step 1 [立即]：店长进入「微信与通话留痕」核查标红撤回消息与录音原文，必要时由经理出面建立三方服务群。");
-            actions.add("Step 2 [2小时内]：向客户明确官方渠道特批98折与合同保障，消除客户对私下承诺的顾虑。");
+            actions.add("Step 2 [2小时内]：核实公开报价、书面优惠条件和合同约定。");
             actions.add("Step 3 [24小时内]：完成楼盘报备确认并落实周末到访带看。");
         } else if (filingCount > 0 && minFilingHoursLeft <= 48) {
             verdict = "⏰ 报备保护期临期高危 · 48小时内必须催促到访签到！";
             bottleneck = "已报备项目「" + latestFilingProject + "」保护期即将过期，若未及时带看签到将被开发商释放撞单。";
             matchedScenario = "保护期临期/已报备未到访";
-            actions.add("Step 1 [立即]：使用下方企业标准催访话术微信提醒客户保住98折报备资格。");
-            actions.add("Step 2 [今日]：提前预约案场接待与专车，把到访门槛降到最低。");
+            actions.add("Step 1 [立即]：先核对保护期限，再询问是否仍有到访意愿。");
+            actions.add("Step 2 [今日]：客户有意向时再核对可约时间和交通安排。");
             actions.add("Step 3 [若实在无法到访]：在「项目报备中心」及时执行一键续期防撞单。");
         } else if (visitCount > 0 && quoteCount == 0 && orderCount == 0) {
-            verdict = "🔥 已带看未算价 · 黄金 72 小时逼定锁房窗口！";
-            bottleneck = "客户已实地到访但尚未拿到精准的一房一价算价单与特批优惠方案，容易热度冷却转向竞品盘。";
+            verdict = "已完成带看，待核实报价";
+            bottleneck = "已记录到访，暂无获批报价，请确认是否需要试算。";
             matchedScenario = "总价略超预算/嫌贵";
             actions.add("Step 1 [立即]：在系统生成2套主推房源的「一房一价测算对比单」发给客户。");
-            actions.add("Step 2 [今日]：结合录音里客户关注的预算/首付痛点，向案场申请经理特批折扣。");
-            actions.add("Step 3 [48小时内]：邀约客户带齐核心家庭决策人二看逼定锁房。");
+            actions.add("Step 2 [今日]：比较同一付款条件下的首付和月供，注明假设。");
+            actions.add("Step 3 [48小时内]：确认是否需要和家人一起复看。");
         } else if (validCalls == 0) {
             verdict = "⚡ 尚未达成有效首呼 · 需立即用微信干货钩子破冰！";
             bottleneck = "尚未完成≥30秒有效电话沟通，客户需求与预算底线不明，极易在黄金窗口期流失。";
             matchedScenario = "首呼说在开会/没空";
-            actions.add("Step 1 [立即]：先发送下方带「一房一价与特价户型图」的零打扰微信钩子提升通过率。");
+            actions.add("Step 1 [立即]：先核对客户联系偏好和最近约定。");
             actions.add("Step 2 [2小时后]：错峰用定制工作机二次外呼，重点挖掘预算、首付和同住决策人。");
-            actions.add("Step 3 [首联成功后]：第一时间提交意向楼盘报备锁定15天保护期。");
+            actions.add("Step 3 [首联成功后]：征得同意后按项目规则办理报备。");
         } else {
             verdict = "✅ 沟通深度良好 · 当前核心目标是报备锁客并约实地带看！";
             bottleneck = "电话/微信已建立初步信任，但尚未转化为实地带看或楼盘报备，需借具体房源稀缺性临门一脚。";
             matchedScenario = containsAny(allCorpus, "预算", "780", "首付", "贵") ? "总价略超预算/嫌贵" : "说要回家跟家人商量";
-            actions.add("Step 1 [立即]：在客户档案点「一键报备」锁定意向热盘 15 天渠道保护期。");
-            actions.add("Step 2 [今日]：发送精选 125㎡ 户型实景视频与首付月供测算表，方便客户转发给家人。");
-            actions.add("Step 3 [本周末]：抛出「周六上午10点还是周日下午2点」二选一专车看房邀约。");
+            actions.add("Step 1 [立即]：核实项目报备条件。");
+            actions.add("Step 2 [今日]：按客户实际需求提供已核实的资料。");
+            actions.add("Step 3 [本周末]：确认客户是否需要安排实地看房。");
         }
 
         PlaybookEntry matchedEntry = findBestPlaybookEntry(profile.companyPlaybook(), matchedScenario);
         String wechatScript = matchedEntry != null
                 ? matchedEntry.championScript()
-                : ("您好" + custName + "！刚整理好本周案场内部特价一房一价表，先发您微信参考，合适咱周末安排专车实地看下采光！");
+                : ("您好" + custName + "！您目前最想先了解哪一项选房条件？");
         String aiSource = "STANDARD_RULE_ENGINE(" + profile.activeModelHint() + ")";
 
         // 4. 若平台已配置外部大模型密钥（DeepSeek/Qwen/Doubao/Gemini/GPT），注入统一规范 + 强制 JSON Schema 调用

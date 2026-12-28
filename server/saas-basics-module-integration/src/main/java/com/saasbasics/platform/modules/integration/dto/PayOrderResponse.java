@@ -12,6 +12,9 @@ public record PayOrderResponse(
         String payUrl,
         String qrCodeUrl,
         LocalDateTime expireAt,
-        LocalDateTime successAt
+        LocalDateTime successAt,
+        String purpose,
+        String currency,
+        Integer durationDays
 ) {
 }

@@ -62,3 +62,7 @@ mobile/tests/.compiled/
 /generated-apps/
 
 __pycache__/
+
+# Run-specific screenshots, temporary browser downloads and local reports
+/output/real-estate-pilot/
+/output/playwright/

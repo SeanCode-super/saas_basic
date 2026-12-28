@@ -1,0 +1,21 @@
+.pilot-form {display:grid;gap:14px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.pilot-form .pilot-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pilot-form .pilot-grid > label {min-width:0}
+.pilot-form .pilot-grid input {min-width:0}
+.pilot-form h3 {font-size:14px;line-height:1.5}
+.pilot-form .formError:empty {display:none}
+.pilot-form details {padding:8px 0;border-top:1px solid var(--line)}
+.pilot-form summary {color:var(--active);font-size:13px;cursor:pointer;line-height:1.8}
+.pilot-form details p {margin-top:5px;white-space:pre-wrap}
+.pilot-form .pilot-item,.pilot-status,.pilot-actions {display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.pilot-form .pilot-item,.pilot-status {justify-content:space-between;border-block-end:1px solid var(--line);padding-block:6px 10px}
+.pilot-actions {justify-content:flex-start}
+.pilot-item > div {min-width:0;max-width:100%}
+.pilot-item small {display:block;color:var(--muted);margin-top:4px}
+.pilot-risk,.pilot-change {border-left:3px solid var(--brand);background:var(--pale);color:var(--ink);padding:9px 12px;line-height:1.7;overflow-wrap:anywhere}
+.pilot-risk {background:#fff8e9;color:var(--amber);border-color:#e9ac42}
+.pilot-change label,.pilot-risk label {margin-top:6px}
+.casePane .pilot-risk,.casePane .pilot-summary,.casePane .pilot-actions {margin-top:10px}
+.casePane .pilot-summary {color:var(--text);font-size:12px;overflow-wrap:anywhere}
+.pilot-status {font-size:13px;color:var(--amber)}
+@media (max-width:360px) {.pilot-form .pilot-grid{grid-template-columns:minmax(0,1fr)}}

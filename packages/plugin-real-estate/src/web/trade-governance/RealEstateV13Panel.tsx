@@ -23,8 +23,9 @@ import {
   type ReUnitRow
 } from "../../api";
 import { formatExactMoney } from "../../utils/re-money";
+import { PublicShareIssuer } from "../../../../../shared/real-estate/public-share";
 import { ReReminderInbox } from "../workbench/ReReminderInbox";
-import { DataTableShell, SENTINEL_NONE, TD_CLS, TH_CLS, errMsg, localMonth } from "./_shared";
+import { DataTableShell, SENTINEL_NONE, TD_CLS, TH_CLS, errMsg, localMonth, useCurrentAuth } from "./_shared";
 
 export interface RealEstateV13PanelProps {
   mode?: "situation" | "match" | "orphan" | "dispute" | "notifications" | "all";
@@ -54,6 +55,12 @@ export function RealEstateV13Panel({
   const [loadError, setLoadError] = useState("");
   const [generatedShareUrl, setGeneratedShareUrl] = useState("");
   const [selectedShareUnitIds, setSelectedShareUnitIds] = useState<number[]>([]);
+  const [issuer] = useState(() => new PublicShareIssuer());
+  const [sharing, setSharing] = useState(false);
+  const { user, hasPermission } = useCurrentAuth();
+  const canShare = hasPermission("biz_real_estate:query")
+    && (hasPermission("biz_real_estate:trade") || hasPermission("biz_real_estate:share"));
+  const scope = JSON.stringify([user?.tenantId, user?.userId, user?.subjectBindingPublicId, selectedProjectId]);
 
   const [recipientPhoneLast4, setRecipientPhoneLast4] = useState("");
   const [orphanForm, setOrphanForm] = useState({
@@ -85,6 +92,16 @@ export function RealEstateV13Panel({
   }, [defaultOpportunityId]);
 
   const oppId = activeOppId || defaultOpportunityId;
+  const chosen = selectedShareUnitIds.map(id => units.find(unit => unit.id === id));
+  const selectedStock = JSON.stringify(chosen.map(u => u && [u.id, u.version, u.totalPrice, u.unitStatus, u.externalConflictFlag]));
+  useEffect(() => {
+    setSelectedShareUnitIds([]);
+    setRecipientPhoneLast4("");
+  }, [scope, canShare, mode, oppId]);
+  useEffect(() => {
+    setGeneratedShareUrl("");
+    return () => issuer.reset();
+  }, [issuer, scope, canShare, mode, oppId, selectedStock, recipientPhoneLast4]);
 
   const loadAll = useCallback(async () => {
     setLoadError("");
@@ -117,6 +134,7 @@ export function RealEstateV13Panel({
       return;
     }
     try {
+      setSelectedShareUnitIds([]);
       await triggerReAutoRecommend(oppId, "MANUAL_RECALC");
       toast.success("已按最新家庭预算、成员诉求及在售库存重算推荐");
       await loadAll();
@@ -126,21 +144,29 @@ export function RealEstateV13Panel({
   };
 
   const handleCreateGuestShare = async () => {
+    if (!canShare || sharing || issuer.busy) return;
+    setGeneratedShareUrl("");
     if (!oppId) return toast.warning("请先选择客户购房档案");
     if (!selectedShareUnitIds.length) return toast.warning("请勾选实际要发送给客户看的房源");
+    if (chosen.some(u => !u || u.unitStatus !== "AVAILABLE" || u.externalConflictFlag))
+      return toast.warning("已选房源有变动，请重新核对");
     if (!/^\d{4}$/.test(recipientPhoneLast4.trim())) {
       return toast.warning("请填写受邀客户手机号后 4 位数字，用于打开页面核验");
     }
+    setSharing(true);
     try {
-      const share = await createPublicReShare({
+      const share = await issuer.submit(scope, {
         opportunityId: oppId,
         unitIds: [...selectedShareUnitIds],
         recipientPhoneLast4: recipientPhoneLast4.trim()
-      });
-      setGeneratedShareUrl(`/public/re-share/${share.shareToken}`);
+      }, createPublicReShare);
+      if (!share) return;
+      setGeneratedShareUrl(`/public/re-share/${encodeURIComponent(share.shareToken)}`);
       toast.success(`已生成外客选房短链（共 ${selectedShareUnitIds.length} 套）`);
     } catch (e) {
       toast.error(errMsg(e, "生成分享失败"));
+    } finally {
+      setSharing(false);
     }
   };
 
@@ -329,28 +355,28 @@ export function RealEstateV13Panel({
 
       {(mode === "all" || mode === "match") && (
         <SurfaceCard className="space-y-3 p-4">
-          <strong className="block text-sm font-semibold text-fg">选中房源分享给客户（仅发勾选房源）</strong>
+          <strong className="block text-sm font-semibold text-fg">{canShare ? "选中房源分享给客户（仅发勾选房源）" : "按家庭需求推荐房源"}</strong>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="soft" size="xs" onClick={() => void handleAutoRecommend()}>
               按家庭需求重算 Top-3
             </Button>
-            <Input
+            {canShare && <Input
               className="w-48"
               maxLength={4}
               value={recipientPhoneLast4}
               onChange={(e) => setRecipientPhoneLast4(e.target.value)}
               placeholder="受邀人手机后4位（必填）"
-            />
-            <Button variant="primary" size="xs" onClick={() => void handleCreateGuestShare()}>
-              生成外客选房分享链接
-            </Button>
-            {generatedShareUrl && (
+            />}
+            {canShare && <Button variant="primary" size="xs" disabled={sharing} onClick={() => void handleCreateGuestShare()}>
+              {generatedShareUrl ? "重新生成外客选房分享链接" : "生成外客选房分享链接"}
+            </Button>}
+            {canShare && generatedShareUrl && (
               <a href={generatedShareUrl} target="_blank" rel="noreferrer" className="text-xs text-brand hover:underline">
                 预览当前外客链接 ({generatedShareUrl})
               </a>
             )}
           </div>
-          <div className="flex flex-wrap gap-3 text-xs">
+          {canShare && <div className="flex flex-wrap gap-3 text-xs">
             {units.map((u) => {
               const checked = selectedShareUnitIds.includes(u.id);
               return (
@@ -358,6 +384,7 @@ export function RealEstateV13Panel({
                   <input
                     type="checkbox"
                     checked={checked}
+                    disabled={!checked && (u.unitStatus !== "AVAILABLE" || u.externalConflictFlag)}
                     onChange={() =>
                       setSelectedShareUnitIds((prev) =>
                         checked ? prev.filter((id) => id !== u.id) : [...prev, u.id]
@@ -370,7 +397,7 @@ export function RealEstateV13Panel({
                 </label>
               );
             })}
-          </div>
+          </div>}
           <DataTableShell>
             <thead>
               <tr>

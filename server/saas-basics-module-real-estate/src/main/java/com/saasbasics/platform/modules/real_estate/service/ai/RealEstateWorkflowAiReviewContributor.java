@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.saasbasics.platform.modules.real_estate.mapper.ReAiReportMapper;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,10 +16,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class RealEstateWorkflowAiReviewContributor implements WorkflowAiReviewContributor {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final ReAiReportMapper reports;
 
-    public RealEstateWorkflowAiReviewContributor(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public RealEstateWorkflowAiReviewContributor(ReAiReportMapper reports) {
+        this.reports = reports;
     }
 
     @Override
@@ -63,17 +63,19 @@ public class RealEstateWorkflowAiReviewContributor implements WorkflowAiReviewCo
             signals.add("退房/退佣须同步冲红已结佣金");
         }
 
-        Long projectCount = 0L;
-        try {
-            projectCount = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM biz_re_project WHERE tenant_id = ? AND deleted = 0", Long.class, tenantId);
-        } catch (Exception ignored) {
+        String projectCount = "待核对";
+        if (tenantId != null && tenantId > 0) {
+            try {
+                projectCount = String.valueOf(reports.projectCount(tenantId));
+            } catch (RuntimeException unavailable) {
+                // General review advice remains useful when current inventory cannot be confirmed.
+            }
         }
 
         return new ReviewContribution(
                 items,
                 signals,
-                "已关联房产业务风控基线（当前在售项目 " + (projectCount != null ? projectCount : 0) + " 个）"
+                "已关联房产业务风控基线（当前在售项目 " + projectCount + "）"
         );
     }
 

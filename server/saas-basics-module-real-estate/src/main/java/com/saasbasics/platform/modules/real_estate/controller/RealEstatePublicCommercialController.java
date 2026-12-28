@@ -32,7 +32,7 @@ public class RealEstatePublicCommercialController {
     public ResponseEntity<byte[]> streamFloorPlanImage(@PathVariable Long id) {
         ImagePayload payload = service.loadPublicFloorPlanImage(id);
         return ResponseEntity.ok()
-                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=3600")
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .contentLength(payload.bytes().length)
                 .contentType(MediaType.parseMediaType(payload.contentType()))
                 .body(payload.bytes());
@@ -41,8 +41,8 @@ public class RealEstatePublicCommercialController {
     @GetMapping("/floor-plans/{floorPlanId}")
     public ApiResponse<PublicFloorPlanViewResponse> getPublicFloorPlan(
             @PathVariable Long floorPlanId,
-            @RequestParam(required = false) Long advisor) {
-        return ApiResponse.success(service.getPublicFloorPlan(floorPlanId, advisor));
+            @RequestParam(required = false) String posterToken) {
+        return ApiResponse.success(service.getPublicFloorPlan(floorPlanId, posterToken));
     }
 
     @PostMapping("/floor-plans/{floorPlanId}/inquire")

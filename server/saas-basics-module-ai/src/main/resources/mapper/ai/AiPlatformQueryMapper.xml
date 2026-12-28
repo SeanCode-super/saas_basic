@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.ai.infrastructure.persistence.mapper.AiPlatformQueryMapper">
+    <select id="findActiveRoleCodes" resultType="string">
+        SELECT r.role_code
+        FROM iam_user_role ur
+        JOIN iam_role r ON r.tenant_id = ur.tenant_id AND r.id = ur.role_id AND r.deleted = 0
+        WHERE ur.tenant_id = #{tenantId} AND ur.user_id = #{userId} AND ur.deleted = 0
+          AND r.status = 'ENABLED' AND (ur.expire_at IS NULL OR ur.expire_at &gt; CURRENT_TIMESTAMP)
+    </select>
+
+    <sql id="pendingTasks">
+        WHERE t.tenant_id = #{tenantId} AND t.deleted = 0 AND t.status IN ('PENDING', 'TODO', 'OPEN')
+    </sql>
+
+    <sql id="myAssignments">
+        AND (t.assignee_id = #{userId} OR t.assignee_id IS NULL OR t.assignee_id = 0)
+    </sql>
+
+    <select id="findPendingTasks" resultType="com.saasbasics.platform.modules.ai.infrastructure.persistence.mapper.AiPlatformQueryMapper$PendingTask">
+        SELECT t.id AS task_id, t.instance_id, t.node_name, t.assignee_name, t.status, t.created_at,
+               i.instance_no, i.process_code, i.process_name, i.title, i.initiator_name, i.initiator_dept_name
+        FROM wf_task t
+        JOIN wf_process_instance i ON i.tenant_id = t.tenant_id AND i.id = t.instance_id AND i.deleted = 0
+        <include refid="pendingTasks"/>
+        <if test="!includeOthers"><include refid="myAssignments"/></if>
+        ORDER BY t.created_at ASC LIMIT #{limit}
+    </select>
+
+    <select id="countPendingTasks" resultType="long">
+        SELECT COUNT(*) FROM wf_task t <include refid="pendingTasks"/>
+    </select>
+
+    <select id="countMyPendingTasks" resultType="long">
+        SELECT COUNT(*) FROM wf_task t <include refid="pendingTasks"/> <include refid="myAssignments"/>
+    </select>
+
+    <sql id="activeInstances">
+        FROM wf_process_instance WHERE tenant_id = #{tenantId} AND deleted = 0
+    </sql>
+
+    <select id="countRunningInstances" resultType="long">
+        SELECT COUNT(*) <include refid="activeInstances"/> AND status = 'RUNNING'
+    </select>
+
+    <select id="findReviewInstance" resultType="com.saasbasics.platform.modules.ai.infrastructure.persistence.mapper.AiPlatformQueryMapper$ReviewInstance">
+        SELECT instance_no, process_code, process_name, title, initiator_id, initiator_name, form_data_json
+        <include refid="activeInstances"/> AND id = #{instanceId}
+        LIMIT 1
+    </select>
+
+    <select id="countRecentSimilarInstances" resultType="long">
+        SELECT COUNT(*) <include refid="activeInstances"/>
+          AND initiator_id = #{initiatorId} AND process_code = #{processCode} AND id &lt;&gt; #{instanceId}
+          AND created_at &gt;= TIMESTAMPADD(DAY, -7, NOW())
+    </select>
+</mapper>

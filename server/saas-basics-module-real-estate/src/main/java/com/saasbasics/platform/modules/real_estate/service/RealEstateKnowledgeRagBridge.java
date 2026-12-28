@@ -19,7 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.saasbasics.platform.modules.real_estate.mapper.ReKnowledgeSourceMapper;
 import org.springframework.stereotype.Service;
 
 /**
@@ -38,7 +38,7 @@ public class RealEstateKnowledgeRagBridge {
     private static final String RE_KB_REMARK = "沉淀房产首付信贷与契税政策、实时在售楼盘户型、竞品拆解、销冠话术及管理层分佣红线";
 
     private final ObjectProvider<AiKnowledgeFacade> knowledgeFacadeProvider;
-    private final ObjectProvider<JdbcTemplate> jdbcTemplateProvider;
+    private final ObjectProvider<ReKnowledgeSourceMapper> sourceProvider;
     private final Set<Long> ensuredTenants = ConcurrentHashMap.newKeySet();
 
     public RealEstateKnowledgeRagBridge(ObjectProvider<AiKnowledgeFacade> knowledgeFacadeProvider) {
@@ -48,10 +48,10 @@ public class RealEstateKnowledgeRagBridge {
     @Autowired
     public RealEstateKnowledgeRagBridge(
             ObjectProvider<AiKnowledgeFacade> knowledgeFacadeProvider,
-            ObjectProvider<JdbcTemplate> jdbcTemplateProvider
+            ObjectProvider<ReKnowledgeSourceMapper> sourceProvider
     ) {
         this.knowledgeFacadeProvider = knowledgeFacadeProvider;
-        this.jdbcTemplateProvider = jdbcTemplateProvider;
+        this.sourceProvider = sourceProvider;
     }
 
     public KnowledgeStatusResponse ensureDefaultKnowledgeBase(Long tenantId, Long operatorUserId, boolean forceSync) {
@@ -59,21 +59,23 @@ public class RealEstateKnowledgeRagBridge {
         if (facade == null) {
             return new KnowledgeStatusResponse(false, null, RE_KB_CODE, RE_KB_NAME, 0, 0, "平台企业知识库模块未启用");
         }
-        long safeTenant = tenantId != null && tenantId > 0 ? tenantId : 1L;
-        if (!forceSync && ensuredTenants.contains(safeTenant)) {
+        if (tenantId == null || tenantId <= 0) {
+            return new KnowledgeStatusResponse(false, null, RE_KB_CODE, RE_KB_NAME, 0, 0, "请先确认当前空间");
+        }
+        if (!forceSync && ensuredTenants.contains(tenantId)) {
             KnowledgeBaseStatus status = facade.ensureKnowledgeBaseWithDocs(
-                    safeTenant, operatorUserId, RE_KB_CODE, RE_KB_NAME, RE_KB_CATEGORY, RE_KB_REMARK, List.of());
+                    tenantId, operatorUserId, RE_KB_CODE, RE_KB_NAME, RE_KB_CATEGORY, RE_KB_REMARK, List.of());
             return new KnowledgeStatusResponse(true, status.kbId(), status.kbCode(), status.kbName(),
                     status.docCount(), status.chunkCount(), "已挂载企业房产 RAG 知识库");
         }
         try {
             List<KnowledgeSeedDoc> docs = new ArrayList<>(defaultSeedDocs());
             if (forceSync) {
-                docs.addAll(buildLiveBusinessDocs(safeTenant));
+                docs.addAll(buildLiveBusinessDocs(tenantId));
             }
             KnowledgeSyncSummary summary = facade.syncBusinessDocsIncremental(
-                    safeTenant, operatorUserId, RE_KB_CODE, RE_KB_NAME, RE_KB_CATEGORY, RE_KB_REMARK, docs);
-            ensuredTenants.add(safeTenant);
+                    tenantId, operatorUserId, RE_KB_CODE, RE_KB_NAME, RE_KB_CATEGORY, RE_KB_REMARK, docs);
+            ensuredTenants.add(tenantId);
             String msg = forceSync
                     ? String.format("已完成 SHA-256 增量同步（新增 %d · 更新 %d · 无变更跳过 %d），共 %d 份文档 / %d 个切片",
                     summary.createdCount(), summary.updatedCount(), summary.skippedUnchangedCount(),
@@ -82,7 +84,7 @@ public class RealEstateKnowledgeRagBridge {
             return new KnowledgeStatusResponse(true, summary.kbId(), summary.kbCode(), RE_KB_NAME,
                     summary.totalDocs(), summary.totalChunks(), msg);
         } catch (Exception ex) {
-            log.warn("ensureDefaultKnowledgeBase failed for tenant {}: {}", safeTenant, ex.getMessage());
+            log.warn("ensureDefaultKnowledgeBase failed for tenant {}: {}", tenantId, ex.getMessage());
             return new KnowledgeStatusResponse(false, null, RE_KB_CODE, RE_KB_NAME, 0, 0, "知识库初始化失败：" + ex.getMessage());
         }
     }
@@ -92,13 +94,13 @@ public class RealEstateKnowledgeRagBridge {
         if (facade == null || query == null || query.isBlank()) {
             return List.of();
         }
-        long safeTenant = tenantId != null && tenantId > 0 ? tenantId : 1L;
-        if (!ensuredTenants.contains(safeTenant)) {
-            ensureDefaultKnowledgeBase(safeTenant, operatorUserId, false);
+        if (tenantId == null || tenantId <= 0) return List.of();
+        if (!ensuredTenants.contains(tenantId)) {
+            ensureDefaultKnowledgeBase(tenantId, operatorUserId, false);
         }
         try {
             List<KnowledgeHit> hits = facade.search(
-                    safeTenant,
+                    tenantId,
                     query,
                     List.of(RE_KB_CATEGORY, RE_KB_CODE),
                     Math.min(Math.max(1, topK), 6)
@@ -115,7 +117,7 @@ public class RealEstateKnowledgeRagBridge {
                     ))
                     .toList();
         } catch (Exception ex) {
-            log.warn("RAG retrieve failed for tenant {}: {}", safeTenant, ex.getMessage());
+            log.warn("RAG retrieve failed for tenant {}: {}", tenantId, ex.getMessage());
             return List.of();
         }
     }
@@ -135,28 +137,15 @@ public class RealEstateKnowledgeRagBridge {
     }
 
     private List<KnowledgeSeedDoc> buildLiveBusinessDocs(Long tenantId) {
-        JdbcTemplate jdbc = jdbcTemplateProvider != null ? jdbcTemplateProvider.getIfAvailable() : null;
-        if (jdbc == null) {
+        ReKnowledgeSourceMapper source = sourceProvider != null ? sourceProvider.getIfAvailable() : null;
+        if (source == null) {
             return List.of();
         }
         List<KnowledgeSeedDoc> out = new ArrayList<>();
 
         // 1. Live On-Sale Projects & Available Unit Price Summary (ALL / INTERNAL)
         try {
-            List<Map<String, Object>> projects = jdbc.queryForList("""
-                    SELECT p.id, p.project_name, p.city, p.district, p.address, p.developer_name,
-                           p.sale_mode, p.sale_status,
-                           COUNT(u.id) AS total_units,
-                           SUM(CASE WHEN u.unit_status IN ('AVAILABLE','FOR_SALE') THEN 1 ELSE 0 END) AS avail_units,
-                           MIN(CASE WHEN u.unit_status IN ('AVAILABLE','FOR_SALE') THEN u.total_price END) AS min_price,
-                           MAX(CASE WHEN u.unit_status IN ('AVAILABLE','FOR_SALE') THEN u.total_price END) AS max_price
-                    FROM biz_re_project p
-                    LEFT JOIN biz_re_unit u ON u.project_id = p.id AND u.tenant_id = p.tenant_id AND u.deleted = 0
-                    WHERE p.tenant_id = ? AND p.deleted = 0
-                    GROUP BY p.id, p.project_name, p.city, p.district, p.address, p.developer_name, p.sale_mode, p.sale_status
-                    ORDER BY avail_units DESC, p.id ASC
-                    LIMIT 40
-                    """, tenantId);
+            List<Map<String, Object>> projects = source.projects(tenantId);
             if (!projects.isEmpty()) {
                 StringBuilder md = new StringBuilder();
                 md.append("# 实时在售项目与可售房源总览\n\n");
@@ -189,15 +178,7 @@ public class RealEstateKnowledgeRagBridge {
 
         // 2. Live Floor Plans & AI Pitch Scripts (ALL / INTERNAL)
         try {
-            List<Map<String, Object>> plans = jdbc.queryForList("""
-                    SELECT p.project_name, f.layout_code, f.layout_name, f.room_structure,
-                           f.area_sqm, f.orientation, f.efficiency_rate, f.price_min, f.price_max, f.ai_pitch_script
-                    FROM biz_re_project_floor_plan f
-                    JOIN biz_re_project p ON p.id = f.project_id AND p.tenant_id = f.tenant_id AND p.deleted = 0
-                    WHERE f.tenant_id = ? AND f.deleted = 0
-                    ORDER BY p.id ASC, f.sort_order ASC
-                    LIMIT 60
-                    """, tenantId);
+            List<Map<String, Object>> plans = source.plans(tenantId);
             if (!plans.isEmpty()) {
                 Map<String, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
                 for (Map<String, Object> row : plans) {
@@ -241,16 +222,7 @@ public class RealEstateKnowledgeRagBridge {
 
         // 3. Live Commission Schemes & Bottom-Price Rules (MANAGEMENT_ONLY / CONFIDENTIAL)
         try {
-            List<Map<String, Object>> schemes = jdbc.queryForList("""
-                    SELECT p.project_name, s.scheme_name, s.commission_rate_pct,
-                           s.developer_split_pct, s.visit_split_pct, s.closer_split_pct,
-                           s.collection_trigger_pct, s.barter_settle_mode
-                    FROM biz_re_commission_scheme s
-                    JOIN biz_re_project p ON p.id = s.project_id AND p.tenant_id = s.tenant_id AND p.deleted = 0
-                    WHERE s.tenant_id = ? AND s.active = 1
-                    ORDER BY s.id DESC
-                    LIMIT 40
-                    """, tenantId);
+            List<Map<String, Object>> schemes = source.schemes(tenantId);
             StringBuilder md = new StringBuilder();
             md.append("# 集团项目分佣方案与渠道底价审批红线（管理层机密）\n\n");
             md.append("本文档仅限集团营销总监、城市总、案场经理等管理层检索查阅，普通置业顾问不可检索。\n\n");

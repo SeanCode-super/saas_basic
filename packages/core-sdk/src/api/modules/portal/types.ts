@@ -37,6 +37,19 @@ export interface PortalCaptcha {
   sliderReserved: boolean;
 }
 
+export interface PortalDeploymentSnapshot {
+  mode: "SAAS" | "PRIVATE" | string;
+  airGapped: boolean;
+  selfServiceActivationEnabled: boolean;
+  multiWorkspaceSwitchEnabled: boolean;
+  licenseStatus: string;
+  licenseValid: boolean;
+  licenseEdition?: string;
+  licenseCustomerName?: string;
+  licenseExpiresAt?: string | null;
+  licenseDaysRemaining?: number | null;
+}
+
 export interface PortalEntry {
   clientId: string;
   clientName: string;
@@ -53,6 +66,7 @@ export interface PortalEntry {
   loginPolicy: PortalLoginPolicy;
   passwordPolicy: PortalPasswordPolicy;
   captcha: PortalCaptcha;
+  deployment?: PortalDeploymentSnapshot;
 }
 
 export interface PortalClientRow {

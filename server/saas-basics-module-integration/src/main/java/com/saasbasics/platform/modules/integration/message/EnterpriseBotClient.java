@@ -1,6 +1,7 @@
 package com.saasbasics.platform.modules.integration.message;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.saasbasics.platform.common.security.SsrfProtectionValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -23,20 +24,20 @@ public class EnterpriseBotClient {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(3))
+            .followRedirects(HttpClient.Redirect.NEVER)
             .build();
+
+    private void validateWebhookUri(String webhookUrl) {
+        SsrfProtectionValidator.validateOutboundUri(webhookUrl, false);
+    }
 
     public BotSendResult send(BotSendRequest request) {
         long start = System.currentTimeMillis();
         String botType = request.botType() != null ? request.botType().toUpperCase() : "WECHAT_WORK";
-        String webhookUrl = request.webhookUrl().trim();
-
-        // 1. 如果是模拟演示地址，直接返回成功响应
-        if (webhookUrl.contains("mock") || webhookUrl.contains("example.com") || !webhookUrl.startsWith("http")) {
-            long cost = System.currentTimeMillis() - start;
-            return BotSendResult.success(botType, "MOCK_BOT_" + System.currentTimeMillis(), "【沙箱仿真】消息已模拟派发至群机器人", cost);
-        }
+        String webhookUrl = request.webhookUrl() != null ? request.webhookUrl().trim() : "";
 
         try {
+            validateWebhookUri(webhookUrl);
             String targetUrl = webhookUrl;
             Map<String, Object> payload = new LinkedHashMap<>();
 
@@ -113,8 +114,8 @@ public class EnterpriseBotClient {
 
         } catch (Exception e) {
             long cost = System.currentTimeMillis() - start;
-            log.warn("[EnterpriseBotClient] 机器人推送网络调用异常, 降级仿真处理: {}", e.getMessage());
-            return BotSendResult.success(botType, "MOCK_NET_FALLBACK", "网络超时/沙箱拦截，消息已记录审计日志: " + e.getMessage(), cost);
+            log.warn("[EnterpriseBotClient] 机器人推送失败: {}", e.getMessage());
+            return BotSendResult.failure(botType, "机器人推送失败: " + e.getMessage(), cost);
         }
     }
 }

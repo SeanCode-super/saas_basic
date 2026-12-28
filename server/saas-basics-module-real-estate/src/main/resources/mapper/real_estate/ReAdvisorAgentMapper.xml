@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorAgentMapper">
+    <!-- Current menu and API grants are independent. Keep their text in separate columns for mixed IAM collations. -->
+    <sql id="activeRoles">
+        SELECT u.tenant_id,u.id user_id,e.dept_id,ur.role_id
+          FROM iam_user u
+          JOIN plat_tenant t ON t.id=u.tenant_id AND t.deleted=0 AND t.status NOT IN ('DISABLED','SUSPENDED','EXPIRED')
+               AND (t.expire_at IS NULL OR t.expire_at&gt;NOW())
+          JOIN plat_tenant_app app ON app.tenant_id=t.id AND app.app_code='real_estate' AND app.deleted=0
+               AND app.status='ENABLED' AND app.installed_revision&gt;=1 AND (app.expired_at IS NULL OR app.expired_at&gt;NOW())
+          LEFT JOIN iam_employee e ON e.tenant_id=u.tenant_id AND e.id=u.employee_id AND e.deleted=0 AND e.employee_status='ACTIVE'
+          JOIN iam_user_role ur ON ur.tenant_id=u.tenant_id AND ur.user_id=u.id AND ur.deleted=0
+               AND (ur.expire_at IS NULL OR ur.expire_at&gt;NOW())
+          JOIN iam_role r ON r.tenant_id=ur.tenant_id AND r.id=ur.role_id AND r.deleted=0 AND r.status='ENABLED'
+         WHERE u.tenant_id=#{tenant} AND u.deleted=0 AND u.status='ENABLED'
+           AND (u.employee_id IS NULL OR u.employee_id=0 OR e.id IS NOT NULL)
+    </sql>
+
+    <sql id="grants">
+        SELECT a.tenant_id,a.user_id,a.dept_id,m.permission_code menu_code,NULL api_code
+          FROM active_roles a
+          JOIN iam_role_menu rm ON rm.tenant_id=a.tenant_id AND rm.role_id=a.role_id AND rm.deleted=0
+          JOIN iam_menu m ON m.tenant_id=a.tenant_id AND m.id=rm.menu_id AND m.deleted=0 AND m.status='ENABLED'
+         WHERE m.permission_code IS NOT NULL
+        UNION ALL
+        SELECT a.tenant_id,a.user_id,a.dept_id,NULL,ar.resource_code
+          FROM active_roles a
+          JOIN iam_role_api ra ON ra.tenant_id=a.tenant_id AND ra.role_id=a.role_id AND ra.deleted=0
+          JOIN iam_api_resource ar ON ar.tenant_id=a.tenant_id AND ar.id=ra.api_resource_id AND ar.deleted=0 AND ar.status='ENABLED'
+         WHERE ar.resource_code IS NOT NULL
+    </sql>
+
+    <select id="currentGrants" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorAgentMapper$Grant"
+            useCache="false" flushCache="true">
+        WITH active_roles AS (<include refid="activeRoles"/> AND u.id=#{user}),
+             user_grants AS (<include refid="grants"/>)
+        SELECT DISTINCT g.menu_code,g.api_code FROM user_grants g
+    </select>
+
+    <select id="lockPlan" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorAgentMapper$StoredPlan"
+            useCache="false" flushCache="true">
+        SELECT opportunity_id,plan_json,status,execution_result_json FROM biz_re_ai_agent_execution
+         WHERE tenant_id=#{tenant} AND user_id=#{user} AND id=#{id} FOR UPDATE
+    </select>
+
+    <sql id="scope">
+        WHERE o.tenant_id=#{scope.tenant} AND o.deleted=0 AND o.in_pool=0
+          AND (o.owner_user_id=#{scope.viewer}
+           <if test="scope.team">
+            OR (COALESCE(o.visibility_scope,'')&lt;&gt;'SUMMARY_ONLY'
+              <choose>
+                <when test="scope.full"/>
+                <when test="scope.departments != null and !scope.departments.isEmpty()">
+                  AND o.dept_id IN
+                  <foreach collection="scope.departments" item="dept" open="(" separator="," close=")">#{dept}</foreach>
+                </when>
+                <otherwise>AND 1=0</otherwise>
+              </choose>
+            )
+           </if>
+          )
+    </sql>
+
+    <select id="visibleOpportunities" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorAgentMapper$Opportunity">
+        SELECT o.id,COALESCE(NULLIF(fm.full_name,''),NULLIF(fm.salutation,''),o.title) customer_name,
+               COALESCE(fm.mobile_masked,'') phone_masked,o.budget_min,o.budget_max,o.intent_level
+          FROM biz_re_opportunity o
+          LEFT JOIN biz_re_family_member fm ON fm.tenant_id=o.tenant_id AND fm.family_id=o.family_id
+               AND fm.is_primary_contact=1 AND fm.deleted=0
+        <include refid="scope"/>
+        <choose>
+            <when test="opportunity != null">AND o.id=#{opportunity} LIMIT 1</when>
+            <otherwise>
+                AND o.stage NOT IN ('SIGNED','DEAL','LOST','CLOSED')
+                ORDER BY o.intent_level DESC,o.updated_at DESC LIMIT 60
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="lockOpportunity" resultType="long" useCache="false" flushCache="true">
+        SELECT o.id FROM biz_re_opportunity o
+        <include refid="scope"/>
+        AND o.id=#{opportunity} FOR UPDATE
+    </select>
+
+    <select id="projects" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorAgentMapper$Project">
+        SELECT id,project_code,project_name FROM biz_re_project
+         WHERE tenant_id=#{tenant} AND deleted=0 AND sale_status='ON_SALE' ORDER BY id LIMIT 30
+    </select>
+
+    <select id="availableUnits" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorAgentMapper$AvailableUnit">
+        SELECT u.id AS unit_id,u.project_id,p.project_code,p.project_name,u.unit_label,
+               COALESCE(u.layout_text,'') AS layout_text,u.area_sqm,u.total_price
+          FROM biz_re_unit u
+          JOIN biz_re_project p ON p.id=u.project_id AND p.tenant_id=u.tenant_id AND p.deleted=0
+         WHERE u.tenant_id=#{tenant} AND u.deleted=0
+           AND <include refid="com.saasbasics.platform.modules.real_estate.mapper.ReSelectionMapper.liveStatus"/>
+        <if test="project != null">AND u.project_id=#{project}</if>
+         LIMIT 60
+    </select>
+
+    <insert id="insertPlan" useGeneratedKeys="true" keyProperty="key.id" keyColumn="id">
+        INSERT INTO biz_re_ai_agent_execution(tenant_id,user_id,user_name,opportunity_id,instruction,plan_json,status,ai_source)
+        VALUES (#{plan.tenant},#{plan.user},#{plan.username,typeHandler=org.apache.ibatis.type.StringTypeHandler},
+                #{plan.opportunity,jdbcType=BIGINT},#{plan.instruction,typeHandler=org.apache.ibatis.type.StringTypeHandler},
+                #{plan.planJson},'PLANNED',#{plan.aiSource,typeHandler=org.apache.ibatis.type.StringTypeHandler})
+    </insert>
+
+    <update id="completePlan">
+        UPDATE biz_re_ai_agent_execution SET opportunity_id=COALESCE(#{opportunity},opportunity_id),
+               status='EXECUTED',execution_result_json=#{resultJson},executed_at=NOW()
+         WHERE id=#{id} AND tenant_id=#{tenant} AND user_id=#{user} AND status='PLANNED' AND execution_result_json IS NULL
+    </update>
+
+    <select id="history" resultType="com.saasbasics.platform.modules.real_estate.dto.ReAdvisorAiDtos$AgentHistoryItem">
+        SELECT a.id AS plan_id,a.opportunity_id,a.instruction,a.status,a.ai_source,a.created_at,a.executed_at
+          FROM biz_re_ai_agent_execution a WHERE a.tenant_id=#{scope.tenant} AND a.user_id=#{scope.viewer}
+           AND (a.opportunity_id IS NULL OR EXISTS (
+                SELECT 1 FROM biz_re_opportunity o <include refid="scope"/> AND o.id=a.opportunity_id))
+         ORDER BY a.id DESC LIMIT 15
+    </select>
+</mapper>

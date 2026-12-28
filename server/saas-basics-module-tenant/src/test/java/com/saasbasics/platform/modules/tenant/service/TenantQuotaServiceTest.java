@@ -15,13 +15,12 @@ import com.saasbasics.platform.config.MybatisPlusConfig;
 import com.saasbasics.platform.datasource.DynamicRoutingDataSource;
 import com.saasbasics.platform.datasource.TenantDataSourceRegistry;
 import com.saasbasics.platform.modules.tenant.dto.TenantQuotaItemResponse;
-import com.saasbasics.platform.modules.tenant.entity.TenantEntity;
+import com.saasbasics.platform.modules.tenant.dto.TenantResponse;
 import com.saasbasics.platform.modules.tenant.mapper.PlatTenantMeteringMapper;
 import com.saasbasics.platform.modules.tenant.mapper.TenantMapper;
 import com.saasbasics.platform.modules.tenant.mapper.TenantPackageMapper;
 import com.saasbasics.platform.modules.tenant.mapper.TenantQuotaMapper;
 import com.saasbasics.platform.security.EnterpriseDataPermissionHandler;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -76,12 +75,9 @@ class TenantQuotaServiceTest {
         service = new TenantQuotaService(sql.getMapper(TenantQuotaMapper.class), mock(TenantPackageMapper.class),
                 tenants, sql.getMapper(PlatTenantMeteringMapper.class));
         for (long id : List.of(2L, 3L)) {
-            TenantEntity tenant = new TenantEntity();
-            tenant.setId(id);
-            tenant.setTenantCode("t" + id);
-            tenant.setPackageId(10L);
-            tenant.setExpireAt(LocalDateTime.of(2039, 11, 30, 0, 0));
-            when(tenants.selectById(id)).thenReturn(tenant);
+            when(tenants.selectTenantById(id)).thenReturn(new TenantResponse(
+                    id, "t" + id, null, 10L, "房产团队版", "TRIAL", null,
+                    "2039-11-30 00:00:00", 6L, null, null, null, null, "TEAM"));
         }
     }
 
@@ -115,6 +111,9 @@ class TenantQuotaServiceTest {
             var overview = service.getTenantQuotaOverview(2L);
             assertThat(overview.tenantId()).isEqualTo(2L);
             assertThat(overview.expireAt()).isEqualTo("2039-11-30 00:00:00");
+            assertThat(overview.packageName()).isEqualTo("房产团队版");
+            assertThat(overview.lifecycleStatus()).isEqualTo("TRIAL");
+            assertThat(overview.daysRemaining()).isEqualTo(6L);
             assertThat(overview.quotas()).extracting(TenantQuotaItemResponse::usedValue)
                     .containsExactly(2L, 1L, 1L, 12L);
             assertThat(overview.quotas().get(2).usagePercent()).isEqualTo(75.0);

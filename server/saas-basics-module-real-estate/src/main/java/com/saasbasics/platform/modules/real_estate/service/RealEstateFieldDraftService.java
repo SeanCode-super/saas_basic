@@ -31,6 +31,7 @@ public class RealEstateFieldDraftService {
         var actor=AuthContext.requirePrincipal();
         String kind=Objects.toString(request.draftType(),"");
         if (!Set.of("FOLLOW_UP","VISIT_FEEDBACK").contains(kind)) throw new BizException("OFFLINE_DRAFT_TYPE","离线仅支持跟进或带看反馈");
+        requireDraftAccess(kind);
         if (request.draftKey()==null || !request.draftKey().matches("[A-Za-z0-9_-]{12,80}"))
             throw new BizException("DRAFT_KEY_REQUIRED","请保留本机草稿编号后重新提交");
         if (request.localPayloadJson()==null || request.localPayloadJson().length()>16_000) throw new BizException("DRAFT_TOO_LARGE","草稿内容过长");
@@ -66,9 +67,40 @@ public class RealEstateFieldDraftService {
                 record.setConflictReason("关联房号已变更或停售，请核对历史带看反馈后入档");
             } catch(com.fasterxml.jackson.core.JsonProcessingException invalid){record.setConflictReason("原带看房号记录待核对，已保留反馈");}
         }
+        if (visit != null) {
+            var form = visitForm(record);
+            if (form.followUpAt() != null && (record.getConflictReason()!=null || !owns
+                    || !form.followUpAt().isAfter(LocalDateTime.now())
+                    || !Objects.equals(visit.getOwnerUserId(),actor.userId())
+                    || !RealEstateRoleAccess.has(actor,"followup")
+                    || Set.of("COMPLETED","LATE_COMPLETED").contains(visit.getStatus())
+                    || !opportunities.activeForVisitCallback(actor.tenantId(),opp.getId()))) {
+                String reason = Objects.toString(record.getConflictReason(),"回访时间已过或客户状态已变化");
+                record.setConflictReason(reason + "。采用草稿仅保存复盘，不创建回访，请另行核对日程。");
+            }
+        }
         if (record.getConflictReason()==null) {
             record.setAppliedRecordId(apply(record));record.setResolutionStatus("SYNCED");record.setResolvedAt(LocalDateTime.now());
-        } else record.setResolutionStatus("CONFLICT_PENDING");
+        } else {
+            record.setResolutionStatus("CONFLICT_PENDING");
+            if (owns && !Integer.valueOf(1).equals(opp.getInPool())) {
+                var fields=new LinkedHashMap<String,Object>();
+                fields.put("version",record.getServerVersion());
+                if (visit==null) {
+                    fields.put("stage",opp.getStage());
+                    fields.put("nextActionDueAt",Objects.toString(opp.getNextActionDueAt(),null));
+                    fields.put("updatedAt",Objects.toString(opp.getUpdatedAt(),null));
+                } else {
+                    fields.put("status",visit.getStatus());
+                    fields.put("scheduledStartAt",Objects.toString(visit.getScheduledStartAt(),null));
+                    fields.put("updatedAt",Objects.toString(visit.getUpdatedAt(),null));
+                }
+                try { record.setServerPayloadJson(json.writeValueAsString(fields)); }
+                catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                    throw new BizException("DRAFT_SNAPSHOT","无法保存冲突对照，请保留本机草稿再试");
+                }
+            }
+        }
         drafts.insert(record);
         return view(record);
     }
@@ -83,7 +115,18 @@ public class RealEstateFieldDraftService {
 
     public List<OfflineConflictResponse> list() {
         var actor=AuthContext.requirePrincipal();
-        return drafts.visible(actor.tenantId(),actor.userId()).stream().map(this::view).toList();
+        return drafts.visible(actor.tenantId(),actor.userId()).stream()
+                .filter(row->canAccess(row.getDraftType())).map(this::view).toList();
+    }
+
+    private boolean canAccess(String kind) {
+        var p=AuthContext.requirePrincipal();
+        return RealEstateRoleAccess.has(p,"followup") && ("FOLLOW_UP".equals(kind)
+                || ("VISIT_FEEDBACK".equals(kind) && RealEstateRoleAccess.has(p,"visit")));
+    }
+
+    private void requireDraftAccess(String kind) {
+        if (!canAccess(kind)) throw new BizException("FORBIDDEN","当前岗位无权处理该类型草稿");
     }
 
     @Transactional
@@ -91,6 +134,7 @@ public class RealEstateFieldDraftService {
         var actor=AuthContext.requirePrincipal();
         var row=drafts.lockDraft(actor.tenantId(),id);
         if (row==null) throw new BizException("DRAFT_NOT_FOUND","找不到本人经办的草稿");
+        requireDraftAccess(row.getDraftType());
         var opportunity=row.getOpportunityId()!=null?opportunities.lockForNeeds(actor.tenantId(),row.getOpportunityId()):null;
         boolean owner=opportunity!=null && Objects.equals(opportunity.getOwnerUserId(),actor.userId());
         if (!owner && !Objects.equals(row.getUserId(),actor.userId())) throw new BizException("DRAFT_NOT_FOUND","找不到本人经办的草稿");
@@ -104,10 +148,23 @@ public class RealEstateFieldDraftService {
         row.setResolvedAt(LocalDateTime.now()); drafts.updateById(row);return view(row);
     }
 
+    private VisitCompletionRequest visitForm(ReOfflineDraftConflictEntity row) {
+        try {
+            return json.readValue(row.getLocalPayloadJson(),VisitCompletionRequest.class);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new BizException("DRAFT_CONTENT","带看草稿格式不正确，请核对内容");
+        }
+    }
+
     private Long apply(ReOfflineDraftConflictEntity row) {
         try {
             if ("VISIT_FEEDBACK".equals(row.getDraftType())) {
-                var form=json.readValue(row.getLocalPayloadJson(),VisitCompletionRequest.class);
+                var form=visitForm(row);
+                if (form.followUpAt()!=null && "CONFLICT_PENDING".equals(row.getResolutionStatus())) {
+                    form = new VisitCompletionRequest(form.outcome(),form.actualStartAt(),form.actualEndAt(),
+                            form.actualAttendeeCount(),form.unitFeedbacks(),form.pendingQuestions(),form.nextPromise(),
+                            form.cancelOrNoShowReason(),form.roomDecisions());
+                }
                 if (form.outcome()==null || form.outcome().isBlank()) throw new BizException("DRAFT_CONTENT","请填写带看结果");
                 return work.completeVisit(row.getTargetId(),form).id();
             }
@@ -119,6 +176,15 @@ public class RealEstateFieldDraftService {
     }
     private OfflineConflictResponse view(ReOfflineDraftConflictEntity r) {
         return new OfflineConflictResponse(r.getId(),r.getDraftType(),r.getTargetId(),r.getClientVersion(),r.getServerVersion(),
-                r.getLocalPayloadJson(),r.getConflictReason(),r.getResolutionStatus());
+                r.getLocalPayloadJson(),r.getConflictReason(),visibleSnapshot(r),r.getResolutionStatus());
+    }
+
+    private String visibleSnapshot(ReOfflineDraftConflictEntity row) {
+        if (row.getServerPayloadJson()==null || row.getOpportunityId()==null) return null;
+        var actor=AuthContext.requirePrincipal();
+        var current=opportunities.selectById(row.getOpportunityId());
+        return current!=null && actor.tenantId().equals(current.getTenantId())
+                && actor.userId().equals(current.getOwnerUserId()) && !Integer.valueOf(1).equals(current.getInPool())
+                && !Integer.valueOf(1).equals(current.getDeleted()) ? row.getServerPayloadJson() : null;
     }
 }

@@ -11,6 +11,10 @@
         VALUES (#{eventId}, #{eventType}, #{aggregateType}, #{aggregateId}, #{tenantId},
             #{json}, 'PENDING', 0, 5, NOW(), NOW(), NOW())
     </insert>
+    <select id="findEnqueued" resultType="com.saasbasics.platform.outbox.OutboxEventRecordView">
+        SELECT <include refid="columns"/> FROM plat_outbox_event
+        WHERE event_id=#{eventId} AND scope_tenant_id=#{tenantId} AND status='PENDING' FOR UPDATE
+    </select>
     <select id="findPending" resultType="com.saasbasics.platform.outbox.OutboxEventRecordView">
         SELECT <include refid="columns"/> FROM plat_outbox_event
         WHERE status IN ('PENDING', 'FAILED') AND next_retry_at &lt;= NOW() ORDER BY id LIMIT 30

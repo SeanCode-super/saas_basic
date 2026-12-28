@@ -1,5 +1,6 @@
 package com.saasbasics.platform.datasource;
 
+import com.saasbasics.platform.common.exception.BizException;
 import com.saasbasics.platform.common.tenant.TenantAccessContext;
 import com.saasbasics.platform.common.tenant.TenantAccessContextHolder;
 import java.util.LinkedHashMap;
@@ -60,8 +61,16 @@ public class DynamicRoutingDataSource extends AbstractRoutingDataSource {
         }
 
         Long tenantId = context.tenantId();
-        if (tenantId != null && registry.hasDedicatedDataSource(tenantId)) {
-            return tenantId;
+        if (tenantId != null) {
+            if (registry.hasDedicatedDataSource(tenantId)) {
+                return tenantId;
+            }
+            if (registry.isDedicatedRequired(tenantId)) {
+                throw new BizException(
+                        "DEDICATED_DATASOURCE_UNAVAILABLE",
+                        "目标企业独立数据库未就绪或已断开，已阻断访问以防止误写共享库 (tenantId=" + tenantId + ")"
+                );
+            }
         }
 
         return DEFAULT_DATASOURCE_KEY;

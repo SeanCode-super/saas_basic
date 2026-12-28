@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.tenant.mapper.PlatTenantBillMapper">
+    <select id="lockTenant" resultType="com.saasbasics.platform.modules.tenant.entity.TenantEntity">
+        SELECT id, status, expire_at, version FROM plat_tenant WHERE id=#{tenant} AND deleted=0 FOR UPDATE
+    </select>
+
+    <select id="lockPayment" resultType="com.saasbasics.platform.modules.tenant.mapper.PlatTenantBillMapper$Payment">
+        SELECT p.order_no, p.pay_trade_no, p.amount, p.currency, p.channel, p.channel_trade_no, p.purpose,
+               p.duration_days, p.status, p.success_at, r.refund_no, p.workspace_id, p.quoted_seats,
+               w.public_id, w.seats, NOW(3)
+        FROM pay_order p
+        JOIN plat_outbox_event e ON e.scope_tenant_id=p.tenant_id AND e.event_id=#{event}
+          AND e.aggregate_type='PAY_ORDER' AND e.event_type=#{eventType}
+          AND CAST(e.aggregate_id AS BINARY)=CAST(p.order_no AS BINARY)
+        JOIN plat_pay_channel_claim c ON c.channel=p.channel AND c.channel_trade_no=p.channel_trade_no
+          AND c.tenant_id=p.tenant_id AND c.pay_trade_no=p.pay_trade_no
+        LEFT JOIN pay_refund r ON r.tenant_id=p.tenant_id AND r.pay_trade_no=p.pay_trade_no
+          AND r.refund_amount=p.amount AND r.status='SUCCESS' AND r.deleted=0
+        LEFT JOIN plat_workspace w ON w.local_tenant_id=p.tenant_id
+        WHERE p.tenant_id=#{tenant} AND p.order_no=#{order} AND p.deleted=0 AND p.purpose IS NOT NULL
+          AND p.success_at IS NOT NULL FOR UPDATE
+    </select>
+
+    <sql id="entryFields">
+        tenant_id, pay_trade_no, order_no, purpose, entry_type, amount, currency, duration_days, event_id,
+        state, before_expire_at, after_expire_at, posted_at
+    </sql>
+
+    <select id="findEntry" resultType="com.saasbasics.platform.modules.tenant.mapper.PlatTenantBillMapper$Entry">
+        SELECT <include refid="entryFields"/> FROM plat_pay_posting
+        WHERE tenant_id=#{tenant} AND pay_trade_no=#{trade} AND entry_type=#{type} FOR UPDATE
+    </select>
+
+    <select id="subscriptionHistory" resultType="com.saasbasics.platform.modules.tenant.mapper.PlatTenantBillMapper$Entry">
+        SELECT <include refid="entryFields"/> FROM plat_pay_posting
+        WHERE tenant_id=#{tenant} AND purpose='SUBSCRIPTION' AND state='APPLIED' ORDER BY id
+    </select>
+
+    <insert id="append">
+        INSERT INTO plat_pay_posting (<include refid="entryFields"/>)
+        VALUES(#{entry.tenantId},#{entry.payTradeNo},#{entry.orderNo},#{entry.purpose},#{entry.entryType},
+               #{entry.amount},#{entry.currency},#{entry.durationDays},#{entry.eventId},#{entry.state},
+               #{entry.beforeExpireAt},#{entry.afterExpireAt},#{entry.postedAt})
+    </insert>
+
+    <update id="clearExpiry">
+        UPDATE plat_tenant SET expire_at=NULL,version=version+1 WHERE id=#{tenant} AND deleted=0
+    </update>
+
+    <update id="markRefunded">
+        UPDATE plat_tenant_bill SET payment_status='REFUNDED',version=version+1
+        WHERE tenant_id=#{tenant} AND bill_no=#{bill} AND paid_amount=#{amount} AND payment_status='PAID' AND deleted=0
+    </update>
+</mapper>

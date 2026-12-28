@@ -34,7 +34,21 @@ export type RePendingIntent =
   | { type: "CREATE_REFERRAL"; salutation?: string; mobile?: string }
   | null;
 
+interface MatchDraft {
+  unitIds: number[];
+  projectId?: number;
+  maxBudget?: number;
+  layoutKeyword?: string;
+  productType?: string;
+  minArea?: number;
+  maxArea?: number;
+  orientation?: string;
+  floorBand?: string;
+}
+
 interface TradeGovernanceStoreState {
+  matchDraft: MatchDraft;
+  updateMatch: (oppId: number, patch: Partial<MatchDraft>) => void;
   opportunities: ReOpportunitySummary[];
   projects: ReProjectRow[];
   teamUsers: ReTeamUser[];
@@ -64,7 +78,11 @@ export const useTradeGovernanceStore = create<TradeGovernanceStoreState>((set, g
   pendingIntent: null,
 
   setSelectedProjectId: (id) => set({ selectedProjectId: id }),
-  setSelectedOpportunityId: (id) => set({ selectedOpportunityId: id }),
+  matchDraft: { unitIds: [] },
+  updateMatch: (oppId, patch) => set((s) => s.selectedOpportunityId === oppId
+    ? { matchDraft: { ...s.matchDraft, ...patch } } : s),
+  setSelectedOpportunityId: (id) => set((s) => s.selectedOpportunityId === id
+    ? s : { selectedOpportunityId: id, matchDraft: { unitIds: [] } }),
   setSelectedOrderId: (id) => set({ selectedOrderId: id }),
   setPendingIntent: (intent) => set({ pendingIntent: intent }),
 

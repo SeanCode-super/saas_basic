@@ -102,6 +102,8 @@ class RealEstateSalesWorkbenchTest {
                 followUpMapper, invitationMapper, chainMapper, visitMapper, workPlanMapper,
                 leaveDelegationMapper, idempotencyMapper, crmFollowUpRecordMapper,
                 securityService, poolService, objectMapper, mock(RealEstateTradeAndMatchService.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(visitService, "aiConversion",
+                mock(org.springframework.beans.factory.ObjectProvider.class));
         aiService = new RealEstateAiRecapService(
                 aiDraftMapper, opportunityMapper, tenantConfigMapper, preferenceMapper,
                 visitService, securityService, null, objectMapper);
@@ -247,7 +249,16 @@ class RealEstateSalesWorkbenchTest {
         var guarded = new RealEstateAiRecapService(aiDraftMapper, opportunityMapper, tenantConfigMapper,
                 preferenceMapper, visitService, new RealEstateSecurityService(null, opportunityMapper, auditLogMapper, tenantConfigMapper),
                 factory.getBeanProvider(AiGatewayFacade.class), new ObjectMapper().findAndRegisterModules());
-        var request = new AiRecapGenerateRequest(810L, null, "TEXT", false, "母亲想靠电梯", null);
+        var local = new AiRecapGenerateRequest(810L, null, "TEXT", false, "母亲想靠电梯", null);
+        assertThat(guarded.generateDraft(local).modelId()).isEqualTo("rule-fallback");
+        verifyNoInteractions(gateway);
+        var request = new AiRecapGenerateRequest(810L, null, "DEIDENTIFIED_OPT_IN", false, "母亲想靠电梯", null);
+        assertThatThrownBy(()->guarded.generateDraft(request)).isInstanceOf(BizException.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(guarded,"textTenants","10");
+        when(gateway.hasUsableModel()).thenReturn(true);
+        assertThatThrownBy(()->guarded.generateDraft(new AiRecapGenerateRequest(810L,null,"DEIDENTIFIED_OPT_IN",false,
+                "希望靠电梯，电话 139 8194 6926",null))).isInstanceOf(BizException.class);
+        verify(gateway,never()).complete(any());
         String grounded = """
                 {"speakerLabel":"母亲","memberPreferences":["想靠电梯"],"rawTimePhrase":"待确认",
                  "timeToConfirm":true,"nextAction":"自动通知","other":"不相关字段"}
@@ -255,12 +266,15 @@ class RealEstateSalesWorkbenchTest {
         when(gateway.complete(any())).thenReturn(
                 new AiGatewayFacade.ChatCompletionOutput("1", "controlled", grounded, 1, 1, 1),
                 new AiGatewayFacade.ChatCompletionOutput("2", "controlled", grounded.replace("想靠电梯", "预算三百万"), 1, 1, 1));
+        when(opportunityMapper.lockForNeeds(10L,810L)).thenReturn(opportunity,opportunity,null);
         var accepted = guarded.generateDraft(request);
         assertThat(accepted.modelId()).isEqualTo("controlled");
         assertThat(accepted.extractedJson()).contains("想靠电梯").doesNotContain("不相关字段", "自动通知");
         var manual = guarded.generateDraft(request);
         assertThat(manual.modelId()).isEqualTo("manual-review");
         assertThat(manual.extractedJson()).contains("想靠电梯").doesNotContain("预算三百万");
+        assertThatThrownBy(()->guarded.generateDraft(request)).isInstanceOf(BizException.class)
+                .extracting(ex->((BizException)ex).getCode()).isEqualTo("RECAP_EGRESS_DENIED");
 
         var draft = new ReAiRecapDraftEntity();
         draft.setId(11L);
@@ -366,5 +380,84 @@ class RealEstateSalesWorkbenchTest {
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
                 .isEqualTo("FORBIDDEN");
+    }
+
+    private ReOpportunityEntity recapCustomer() {
+        var opp = new ReOpportunityEntity();
+        opp.setId(20L);
+        opp.setOwnerUserId(101L);
+        opp.setTenantId(10L);
+        opp.setStage("VISIT");
+        opp.setDeleted(0);
+        var visit = new ReVisitAppointmentEntity();
+        visit.setId(30L);
+        visit.setTenantId(10L);
+        visit.setOpportunityId(20L);
+        visit.setOwnerUserId(101L);
+        visit.setStatus("SCHEDULED");
+        visit.setDeleted(0);
+        visit.setChainId(40L);
+        when(visitMapper.lockForWork(10L,30L)).thenReturn(visit);
+        when(opportunityMapper.lockForNeeds(10L,20L)).thenReturn(opp);
+        when(opportunityMapper.activeForVisitCallback(10L,20L)).thenReturn(true);
+        when(opportunityMapper.updateById(opp)).thenReturn(1);
+        return opp;
+    }
+
+    private VisitCompletionRequest recap(LocalDateTime due) {
+        return new VisitCompletionRequest("COMPLETED",null,null,2,List.of("喜欢：朝南","家人意见：希望近地铁"),
+                List.of("车位价格"),"发房源对比",null,List.of(),due);
+    }
+
+    @Test void linksVisitCallbackAndAvoidsDuplicatePlans() {
+        var opp = recapCustomer();
+        var due = LocalDateTime.now().plusDays(2);
+        var result = visitService.completeVisit(30L,recap(due));
+        assertThat(result.feedbackItems()).contains("家人意见：希望近地铁");
+        assertThat(opp.getNextActionDueAt()).isEqualTo(due);
+        assertThatThrownBy(() -> visitService.completeVisit(30L,recap(due))).isInstanceOf(BizException.class);
+        var captor = org.mockito.ArgumentCaptor.forClass(ReWorkPlanEntity.class);
+        verify(workPlanMapper).insert(captor.capture());
+        var plan = captor.getValue();
+        assertThat(plan.getRelatedAppointmentId()).isEqualTo(30L);
+        assertThat(plan.getOpportunityId()).isEqualTo(20L);
+        assertThat(plan.getScheduledStartAt()).isEqualTo(due);
+        assertThat(plan.getRemindAt()).isEqualTo(due.minusMinutes(15));
+    }
+
+    @Test void preservesEarlierPromiseAndRejectsInactiveAndExpiredRequests() {
+        var opp = recapCustomer();
+        var earlier = LocalDateTime.now().plusHours(3);
+        opp.setNextActionDueAt(earlier);
+        opp.setNextAction("确认交付时间");
+        assertThatThrownBy(() -> visitService.completeVisit(30L,recap(earlier.minusDays(1)))).isInstanceOf(BizException.class);
+        when(opportunityMapper.activeForVisitCallback(10L,20L)).thenReturn(false,true);
+        assertThatThrownBy(() -> visitService.completeVisit(30L,recap(earlier))).isInstanceOf(BizException.class);
+        verifyNoInteractions(workPlanMapper);
+        visitService.completeVisit(30L,recap(earlier.plusDays(1)));
+        assertThat(opp.getNextAction()).isEqualTo("确认交付时间");
+        assertThat(opp.getNextActionDueAt()).isEqualTo(earlier);
+    }
+
+    @Test void expiredOfflineCallbackNeedsReviewAndKeepsFeedbackWithoutCreatingPastAppointment() {
+        var opp = recapCustomer();
+        var visit = visitMapper.lockForWork(10L,30L);
+        visit.setVersion(1);
+        var conflicts = mock(ReOfflineDraftConflictMapper.class);
+        var drafts = new RealEstateFieldDraftService(conflicts,visitMapper,opportunityMapper,visitService,
+                new ObjectMapper().findAndRegisterModules(), mock(RealEstateTradeAndMatchService.class));
+        var draft = new com.saasbasics.platform.modules.real_estate.dto.ReFinanceAndServiceDtos.OfflineSyncRequest(
+                "VISIT_FEEDBACK",30L,1,
+                "{\"outcome\":\"COMPLETED\",\"nextPromise\":\"核对车位\",\"followUpAt\":\"2020-10-01T12:00:00\"}","visit_draft_001");
+        var saved = drafts.sync(draft);
+        assertThat(saved.resolutionStatus()).isEqualTo("CONFLICT_PENDING");
+        assertThat(saved.conflictReason()).contains("不创建回访");
+        var capture = org.mockito.ArgumentCaptor.forClass(ReOfflineDraftConflictEntity.class);
+        verify(conflicts).insert(capture.capture());
+        when(conflicts.lockDraft(10L,7L)).thenReturn(capture.getValue());
+        when(opportunityMapper.selectById(20L)).thenReturn(opp);
+        drafts.resolve(7L,true);
+        assertThat(visit.getNextPromise()).isEqualTo("核对车位");
+        verify(workPlanMapper,never()).insert(any(ReWorkPlanEntity.class));
     }
 }

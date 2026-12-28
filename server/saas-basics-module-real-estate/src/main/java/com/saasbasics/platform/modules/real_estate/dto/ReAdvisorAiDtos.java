@@ -154,7 +154,6 @@ public final class ReAdvisorAiDtos {
             String phoneMasked,
             String stage,
             String oneLineStatus,
-            int winProbabilityPct,
             String lastStuckPoint,
             List<BattleCardMember> decisionMakers,
             List<String> threeMustAskQuestions,
@@ -165,38 +164,27 @@ public final class ReAdvisorAiDtos {
             LocalDateTime analyzedAt
     ) {}
 
-    // ==================== 4. 首页·今日 AI 赚钱行动队列 ====================
-    public record DailyActionItem(
-            int rank,
-            Long opportunityId,
-            String customerName,
-            String phoneMasked,
-            String ownerUserName,
-            String stage,
-            String urgencyCode,
-            String urgencyLabel,
-            int winProbabilityPct,
-            String whyNow,
-            String actionGoal,
-            String readyWechatScript,
-            Integer protectionHoursLeft,
-            int callCount,
-            int wechatCount,
-            boolean hasBattleCard
-    ) {}
+    // ==================== 4. 今日重点客户与顾问汇总 ====================
+    public record FeedbackSignal(java.time.LocalDateTime receivedAt, boolean revisit, List<String> favorites,
+            List<String> excluded, List<String> conflicts, boolean hasNote, List<String> revisitRooms) {}
 
-    public record DailyActionQueueResponse(
-            String dateLabel,
-            int totalActiveCustomers,
-            String headlineSummary,
-            List<DailyActionItem> items
-    ) {}
+    public record DailyActionItem(int rank, Long opportunityId, String customerName, Long ownerUserId,
+            String ownerUserName, String urgencyCode, String urgencyLabel, String whyNow, String actionGoal,
+            String readyWechatScript, String action, String commitment, FeedbackSignal signal, List<String> promiseLines, List<String> signalLines) {}
+
+    public record AdvisorSummary(Long ownerUserId, String ownerUserName, int count, int overdue, int pendingRevisits,
+            java.util.Map<String,Integer> reasons) {}
+
+    public record DailyActionQueueResponse(String dateLabel, int totalActiveCustomers, String headlineSummary,
+            List<DailyActionItem> items, List<AdvisorSummary> advisors, int total, int page, int pages,
+            List<Integer> reviewCounts) {}
 
     // ==================== 5. 客户专属《置业算价对比方案卡》可转发 ====================
     public record AdvisorProposalCardRequest(
             Integer downPaymentPct,
             Integer loanYears,
-            Double annualRatePct
+            Double annualRatePct,
+            List<Long> unitIds
     ) {}
 
     public record ProposalCalcUnit(
@@ -211,8 +199,7 @@ public final class ReAdvisorAiDtos {
             BigDecimal downPaymentAmount,
             BigDecimal loanAmount,
             BigDecimal monthlyPayment,
-            String pros,
-            int fitScore
+            String pros
     ) {}
 
     public record AdvisorProposalCardResponse(

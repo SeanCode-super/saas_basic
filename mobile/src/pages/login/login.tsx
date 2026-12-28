@@ -62,8 +62,8 @@ export default function LoginPage() {
   const login = useAuthStore((s) => s.login);
   const [tenantCode, setTenantCode] = useState("");
   const [clientId, setClientId] = useState("");
-  const [username, setUsername] = useState("admin");
-  const [password, setPassword] = useState("Admin@123456");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [mfaRequired, setMfaRequired] = useState(false);
@@ -76,6 +76,8 @@ export default function LoginPage() {
   const portalRevisionRef = useRef(0);
   const returnToRef = useRef("");
 
+  const isPrivateDeployment =
+    portal?.deployment?.mode === "PRIVATE" || portal?.deployment?.multiWorkspaceSwitchEnabled === false;
   const isTenantPortal = Boolean(tenantCode && tenantCode.toLowerCase() !== "platform");
   const currentTenantTitle =
     portal?.clientName || (tenantCode ? `${tenantCode.toUpperCase()} 企业工作台` : "企业空间");
@@ -83,12 +85,6 @@ export default function LoginPage() {
   const selectPortal = useCallback((code: string, manual = false) => {
     const rev = ++portalRevisionRef.current;
     setCompanyError("");
-    setTenantCode(code);
-    setClientId("");
-    setPortal(null);
-    const tenant = Boolean(code && code.toLowerCase() !== "platform");
-    setUsername(tenant ? "user" : "admin");
-    setPassword(tenant ? "User@123456" : "Admin@123456");
     mobileApi
       .portalEntry({ tenantCode: code || undefined, terminalCode: "h5" })
       .then((entry) => {
@@ -96,6 +92,11 @@ export default function LoginPage() {
         setPortal(entry);
         setClientId(entry.clientId || "");
         setTenantCode(entry.tenantCode || code);
+        if (manual) {
+          setUsername("");
+          setPassword("");
+          setEditingCompany(false);
+        }
       })
       .catch(() => {
         if (manual && rev === portalRevisionRef.current) {
@@ -116,16 +117,12 @@ export default function LoginPage() {
     setTotpCode("");
   }, [tenantCode, username]);
 
-  const toggleCompany = () => {
-    setCompanyCode(isTenantPortal ? tenantCode : "");
-    setCompanyError("");
-    setEditingCompany((v) => !v);
-  };
-
   const applyCompany = () => {
     const code = companyCode.trim();
-    if (!code) return;
-    setEditingCompany(false);
+    if (!code) {
+      setCompanyError("请输入管理员提供的企业编号");
+      return;
+    }
     selectPortal(code, true);
   };
 
@@ -144,6 +141,7 @@ export default function LoginPage() {
   };
 
   const handleForgotPassword = () => {
+    Taro.hideToast();
     void Taro.showModal({
       title: "密码找回提示",
       content: "请联系平台管理员或在电脑端工作台进行身份凭证重置。",
@@ -154,8 +152,12 @@ export default function LoginPage() {
 
   const handleLogin = async () => {
     if (loading) return;
-    if (!username.trim() || !password) {
-      ui.toast("请输入用户名与密码");
+    if (!username.trim()) {
+      ui.toast("请输入账号");
+      return;
+    }
+    if (!password) {
+      ui.toast("请输入密码");
       return;
     }
     if (mfaRequired && !totpCode.trim()) {
@@ -170,11 +172,14 @@ export default function LoginPage() {
         totpCode: mfaRequired ? totpCode.trim() : undefined,
         clientId: clientId || undefined,
         terminalCode: "h5",
-        tenantCode: tenantCode.trim() || undefined
+        tenantCode: (tenantCode.trim() && tenantCode.trim().toLowerCase() !== "platform") ? tenantCode.trim() : undefined
       });
-      ui.toast("登录成功", "success");
+      const needReset = Boolean(useAuthStore.getState().user?.needResetPassword);
+      ui.toast(needReset ? "首次登录请先修改初始密码" : "登录成功", "success");
       setTimeout(() => {
-        if (returnToRef.current && returnToRef.current.startsWith("/pages/")) {
+        if (needReset) {
+          nav.reLaunch("/pages/profile/password?forced=1");
+        } else if (returnToRef.current && returnToRef.current.startsWith("/pages/")) {
           nav.reLaunch(returnToRef.current);
         } else {
           nav.switchTab("/pages/index/index");
@@ -182,7 +187,7 @@ export default function LoginPage() {
       }, 320);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "登录失败，请检查账号密码";
-      if (msg.includes("MFA") || msg.includes("动态")) setMfaRequired(true);
+      if ((err as { code?: string })?.code === "AUTH_MFA_REQUIRED" || msg.includes("MFA") || msg.includes("动态")) setMfaRequired(true);
       ui.toast(msg);
     } finally {
       setLoading(false);
@@ -289,7 +294,7 @@ export default function LoginPage() {
             <TianshuLogo size={38} />
           </View>
           <Text className="brand-name">{isTenantPortal ? currentTenantTitle : "天枢协同云平台"}</Text>
-          {isTenantPortal && (
+          {isTenantPortal && !isPrivateDeployment && (
             <View className="platform-switch-pill" onClick={switchToPlatform}>
               <Text className="platform-switch-text">平台入口 →</Text>
             </View>
@@ -297,7 +302,10 @@ export default function LoginPage() {
         </View>
 
         <View className="form-body">
-          {editingCompany && (
+          {isPrivateDeployment && portal?.deployment?.licenseValid === false && (
+            <Text className="company-error">企业私有化授权已到期或无效，请联系管理员续签授权文件</Text>
+          )}
+          {editingCompany && !isPrivateDeployment && (
             <View className="company-picker">
               <Text>企业编号</Text>
               <View className="company-picker-controls">
@@ -391,16 +399,14 @@ export default function LoginPage() {
           )}
 
           <View className="sub-actions-row">
-            <View className="forgot-btn" onClick={toggleCompany}>
-              <Text>{editingCompany ? "收起企业编号" : isTenantPortal ? "切换企业" : "使用企业账号"}</Text>
-            </View>
+            <View />
             <View className="forgot-btn" onClick={handleForgotPassword}>
               <Text>忘记密码？</Text>
             </View>
           </View>
 
           <View
-            className={`login-submit-btn${loading ? " is-disabled" : ""}`}
+            className={`login-submit-btn${loading ? " is-disabled" : ""}${username.trim() && password ? " is-ready" : ""}`}
             onClick={() => void handleLogin()}
           >
             <Text className="submit-text">{loading ? "登录中..." : "登录"}</Text>

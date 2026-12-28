@@ -1,3 +1,4 @@
+import { ReadOnlyHome } from "./ReadOnlyHome";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Picker, Text, Textarea, View } from "@tarojs/components";
 import Taro, { useDidShow, usePullDownRefresh } from "@tarojs/taro";
@@ -10,13 +11,14 @@ import { ReBusinessDirectory } from "@/components/real-estate/ReBusinessDirector
 import { EstateHomeTasks } from "@/components/real-estate/EstateHomeTasks";
 import { mobileApi, type MobileUser, type MobileWorkflowTask } from "@/services/api";
 import { getMobileTenantCode, getMobileToken, getMobileUserRaw, request } from "@/services/request";
+import { currentMobileWorkspace, hasWorkspaceMembership } from "@/services/workspaces";
 import { useAuthStore } from "@/stores/auth";
 import {
   estateAccessDenied,
   estateViewScope,
   hasReAction,
   mobileWorkUrl,
-  setReRoleId,
+  setReRole,
   type ReDomain,
   type WorkspaceRole
 } from "@/utils/re-navigation";
@@ -37,6 +39,7 @@ import "./index.scss";
 type HubApp = { id: string; label: string; icon: string; tone: string; url: string; isLink?: boolean };
 
 const FALLBACK_SHORTCUTS: Array<[string, string, string, string]> = [
+  ["matching/selection", "智能选盘", "search", "icon-purple"],
   ["work/today", "今日工作", "clock", "icon-blue"],
   ["customers/opportunities", "我的客户", "users", "icon-emerald"],
   ["customers/dispatch", "客资管理", "users", "icon-blue"],
@@ -56,7 +59,9 @@ const TAB_BAR_PATHS = new Set([
 ]);
 
 export default function IndexPage() {
-  const { token, bootstrapped, refreshUser } = useAuthStore();
+  const { token, bootstrapped, refreshUser, offline, home } = useAuthStore();
+  const space = currentMobileWorkspace();
+  const pilot = space?.kind === "PERSONAL" || space?.kind === "TEAM";
   const userProfile = useMobileUser();
   const [tasks, setTasks] = useState<MobileWorkflowTask[]>(() => getCachedData<MobileWorkflowTask[]>("INDEX_TASKS", []));
   const [loading, setLoading] = useState(() => getCachedData<unknown[] | null>("INDEX_TASKS", null) === null);
@@ -119,9 +124,9 @@ export default function IndexPage() {
     () => [
       { key: "common" as const, label: "常用应用" },
       ...(groups.length ? [{ key: "estate" as const, label: "房产业务" }] : []),
-      { key: "platform" as const, label: "平台服务" }
+      ...(pilot ? [] : [{ key: "platform" as const, label: "平台服务" }])
     ],
-    [groups.length]
+    [groups.length, pilot]
   );
 
   const dynamicWorkbench = useMemo(() => buildMobileWorkbenchModel(mobileMenus), [mobileMenus]);
@@ -169,8 +174,8 @@ export default function IndexPage() {
       const [domain, leaf] = id.split("/");
       return { id, label, icon, tone, url: mobileWorkUrl(domain, leaf) };
     });
-    return [...estate, ...platformApps];
-  }, [activeCategory, mobileMenus.length, dynamicWorkbench.shortcuts, estatePaths, platformApps]);
+    return pilot ? estate : [...estate, ...platformApps];
+  }, [activeCategory, mobileMenus.length, dynamicWorkbench.shortcuts, estatePaths, platformApps, pilot]);
 
   const navTo = useCallback((url: string, isLink?: boolean) => {
     if (isLink || /^https?:\/\//i.test(url)) {
@@ -311,8 +316,14 @@ export default function IndexPage() {
   }, [displayDirectory, refreshUser, syncDirectoryScope, syncUserProfile]);
 
   const refreshHome = useCallback(async () => {
+    if (currentMobileWorkspace()?.serviceStatus === "READ_ONLY") {
+      setHomeRevision(r => r + 1);
+      void Promise.resolve(Taro.stopPullDownRefresh()).catch(() => {});
+      return;
+    }
     syncUserProfile();
     await refreshDirectory();
+    if (currentMobileWorkspace()?.serviceStatus === "READ_ONLY") return;
     await loadData(true);
   }, [loadData, refreshDirectory, syncUserProfile]);
 
@@ -324,12 +335,13 @@ export default function IndexPage() {
       });
       return;
     }
-    if (token) {
+    if (token && bootstrapped) {
       void refreshHome();
     }
   }, [bootstrapped, token, refreshHome]);
 
   useDidShow(() => {
+    if (!bootstrapped) return;
     if (getMobileToken()) {
       void refreshHome();
       return;
@@ -347,7 +359,7 @@ export default function IndexPage() {
   const chooseRole = (e: any) => {
     const role = roleOptions[Number(e?.detail?.value)];
     if (role) {
-      setReRoleId(role.id);
+      setReRole(roles.find((item) => item.id === role.id));
       void refreshDirectory();
     }
   };
@@ -377,6 +389,10 @@ export default function IndexPage() {
     }
   };
 
+  if (space?.serviceStatus === "READ_ONLY") {
+    return <ReadOnlyHome key={space.workspacePublicId + space.version} name={space.tenantName} revision={homeRevision} />;
+  }
+
   return (
     <View className="mobile-workbench">
       {/* 方案 1 · 飞书原生 56px 单行白底顶栏 */}
@@ -392,6 +408,9 @@ export default function IndexPage() {
           </View>
         </View>
         <View className="ds-feishu-actions">
+          {hasWorkspaceMembership(home) && !offline && (
+            <Button className="hub-role" onClick={() => navTo("/pages/profile/workspaces")}>我的空间</Button>
+          )}
           {canQueryContacts ? (
             <View className="ds-feishu-icon-btn" onClick={() => navTo("/pages/contact/index")}>
               <AppIcon name="search" size={16} color="#1f2329" />
@@ -406,6 +425,11 @@ export default function IndexPage() {
         </View>
       </View>
 
+      {offline && hasReAction("query") && <View className="m-card">
+        <Text>网络未连接，可查看本机已授权的离线资料。</Text>
+        <Button onClick={() => navTo(mobileWorkUrl("work", "today"))}>销售日程与草稿</Button>
+        <Button onClick={() => navTo(mobileWorkUrl("projects", "list"))}>离线房源</Button>
+      </View>}
       {groups.length > 0 ? (
         <ReHomeMetrics
           key={`metrics-${selectedRole}`}
@@ -424,8 +448,8 @@ export default function IndexPage() {
 
       <View className="app-hub-section">
         <View className="section-title-row">
-          <Text className="section-title">企业移动应用中心</Text>
-          {roles.length > 0 && (
+          <Text className="section-title">{pilot ? space.role : "企业移动应用中心"}</Text>
+          {!pilot && roles.length > 1 && (
             <Picker mode="selector" range={roleOptions} rangeKey="name" value={roleIndex} onChange={chooseRole}>
               <View className="hub-role">
                 <Text>{roleOptions[roleIndex]?.name}</Text>
@@ -474,7 +498,7 @@ export default function IndexPage() {
       )}
 
       {/* 主动式今日 AI 行动简报 */}
-      <MobileAiBriefingCard onNavigate={navTo} revision={homeRevision} />
+      {bootstrapped && home && !pilot && !offline && !home.operator && <MobileAiBriefingCard onNavigate={navTo} revision={homeRevision} />}
 
       {/* 最新待办速览卡片 */}
       {workflow.tasks && (

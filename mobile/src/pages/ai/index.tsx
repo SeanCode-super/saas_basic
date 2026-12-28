@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Input, Text, View } from "@tarojs/components";
+import { Button, Image, Input, Text, View } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
 import { AppIcon } from "@/components/AppIcon";
 import { MobileHeader } from "@/components/MobileHeader";
@@ -671,8 +671,7 @@ export default function AiAssistantPage() {
     >
       <MobileHeader
         title="天枢 AI 助手 2.0"
-        rightText={canQueryExports ? "导出报告" : undefined}
-        onRightClick={canQueryExports ? () => void queueExportReport() : undefined}
+        right={canQueryExports ? <Text onClick={() => void queueExportReport()}>导出报告</Text> : undefined}
       />
 
       {/* Engine Status Strip */}
@@ -809,10 +808,10 @@ export default function AiAssistantPage() {
                   )}
 
                   {m.imagePreview && (
-                    <img
+                    <Image
                       src={m.imagePreview}
-                      alt="上传图片"
-                      style={{ maxHeight: "150px", borderRadius: "8px", objectFit: "contain" }}
+                      mode="aspectFit"
+                      style={{ maxHeight: "150px", borderRadius: "8px", width: "100%" }}
                     />
                   )}
 
@@ -999,9 +998,11 @@ export default function AiAssistantPage() {
                 onTouchMove={(e: any) => moveHoldVoice(e?.touches?.[0]?.clientY ?? 0)}
                 onTouchEnd={endHoldVoice}
                 onTouchCancel={endHoldVoice}
-                onMouseDown={(e: any) => void startHoldVoice(e?.clientY ?? 0)}
-                onMouseMove={(e: any) => moveHoldVoice(e?.clientY ?? 0)}
-                onMouseUp={endHoldVoice}
+                {...(process.env.TARO_ENV === "h5" ? {
+                  onMouseDown: (e: MouseEvent) => void startHoldVoice(e.clientY),
+                  onMouseMove: (e: MouseEvent) => moveHoldVoice(e.clientY),
+                  onMouseUp: endHoldVoice
+                } : {})}
                 style={{
                   flex: 1,
                   height: "38px",

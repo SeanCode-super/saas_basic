@@ -1,3 +1,4 @@
+import { projectDetailPage } from "./_projectsHelpers";
 import {
   forwardRef,
   useCallback,
@@ -55,6 +56,7 @@ export interface ProjectCityOverviewProps {
   configIssue: string;
   canCreate: boolean;
   onCreate: (city: string) => void;
+  onIntake?: () => void;
   onEdit: (project: ReProjectRow) => void;
   onReloadConfig: () => void;
   onAddRoom: (project: ReProjectRow, building?: string) => void;
@@ -509,7 +511,9 @@ export const ProjectCityOverview = forwardRef<ProjectCityOverviewHandle, Project
       if (page === "facts") params.set("tab", "facts");
       if (building) params.set("building", building);
       if (page === "inventory" && pickedSaleable) params.set("saleable", "1");
-      navigate(`/apps/real_estate/projects/${page === "facts" ? "list" : page}/${id}?${params.toString()}`);
+      const leaf = page === "facts" ? "list" : projectDetailPage(page);
+      if (page === "materials" && leaf === "list") params.set("tab", "model");
+      navigate(`/apps/real_estate/projects/${leaf}/${id}?${params.toString()}`);
     };
 
     const openLedger = () => {
@@ -736,6 +740,7 @@ export const ProjectCityOverview = forwardRef<ProjectCityOverviewHandle, Project
               <List className="h-4 w-4" />
               项目台账
             </button>
+            {canCreate && props.onIntake && <button type="button" onClick={props.onIntake}>资料建盘</button>}
             {canCreate && (
               <button type="button" className="action-primary" onClick={() => void handleCreate()}>
                 <Plus className="h-4 w-4" />

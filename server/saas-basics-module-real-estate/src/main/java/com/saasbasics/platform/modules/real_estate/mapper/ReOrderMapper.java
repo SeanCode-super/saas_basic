@@ -10,6 +10,9 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface ReOrderMapper extends BaseMapper<ReOrderEntity> {
+    int completePaidScheduleTasks(@Param("tenant") Long tenant, @Param("orderId") Long orderId,
+            @Param("scheduleId") Long scheduleId, @Param("actor") Long actor);
+
     int updateLinkedBusinessStage(@Param("tenant") Long tenant, @Param("opp") Long opportunityId,
             @Param("now") java.time.LocalDateTime now);
 

@@ -30,7 +30,7 @@ public class SecurityProperties {
 
         private long sessionTtlMinutes = 480;
         private boolean strictServerCaptcha = false;
-        private boolean strictSsoValidation = false;
+        private boolean strictSsoValidation = true;
 
         public long getSessionTtlMinutes() {
             return sessionTtlMinutes;

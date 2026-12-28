@@ -14,9 +14,14 @@ public interface ReSmartReminderMapper {
 
     List<Map<String, Object>> findOverdueOppsToRemind(@Param("tenantId") Long tenantId, @Param("userId") Long userId);
 
+    List<Map<String, Object>> listDueCustomerPromises(@Param("tenantId") Long tenantId, @Param("userId") Long userId);
+
     List<Map<String, Object>> listUserOverduePlans(@Param("tenantId") Long tenantId, @Param("userId") Long userId);
 
     List<Map<String, Object>> listUserOverdueOpportunities(@Param("tenantId") Long tenantId, @Param("userId") Long userId);
+
+    List<Map<String, Object>> listFollowQueue(@Param("tenantId") Long tenantId, @Param("userId") Long userId,
+            @Param("team") boolean team, @Param("all") boolean all, @Param("depts") List<Long> depts);
 
     List<Map<String, Object>> listUserUpcomingVisits(@Param("tenantId") Long tenantId, @Param("userId") Long userId);
 

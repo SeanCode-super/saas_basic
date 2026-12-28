@@ -31,6 +31,7 @@ interface PersistedEnvelope {
 }
 
 let activeScope = "";
+let cacheRevision = 0;
 let saveTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
 let subscribed = false;
 let dbPromise: Promise<IDBDatabase | null> | null = null;
@@ -203,6 +204,7 @@ export function buildCacheScope(tenantCode?: string | null, userId?: number | nu
  */
 export async function activatePersistedQueryCache(scope: string): Promise<boolean> {
   if (!scope) return false;
+  const revision = ++cacheRevision;
   activeScope = scope;
   ensureSubscribed();
   if (!canUseIndexedDb()) return false;
@@ -212,7 +214,7 @@ export async function activatePersistedQueryCache(scope: string): Promise<boolea
     new Promise<null>((resolve) => globalThis.setTimeout(() => resolve(null), 140))
   ]);
 
-  if (!envelope || envelope.scope !== scope) return false;
+  if (revision !== cacheRevision || activeScope !== scope || !envelope || envelope.scope !== scope) return false;
   if (Date.now() - envelope.updatedAt > MAX_AGE_MS) {
     void deleteSnapshot(scope);
     return false;
@@ -230,6 +232,7 @@ export async function activatePersistedQueryCache(scope: string): Promise<boolea
  * Flushes and clears the current user's persisted cache (called on logout or session invalidation).
  */
 export function clearPersistedQueryCache(scope?: string): void {
+  cacheRevision++;
   const target = scope || activeScope;
   if (saveTimer) {
     globalThis.clearTimeout(saveTimer);

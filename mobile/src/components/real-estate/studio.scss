@@ -1,0 +1,130 @@
+/* Same bottom sheet, tab bar, input fields and actions as ReMobileAdvisorAiModal.
+   Keep native form selectors inside :is() so Taro leaves the media editor's DOM intact. */
+.rs-entry .md-top-ops {
+  gap: 6px;
+}
+.rs-entry .md-top-ops :is(button) {
+  margin: 0;
+  border: none;
+}
+.rs-entry .md-head {
+  padding-bottom: 8px;
+}
+.rs-mobile.mai-sheet {
+  --brand: var(--ds-brand);
+  --brand-soft: var(--ds-brand-soft);
+  --brand-text: var(--ds-brand);
+  --brand-border: rgba(51, 112, 255, 0.22);
+  --text-primary: var(--ds-text);
+  --text-secondary: var(--ds-text-2);
+  --text-muted: var(--ds-text-2);
+  --surface: var(--ds-surface);
+  --surface-subtle: var(--ds-surface-muted);
+  --surface-hover: var(--ds-surface-muted);
+  --border: var(--ds-divider);
+  --border-subtle: var(--ds-divider);
+  --border-strong: var(--ds-text-3);
+  position: fixed;
+  inset: auto 0 0;
+  margin: auto auto 0;
+  padding: 0;
+  border: 0;
+  max-width: 100%;
+  color: var(--ds-text);
+}
+.rs-mobile:not([open]) {
+  display: none;
+}
+.rs-mobile::backdrop {
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(4px);
+}
+.rs-mobile .mai-tabs .mtab {
+  flex: 1 0 auto;
+  padding: 0 7px;
+}
+.rs-mobile .rs-count {
+  display: inline-block;
+  min-width: 16px;
+  padding: 0 4px;
+  background: var(--ds-surface);
+  color: var(--ds-brand);
+  border-radius: 12px;
+  font-size: 11px;
+  line-height: 16px;
+  margin-left: 3px;
+}
+.rs-mobile .rs-scroll {
+  min-height: 0;
+}
+.rs-mobile .rs-stack,
+.rs-mobile .rs-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.rs-mobile .rs-scroll .rs-block {
+  gap: 9px;
+}
+.rs-mobile .rs-notice {
+  margin: 10px 14px 0 14px;
+}
+.rs-mobile .rs-block :is(button):disabled {
+  opacity: 0.5;
+}
+.rs-mobile .rs-block :is(button) {
+  cursor: pointer;
+}
+.rs-mobile .rs-block .btn-soft,
+.rs-mobile .rs-block .btn-pri {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
+}
+.rs-mobile .rs-block .ds-link-btn {
+  border: none;
+}
+.rs-mobile .rs-block .rs-row {
+  gap: 6px;
+}
+.rs-mobile .rs-block h3 {
+  font-size: 14px;
+}
+.rs-mobile .rs-block .rs-check {
+  font-weight: 400;
+}
+.rs-mobile .rs-block .rs-file {
+  border: 0;
+  background: var(--ds-brand-soft);
+}
+.rs-mobile .rs-rooms :is(button) {
+  background: var(--ds-surface-muted);
+  border-color: transparent;
+  border-radius: var(--ds-radius-sm);
+}
+.rs-mobile .rs-rooms [aria-pressed="true"] {
+  background: var(--ds-brand-soft);
+  border-color: var(--ds-brand);
+}
+.rs-mobile .rs-share {
+  gap: 8px;
+}
+.rs-mobile .rs-share img {
+  width: 74px;
+  height: 74px;
+}
+@media (max-width: 374px) {
+  .rs-mobile .mai-tabs {
+    gap: 4px;
+    padding: 9px 10px;
+  }
+  .rs-mobile .mai-tabs .mtab {
+    padding: 0 4px;
+    font-size: 12px;
+  }
+  .rs-mobile .rs-row .pill {
+    padding: 0 9px;
+  }
+}

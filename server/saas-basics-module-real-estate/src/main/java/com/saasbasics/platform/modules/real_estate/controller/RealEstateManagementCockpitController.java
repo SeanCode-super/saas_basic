@@ -36,6 +36,14 @@ public class RealEstateManagementCockpitController {
         return ApiResponse.success(service.overview(deptId, month));
     }
 
+    @GetMapping("/funnel")
+    @RequirePermission("biz_real_estate:query")
+    public ApiResponse<FunnelPage> funnel(@RequestParam(required=false) Long deptId, @RequestParam String month,
+            @RequestParam String stage, @RequestParam String status, @RequestParam(required=false) Long ownerId,
+            @RequestParam(defaultValue="1") int page) {
+        return ApiResponse.success(service.funnel(deptId, month, stage, status, ownerId, page));
+    }
+
     @PostMapping("/org-targets")
     @RequirePermission("biz_real_estate:team")
     public ApiResponse<Void> saveOrgTargets(@Valid @RequestBody BatchOrgTargetRequest req) {

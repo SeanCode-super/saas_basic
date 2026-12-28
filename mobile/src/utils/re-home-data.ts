@@ -1,3 +1,4 @@
+import { currentMobileWorkspace } from "@/services/workspaces";
 import { request } from "@/services/request";
 import { getCachedData, setCachedData } from "./warm-cache";
 import {
@@ -54,14 +55,14 @@ export function loadHomeDirectory(): Promise<HomeDirectory> {
     const [nav, integrated] = estate
       ? await Promise.all([
           workspaceNavigation(menus),
-          request<boolean>({ url: "/api/crm/estate-integration", silent: true })
+          ["PERSONAL", "TEAM"].includes(currentMobileWorkspace()?.kind || "") ? false : request<boolean>({ url: "/api/crm/estate-integration", silent: true })
         ])
       : ([{ groups: [], roles: [], active: undefined, mobileMenus: menus }, false] as const);
     const value: HomeDirectory = {
       groups: [...nav.groups],
       roles: [...nav.roles],
       active: nav.active,
-      mobileMenus: [...(nav.mobileMenus || menus)],
+      mobileMenus: (nav.mobileMenus || menus).filter((m) => m.clientType !== "PC" && !m.routePath?.startsWith("/apps/")),
       integrated
     };
     if (scope !== estateViewScope()) return loadHomeDirectory();

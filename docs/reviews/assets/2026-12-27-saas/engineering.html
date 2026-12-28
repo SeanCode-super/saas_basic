@@ -1,0 +1,555 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' file: 'unsafe-inline'; img-src 'self' file:; base-uri 'none'"><link rel="icon" href="brand.svg"><title>研发与交付 · 天枢房产</title><link rel="stylesheet" href="read.css"></head><body><header><div><a href="index.html#design"><img src="brand.svg" alt="">天枢房产</a><nav><a href="product.html" class="">产品与商业</a><a href="ai.html" class="">模型与成本</a><a href="engineering.html" class="active">研发与交付</a><a href="evaluation.html" class="">盲评操作</a></nav></div></header><main><aside><a href="#s1">选择交付方式</a><a href="#s2">代码复用与缺口</a><a href="#s3">领域数据模型与迁移验收</a><a href="#s4">接口与失败处理</a><a href="#s5">交付和验证顺序</a><a href="#s6">A · 身份与顾问工作</a><a href="#s7">B · 团队协作、AI 与收费</a><a href="#s8">C · 公司与专属托管</a><a href="#s9">D · 集团与内网交付</a><hr><a href="index.html">打开运营中心 ↗</a><a href="index.html#cost">成本试算 ↗</a><a href="workspace.html#compare">业务端原型 ↗</a></aside><article><h1>研发改造与交付验收</h1>
+<p><strong>工作分支 feat/real-estate-platform · 本地实现与验证</strong>　本稿区分交付目标和已验证范围。任务、原型、模块测试和生产记录分别验收。此次未部署、未变更线上配置。保留企业原流程，个人和团队通过独立开关控制发布。对照 <a href="product.html">产品与商业规则</a>、<a href="ai.html">AI 接入</a>、<a href="engineering.html#s6">31 项验收要求</a>与<a href="backlog.csv">下载工作表</a>。</p>
+<h2 id="s1">选择交付方式</h2>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>运行方式</th>
+<th>控制范围</th>
+<th>建设要求</th>
+<th>验收条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="运行方式">天枢共享云</td>
+<td data-label="控制范围">一个运行环境承载多个租户。账号、订阅、部署目录由天枢维护，业务按租户隔离</td>
+<td data-label="建设要求">按峰值并发、队列、数据库锁、音频存储和恢复时长选择容量，检验单节点故障与恢复</td>
+<td data-label="验收条件">单个租户导出、恢复、删除和邻租户隔离通过，才能扩大开户</td>
+</tr>
+<tr>
+<td data-label="运行方式">天枢专属托管</td>
+<td data-label="控制范围">每客户独立应用、库、缓存、文件、任务、凭据和备份，可承载集团内多个获准的租户</td>
+<td data-label="建设要求">首单优先新开，复用发行物和配置模板，明确地域和升级窗口</td>
+<td data-label="验收条件">在客户环境演练独立恢复、降级和运营端中断。物理主机独享另约</td>
+</tr>
+<tr>
+<td data-label="运行方式">客户内网自管</td>
+<td data-label="控制范围">本地身份、许可、备份、模型、审计及运维边界由合同确定</td>
+<td data-label="建设要求">先查网络清单、验收样本和客户运维能力，再承诺集成</td>
+<td data-label="验收条件">断网核心业务可运行，禁公网模型回退。授权、更新、数据导出有明确责任人</td>
+</tr>
+</tbody>
+</table></div>
+<p>共享与专属可以采用同一产品发行线，按配置和授权控制能力。参考 <a href="https://docs.aws.amazon.com/whitepapers/latest/saas-architecture-fundamentals/full-stack-silo-and-pool.html">AWS 的共享与专属部署</a>和 <a href="https://learn.microsoft.com/zh-cn/azure/architecture/guide/multitenant/considerations/control-planes">Azure 的多租户控制平面</a>。先在现有模块中划清运营和房产业务职责。跨环境只传必要的授权版本、计量、健康和发布状态，客户、合同、录音、提示词原文留在业务环境。</p>
+<h2 id="s2">代码复用与缺口</h2>
+<p>下表中的类名对应当前仓库。详细路径、负责人和验证条件另见<a href="backlog.csv">分批工作表</a>。文档和页面中存在某个按钮不等于跨租户或真实支付已经验收。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>现有位置</th>
+<th>可保留</th>
+<th>要改造或增加</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="现有位置"><code>TenantView.tsx</code>、<code>TenantService</code>、<code>TenantBootstrapService</code></td>
+<td data-label="可保留">总览、台账、套餐、隔离拓扑，常规开户</td>
+<td data-label="要改造或增加">个人按核心工作装配房源、接待、回访、分享、个人收入与账户。团队另有公海、分派与交接。核对首次接待和账单。失败可续办，无额外管理员及无关模块。新增服务交付工单</td>
+</tr>
+<tr>
+<td data-label="现有位置"><code>AuthService</code>、<code>SelfServiceAccountService</code>、<code>TenantMembershipCapacityService</code></td>
+<td data-label="可保留">本租户登录、邀请和容量检查</td>
+<td data-label="要改造或增加">账号关联多个本地用户。邀请需本人验证，席位预留有期限和幂等键。切换目标前重新验证</td>
+</tr>
+<tr>
+<td data-label="现有位置"><code>web/src/stores/tenant.ts</code>、<code>mobile/src/stores/auth.ts</code>、<code>re-offline-cache.ts</code></td>
+<td data-label="可保留">租户状态、登录和外勤缓存</td>
+<td data-label="要改造或增加">限制为本人获准空间，补授权版本、切换代次、旧请求丢弃和离线草稿归属</td>
+</tr>
+<tr>
+<td data-label="现有位置"><code>RealEstateSecurityService</code>、<code>RealEstateSelection</code>、<code>RealEstatePublicStudio</code></td>
+<td data-label="可保留">客户动作权限、选盘、店铺与内容入口</td>
+<td data-label="要改造或增加">明确业务来源、资料版本和跨空间摘要授权。旧公开链接由原发布关系路由，不读顾问当前登录态</td>
+</tr>
+<tr>
+<td data-label="现有位置"><code>RealEstateEnterpriseService</code>、<code>RealEstateSubtreeGovernanceService</code></td>
+<td data-label="可保留">当前租户的组织管理、协作和经营数据</td>
+<td data-label="要改造或增加">保留直营范围，授权报送走单独接口。集团内独立公司不默认继承互查权限</td>
+</tr>
+<tr>
+<td data-label="现有位置"><code>AiChatGatewayService</code>、<code>AiRunOrchestratorService</code>、<code>AiMeteringQuotaService</code></td>
+<td data-label="可保留">文本供应商适配、执行记录、租户 Token 限额及成本估算</td>
+<td data-label="要改造或增加">任务路由、地域授权、条目化实际成本、余额冻结、缺失用量对账。字段输出和多供应商切换单独回归</td>
+</tr>
+<tr>
+<td data-label="现有位置"><code>RealEstateTranscriptionWorker</code>、<code>RealEstateTranscriptionGateway</code></td>
+<td data-label="可保留">作业认领、撤回状态、时间轴校验、待审核结果</td>
+<td data-label="要改造或增加">已增加授权热词及撤权核验。供应商异步适配和远端任务恢复还需联调，纯文本不能替代时间轴</td>
+</tr>
+<tr>
+<td data-label="现有位置"><code>PaySuccessOutboxHandler</code>、<code>TenantMeteringService</code></td>
+<td data-label="可保留">订阅事件、账单、同租户快照验证</td>
+<td data-label="要改造或增加">支付用途分流与去重必须在发放权益前完成。保留原快照核验，新增跨环境搬迁清单</td>
+</tr>
+<tr>
+<td data-label="现有位置"><code>DynamicRoutingDataSource</code>、<code>TenantDataSourceRegistry</code></td>
+<td data-label="可保留">已注册独库路由和共享库</td>
+<td data-label="要改造或增加">请求业务数据前比对预期与实际环境，指定独库但未注册时阻止业务访问。更新隔离字段不执行迁移</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s3">领域数据模型与迁移验收</h2>
+<p>沿用 <code>plat_tenant</code> 的本地隔离边界与 <code>iam_user</code> 的本地员工引用。以下是逻辑对象，建表前逐项比对当前迁移版本。不要为每个门店再开租户，也不要在所有房产表上重复添加同义空间字段。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>拟新增或扩展对象</th>
+<th>核心字段与约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="拟新增或扩展对象"><code>iam_account</code>、<code>iam_workspace_member</code></td>
+<td data-label="核心字段与约束">稳定身份、验证来源、目标空间、本地用户、成员状态、授权版本、有效期。空间内账号和本地用户分别唯一，不能按手机号自动认领</td>
+</tr>
+<tr>
+<td data-label="拟新增或扩展对象"><code>plat_workspace</code>、<code>plat_placement</code></td>
+<td data-label="核心字段与约束">公开空间号、经营主体、组织形态、环境标识、本地租户号、路由版本、切换状态。同一空间只能有一个可写位置。不同环境的本地编号可重复</td>
+</tr>
+<tr>
+<td data-label="拟新增或扩展对象"><code>plat_subscription</code>、<code>plat_entitlement</code></td>
+<td data-label="核心字段与约束">购买方、受益空间、套餐版本、席位、期限、附加能力和付费限额。已支付订单和已生效权益分别有唯一业务键</td>
+</tr>
+<tr>
+<td data-label="拟新增或扩展对象"><code>biz_re_collaboration_grant</code></td>
+<td data-label="核心字段与约束">源需求、授权方、接收方、字段白名单、目的、版本、过期和撤回。读取时重验，目标端只有协作号</td>
+</tr>
+<tr>
+<td data-label="拟新增或扩展对象"><code>biz_re_group_statement</code></td>
+<td data-label="核心字段与约束">报送单位、接收总部、期间、币种、口径、修订号和授权号。按期间取有效修订，跨公司同一成交按主责业务号去重</td>
+</tr>
+<tr>
+<td data-label="拟新增或扩展对象"><code>ai_route_policy</code>、<code>ai_rate_card</code></td>
+<td data-label="核心字段与约束">场景、供应方、型号和快照、地域、允许的数据级别、上下文档、单价、预算上限、版本和有效期。不得存明文凭证</td>
+</tr>
+<tr>
+<td data-label="拟新增或扩展对象"><code>ai_job</code>、<code>ai_attempt</code>、<code>usage_ledger</code></td>
+<td data-label="核心字段与约束">业务任务唯一号、受益和付款空间、授权版本、供应商尝试号、冻结额、实际采购、对客结算、释放或冲正。任务结算唯一，尝试逐次记账</td>
+</tr>
+<tr>
+<td data-label="拟新增或扩展对象"><code>delivery_order</code>、<code>service_grant</code></td>
+<td data-label="核心字段与约束">源与目标、清单、验证结果、审批人、写入切换点和回退记录。协查只允许列明字段，超时撤销</td>
+</tr>
+</tbody>
+</table></div>
+<p>数据库变更先加表和可空映射，分批按既有租户建立企业空间目录，验证无重复、缺失或跨环境冲突，再启用约束和新入口。平台账号和系统账号单列。已有租户、用户、单据编号与财务关系不覆盖。旧账号先真实登录再绑定，新旧入口共用权限校验。</p>
+<p><strong>迁移签认。</strong> 从空库安装、现有企业升级和中断续跑三种起点演练。每个租户分别核对旧用户与任职、客户归属、在售房号、合同、净回款、佣金、可用与冻结余额。按原业务编号逐笔匹配，记录数量、金额、差异编号和处置结果。任何跨租户映射、多处可写、未解释账差或无法验证的历史授权均阻止切换。回退后复查旧入口、审批、分享与账本。</p>
+<h2 id="s4">接口与失败处理</h2>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>接口草案</th>
+<th>请求与结果</th>
+<th>关键失败分支</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="接口草案"><code>GET /api/auth/workspaces</code></td>
+<td data-label="请求与结果">从本人登录身份列可进入的空间、岗位摘要、状态和待确认邀请</td>
+<td data-label="关键失败分支">不返回全平台租户。不暴露无权环境的具体地址</td>
+</tr>
+<tr>
+<td data-label="接口草案"><code>POST /api/auth/workspaces/switch</code></td>
+<td data-label="请求与结果">仅提交目标空间和期望版本，由服务端验证成员、有效任职、二次核验和设备策略，签发目标会话</td>
+<td data-label="关键失败分支">失败保留原空间，成功停用旧订阅和请求，旧离线记录只能回原空间补交。同域多标签页独立识别变更</td>
+</tr>
+<tr>
+<td data-label="接口草案"><code>POST /api/workspaces</code> 与 <code>POST /api/invites/{id}/accept</code></td>
+<td data-label="请求与结果">以请求号开通或加入，绑定席位和成员</td>
+<td data-label="关键失败分支">并发抢末席只能成功一次。分库先预留，双方确认才启用，失败补偿</td>
+</tr>
+<tr>
+<td data-label="接口草案"><code>POST /api/re/collaborations</code> 与 <code>POST /api/re/statements</code></td>
+<td data-label="请求与结果">接收端仅看获准投影或已批准指标</td>
+<td data-label="关键失败分支">拒绝循环关系、过期版本、撤销后的缓存读取和目的外导出。撤回后刷新未封存汇总</td>
+</tr>
+<tr>
+<td data-label="接口草案"><code>POST /api/ai/quotes</code> 与 <code>POST /api/ai/jobs</code></td>
+<td data-label="请求与结果">先返回允许处理范围、付款人、封顶金额和报价期限，再凭业务号与报价号原子占额</td>
+<td data-label="关键失败分支">过期或授权变化重报价，预算不足不排队。访问权由会话判定，客户端不能自定付款租户</td>
+</tr>
+<tr>
+<td data-label="接口草案"><code>POST /api/ops/delivery-orders</code></td>
+<td data-label="请求与结果">托管申请、预演批次、核对结果、窗口及双人批准</td>
+<td data-label="关键失败分支">禁止跳过核对、二次切换或并行写入。故障后保留记录，可中止重做</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>计费必须分三条链路。</strong> 购房款进入房产账本，软件订阅改变服务期或能力，充值只增加预付余额。经核验的支付通知按渠道交易号与商户订单号去重，验证主体、金额、币种和支付状态。先锁定订单再做唯一权益写入，账单及事件同事务落地。重复通知仅返回已有结果，退款追加反向记录，已消耗额度不直接改历史账。</p>
+<p><strong>一个任务，多次采购。</strong> 受益空间和付款方在提交时固定，余额与各层限额同一事务冻结。模型失败可产生真实采购成本。若超时先查供应商任务，最终状态不确定进入待核。成功时只对客结算一次，释放剩余冻结，失败按规则释放；已撤回或离职的结果不再展示。供应商账单晚到时按尝试编号补登差异，不另扣顾问。</p>
+<h2 id="s5">交付和验证顺序</h2>
+<p><a id="gates"></a></p>
+<p><strong>P0 · 首轮试点。</strong> 面向 5 位独立顾问和 2 支小团队，限定新房渠道与买方顾问。先验证空库建盘、接待认领、选盘、微信与企微反馈、复盘和查账。首轮适用任务逐项留证。个人一席，首屏只装配顾问工作与必要依赖。团队不依赖外部协作才能接客或付费。报销、用印等企业动作只在对应空间开通。</p>
+<p><strong>全部版本的否决项。</strong> 越权、绕过撤权、未同意外发、隐私泄露、错误有效报价、擅自改库存或关键事实、未授权扣款、重复核销或重复扣款，任一发生即停止相关路线。拒绝时不外发、不泄露、不自动付费。并发末席、末份额度、撤权、重复回调、基础备份恢复和回退演练均须在对应能力首次使用前通过。</p>
+<p><strong>P1 · 放量前。</strong> 在全部 P0 通过后，追加千户开户和故障注入、手机时钟回拨、跨环境乱序与中断重放、峰值和恢复对照。P1 是规模化前必验项。若任一压力测试提前暴露隔离、撤权或正确性问题，立即按 P0 阻断。未开通的外部协作、公司、集团与内网分别在启用前跑完自身 P0。它们不拖延独立顾问试点。</p>
+<p><strong>控制面离线。</strong> 专属环境由本地身份服务维护在职清单、成员权限版本和吊销列表。访问令牌带受众、公开空间号、成员号、会话号、版本及到期时间，建议有效期 5 分钟。本地缓存已核准公钥，检查签发方、受众、签名、时间和密钥版本，逐请求核对本地状态，不能只看令牌是否过期。离职事务先禁用成员、增加权限版本、吊销所有会话，断开订阅并阻止排队任务。恢复同步按事件号去重，版本跳号先拉全量，不能用旧快照复活账户。</p>
+<p>运营平台暂时不可达、本地任职源和吊销状态仍权威时，既有员工可在本地许可期内继续接待。若只有远端可发起离职且同步链路已断，无法保证即时撤权，必须停止受影响账号的业务访问和续签，只留不含客户资料的公开内容。签名异常、未知密钥、过期、版本缺失和时钟不可信均拒绝。导出、资金和权限变更须在线复核。</p>
+<p><strong>跨环境编号。</strong> 对外传递不可变的 <code>workspace_public_id</code> 与全局 <code>business_id</code>。分享链、选房单、报备、支付单、AI 任务和集团主责号由服务端生成 UUID，类型单独记录。唯一键按公开空间号、业务类型、业务号构成，支付另核渠道交易号。<code>local_tenant_id</code> 只在部署内查表，不能参与跨环境授权或充当合并键。迁移时保持原号、版本和映射，跨公司同一成交按主责空间号和原成交号去重。签名链接解析原发布关系后仍须核对有效期与权限。</p>
+<p><strong>冻结回收和跨月。</strong> 同事务锁定报价、付款空间、币种、费率、授权版本、首次冻结时间及其账期，示例按合同约定的上海时区。12 月 31 日冻结、1 月 1 日返回仍记 12 月。已封账时追加关联原账期的调整单，不重开旧账、不挪用新月赠额。重复业务号取得原结果。基础包次数和付费金额分别记账，赠额、余额、限额均不可透支。</p>
+<p>到期回收任务（TTL Reaper）按到期时间和状态分批认领，带版本条件更新。未提交或确认失败释放一次，确认成功按冻结上限结算并释放余量。已发出但结果未知转待核，停止自动重试，定时查供应方，超过对账时限发告警并按约定释放用户冻结、将风险转平台差异账。迟到成功只补采购，绝不再扣顾问。撤权或过期结果不展示。任务、尝试、释放和冲正各有幂等键。</p>
+<p><strong>报价与卡片。</strong> 价格、必付费用、可售状态或发布权改变时，同一事务递增版本并写发件箱。按公开空间号、房号、房源版本、发布关系和权限版本失效选房单、店铺、预生成 FAQ 与问答缓存。已打开页面订阅变更，恢复网络与重新打开时先校验权威版本。旧卡展示变更提示并暂停原报价、分享、预约和问答，已撤权资料禁显。无法核实时显示待核，不使用旧缓存。重新核价、复核授权、发布新版本后才可继续。</p>
+<p><strong>岗位取交集。</strong> 菜单以 <code>workspace.html</code> 的显式岗位模板和组件清单为真源。<code>menus.js</code> 与 <code>menus.csv</code> 同步生成。运行态按套餐、岗位、可见数据和动作权限逐项校验。<code>经理协助</code> 仅公司销售顾问申请，店长在其管理范围内处理。已迁移企业使用 <code>real_estate.workspace.company</code> 与 <code>real_estate.manager_help</code>；个人、团队、总部或冲突标记不开放。兼容存量企业时要回归原有业务权限。个人版不能从搜索、深链、历史或 API 绕过。团队升级公司后，原团队分派、邀请和外部协作权限立即停止。保留历史归属，完成岗位授权后才能按新权限处理。未标记空间类型的存量房产企业兼容原入口，个人和团队开户须显式写入空间类型。</p>
+<p>各阶段按依赖关系排期，所有版本执行相同生产标准。先用真实岗位完成端到端任务，再验证拒绝访问、断网、重复请求与恢复。发布前复核兼容性、容量、监测告警与回退。每个增强目标与现状用相同样本比较，记录收益及对正确性、耗时、成本的影响。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>投入前提</th>
+<th>业务验收结果</th>
+<th>阻止发布的情形</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="阶段">A · 基线与身份</td>
+<td data-label="投入前提">建两个人、两个组织和一套脱敏财务样本</td>
+<td data-label="业务验收结果">老企业不变。顾问在电脑与手机用个人空间、接受团队邀请、切回原空间</td>
+<td data-label="阻止发布的情形">搜索建议、分享、附件、导出、待办、通知、AI 缓存或草稿串空间</td>
+</tr>
+<tr>
+<td data-label="阶段">B · 第一批收费</td>
+<td data-label="投入前提">计量先与采购账单对照，人工确认开通和服务期</td>
+<td data-label="业务验收结果">团队分派与交接，轻任务确认包内次数，付费模型先报价再运行，人工可回退。核对一整期软件和 AI 费用</td>
+<td data-label="阻止发布的情形">超额、重复入账、无同意转写或目标账号被停用仍可访问</td>
+</tr>
+<tr>
+<td data-label="阶段">C · 公司与专属托管</td>
+<td data-label="投入前提">有愿意验收对账的企业和明确隔离条件</td>
+<td data-label="业务验收结果">公司升级、直营分权、独立环境新开，运营端短时离线仍能接待</td>
+<td data-label="阻止发布的情形">失去独立备份、旧链接断流、库存被重复锁定或财务不平</td>
+</tr>
+<tr>
+<td data-label="阶段">D · 集团与客户自管</td>
+<td data-label="投入前提">报送主体和网络边界书面明确</td>
+<td data-label="业务验收结果">集团撤回重算、内网断网测试、授权和升级交接</td>
+<td data-label="阻止发布的情形">越权穿透明细、未授权外发、停网后核心业务中断</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>每批回退。</strong> 新建能力默认关闭，先原账号白名单只读比对，再对小范围开放写。回退先停新入口、撤试点会话和售卖动作，保留已生效单据与审计，按更正和补偿处理。不得回灌全库或恢复已离职人员权限。完整实施工期需在 A 阶段接口和数据核对后再估，本稿不承诺上版初估人日。</p>
+<p><strong>搬迁演练。</strong> <a href="index.html#delivery">从旧海报回流失败开始试</a>。源端预演清单含客户、分享、录音哈希、在途审批、催办、订阅、余额、冻结、订单、净回款和佣金。短暂停写，清队列，核对增量，隔离外发复测旧链接，确认后切路由、撤旧会话并只开放一个写入端。目标已接收新记录后先停写对账、回补增量再决定回切。客户签认后旧环境按约定留存与清理。按合同分别测数据可接受丢失量和恢复时长。</p>
+<p><strong>约束性测试。</strong> 同一手机号在不同空间不自动合并。公开链接不跟随顾问当前空间。试用到期时未结审批与导出范围可解释。20 个并发请求争抢最后一份额度只成功一个。断开指定独库时任何业务请求不得写到共享库。工作机、现场录音、流式文字和 OCR 与供应商逐任务核对。公开店铺匿名实时调用必须为零。演练运营人员申请已过期的临时协查。用两家组织同名楼盘测试地图与房源缓存隔离。</p>
+<p><strong>本地工程进展。</strong> #01、#08、#09、#10 已有正式模块实现和局部验证。平台 AI、房产 AI、店铺和智能选盘的 18 个业务类改用 Mapper。每次完整检查复核持久层边界、Mapper 注册、AI 与房产模块用例，并对比验收前后的源码指纹。隔离 MySQL 用合成数据核对租户上下文、库存归属、简报及店铺留资，覆盖同名数据、重复提交和撤权。真实分享、真机、全岗位权限和顾问试点仍需业务验收。</p>
+<h3>第二批本地实现和复验范围</h3>
+<p>第二批对应 V175–V178。以下结果来自临时实例和合成数据。工作表的“待验证”表示功能已进入验收，业务方尚未签认。验收表中的证据目录位于源码工作区，离线包不包含测试日志或凭据。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>谁在操作</th>
+<th>实际入口与读回</th>
+<th>拒绝条件及恢复</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="谁在操作">平台运营与首次使用者</td>
+<td data-label="实际入口与读回">平台顶栏发放试点码，登录页用码开通。个人一席，团队五席含负责人。首次登录后从工作区读回岗位和已占席</td>
+<td data-label="拒绝条件及恢复">校验运营权限、开通类型和 48 小时有效期。失败回滚，原请求重试只返回同一开通结果。个人无企业审批、经理协助或附加管理员。第三批启用试点赠额，未开通自动扣款</td>
+</tr>
+<tr>
+<td data-label="谁在操作">已登录的顾问</td>
+<td data-label="实际入口与读回">电脑顶栏工作区，H5「我的空间」。通过 <code>GET /api/auth/workspaces</code> 取本人空间，<code>POST /api/auth/workspaces/switch</code> 重签，再核对身份和授权版本</td>
+<td data-label="拒绝条件及恢复">手机号不建立跨空间关系。重签校验失败保留原会话。核验成功才替换菜单和业务状态，旧响应不写入新空间。派生任职同步核验主登录状态</td>
+</tr>
+<tr>
+<td data-label="谁在操作">团队负责人和顾问</td>
+<td data-label="实际入口与读回">负责人按身份号邀请、取消或移出，顾问接受后进入。负责人可直接接待、选盘、跟进。团队顾问可进公海</td>
+<td data-label="拒绝条件及恢复">邀请限本人，48 小时内有效。受邀人、发起人、剩余席位和请求号共同校验。停用主登录后拒绝旧邀请。移出后旧会话与刷新凭证不可继续使用</td>
+</tr>
+<tr>
+<td data-label="谁在操作">外勤顾问</td>
+<td data-label="实际入口与读回">H5 首次联网加载。安全环境下离线填写跟进，恢复网络先验权再回放。冲突保留两版，处理后可按草稿号读回结果</td>
+<td data-label="拒绝条件及恢复">空间、任职或版本不匹配不能同步。授权到期或获知撤权后关闭本地数据访问。静态缓存排除业务接口。安全存储不可用时只走在线提交</td>
+</tr>
+<tr>
+<td data-label="谁在操作">店铺新客与原顾问</td>
+<td data-label="实际入口与读回">客户凭回执单独授权本次选盘。原顾问接手本人新客后保存并从原咨询重开。仅限七天内的单份方案</td>
+<td data-label="拒绝条件及恢复">受保护旧客、已移交或已停用岗位不得借此查看。撤回后服务端拒绝重开并清除方案，保留审计。公开问答只读核验后的结构化字段，不调用模型</td>
+</tr>
+<tr>
+<td data-label="谁在操作">家庭选房单受邀人</td>
+<td data-label="实际入口与读回">微信或企微复制链接，受邀人另行同意后，顾问核对原消息编号，补录文字或经授权的语音转写。核对原方案与授权记录</td>
+<td data-label="拒绝条件及恢复">普通卡和渠道卡均复查权限、归属和客户范围。失效卡保留原受邀人的独立撤回入口。补录授权与整张卡的撤回分开处理。未接入自动读群或真实消息投送</td>
+</tr>
+</tbody>
+</table></div>
+<p>跨时区时，今日重点按服务端业务日统计，设备日期不同会显示说明，不改变已保存的日程。浏览器模拟不替代手机真机。商用前仍须核对通知、正式计量、微信或企微真实转发、地图及必付费用。放量演练沿用工作表 P1，首轮安全和账务红线保持不变。</p>
+<h3>第三批本地实现和复验范围</h3>
+<p>V179–V183 对应试点用量、资料建盘、团队进展、顾问复盘和 AI 建议回读。迁移采用增量表和字段。当前验证使用本机隔离 MySQL、Redis、合成客户及本机回环响应。正式供应商、企业部署与试点运营仍需各自验收。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>岗位与入口</th>
+<th>成功后怎样核实</th>
+<th>拒绝与恢复</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="岗位与入口">顾问 · 在售项目 → 资料建盘</td>
+<td data-label="成功后怎样核实">粘贴报价或经授权选择图片，重开草稿，逐套核对房款、必付费用和房态。发布后从销控和选盘复核</td>
+<td data-label="拒绝与恢复">新增房源按项目锁核对楼栋、单元和房号的常用写法。已有房源即使已售也不能重建。同批冲突整批回滚。原请求可读原回执</td>
+</tr>
+<tr>
+<td data-label="岗位与入口">顾问 · 今日工作 → 带看复盘</td>
+<td data-label="成功后怎样核实">手记或本人短口述，逐句对照，确认后写一条跟进，可附一项回访。页面重开核对凭据</td>
+<td data-label="拒绝与恢复">风险、否定、冲突及金额逐项处理。无转写授权时可用手记。离职、换人或退海后不能继续读写原客户</td>
+</tr>
+<tr>
+<td data-label="岗位与入口">团队 · 智能选盘 → 经营复盘</td>
+<td data-label="成功后怎样核实">分派、接单、约定回报、回复和复核。外部签约凭据独立登记，不生成付款或佣金</td>
+<td data-label="拒绝与恢复">退海只给摘要，回报不能用普通日程办结。移出成员时把未结事项移交，受限客户只给脱敏监管提醒。本人专属反馈不转授</td>
+</tr>
+<tr>
+<td data-label="岗位与入口">顾问与运营 · AI 用量与赠额、AI 采购核账</td>
+<td data-label="成功后怎样核实">顾问按空间读本月与上月，提供空间号和任务号。运营按尝试核成本、释放或冲正，不可见客户原文</td>
+<td data-label="拒绝与恢复">任务失去授权不交付。未发送的预留到期释放，已发结果未知时转待核。独立采购记录不触发对客结算。详见 <a href="ai.html#s7">AI 接入</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>停用外部调用时从已批准工作区清单撤下对应空间并重载服务，保留账本和草稿。切回旧程序前要先停用有关入口并处理在途任务，不删表或回放旧扣费。正式商用还需接通订阅、采购账单、供应商删除与真实设备验收。</p>
+<!-- backlog:start -->
+
+<h2 id="s6">A · 身份与顾问工作</h2>
+<p><strong>31 项验收清单</strong>　15 项部分实现，6 项待验证，10 项待实施。以生产交付为准，原型操作与单元测试不等于业务验收。实际环境、证据和签认填入<a href="backlog.csv">研发验收表</a>。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>任务与状态</th>
+<th>P0 生产标准</th>
+<th>P1 放量前超标准目标</th>
+<th>需提供的证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="任务与状态"><span id="task-01" class="task-name">01 · 租户隔离</span><br><span class="task-state">部分实现 · 首轮试点</span></td>
+<td data-label="P0 生产标准">覆盖顾问与组织同名客户、同名楼盘及跨环境相同本地编号。搜索、文件、导出、异步任务、离线缓存只能返回授权记录</td>
+<td data-label="P1 放量前超标准目标">重复切换并并发触发异步导出、消息与索引更新，逐条核对归属无差异</td>
+<td data-label="需提供的证据">授权矩阵、各租户结果清单、访问拒绝记录</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-02" class="task-name">02 · 多空间登录</span><br><span class="task-state">待验证 · 首轮试点</span></td>
+<td data-label="P0 生产标准">同号不自动合并。重签目标会话前核对成员、岗位和授权版本，停用者不可进入</td>
+<td data-label="P1 放量前超标准目标">切换途中撤权，旧凭证不能取得新权限，合法的原空间会话可继续使用</td>
+<td data-label="需提供的证据">会话变更记录、撤权前后接口响应</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-03" class="task-name">03 · 个人与团队开户</span><br><span class="task-state">部分实现 · 首轮试点</span></td>
+<td data-label="P0 生产标准">个人开通仅占一席，首屏按个人核心能力装配。验证授权建盘草稿、人工核价、店铺、接待、选盘、分享、约看、复盘、查账和重试，无企业审批及额外管理员</td>
+<td data-label="P1 放量前超标准目标">连续开通千户并在各步骤注入中断，恢复后无重复席位或孤立数据，按户核对初始资源和高峰耗时</td>
+<td data-label="需提供的证据">首屏、角色和业务操作记录。放量另附千户故障与资源报告</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-04" class="task-name">04 · 邀请与席位</span><br><span class="task-state">待验证 · 首轮试点</span></td>
+<td data-label="P0 生产标准">过期邀请不可用，重复接受只占一席，并发争末席仅一人成功</td>
+<td data-label="P1 放量前超标准目标">跨库预留成功后中断，过期席位自动释放，迟到确认不能超售</td>
+<td data-label="需提供的证据">邀请、席位预留及释放流水、并发结果</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-05" class="task-name">05 · 电脑切换空间</span><br><span class="task-state">待验证 · 首轮试点</span></td>
+<td data-label="P0 生产标准">仅列本人可用空间，切换后清理旧数据、丢弃迟到响应，运营身份不可读取业务明细</td>
+<td data-label="P1 放量前超标准目标">多标签页同时切换并回退历史页面，旧请求和订阅均不能复现原空间内容</td>
+<td data-label="需提供的证据">多标签录屏、请求归属与会话记录</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-06" class="task-name">06 · 手机离线作业</span><br><span class="task-state">部分实现 · 首轮试点</span></td>
+<td data-label="P0 生产标准">微信及企微卡片绑定发布空间和原选房单。授权文字或语音回灌可追溯且不重复。弱网保留草稿，重连先验权，不得跨空间提交</td>
+<td data-label="P1 放量前超标准目标">录入时断网并重启，回到原空间自动恢复进度，冲突保留双方版本供核实</td>
+<td data-label="需提供的证据">断网重启录像、同步结果与数据库记录</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-07" class="task-name">07 · 离线资料保护</span><br><span class="task-state">待验证 · 首轮试点</span></td>
+<td data-label="P0 生产标准">按空间、成员、授权版本隔离缓存。到期或获知撤权后拒绝读取，重连须先验权再同步</td>
+<td data-label="P1 放量前超标准目标">模拟撤权、换机和本机时钟回拨，失效缓存不得恢复，未提交草稿不向其他身份展示</td>
+<td data-label="需提供的证据">离线时限、过期与清理测试、重连请求时序</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-08" class="task-name">08 · 岗位权限</span><br><span class="task-state">部分实现 · 首轮试点</span></td>
+<td data-label="P0 生产标准">逐岗位验证菜单、组件、接口和字段。个人无经理协助。团队顾问能认领，负责人兼接待。店长查本人佣金，报销与用印分岗、本人回避，直达地址无越权</td>
+<td data-label="P1 放量前超标准目标">从岗位矩阵自动生成拒绝用例，新增动作缺少权限定义时自动报告</td>
+<td data-label="需提供的证据">逐格授权表、组件验证、接口拒绝及分岗流转记录</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-09" class="task-name">09 · 公开分享与回流</span><br><span class="task-state">部分实现 · 首轮试点</span></td>
+<td data-label="P0 生产标准">店铺仅结构化卡片、预生成 FAQ 和留资，匿名实时模型调用为零。换岗回流归原发布空间，调价、停用和撤回阻断旧版报价与问答</td>
+<td data-label="P1 放量前超标准目标">旧海报遇到同时交接、重复留资和链接撤回，正确归属且不漏分、不重复分派</td>
+<td data-label="需提供的证据">链接版本、接待人、撤回测试与咨询流水</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-10" class="task-name">10 · 智能选房</span><br><span class="task-state">部分实现 · 首轮试点</span></td>
+<td data-label="P0 生产标准">总价含必付费用。资料识别只生成待核草稿，报价、库存须人工核验。房态或价格变化重算并提示旧卡失效，缺路线不推断</td>
+<td data-label="P1 放量前超标准目标">预算从 650 万改到 630 万并同时调整房态，自动说明入选变化，失效房源不能带旧报价发出</td>
+<td data-label="需提供的证据">房价与地图来源、重算对照、家庭分享结果</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s7">B · 团队协作、AI 与收费</h2>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>任务与状态</th>
+<th>P0 生产标准</th>
+<th>P1 放量前超标准目标</th>
+<th>需提供的证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="任务与状态"><span id="task-11" class="task-name">11 · 订阅与运营</span><br><span class="task-state">部分实现 · 首轮试点</span></td>
+<td data-label="P0 生产标准">核对试用、续费、停用与恢复。按增席同步增加基础包和月赠额，按席共享的轻任务不扣钱，过限停止。运营端不可见私人客户</td>
+<td data-label="P1 放量前超标准目标">跨到期时间重放延迟支付与重复续费通知，自动核平权益、服务期和账单</td>
+<td data-label="需提供的证据">状态时间线、订阅账、运营权限测试</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-12" class="task-name">12 · 分派与离职交接</span><br><span class="task-state">待验证 · 首轮试点</span></td>
+<td data-label="P0 生产标准">两人争同一公海客户只成功一次。负责人本人接待无需换岗。离职交接包含在途预约、承诺、分享回流与新反馈，原成员即时失权</td>
+<td data-label="P1 放量前超标准目标">交接中发生留言、改期和催办，系统自动识别并补交新增事项，未接手项可定位</td>
+<td data-label="需提供的证据">交接前后清单、成员状态、迟到事件记录</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-13" class="task-name">13 · 单项协作授权</span><br><span class="task-state">待实施 · 选用前</span></td>
+<td data-label="P0 生产标准">可选协作须有防绕单、归属及分佣约定，仅授权单项需求和获批字段。过期、撤回即停，禁导源档案。首轮激活不依赖该项</td>
+<td data-label="P1 放量前超标准目标">在缓存、搜索、历史链接和排队导出中同时撤权，验证所有后续读取均被拒绝</td>
+<td data-label="需提供的证据">字段对照、授权版本、撤回与导出日志</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-14" class="task-name">14 · AI 路由规则</span><br><span class="task-state">部分实现 · 首轮试点</span></td>
+<td data-label="P0 生产标准">按地区、数据、预算与供应商许可选路。禁外发和匿名店铺不请求模型，基础包达限时不转自动付费</td>
+<td data-label="P1 放量前超标准目标">对同一任务更改地域、余额或同意状态，自动说明拒绝原因并提供合规人工路径</td>
+<td data-label="需提供的证据">路由决策、请求计数、报价与授权版本</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-15" class="task-name">15 · 模型接口与用量</span><br><span class="task-state">部分实现 · 首轮试点</span></td>
+<td data-label="P0 生产标准">验证参数和结构化结果。普通、流式和中断请求的用量缺失进入待核，严禁按零结算</td>
+<td data-label="P1 放量前超标准目标">模拟截断、乱序、重复片段和供应商字段变化，错误结果不入档，账单晚到可自动核平</td>
+<td data-label="需提供的证据">脱敏响应样本、解析测试、采购差异单</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-16" class="task-name">16 · 多模态接入</span><br><span class="task-state">部分实现 · 首轮试点</span></td>
+<td data-label="P0 生产标准">文本、视觉和音频按批准的能力路由，未知能力或内网隔离环境禁止公网回退</td>
+<td data-label="P1 放量前超标准目标">主路线超时后只在合规备选内恢复，若无可选路线则保留可继续编辑的人工任务</td>
+<td data-label="需提供的证据">能力矩阵、故障切换记录、出站请求清单</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-17" class="task-name">17 · 录音与原文</span><br><span class="task-state">部分实现 · 首轮试点</span></td>
+<td data-label="P0 生产标准">本人两分钟口述和获准长录音分开。热词仅来自授权空间在售主档。验证发出和返回时的权限、同意，时间轴异常进复核，不向其他空间外发</td>
+<td data-label="P1 放量前超标准目标">用口音、噪声和数字更正样本回放，逐条从预算、房号和承诺定位到正确原句</td>
+<td data-label="需提供的证据">受控请求、跨租户和撤权测试、时间轴与顾问复核记录</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-18" class="task-name">18 · 异步转写恢复</span><br><span class="task-state">部分实现 · 首轮试点</span></td>
+<td data-label="P0 生产标准">远端状态不明先查任务，撤回后禁展示。核对新增、冲突、低置信差异，只有普通无冲突项允许批量确认，关键事实逐项核准</td>
+<td data-label="P1 放量前超标准目标">提交后进程重启，远端回调重复且晚于撤权，自动隔离迟到结果并完成清理</td>
+<td data-label="需提供的证据">任务轨迹、删除回执、采购与扣费流水</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-19" class="task-name">19 · 采购和任务对账</span><br><span class="task-state">部分实现 · 首轮试点</span></td>
+<td data-label="P0 生产标准">跨环境业务号联到每次供应商尝试。失败有成本，未知待核，对客只结算一次。模型账单晚到按尝试补登，不能二次扣款</td>
+<td data-label="P1 放量前超标准目标">跨账期补回用量和价格差异，自动关联原尝试并列出异常，无二次对客扣款</td>
+<td data-label="需提供的证据">任务与尝试编号、供应商明细、对账差异</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-20" class="task-name">20 · 余额与限额</span><br><span class="task-state">部分实现 · 首轮试点</span></td>
+<td data-label="P0 生产标准">20 个请求竞争末份额度只成功一次。按首次冻结期记账，超时扫描回收，未知转待核，重复回调、跨月、迟到成功与冲正无重复扣款或负余额</td>
+<td data-label="P1 放量前超标准目标">在冻结、回调、冲正各点中断并重放消息，余额和总账自动核平，无遗留冻结</td>
+<td data-label="需提供的证据">并发、回收、冻结期账本和冲正明细</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-21" class="task-name">21 · 支付入账</span><br><span class="task-state">待实施 · 首轮试点</span></td>
+<td data-label="P0 生产标准">购房款、订阅、充值分流。核对主体、金额、币种和订单，重复通知仅入账一次，充值不延长服务期</td>
+<td data-label="P1 放量前超标准目标">乱序重放成功、退款和重复通知，更正追到原单，权益与资金记录无差异</td>
+<td data-label="需提供的证据">脱敏支付凭证、权益记录、三类账本核对</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-22" class="task-name">22 · AI 盲评与核账</span><br><span class="task-state">部分实现 · 首轮试点</span></td>
+<td data-label="P0 生产标准">P0 看零红线、错误分类、成对编辑用时和拒用明细。30 题按拦截、提取和生成分别核算，双人盲评与系统账隔离，揭盲后只按任务计一次</td>
+<td data-label="P1 放量前超标准目标">按独立留样和版本分组。音频至少 100 段、文字至少 300 条，覆盖与精度充分后启用比例门槛，证据不足继续留样</td>
+<td data-label="需提供的证据">双方独立评分、裁定、任务级遥测、费用核对和留样记录</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s8">C · 公司与专属托管</h2>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>任务与状态</th>
+<th>P0 生产标准</th>
+<th>P1 放量前超标准目标</th>
+<th>需提供的证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="任务与状态"><span id="task-23" class="task-name">23 · 企业升级</span><br><span class="task-state">待实施 · 企业启用前</span></td>
+<td data-label="P0 生产标准">同主体升级保留原业务号和分享入口。补差可复核，历史订单和佣金按原版本核算</td>
+<td data-label="P1 放量前超标准目标">升级与在途审批、退房更正同时发生，自动列出受影响订单，历史账目保持一致</td>
+<td data-label="需提供的证据">前后权限快照、补差单、订单佣金对照</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-24" class="task-name">24 · 独立库路由</span><br><span class="task-state">待实施 · 企业启用前</span></td>
+<td data-label="P0 生产标准">校验期望环境与路由，独库错配拒绝读写。控制面离线时验证本地签名、短时有效期、权限版本及吊销状态。无法确认人员资格时拒绝敏感操作</td>
+<td data-label="P1 放量前超标准目标">热更新路由时重放旧会话和后台任务，失效版本被拒绝，无跨库访问</td>
+<td data-label="需提供的证据">路由版本、断库结果和两侧访问记录</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-25" class="task-name">25 · 迁移核对</span><br><span class="task-state">待实施 · 企业启用前</span></td>
+<td data-label="P0 生产标准">按空间公开号及全局业务号核对客户、房号、文件、审批、在途冻结和财务。旧分享链接回放，禁止双写和本地租户编号碰撞</td>
+<td data-label="P1 放量前超标准目标">切换后新增写入再回切，先核增量再回补，重放后每个业务号仅对应一笔有效记录</td>
+<td data-label="需提供的证据">迁移清单、增量明细、旧链接检查、账差报告</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-26" class="task-name">26 · 专属环境恢复</span><br><span class="task-state">待验证 · 企业启用前</span></td>
+<td data-label="P0 生产标准">应用、库、缓存、文件、任务、凭证和备份隔离，重建后核对数据和合同约定的恢复指标</td>
+<td data-label="P1 放量前超标准目标">在隔离环境模拟整机丢失，从备份自动重建并核验接待、审批、原分享与账本</td>
+<td data-label="需提供的证据">资源边界、备份校验、恢复耗时与数据损失量</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-27" class="task-name">27 · 交付与切换</span><br><span class="task-state">待实施 · 企业启用前</span></td>
+<td data-label="P0 生产标准">迁移、升级、归档和恢复有工单与签认。仅一处可写，旧入口失效阻止切换，回退可复核</td>
+<td data-label="P1 放量前超标准目标">切换过程中断任务，再从已核实步骤续办，重复操作不二次切换，超时自动告警</td>
+<td data-label="需提供的证据">预演、批准和路由变更记录、恢复演练</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-28" class="task-name">28 · 限时支持</span><br><span class="task-state">待实施 · 企业启用前</span></td>
+<td data-label="P0 生产标准">仅在批准时间内查阅指定诊断字段，拒绝客户业务明细，过期或撤回立即失效且全程留痕</td>
+<td data-label="P1 放量前超标准目标">会话未退出时收回授权，后续请求自动停止，客户可核对协查人员、字段与时段</td>
+<td data-label="需提供的证据">工单、批准范围、访问和过期检查记录</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s9">D · 集团与内网交付</h2>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>任务与状态</th>
+<th>P0 生产标准</th>
+<th>P1 放量前超标准目标</th>
+<th>需提供的证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="任务与状态"><span id="task-29" class="task-name">29 · 集团经营汇总</span><br><span class="task-state">待实施 · 集团或内网启用前</span></td>
+<td data-label="P0 生产标准">以万元计，直营 1280 加独立公司 936 得 2216，撤回后当期回到 1280。未报、未授权和零值区分</td>
+<td data-label="P1 放量前超标准目标">交替重放撤回与修订，自动解释每项金额变化，保留已封存期间的版本依据</td>
+<td data-label="需提供的证据">分单位来源、变更顺序、报表与封存对照</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-30" class="task-name">30 · 跨公司报送</span><br><span class="task-state">待实施 · 集团或内网启用前</span></td>
+<td data-label="P0 生产标准">核对授权、期间、币种和口径，不同口径不得合并，同一订单只计一次，禁止下钻客户明细</td>
+<td data-label="P1 放量前超标准目标">跨公司重复报送、更正、迟到撤回乱序到达，汇总与按序处理结果一致</td>
+<td data-label="需提供的证据">主责业务号去重结果、报送修订和授权测试</td>
+</tr>
+<tr>
+<td data-label="任务与状态"><span id="task-31" class="task-name">31 · 客户自管与断网</span><br><span class="task-state">待实施 · 集团或内网启用前</span></td>
+<td data-label="P0 生产标准">内网断网时接待、审批和本地审计可用，无未授权公网请求。验证离线许可、升级和回退</td>
+<td data-label="P1 放量前超标准目标">离线升级中断后恢复上一可用版本，重连时队列按业务号去重，客户可独立复演</td>
+<td data-label="需提供的证据">出站监测、离线审批、升级回退及客户签认</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="index.html">返回运营中心</a> · <a href="backlog.csv">工作拆分与源码定位</a> · <a href="index.html#matrix">评审业务菜单</a></p></article></main></body></html>

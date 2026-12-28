@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReSelectionMapper">
+    <sql id="ids">
+        <choose>
+            <when test="ids != null and !ids.isEmpty()">
+                <foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach>
+            </when>
+            <otherwise>(NULL)</otherwise>
+        </choose>
+    </sql>
+
+    <sql id="liveStatus">
+        p.sale_status='ON_SALE' AND p.deleted=0 AND u.unit_status='AVAILABLE'
+        AND u.currency='CNY' AND u.total_price&gt;0 AND u.external_conflict_flag=0
+        AND u.last_verified_at BETWEEN TIMESTAMPADD(HOUR,-p.inventory_freshness_hours,NOW()) AND NOW()
+    </sql>
+
+    <select id="liveUnits" resultType="com.saasbasics.platform.modules.real_estate.entity.ReUnitEntity">
+        SELECT u.* FROM biz_re_unit u JOIN biz_re_project p ON p.tenant_id=u.tenant_id AND p.id=u.project_id
+         WHERE u.tenant_id=#{tenant} AND u.deleted=0 AND u.project_id IN <include refid="ids"/>
+           AND <include refid="liveStatus"/>
+        <if test="unit != null">AND u.id=#{unit}</if>
+        <if test="recent">
+           AND (u.created_at&gt;=TIMESTAMPADD(DAY,-7,NOW()) OR EXISTS (
+                SELECT 1 FROM biz_re_unit_change ch WHERE ch.tenant_id=u.tenant_id AND ch.unit_id=u.id
+                  AND ch.changed_at&gt;=TIMESTAMPADD(DAY,-7,NOW())))
+        </if>
+         ORDER BY u.total_price,u.id
+    </select>
+
+    <select id="completedActions" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReSelectionMapper$FeedbackAction">
+        SELECT e.request_ref,e.kind FROM biz_re_advisor_event e
+          JOIN biz_re_share_grant g ON g.tenant_id=e.tenant_id AND g.id=e.grant_id AND g.opportunity_id=e.opportunity_id
+         WHERE e.tenant_id=#{tenant} AND e.opportunity_id IN <include refid="ids"/> AND e.kind IN ('ANSWER','BOOK')
+           AND g.revoked=0 AND g.expires_at&gt;NOW()
+    </select>
+
+    <select id="rejectedUnits" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReSelectionMapper$Rejection">
+        SELECT opportunity_id,unit_id FROM biz_re_match_rejection
+         WHERE tenant_id=#{tenant} AND opportunity_id IN <include refid="ids"/>
+        UNION
+        SELECT a.opportunity_id,d.unit_id FROM biz_re_visit_unit_decision d
+          JOIN biz_re_visit_appointment a ON a.tenant_id=d.tenant_id AND a.id=d.appointment_id
+         WHERE a.tenant_id=#{tenant} AND a.opportunity_id IN <include refid="ids"/> AND a.deleted=0
+           AND a.status IN ('COMPLETED','LATE_COMPLETED') AND d.decision='PASS'
+    </select>
+
+    <select id="plans" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReSelectionMapper$SavedPlan">
+        SELECT opportunity_id,payload,updated_at FROM biz_re_selection_plan
+         WHERE tenant_id=#{tenant} AND opportunity_id IN <include refid="ids"/>
+    </select>
+
+    <insert id="insertPlan">
+        INSERT INTO biz_re_selection_plan(tenant_id,opportunity_id,revision,payload,edited_by)
+        VALUES (#{tenant},#{opportunity},1,#{payload},#{editor})
+    </insert>
+
+    <update id="revisePlan">
+        UPDATE biz_re_selection_plan SET revision=revision+1,payload=#{payload},edited_by=#{editor},updated_at=NOW()
+         WHERE tenant_id=#{tenant} AND opportunity_id=#{opportunity} AND revision=#{revision}
+    </update>
+
+    <insert id="recordNeeds">
+        INSERT INTO biz_re_advisor_event(tenant_id,opportunity_id,actor_id,kind,topic,detail,facts,action_key,created_at)
+        VALUES (#{tenant},#{opportunity},#{actor},'NEEDS','选盘条件','顾问确认保存的选盘条件',#{facts},#{actionKey},#{createdAt})
+    </insert>
+
+    <select id="deliveryCount" resultType="int">
+        SELECT COUNT(*) FROM biz_re_selection_delivery
+         WHERE tenant_id=#{tenant} AND opportunity_id=#{opportunity} AND revision=#{revision}
+    </select>
+
+    <resultMap id="lockedUnit" type="com.saasbasics.platform.modules.real_estate.mapper.ReSelectionMapper$LockedUnit" autoMapping="true">
+        <id column="id" property="id"/>
+        <association property="project" javaType="com.saasbasics.platform.modules.real_estate.entity.ReProjectEntity">
+            <id column="current_project" property="id"/>
+            <result column="city" property="city"/>
+            <result column="district" property="district"/>
+            <result column="dossier_json" property="dossierJson"/>
+        </association>
+    </resultMap>
+
+    <select id="lockUnit" resultMap="lockedUnit" useCache="false" flushCache="true">
+        SELECT u.*,p.id AS current_project,p.city,p.district,p.dossier_json,
+               CASE WHEN <include refid="liveStatus"/> THEN 1 ELSE 0 END AS live
+          FROM biz_re_unit u LEFT JOIN biz_re_project p ON p.tenant_id=u.tenant_id AND p.id=u.project_id
+         WHERE u.tenant_id=#{tenant} AND u.id=#{unit} AND u.deleted=0 FOR UPDATE
+    </select>
+
+    <insert id="insertDelivery">
+        INSERT INTO biz_re_selection_delivery(tenant_id,opportunity_id,advisor_id,advisor_dept_id,project_id,
+                    unit_id,revision,position_no,layout_text,price)
+        VALUES (#{tenant},#{opportunity},#{advisor},#{dept},#{project},#{unit},#{revision},#{position},
+                #{layout,typeHandler=org.apache.ibatis.type.StringTypeHandler},#{price})
+    </insert>
+
+    <select id="pendingTasks" resultType="long">
+        SELECT opportunity_id FROM biz_re_work_plan WHERE tenant_id=#{tenant} AND owner_user_id=#{viewer}
+          AND opportunity_id IN <include refid="ids"/> AND task_type='SELECTION_FOLLOW'
+          AND status IN ('TODO','IN_PROGRESS') AND deleted=0
+    </select>
+
+    <select id="stalledDeliveries" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReSelectionMapper$LastDelivery">
+        SELECT opportunity_id,MAX(delivered_at) last_shown FROM biz_re_selection_delivery
+         WHERE tenant_id=#{tenant} AND advisor_id=#{viewer} AND opportunity_id IN <include refid="ids"/>
+         GROUP BY opportunity_id
+        HAVING MAX(delivered_at) BETWEEN TIMESTAMPADD(DAY,-90,NOW()) AND TIMESTAMPADD(DAY,-7,NOW())
+    </select>
+
+    <select id="recentChanges" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReSelectionMapper$Change">
+        SELECT unit_id,previous_price,current_price,reopened,changed_at FROM biz_re_unit_change
+         WHERE tenant_id=#{tenant} AND currency='CNY'
+           AND changed_at BETWEEN TIMESTAMPADD(DAY,-7,NOW()) AND NOW(6)
+         ORDER BY changed_at DESC,id DESC
+    </select>
+
+    <select id="databaseTime" resultType="java.time.LocalDateTime" useCache="false">
+        SELECT NOW()
+    </select>
+</mapper>

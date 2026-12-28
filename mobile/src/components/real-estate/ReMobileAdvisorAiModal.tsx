@@ -1,6 +1,8 @@
+import { checkProposal, type ProposalPreview } from "../../../../shared/real-estate/proposal-check";
+import { hasReAction } from "@/utils/re-navigation";
 import { useCallback, useEffect, useState } from "react";
 import Taro from "@tarojs/taro";
-import { Button, Input, ScrollView, Text, Textarea, View } from "@tarojs/components";
+import { Button, Input, ScrollView, Switch, Text, Textarea, View } from "@tarojs/components";
 import { reGet, rePost, reUploadFile } from "@/utils/re-queues";
 import "./mobile-extra-a.scss";
 
@@ -21,6 +23,42 @@ function fmtWan(n?: number | null): string {
   if (n == null || Number(n) <= 0) return "-";
   const v = Number(n);
   return v >= 10000 ? `${(v / 10000).toFixed(1).replace(/\.0$/, "")}万` : `${Math.round(v)}元`;
+}
+
+function ProposalShare({ preview }: { preview: ProposalPreview }) {
+  const [ids, setIds] = useState<number[]>([]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const {opportunityId, downPaymentPct, loanYears, annualRatePct} = preview;
+  async function confirm() {
+    setBusy(true);
+    setText("");
+    try {
+      const fresh = await rePost<ProposalPreview & {wechatShareText: string}>(
+        "ai/advisor/opportunities/" + opportunityId + "/proposal-card",
+        {downPaymentPct, loanYears, annualRatePct, unitIds:ids});
+      setText(checkProposal(preview,ids,fresh).wechatShareText);
+    } catch (e) {
+      void Taro.showToast({title: e instanceof Error ? e.message : "房态核实失败，请重新测算", icon:"none"});
+    } finally {setBusy(false);}
+  }
+  return <View className="card">
+    <Text className="lbl">选择客户想比较的房号</Text>
+    <View className="btn-row">
+      {preview.units.map(u => <Button key={u.unitId} size="mini" disabled={busy}
+        className={ids.includes(u.unitId) ? "btn-pri" : "btn-soft"}
+        onClick={() => {setText(""); setIds(ids.includes(u.unitId) ? ids.filter(id => id!==u.unitId) : [...ids,u.unitId]);}}>
+        {ids.includes(u.unitId) && "✓ "}{u.projectName} · {u.unitLabel}
+      </Button>)}
+    </View>
+    <Button className="btn-full" disabled={busy || !ids.length} onClick={() => void confirm()}>
+      {busy ? "核实中…" : "核实房态与价格，生成文案"}
+    </Button>
+    {!!text && <>
+      <Text className="quote">{text}</Text>
+      <Button className="btn-full" onClick={() => void Taro.setClipboardData({data:text})}>复制试算</Button>
+    </>}
+  </View>;
 }
 
 export function ReMobileAdvisorAiModal({
@@ -44,7 +82,8 @@ export function ReMobileAdvisorAiModal({
 
   // 1. Battle card
   const [battleLoading, setBattleLoading] = useState(false);
-  const [battleData, setBattleData] = useState<any>(null);
+  const [battleResult, setBattleData] = useState<any>(null);
+  const battleData = battleResult?.opportunityId===opportunityId ? battleResult : null;
 
   // 2. Reply copilot
   const [replyLoading, setReplyLoading] = useState(false);
@@ -55,22 +94,24 @@ export function ReMobileAdvisorAiModal({
   // 3. CRM sync
   const [crmLoading, setCrmLoading] = useState(false);
   const [crmSaving, setCrmSaving] = useState(false);
-  const [crmData, setCrmData] = useState<any>(null);
+  const [crmResult, setCrmData] = useState<any>(null);
+  const crmData = crmResult?.opportunityId === opportunityId ? crmResult : null;
   const [crmForm, setCrmForm] = useState({
     budgetMin: "",
     budgetMax: "",
     blockersText: "",
+    schedule: false,
     nextAction: "",
     workPlanTitle: "",
     followUpSummary: "",
-    createWorkPlan: true,
-    writeFollowUp: true
+    createWorkPlan: false,
+    writeFollowUp: false
   });
 
   // 4. Proposal card
   const [propLoading, setPropLoading] = useState(false);
   const [dpPct, setDpPct] = useState(20);
-  const [propData, setPropData] = useState<any>(null);
+  const [proposalResult, setPropData] = useState<any>(null);
 
   // 5. Roleplay
   const [rpLoading, setRpLoading] = useState(false);
@@ -226,11 +267,12 @@ export function ReMobileAdvisorAiModal({
         budgetMin: res.suggestedBudgetMin ? String(res.suggestedBudgetMin) : "",
         budgetMax: res.suggestedBudgetMax ? String(res.suggestedBudgetMax) : "",
         blockersText: res.suggestedBlockersText || "",
+        schedule: false,
         nextAction: res.suggestedNextAction || "",
         workPlanTitle: res.suggestedWorkPlan?.title || "",
         followUpSummary: res.suggestedFollowUpSummary || "",
-        createWorkPlan: true,
-        writeFollowUp: true
+        createWorkPlan: false,
+        writeFollowUp: false
       });
     } catch (e: any) {
       void Taro.showToast({ title: e?.message || "提炼CRM变更失败", icon: "none" });
@@ -253,8 +295,8 @@ export function ReMobileAdvisorAiModal({
         intentBasis: crmData.suggestedIntentBasis,
         blockersText: crmForm.blockersText,
         competingProjects: crmData.suggestedCompetingProjects || [],
-        nextAction: crmForm.nextAction,
-        nextActionDueAt: crmData.suggestedNextActionDueAt,
+        nextAction: crmForm.schedule ? crmForm.nextAction : undefined,
+        nextActionDueAt: crmForm.schedule ? crmData.suggestedNextActionDueAt : undefined,
         preferences: crmData.newPreferences || [],
         createWorkPlan: crmForm.createWorkPlan,
         workPlan: {
@@ -273,10 +315,12 @@ export function ReMobileAdvisorAiModal({
     }
   };
 
+  const propData = proposalResult?.opportunityId === opportunityId && proposalResult?.downPaymentPct === dpPct ? proposalResult : null;
   const loadProposal = useCallback(
     async (pctOverride?: number) => {
       if (!opportunityId) return;
       const pct = pctOverride ?? dpPct;
+      setPropData(null);
       setPropLoading(true);
       try {
         setPropData(
@@ -514,7 +558,6 @@ export function ReMobileAdvisorAiModal({
                   <View className="card">
                     <View className="row-between">
                       <Text className="strong">{battleData.oneLineStatus}</Text>
-                      <Text className="win">胜率 {battleData.winProbabilityPct}%</Text>
                     </View>
                     <Text className="sub">上回卡点：{battleData.lastStuckPoint}</Text>
                   </View>
@@ -648,26 +691,30 @@ export function ReMobileAdvisorAiModal({
                     onInput={(e) => setCrmForm((p) => ({ ...p, blockersText: e.detail.value }))}
                     className="inp"
                   />
-                  <Text className="sub">下一步动作</Text>
-                  <Input
+                  <View><Switch checked={crmForm.schedule} onChange={e => setCrmForm({...crmForm, schedule:e.detail.value})} />
+                    <Text className="sub">新增回访（保留已有约定）　{crmData.suggestedNextActionDueAt}</Text></View>
+                  <Input disabled={!crmForm.schedule}
                     value={crmForm.nextAction}
                     onInput={(e) => setCrmForm((p) => ({ ...p, nextAction: e.detail.value }))}
                     className="inp"
                   />
-                  <Text className="sub">自动创建待办</Text>
-                  <Input
+                  <View><Switch checked={crmForm.createWorkPlan} onChange={e => setCrmForm({...crmForm, createWorkPlan:e.detail.value})} />
+                    <Text className="sub">另建个人计划　{crmData.suggestedWorkPlan?.scheduledStartAt}</Text></View>
+                  <Input disabled={!crmForm.createWorkPlan}
                     value={crmForm.workPlanTitle}
                     onInput={(e) => setCrmForm((p) => ({ ...p, workPlanTitle: e.detail.value }))}
                     className="inp"
                   />
-                  <Text className="sub">自动归档跟进纪要</Text>
-                  <Textarea
+                  <View><Switch checked={crmForm.writeFollowUp} onChange={e => setCrmForm({...crmForm, writeFollowUp:e.detail.value})} />
+                    <Text className="sub">存为内部备注，不计有效沟通</Text></View>
+                  <Textarea disabled={!crmForm.writeFollowUp}
                     value={crmForm.followUpSummary}
                     onInput={(e) => setCrmForm((p) => ({ ...p, followUpSummary: e.detail.value }))}
                     className="area"
                   />
-                  <Button className="btn-full" disabled={crmSaving} onClick={() => void applyCrmSync()}>
-                    {crmSaving ? "正在写入CRM…" : "一键回写 CRM 档案与待办"}
+                  {(!hasReAction("update") || !hasReAction("followup")) && <Text className="sub">保存档案需要跟进和修改权限</Text>}
+                  <Button className="btn-full" disabled={crmSaving || !hasReAction("update") || !hasReAction("followup")} onClick={() => void applyCrmSync()}>
+                    {crmSaving ? "正在写入CRM…" : "确认保存所选内容"}
                   </Button>
                 </View>
               ) : null}
@@ -681,25 +728,17 @@ export function ReMobileAdvisorAiModal({
                   {[15, 20, 30].map((p) => (
                     <Button
                       key={p}
+                      disabled={propLoading}
                       size="mini"
                       className={`pill${dpPct === p ? " on" : ""}`}
                       onClick={() => {
                         setDpPct(p);
-                        void loadProposal(p);
+                        if (dpPct === p) void loadProposal(p);
                       }}
                     >
                       {p}%首付
                     </Button>
                   ))}
-                  {propData && (
-                    <Button
-                      size="mini"
-                      className="btn-pri"
-                      onClick={() => copyText(propData.wechatShareText, "专属置业方案")}
-                    >
-                      复制发微信
-                    </Button>
-                  )}
                 </View>
               </View>
               {propLoading && !propData ? (
@@ -708,6 +747,7 @@ export function ReMobileAdvisorAiModal({
                 <>
                   <View className="card">
                     <Text className="strong">{propData.headline}</Text>
+                    <Text className="sub">首付 {propData.downPaymentPct}% · {propData.loanYears} 年 · 假设年利率 {propData.annualRatePct}%</Text>
                     <Text className="txt">{propData.tailoredPitch}</Text>
                     {(propData.units || []).map((u: any) => (
                       <View key={u.unitId} className="dm-box">
@@ -721,10 +761,7 @@ export function ReMobileAdvisorAiModal({
                       </View>
                     ))}
                   </View>
-                  <View className="card">
-                    <Text className="lbl">微信转发排版全文</Text>
-                    <Text className="quote">{propData.wechatShareText}</Text>
-                  </View>
+                  <ProposalShare key={JSON.stringify(propData)} preview={propData}/>
                 </>
               ) : null}
             </View>

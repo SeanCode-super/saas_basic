@@ -1,3 +1,5 @@
+import type { DailyActionQueueResponse } from "../../../../shared/real-estate/daily-queue";
+export type { DailyActionItem, DailyActionQueueResponse } from "../../../../shared/real-estate/daily-queue";
 import { http } from "@saas-basics/core-sdk/http";
 import type { ApiResponse } from "@saas-basics/core-sdk/types";
 import { streamRealEstateSse, type RealEstateSseHandlers } from "./re-sse";
@@ -131,7 +133,6 @@ export interface BattleCardResponse {
   phoneMasked: string;
   stage: string;
   oneLineStatus: string;
-  winProbabilityPct: number;
   lastStuckPoint: string;
   decisionMakers: BattleCardMember[];
   threeMustAskQuestions: string[];
@@ -140,32 +141,6 @@ export interface BattleCardResponse {
   openingHook: string;
   aiSource: string;
   analyzedAt?: string;
-}
-
-export interface DailyActionItem {
-  rank: number;
-  opportunityId: number;
-  customerName: string;
-  phoneMasked: string;
-  ownerUserName: string;
-  stage: string;
-  urgencyCode: string;
-  urgencyLabel: string;
-  winProbabilityPct: number;
-  whyNow: string;
-  actionGoal: string;
-  readyWechatScript: string;
-  protectionHoursLeft?: number | null;
-  callCount: number;
-  wechatCount: number;
-  hasBattleCard: boolean;
-}
-
-export interface DailyActionQueueResponse {
-  dateLabel: string;
-  totalActiveCustomers: number;
-  headlineSummary: string;
-  items: DailyActionItem[];
 }
 
 export interface ProposalCalcUnit {
@@ -181,7 +156,6 @@ export interface ProposalCalcUnit {
   loanAmount: number;
   monthlyPayment: number;
   pros: string;
-  fitScore: number;
 }
 
 export interface AdvisorProposalCardResponse {
@@ -341,14 +315,14 @@ export async function getAdvisorBattleCard(opportunityId: number, refresh = fals
   return res.data.data;
 }
 
-export async function getAdvisorDailyActions(): Promise<DailyActionQueueResponse> {
-  const res = await http.get<ApiResponse<DailyActionQueueResponse>>("/real-estate/ai/advisor/daily-actions");
+export async function getAdvisorDailyActions(params?: {team: boolean; deptId?: number; ownerId?: number; page: number; review?: number}): Promise<DailyActionQueueResponse> {
+  const res = await http.get<ApiResponse<DailyActionQueueResponse>>("/real-estate/ai/advisor/daily-actions", { params });
   return res.data.data;
 }
 
 export async function generateAdvisorProposalCard(
   opportunityId: number,
-  payload?: { downPaymentPct?: number; loanYears?: number; annualRatePct?: number }
+  payload?: { downPaymentPct?: number; loanYears?: number; annualRatePct?: number; unitIds?: number[] }
 ): Promise<AdvisorProposalCardResponse> {
   const res = await http.post<ApiResponse<AdvisorProposalCardResponse>>(
     `/real-estate/ai/advisor/opportunities/${opportunityId}/proposal-card`,

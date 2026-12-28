@@ -2,7 +2,8 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRe
 import Taro, { useDidHide } from "@tarojs/taro";
 import { Button, Input, Picker, Switch, Text, Textarea, View } from "@tarojs/components";
 import { apiGetRealEstateOpportunityDetail, apiUploadReVisitAudio } from "@/services/real-estate";
-import { getMobileTenantId, getMobileToken, request, resolveMobileFileUrl } from "@/services/request";
+import { requestFence, getMobileToken, request, resolveMobileFileUrl } from "@/services/request";
+import { canCapture, recordingParticipants } from "./recording-consent";
 import "./mobile-extra-c.scss";
 
 export interface ReVisitRecordingProps {
@@ -32,7 +33,6 @@ const LABELS: Record<string, string> = {
 function headers(): Record<string, string> {
   return {
     Authorization: "Bearer " + (getMobileToken() || ""),
-    "X-Tenant-Id": String(getMobileTenantId() || "1")
   };
 }
 
@@ -88,12 +88,16 @@ export const ReVisitRecording = forwardRef<ReVisitRecordingHandle, ReVisitRecord
     rowsRef.current = rows;
 
     const chosenVisit = useMemo(() => cap?.visits?.[visitIndex], [cap, visitIndex]);
+    // The polling callback spans visit changes. Validate against the current selection.
+    const visitIdRef = useRef<number>(0);
+    visitIdRef.current = chosenVisit?.id || 0;
     const visitNames = useMemo(
       () => (cap?.visits || []).map((v: any) => v.scheduledStartAt.replace("T", " ") + " · " + (v.projectCode || "带看")),
       [cap]
     );
     const speakers = useMemo(() => ["待辨认", "顾问", ...members.map((m) => m.salutation)], [members]);
-    const canStart = Boolean(cap?.enabled && chosenVisit && consent && names.trim());
+    const participants = recordingParticipants(names);
+    const canStart = Boolean(cap?.enabled && chosenVisit && consent && participants.length);
 
     const fail = useCallback((e: any) => {
       setError(e?.message || e?.errMsg || "处理失败，请重试");
@@ -126,6 +130,7 @@ export const ReVisitRecording = forwardRef<ReVisitRecordingHandle, ReVisitRecord
 
     const discardLocal = useCallback(() => {
       stop();
+      phaseRef.current = "idle";
       setPhase("idle");
       blobRef.current = undefined;
       removeTemp(filePathRef.current);
@@ -136,13 +141,15 @@ export const ReVisitRecording = forwardRef<ReVisitRecordingHandle, ReVisitRecord
     }, [stop]);
 
     const refresh = useCallback(async () => {
+      const activeId = recordingIdRef.current;
       const list = await request<any[]>({ url: `${ROOT}/opportunities/${opportunityId}/visit-recordings`, silent: true });
       if (disposedRef.current) return;
       setRows(list || []);
-      if (recordingIdRef.current && list.some((r) => r.id === recordingIdRef.current && r.consentWithdrawn)) {
+      if (activeId && recordingIdRef.current === activeId &&
+          !canCapture(list?.find((row) => row.id === activeId), activeId, opportunityId, visitIdRef.current)) {
         discardLocal();
       }
-      if (playingRef.current && !list.some((r) => r.id === playingRef.current && !r.consentWithdrawn)) {
+      if (playingRef.current && !list?.some((r) => r.id === playingRef.current && !r.consentWithdrawn)) {
         clearPlayer();
       }
     }, [opportunityId, discardLocal, clearPlayer]);
@@ -181,13 +188,16 @@ export const ReVisitRecording = forwardRef<ReVisitRecordingHandle, ReVisitRecord
         clearPlayer();
         const generation = playGenerationRef.current;
         try {
+          const check = requestFence();
           const url = resolveMobileFileUrl(`${ROOT}/visit-recordings/${id}/audio`);
           let path = "";
           if (process.env.TARO_ENV === "h5") {
             const reply = await fetch(url, { headers: headers(), cache: "no-store" });
             if (!reply.ok) throw new Error("暂时无法回听，请刷新录音状态");
             if (disposedRef.current || generation !== playGenerationRef.current) return;
-            path = URL.createObjectURL(await reply.blob());
+            const blob = await reply.blob();
+            check();
+            path = URL.createObjectURL(blob);
           } else {
             path = await new Promise<string>((resolve, reject) =>
               Taro.downloadFile({
@@ -235,6 +245,7 @@ export const ReVisitRecording = forwardRef<ReVisitRecordingHandle, ReVisitRecord
       }, 4000);
       return () => {
         disposedRef.current = true;
+        recordingIdRef.current = undefined;
         stop();
         if (pulseRef.current) clearInterval(pulseRef.current);
         clearInterval(poll);
@@ -282,21 +293,20 @@ export const ReVisitRecording = forwardRef<ReVisitRecordingHandle, ReVisitRecord
             visitAppointmentId: chosenVisit.id,
             captureKey: captureKeyRef.current,
             consentConfirmed: true,
-            consentParticipants: names
-              .split(/[,，、\n]/)
-              .map((s) => s.trim())
-              .filter(Boolean)
+            consentParticipants: participants
           }
         });
         if (disposedRef.current) return;
+        if (!canCapture(rec, rec.id, opportunityId, chosenVisit.id)) throw new Error("请重新确认录音授权和带看状态");
         recordingIdRef.current = rec.id;
         await refresh();
+        if (disposedRef.current || recordingIdRef.current !== rec.id) return;
         if (process.env.TARO_ENV === "h5") {
           if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
             throw new Error("当前浏览器无法使用麦克风，请记带看手记");
           }
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          if (disposedRef.current) {
+          if (disposedRef.current || recordingIdRef.current !== rec.id) {
             stream.getTracks().forEach((t) => t.stop());
             return;
           }
@@ -366,20 +376,25 @@ export const ReVisitRecording = forwardRef<ReVisitRecordingHandle, ReVisitRecord
 
     const upload = async () => {
       if (!recordingIdRef.current || busy || phase !== "ready") return;
+      const activeId = recordingIdRef.current;
       setBusy(true);
       setError("");
       try {
+        await refresh();
+        if (disposedRef.current || recordingIdRef.current !== activeId) return;
         if (process.env.TARO_ENV === "h5") {
           if (!blobRef.current) throw new Error("本段没有音频，请重新录制");
           const form = new FormData();
           form.append("file", blobRef.current, "visit-audio");
           form.append("durationSeconds", String(seconds));
+          const check = requestFence();
           const response = await fetch(`${ROOT}/visit-recordings/${recordingIdRef.current}/audio`, {
             method: "POST",
             headers: headers(),
             body: form
           });
           const data = await response.json();
+          check();
           if (!response.ok || !data.success) throw new Error(data.message || "上传失败");
         } else {
           await apiUploadReVisitAudio(recordingIdRef.current, filePathRef.current, seconds);
@@ -492,7 +507,7 @@ export const ReVisitRecording = forwardRef<ReVisitRecordingHandle, ReVisitRecord
           <>
             <Picker
               mode="selector"
-              disabled={phase !== "idle"}
+              disabled={busy || phase !== "idle"}
               range={visitNames}
               value={Math.max(0, visitIndex)}
               onChange={(e) => selectVisitByIndex(Number(e.detail.value))}
@@ -507,14 +522,14 @@ export const ReVisitRecording = forwardRef<ReVisitRecordingHandle, ReVisitRecord
                 setConsent(false);
                 captureKeyRef.current = "";
               }}
-              disabled={phase !== "idle"}
+              disabled={busy || phase !== "idle"}
               className="field"
               placeholder="在场人员称谓，用顿号隔开"
             />
             <View className="consent">
               <Switch
                 checked={consent}
-                disabled={phase !== "idle"}
+                disabled={busy || phase !== "idle"}
                 onChange={(e) => setConsent(Boolean(e.detail.value))}
               />
               <Text>已逐一取得在场所有人同意</Text>

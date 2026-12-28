@@ -33,6 +33,7 @@ public final class ReManagementAiDtos {
             int stalledOrLostCount,
             int visitedNotSubscribedCount,
             BigDecimal atRiskGmv,
+            int unknownBudgetCount,
             String executiveDiagnosis,
             List<LossDriverItem> topDrivers,
             List<String> managementActions,

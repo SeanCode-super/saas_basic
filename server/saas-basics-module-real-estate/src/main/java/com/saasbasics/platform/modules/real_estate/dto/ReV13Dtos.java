@@ -116,8 +116,23 @@ public final class ReV13Dtos {
             @NotNull Long opportunityId,
             @NotNull List<Long> unitIds,
             @NotBlank String recipientPhoneLast4,
-            LocalDateTime expiresAt
+            LocalDateTime expiresAt, boolean includeTour, String channel, Integer selectionRevision,
+            java.util.Map<Long, BigDecimal> prices, String requestId
     ) {
+        public PublicShareCreateRequest(Long opportunityId,List<Long> unitIds,String phone,LocalDateTime expiresAt,
+                boolean tour,String channel,Integer revision,java.util.Map<Long, BigDecimal> prices) {
+            this(opportunityId,unitIds,phone,expiresAt,tour,channel,revision,prices,null);
+        }
+        public PublicShareCreateRequest withRequestId(String id) {
+            return new PublicShareCreateRequest(opportunityId,unitIds,recipientPhoneLast4,expiresAt,includeTour,
+                    channel,selectionRevision,prices,id);
+        }
+        public PublicShareCreateRequest(Long opportunityId,List<Long> unitIds,String phone,LocalDateTime expiresAt,boolean tour) {
+            this(opportunityId,unitIds,phone,expiresAt,tour,null,null,null);
+        }
+        public PublicShareCreateRequest(Long opportunityId,List<Long> unitIds,String phone,LocalDateTime expiresAt) {
+            this(opportunityId,unitIds,phone,expiresAt,false);
+        }
     }
 
     public record PublicShareUnitCard(
@@ -129,7 +144,8 @@ public final class ReV13Dtos {
             BigDecimal totalPrice,
             List<String> approvedBenefits,
             String floorPlanImageUrl,
-            String floorPlanName
+            String floorPlanName,
+            String currency
     ) {
         public PublicShareUnitCard(
                 Long unitId,
@@ -139,7 +155,7 @@ public final class ReV13Dtos {
                 BigDecimal areaSqm,
                 BigDecimal totalPrice,
                 List<String> approvedBenefits) {
-            this(unitId, projectName, unitLabel, layoutText, areaSqm, totalPrice, approvedBenefits, null, null);
+            this(unitId, projectName, unitLabel, layoutText, areaSqm, totalPrice, approvedBenefits, null, null, null);
         }
     }
 
@@ -149,15 +165,25 @@ public final class ReV13Dtos {
             String disclaimerText,
             String feedbackScope,
             String memberFeedbackJson,
-            List<PublicShareUnitCard> units
+            List<PublicShareUnitCard> units,
+            List<ReTourDtos.GuestScene> tours,
+            List<com.saasbasics.platform.modules.real_estate.mapper.ReShareGrantMapper.GuestNotice> notices,
+            String channel, boolean allowChannelFeedback
     ) {
+        public PublicShareGuestViewResponse(String token,String watermark,String disclaimer,String scope,String feedback,List<PublicShareUnitCard> units) {
+            this(token,watermark,disclaimer,scope,feedback,units,List.of(),List.of(),null,false);
+        }
     }
 
     public record PublicShareGuestFeedbackRequest(
             @NotBlank String phoneLast4,
             @NotBlank String feedbackScope,
-            @NotBlank String memberFeedbackJson
+            @NotBlank String memberFeedbackJson,
+            Boolean allowChannelFeedback
     ) {
+        public PublicShareGuestFeedbackRequest(String suffix,String scope,String feedback) {
+            this(suffix,scope,feedback,null);
+        }
     }
 
     public record OrphanDealImportRequest(

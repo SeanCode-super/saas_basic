@@ -1,14 +1,13 @@
 package com.saasbasics.platform.modules.ai.infrastructure.tools;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.saasbasics.platform.common.crm.CustomerPrivacyExtension;
 import com.saasbasics.platform.modules.ai.api.AiToolExecutionResult;
 import com.saasbasics.platform.modules.ai.api.AiToolHandler;
 import com.saasbasics.platform.modules.ai.api.ToolRiskLevel;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -17,11 +16,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class PlatformCrmCustomerSearchTool implements AiToolHandler {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final ObjectProvider<CustomerPrivacyExtension> customerPrivacy;
     private final ObjectMapper objectMapper;
 
-    public PlatformCrmCustomerSearchTool(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
-        this.jdbcTemplate = jdbcTemplate;
+    public PlatformCrmCustomerSearchTool(ObjectProvider<CustomerPrivacyExtension> customerPrivacy, ObjectMapper objectMapper) {
+        this.customerPrivacy = customerPrivacy;
         this.objectMapper = objectMapper;
     }
 
@@ -37,7 +36,7 @@ public class PlatformCrmCustomerSearchTool implements AiToolHandler {
 
     @Override
     public String description() {
-        return "按关键词、等级或状态检索租户内 CRM 客户档案与商机漏斗统计（自动脱敏手机号）";
+        return "按关键词检索可见的 CRM 客户，返回脱敏号码与等级分布，不含仅共享摘要的客户";
     }
 
     @Override
@@ -65,55 +64,26 @@ public class PlatformCrmCustomerSearchTool implements AiToolHandler {
                 limit = Math.min(Math.max(1, n.intValue()), 25);
             }
 
-            List<Object> params = new ArrayList<>();
-            StringBuilder sql = new StringBuilder("""
-                    SELECT id, customer_code, name, industry, level, source,
-                           CASE WHEN mobile IS NOT NULL AND CHAR_LENGTH(mobile) >= 7
-                                THEN CONCAT(LEFT(mobile, 3), '****', RIGHT(mobile, 4))
-                                ELSE mobile END AS mobile_masked,
-                           deal_status, is_pool, owner_user_name, created_at
-                    FROM crm_customer
-                    WHERE tenant_id = ? AND deleted = 0
-                    """);
-            params.add(tenantId);
-            if (!keyword.isEmpty()) {
-                sql.append(" AND (name LIKE ? OR industry LIKE ? OR owner_user_name LIKE ? OR customer_code LIKE ?)");
-                String like = "%" + keyword + "%";
-                params.add(like);
-                params.add(like);
-                params.add(like);
-                params.add(like);
+            var protection = customerPrivacy.getIfAvailable();
+            if (protection == null) {
+                return AiToolExecutionResult.error("无法核实客户隐私范围，已停止检索");
             }
-            sql.append(" ORDER BY id DESC LIMIT ?");
-            params.add(limit);
-
-            List<Map<String, Object>> customers = jdbcTemplate.queryForList(sql.toString(), params.toArray());
-            List<Map<String, Object>> levelStats = jdbcTemplate.queryForList("""
-                    SELECT COALESCE(NULLIF(level, ''), '未分级') AS level, COUNT(*) AS cnt
-                    FROM crm_customer WHERE tenant_id = ? AND deleted = 0
-                    GROUP BY COALESCE(NULLIF(level, ''), '未分级') ORDER BY cnt DESC
-                    """, tenantId);
-            Long totalCustomers = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM crm_customer WHERE tenant_id = ? AND deleted = 0", Long.class, tenantId);
-            Long poolCustomers = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM crm_customer WHERE tenant_id = ? AND deleted = 0 AND is_pool = 1", Long.class, tenantId);
+            var directory = protection.searchVisibleCustomers(tenantId, userId, keyword, limit);
 
             Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("keyword", keyword);
-            payload.put("totalCustomers", totalCustomers != null ? totalCustomers : 0L);
-            payload.put("poolCustomers", poolCustomers != null ? poolCustomers : 0L);
-            payload.put("levelDistribution", levelStats);
-            payload.put("customers", customers);
+            payload.put("keyword", directory.customers().isEmpty() ? "" : keyword);
+            payload.put("totalCustomers", directory.totalCustomers());
+            payload.put("poolCustomers", directory.poolCustomers());
+            payload.put("levelDistribution", directory.levelDistribution());
+            payload.put("customers", directory.customers());
 
             String summary = String.format(
-                    "检索到 CRM 客户 %d 条（租户累计 %d 位客户，其中公海池 %d 位）",
-                    customers.size(),
-                    totalCustomers != null ? totalCustomers : 0L,
-                    poolCustomers != null ? poolCustomers : 0L
+                    "检索到 CRM 客户 %d 条（当前可见 %d 位客户，其中公海池 %d 位）",
+                    directory.customers().size(), directory.totalCustomers(), directory.poolCustomers()
             );
             return AiToolExecutionResult.ok(summary, objectMapper.writeValueAsString(payload));
         } catch (Exception e) {
-            return AiToolExecutionResult.error("检索 CRM 客户失败: " + e.getMessage());
+            return AiToolExecutionResult.error("检索 CRM 客户失败，请稍后重试");
         }
     }
 }

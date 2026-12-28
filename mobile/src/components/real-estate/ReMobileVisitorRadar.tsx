@@ -5,11 +5,12 @@ import { apiListReVisitorRadar } from "@/services/real-estate";
 import "./batch-a.scss";
 
 const EVENT_LABEL: Record<string, string> = {
+  GUEST_FEEDBACK: "主动反馈",
   OPEN_SHARE: "打开选房单",
   VIEW_FLOOR_PLAN: "细看户型图",
   FAVORITE_UNIT: "收藏房源",
   DURATION_PING: "深度停留",
-  ASK_AI: "咨询 AI"
+  ASK_AI: "查看房源问答"
 };
 
 function displayVisitorName(item: any): string {

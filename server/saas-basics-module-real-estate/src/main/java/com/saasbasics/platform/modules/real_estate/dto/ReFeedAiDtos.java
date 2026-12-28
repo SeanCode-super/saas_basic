@@ -50,14 +50,13 @@ public final class ReFeedAiDtos {
 
     public record FeedRoiDashboardResponse(
             String budgetMonth,
+            boolean showCosts,
             BigDecimal totalMonthlySpend,
             int totalLeads,
             BigDecimal avgCostPerLead,
             int totalDeals,
             BigDecimal avgCostPerDeal,
             double overallConversionPct,
-            double targetConversionPct,
-            int projectedExtraDeals,
             String aiExecutiveSummary,
             List<ChannelRoiRow> channels
     ) {}
@@ -157,7 +156,7 @@ public final class ReFeedAiDtos {
             String ownerUserName,
             String stage,
             int dormantDays,
-            int matchScore,
+            boolean canDispatch,
             String memoryAnchor,
             String wakeupHookReason,
             String aiWakeupWechatScript

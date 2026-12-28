@@ -1,5 +1,7 @@
 import Taro from "@tarojs/taro";
 import catalog from "../../../server/saas-basics-module-real-estate/src/main/resources/real-estate-navigation.json";
+import { currentMobileWorkspace } from "@/services/workspaces";
+import { bumpSessionGeneration } from "./warm-cache";
 import { getMobileLoginEpoch, getMobileUserRaw, request } from "@/services/request";
 import {
   fetchCurrentMobileMenus,
@@ -28,7 +30,7 @@ export interface ReDomain {
 }
 
 export type ReMenu = MobileMenuRow;
-export type WorkspaceRole = { id: number; name: string; department?: string; menus: string[] };
+export type WorkspaceRole = { id: number; code?: string; name: string; department?: string; menus: string[] };
 
 export function currentReUser(): Record<string, any> | undefined {
   return getMobileUserRaw<Record<string, any>>() || undefined;
@@ -37,6 +39,13 @@ export function currentReUser(): Record<string, any> | undefined {
 export function hasReAction(action: string): boolean {
   try {
     const user = currentReUser();
+    const current = currentMobileWorkspace();
+    if (!current || current.kind === "PLATFORM") return false;
+    if (["PERSONAL", "TEAM"].includes(current.kind) &&
+        ["trade", "oa", "oa_review", "cooperate", "governance", "cashier", "cash_review", "manage"].includes(action)) return false;
+    if (current.kind === "PERSONAL" && ["pool", "team", "analytics", "assign", "lead_dispatch"].includes(action)) return false;
+    const restriction = selectedRoleActions();
+    if (restriction && !restriction.has(action)) return false;
     return (
       Array.isArray(user?.permissions) &&
       user.permissions.some((p: string) => p === "*" || p === "*:*:*" || p === "biz_real_estate:" + action)
@@ -126,23 +135,31 @@ export function accessiblePages(menus: ReMenu[]): ReDomain[] {
     .filter((d) => d.pages.length > 0);
 }
 
-function roleKey(): string {
+const roleSelections = new Map<string, WorkspaceRole>();
+
+function roleKey() {
+  const ws = currentMobileWorkspace();
   const u = currentReUser();
-  return "re-view-role:" + (u?.tenantId ?? "") + ":" + (u?.userId ?? u?.id ?? "");
+  return JSON.stringify([getMobileLoginEpoch(), ws?.workspacePublicId, ws?.version, u?.userId ?? u?.id]);
+}
+function selectedRoleActions() {
+  const role = roleSelections.get(roleKey());
+  if (!role) return null;
+  const preset = catalog.roles.find((item) => item.code === role.code);
+  return new Set(preset?.actions ?? catalog.domains.flatMap((domain) =>
+    domain.pages.filter((page) => role.menus.includes("re_" + domain.key + "_" + page.key)).map((page) => page.action)));
 }
 
 export function getReRoleId(): number {
-  try {
-    return Number(Taro.getStorageSync(roleKey())) || 0;
-  } catch {
-    return 0;
-  }
+  return roleSelections.get(roleKey())?.id || 0;
 }
 
 export function estateViewScope(): string {
   const user = currentReUser();
   return JSON.stringify([
     getMobileLoginEpoch(),
+    currentMobileWorkspace()?.workspacePublicId,
+    currentMobileWorkspace()?.version,
     user?.tenantId,
     user?.userId ?? user?.id,
     getReRoleId(),
@@ -152,13 +169,11 @@ export function estateViewScope(): string {
   ]);
 }
 
-export function setReRoleId(id: number): void {
-  if (id === getReRoleId()) return;
-  try {
-    Taro.setStorageSync(roleKey(), id);
-  } catch {
-    // ignore
-  }
+export function setReRole(role?: WorkspaceRole): void {
+  if (String(role?.id || 0) === String(getReRoleId())) return;
+  if (role) roleSelections.set(roleKey(), role);
+  else roleSelections.delete(roleKey());
+  bumpSessionGeneration();
   Taro.eventCenter.trigger("re-workspace-role-change");
 }
 
@@ -186,12 +201,16 @@ async function readNavigation(scope: string, currentMenus?: ReMenu[]) {
     request<WorkspaceRole[]>({ url: "/api/auth/workspace-roles", params: { appCode: "real_estate" }, silent: true })
   ]);
   if (scope !== estateViewScope()) throw new Error("岗位已变更");
-  const active = (roles || []).find((r) => r.id === getReRoleId());
-  if (!active && getReRoleId()) setReRoleId(0);
+  const active = (roles || []).find((r) => String(r.id) === String(getReRoleId()));
+  if (!active && getReRoleId()) setReRole();
   const allowed = active ? new Set(active.menus) : null;
-  const scopedMenus = allowed
-    ? (menus || []).filter((m) => m.appCode !== "real_estate" || matchesAllowedRoleMenu(m, allowed))
-    : menus || [];
+  const scopedMenus = (menus || []).filter((m) => {
+    if (m.appCode !== "real_estate" && parseMobileMeta(m.metaJson).mobileCategory !== "estate") return true;
+    if (!hasReAction("query") || (allowed && !matchesAllowedRoleMenu(m, allowed))) return false;
+    if (m.menuType === "DIRECTORY") return true;
+    const action = m.permissionCode?.split("biz_real_estate:")[1];
+    return !action || hasReAction(action);
+  });
   return {
     groups: accessiblePages(scopedMenus),
     roles: roles || [],
@@ -238,6 +257,7 @@ export function mobileWorkUrl(domain: string, page: string, id?: string | number
     "projects/materials": ["projects"],
     "projects/checks": ["projects"],
     "projects/pricing": ["projects"],
+    "matching/selection": ["projects"],
     "matching/recommendations": ["projects"],
     "matching/shares": ["projects"],
     "funds/expenses": ["finance", "expenses"],

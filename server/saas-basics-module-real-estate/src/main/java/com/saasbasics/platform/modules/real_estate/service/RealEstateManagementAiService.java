@@ -15,16 +15,12 @@ import com.saasbasics.platform.modules.real_estate.dto.ReManagementAiDtos.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
-import org.springframework.jdbc.support.KeyHolder;
+import com.saasbasics.platform.modules.real_estate.mapper.ReManagementAiMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.sql.PreparedStatement;
-import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -47,7 +43,7 @@ public class RealEstateManagementAiService {
     private static final Logger log = LoggerFactory.getLogger(RealEstateManagementAiService.class);
     private final ExecutorService sseExecutor = Executors.newCachedThreadPool();
 
-    private final JdbcTemplate jdbcTemplate;
+    private final ReManagementAiMapper management;
     private final RealEstateOperationsService operationsService;
     private final RealEstateManagementCockpitService cockpitService;
     private final RealEstateKnowledgeRagBridge knowledgeRagBridge;
@@ -55,14 +51,14 @@ public class RealEstateManagementAiService {
     private final ObjectMapper objectMapper;
 
     public RealEstateManagementAiService(
-            JdbcTemplate jdbcTemplate,
+            ReManagementAiMapper management,
             RealEstateOperationsService operationsService,
             RealEstateManagementCockpitService cockpitService,
             RealEstateKnowledgeRagBridge knowledgeRagBridge,
             ObjectProvider<AiGatewayFacade> aiGatewayProvider,
             ObjectMapper objectMapper
     ) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.management = management;
         this.operationsService = operationsService;
         this.cockpitService = cockpitService;
         this.knowledgeRagBridge = knowledgeRagBridge;
@@ -72,35 +68,47 @@ public class RealEstateManagementAiService {
 
     private AuthPrincipal requireActor() {
         AuthPrincipal p = AuthContext.get();
-        if (p == null || p.tenantId() == null) {
+        if (p == null || p.tenantId() == null || p.tenantId() <= 0 || p.userId() == null) {
             throw new BizException("UNAUTHORIZED", "请先登录");
         }
         return p;
     }
 
-    private boolean isCompanyAdmin(AuthPrincipal p) {
-        if ("SUPER_ADMIN".equalsIgnoreCase(p.userType()) || "TENANT_ADMIN".equalsIgnoreCase(p.userType())
-                || "admin".equalsIgnoreCase(p.username())) {
-            return true;
-        }
-        List<String> perms = p.permissions();
-        return perms != null && perms.stream().anyMatch(x ->
-                "*".equals(x) || "*:*:*".equals(x) || "biz_real_estate:governance".equals(x));
+    private boolean canUseAi(AuthPrincipal actor) {
+        return RealEstateRoleAccess.has(actor, "ai") && management.aiEnabled(actor.tenantId(), actor.userId());
     }
 
-    private record ScopeFilter(boolean all, List<Long> deptIds, String scopeLabel) {}
+    private AiGatewayFacade authorizedGateway(AuthPrincipal actor) {
+        return canUseAi(actor) ? aiGatewayProvider.getIfAvailable() : null;
+    }
+
+    private List<RagCitationItem> citations(AuthPrincipal actor, String query, int limit) {
+        return canUseAi(actor) ? knowledgeRagBridge.retrieve(actor.tenantId(), actor.userId(), query, limit) : List.of();
+    }
+
+    private record ScopeFilter(boolean all, List<Long> deptIds, String scopeLabel, boolean filterByDept) {
+        ScopeFilter(boolean all, List<Long> deptIds, String scopeLabel) {
+            this(all, deptIds, scopeLabel, false);
+        }
+
+        ReManagementAiMapper.Access access(AuthPrincipal actor) {
+            return new ReManagementAiMapper.Access(actor.tenantId(), actor.userId(), all,
+                    deptIds.stream().filter(id -> id != null && id > 0).toList(), filterByDept);
+        }
+    }
 
     private ScopeFilter resolveScopeFilter(AuthPrincipal actor, Long requestedDeptId) {
         RealEstateOperationsService.Scope sc = operationsService.scope(actor);
-        boolean all = sc.all() || isCompanyAdmin(actor);
+        boolean all = sc.all();
         List<Long> allowedDepts = sc.departments() != null ? sc.departments() : List.of();
         if (requestedDeptId != null && requestedDeptId > 0) {
             if (!all && !allowedDepts.contains(requestedDeptId)) {
                 throw new BizException("FORBIDDEN", "无权查看非管辖组织的管理 AI 分析");
             }
             List<Long> subtree = collectSubtreeDeptIds(actor.tenantId(), requestedDeptId);
+            if (!all) subtree.retainAll(allowedDepts);
             String name = resolveDeptName(actor.tenantId(), requestedDeptId);
-            return new ScopeFilter(false, subtree, name);
+            return new ScopeFilter(false, subtree, name, true);
         }
         if (all) {
             return new ScopeFilter(true, List.of(), "全公司管辖范围");
@@ -112,10 +120,7 @@ public class RealEstateManagementAiService {
     }
 
     private List<Long> collectSubtreeDeptIds(Long tenantId, Long rootDeptId) {
-        List<Map<String, Object>> allDepts = jdbcTemplate.queryForList(
-                "SELECT id, parent_id FROM iam_department WHERE tenant_id = ? AND deleted = 0",
-                tenantId
-        );
+        var allDepts = management.departments(tenantId);
         Map<Long, List<Long>> children = new HashMap<>();
         for (Map<String, Object> r : allDepts) {
             Long id = asLong(r.get("id"));
@@ -141,69 +146,37 @@ public class RealEstateManagementAiService {
 
     private String resolveDeptName(Long tenantId, Long deptId) {
         if (deptId == null) return "全公司管辖范围";
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT dept_name FROM iam_department WHERE tenant_id = ? AND id = ? AND deleted = 0 LIMIT 1",
-                tenantId, deptId
-        );
-        return rows.isEmpty() ? ("部门 #" + deptId) : str(rows.get(0).get("dept_name"), "部门 #" + deptId);
-    }
-
-    private void appendScopeClause(StringBuilder sql, List<Object> args, ScopeFilter sf, String deptAlias, String userAlias, AuthPrincipal actor) {
-        if (sf.all()) return;
-        if (sf.deptIds().size() == 1 && sf.deptIds().get(0) == -1L) {
-            sql.append(" AND ").append(userAlias).append(" = ? ");
-            args.add(actor.userId());
-            return;
-        }
-        sql.append(" AND (").append(deptAlias).append(" IN (");
-        for (int i = 0; i < sf.deptIds().size(); i++) {
-            if (i > 0) sql.append(",");
-            sql.append("?");
-            args.add(sf.deptIds().get(i));
-        }
-        sql.append(") OR ").append(userAlias).append(" = ?) ");
-        args.add(actor.userId());
+        return str(management.departmentName(tenantId, deptId), "部门 #" + deptId);
     }
 
     // ==================== 1. 丢单与转化卡点 AI 归因分析 ====================
 
     public LossAttributionResponse analyzeLossAttribution(Long deptId, String rawMonth) {
         AuthPrincipal actor = requireActor();
-        String month = (rawMonth != null && rawMonth.matches("\\d{4}-\\d{2}"))
-                ? rawMonth : LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"));
+        java.time.YearMonth period;
+        try { period=rawMonth==null || rawMonth.isBlank()?java.time.YearMonth.now():java.time.YearMonth.parse(rawMonth); }
+        catch (java.time.DateTimeException bad) { throw new BizException("INVALID_MONTH","请选择有效的统计月份"); }
+        String month=period.toString();
         ScopeFilter sf = resolveScopeFilter(actor, deptId);
+        if (period.getYear()<1000 || period.getYear()>9998) throw new BizException("INVALID_MONTH","请选择有效的统计月份");
 
-        StringBuilder oppSql = new StringBuilder(
-                "SELECT o.id, o.title, o.stage, o.intent_level, o.budget_max, o.blockers_text, " +
-                        "o.competing_projects_json, o.owner_user_name, o.updated_at, " +
-                        "(SELECT COUNT(*) FROM biz_re_visit_appointment v WHERE v.tenant_id = o.tenant_id AND v.opportunity_id = o.id AND v.status = 'COMPLETED') AS visit_cnt, " +
-                        "(SELECT MAX(f.occurred_at) FROM biz_re_follow_up f WHERE f.tenant_id = o.tenant_id AND f.opportunity_id = o.id) AS last_fu_at " +
-                        "FROM biz_re_opportunity o WHERE o.tenant_id = ? AND o.deleted = 0 "
-        );
-        List<Object> args = new ArrayList<>();
-        args.add(actor.tenantId());
-        appendScopeClause(oppSql, args, sf, "o.dept_id", "o.owner_user_id", actor);
-        oppSql.append(" ORDER BY o.updated_at DESC LIMIT 300");
-
-        List<Map<String, Object>> opps = jdbcTemplate.queryForList(oppSql.toString(), args.toArray());
+        List<Map<String, Object>> opps = management.monthlyOpportunities(sf.access(actor),
+                period.atDay(1).atStartOfDay(), period.plusMonths(1).atDay(1).atStartOfDay());
 
         Map<String, DriverAccumulator> buckets = new LinkedHashMap<>();
-        buckets.put("PRICE_BUDGET", new DriverAccumulator("PRICE_BUDGET", "价格总价偏高 / 首付月供抗性",
-                "客户普遍将总价与周边竞品直接对比，顾问未能有效用30年月供摊薄与高得房率折算化解。",
-                "统一案场《30年月供算账+得房率实得面积对比卡》，重点培训15%最低首付+组合贷方案。"));
-        buckets.put("COMPETITOR_INTERCEPT", new DriverAccumulator("COMPETITOR_INTERCEPT", "竞品楼盘分流与渠道截胡",
-                "多组意向客户同时对比周边竞品，未及时锁定15天报备与差异化产品价值锚点。",
-                "对有竞品对比记录的客户48小时内强制发起经理协助复访，发送《两盘优劣实话对比卡》。"));
-        buckets.put("SLOW_FOLLOW_UP", new DriverAccumulator("SLOW_FOLLOW_UP", "带看后跟进断档 / 响应延迟",
-                "客户带看或建档后超7天无有效推进，黄金72小时转化窗口冷却导致自然流失。",
-                "启用每日早会超期客户点名机制，对带看后48小时未写深度跟进的顾问自动派发主管督办。"));
-        buckets.put("PRODUCT_OBJECTION", new DriverAccumulator("PRODUCT_OBJECTION", "户型/楼层/噪音/学区顾虑未闭环",
-                "客户对临路噪音、朝向采光或学区划片存在顾虑，顾问仅口头解释缺乏实景视频与官方依据。",
-                "案场标准化沉淀三玻两腔隔音实测视频、官方划片文件与中庭安静备选房源清单。"));
-        buckets.put("FAMILY_DECISION", new DriverAccumulator("FAMILY_DECISION", "关键决策人（配偶/父母）未触达",
-                "单人看房后「回家商量」失联，缺乏面向家庭决策人的可视化算价与户型对比材料。",
-                "强制落地「家庭一页决策算价海报+公开户型分享页」转发动作，通过访客雷达捕捉家属打开时机二次邀约。"));
-
+        buckets.put("PRICE_BUDGET", new DriverAccumulator("PRICE_BUDGET","总价或付款顾虑",
+                "记录提及总价、首付或月供，需确认具体卡点。","对照可售房源和客户确认的资金节奏，核实可调整条件。"));
+        buckets.put("COMPETITOR_INTERCEPT",new DriverAccumulator("COMPETITOR_INTERCEPT","提及其他项目",
+                "客户比较过其他项目，去向仍需核实。","用有日期和来源的竞品资料核对真实取舍。"));
+        buckets.put("SLOW_FOLLOW_UP",new DriverAccumulator("SLOW_FOLLOW_UP","七天无有效跟进",
+                "近期未登记有效沟通，不能据此判定客户流失。","优先核对约定、暂缓联系及客户已回复的事项。"));
+        buckets.put("PRODUCT_OBJECTION",new DriverAccumulator("PRODUCT_OBJECTION","房源条件待核",
+                "客户档案中提及户型或周边等条件。","核实必要条件，寻找实际可售的替代房源。"));
+        buckets.put("FAMILY_DECISION",new DriverAccumulator("FAMILY_DECISION","家庭意见待核",
+                "记录提及家人或共同商量。","询问客户哪些人需要参与决策，是否希望共同复看。"));
+        buckets.put("UNCONFIRMED",new DriverAccumulator("UNCONFIRMED","原因待核实",
+                "没有充分的归因依据。","复核最近带看和客户原话，避免推断原因。"));
+        int unknownBudgetCount=0;
         int stalledOrLost = 0;
         int visitedNotSub = 0;
         BigDecimal atRiskGmv = BigDecimal.ZERO;
@@ -211,21 +184,24 @@ public class RealEstateManagementAiService {
 
         for (Map<String, Object> o : opps) {
             String stage = str(o.get("stage"), "NEW").toUpperCase(Locale.ROOT);
-            boolean signed = "SIGNED".equals(stage) || "DEAL".equals(stage) || "SUBSCRIBED".equals(stage);
+            boolean signed = Set.of("SIGNED","DEAL","WON","SUBSCRIBED").contains(stage)
+                    || Boolean.TRUE.equals(o.get("has_order")) || asInt(o.get("has_order"),0)>0;
+            if (signed) continue;
             int visits = asInt(o.get("visit_cnt"), 0);
             LocalDateTime lastFu = asDateTime(o.get("last_fu_at"));
-            LocalDateTime updatedAt = asDateTime(o.get("updated_at"));
-            boolean isLost = "LOST".equals(stage) || "CLOSED".equals(stage) || "INVALID".equals(stage);
-            boolean isStalled = !signed && ((lastFu != null && lastFu.isBefore(sevenDaysAgo))
-                    || (lastFu == null && updatedAt != null && updatedAt.isBefore(sevenDaysAgo)));
+            LocalDateTime createdAt = asDateTime(o.get("created_at"));
+            boolean isLost = Set.of("LOST","CLOSED","CANCELLED","DROPPED","INVALID").contains(stage);
+            boolean isStalled = !isLost && ((lastFu != null && lastFu.isBefore(sevenDaysAgo))
+                    || (lastFu == null && createdAt != null && createdAt.isBefore(sevenDaysAgo)));
 
-            if (visits > 0 && !signed) visitedNotSub++;
-            if (!isLost && !isStalled && (visits == 0 || signed)) continue;
+            if (visits > 0) visitedNotSub++;
+            if (!isLost && !isStalled && visits==0) continue;
 
             stalledOrLost++;
             BigDecimal estPrice = asDecimal(o.get("budget_max"));
-            if (estPrice == null || estPrice.compareTo(BigDecimal.ZERO) <= 0) {
-                estPrice = BigDecimal.valueOf(2_200_000L);
+            if (estPrice == null || estPrice.signum()<=0 || !"CNY".equals(o.get("budget_currency"))) {
+                unknownBudgetCount++;
+                estPrice=BigDecimal.ZERO;
             }
             atRiskGmv = atRiskGmv.add(estPrice);
 
@@ -251,7 +227,8 @@ public class RealEstateManagementAiService {
                 buckets.get("FAMILY_DECISION").add(title, estPrice);
                 matched = true;
             }
-            if (isStalled || !matched) {
+            if (!matched && !isStalled) buckets.get("UNCONFIRMED").add(title,estPrice);
+            if (isStalled) {
                 buckets.get("SLOW_FOLLOW_UP").add(title, estPrice);
             }
         }
@@ -270,41 +247,33 @@ public class RealEstateManagementAiService {
             ));
         }
 
-        List<RagCitationItem> ragCitations = knowledgeRagBridge.retrieve(
-                actor.tenantId(), actor.userId(),
-                "竞品价格抗性拆解 销冠逼定 丢单复盘 首付政策", 3
+        List<RagCitationItem> ragCitations = citations(actor,
+                "竞品比较 付款计划 客户顾虑 带看复盘", 3
         );
 
         String topLabel = topDrivers.isEmpty() ? "当前无明显流失堆积" : topDrivers.get(0).label();
-        String executiveDiagnosis = topDrivers.isEmpty()
-                ? sf.scopeLabel() + "当前在跟客户推进节奏整体健康，未发现大面积停滞或丢单堆积，建议继续紧盯高意向带看转认购。"
-                : String.format("在 %s 共扫描 %d 组客户，识别出 %d 组停滞/流失风险客户（其中已带看未转认购 %d 组，潜在风险货值约 %s）。首要卡点集中在【%s】（占比 %.1f%%），建议管理层聚焦话术统一与带看后48小时强督办。",
-                sf.scopeLabel(), opps.size(), stalledOrLost, visitedNotSub, formatWan(atRiskGmv), topLabel, topDrivers.get(0).sharePct());
-
-        List<String> mgmtActions = List.of(
-                "明日早会抽查 Top3 停滞高意向客户录音与微信记录，现场演练「30年月供算账+得房率对比」反杀话术",
-                "对所有「已带看未认购」客户强制在 48 小时内发送公开户型算价海报，依据访客雷达打开热力安排店长助谈",
-                "针对超 7 天零有效跟进客户执行 24 小时倒计时提醒，到期仍无推进自动释放公海激活团队流转"
-        );
+        String executiveDiagnosis = topDrivers.isEmpty()?"该月建档的客户目前没有命中待复核条件。":
+                "该月建档 "+opps.size()+" 组，当前有 "+stalledOrLost+" 组需复核。最常见的线索为「"+topLabel+"」。请对照客户原话确认。";
+        List<String> mgmtActions=sorted.stream().limit(3).map(b->b.playbook).toList();
         String aiSource = ragCitations.isEmpty() ? "RULE_ANALYTICS" : "RAG_RULE_ANALYTICS";
 
-        AiGatewayFacade gateway = aiGatewayProvider.getIfAvailable();
+        AiGatewayFacade gateway = authorizedGateway(actor);
         if (gateway != null && gateway.hasUsableModel() && !topDrivers.isEmpty()) {
             try {
                 String ragCtx = knowledgeRagBridge.formatPromptContext(ragCitations);
                 String driverText = topDrivers.stream()
-                        .map(d -> d.label() + "：" + d.count() + "组(" + d.sharePct() + "%)，潜在货值" + formatWan(d.estimatedLostGmv()))
+                        .map(d -> d.label() + "：" + d.count() + "组(" + d.sharePct() + "%)，已知预算合计" + formatWan(d.estimatedLostGmv()))
                         .reduce((a, b) -> a + "\n" + b).orElse("");
                 String sys = """
 你是房企营销总专属的「AI 经营归因参谋」。基于真实丢单与卡点统计数据及企业知识库依据，输出严格合法 JSON（不要 Markdown 代码块）：
 {
-  "executiveDiagnosis": "80~140字的犀利管理层诊断结论，直指核心症结与货值损失风险",
+  "executiveDiagnosis": "按建档月客户当前进展给出待核实的线索，不把预算当损失，禁止推断顾问责任或政策",
   "managementActions": ["本周可落地管理动作1", "本周可落地管理动作2", "本周可落地管理动作3"]
 }
 """;
-                String usr = "统计周期：" + month + " | 组织范围：" + sf.scopeLabel()
-                        + "\n扫描商机数：" + opps.size() + " | 停滞/流失数：" + stalledOrLost
-                        + " | 已带看未转认购：" + visitedNotSub + " | 风险货值：" + formatWan(atRiskGmv)
+                String usr = "统计周期：" + month + " | 组织范围：当前授权范围"
+                        + "\n扫描商机数：" + opps.size() + " | 待复核客户数：" + stalledOrLost
+                        + " | 已带看未转认购：" + visitedNotSub + " | 已知预算合计：" + formatWan(atRiskGmv)
                         + "\n归因分布：\n" + driverText + "\n\n" + ragCtx;
                 AiGatewayFacade.ChatCompletionOutput out = gateway.complete(new AiGatewayFacade.ChatCompletionCommand(
                         null, "RE_MGMT_LOSS_ATTR",
@@ -328,7 +297,7 @@ public class RealEstateManagementAiService {
 
         return new LossAttributionResponse(
                 month, sf.scopeLabel(), opps.size(), stalledOrLost, visitedNotSub,
-                atRiskGmv, executiveDiagnosis, topDrivers, mgmtActions, ragCitations, aiSource, LocalDateTime.now()
+                atRiskGmv, unknownBudgetCount, executiveDiagnosis, topDrivers, mgmtActions, ragCitations, aiSource, LocalDateTime.now()
         );
     }
 
@@ -340,21 +309,8 @@ public class RealEstateManagementAiService {
         List<RiskAlertItem> alerts = new ArrayList<>();
 
         // Rule A: 疑似飞单/私单高危预警（带看 >= 2 次且高意向，但超 14 天无跟进或标记 LOST/INVALID）
-        StringBuilder flySql = new StringBuilder(
-                "SELECT o.id, o.title, o.owner_user_name, o.stage, o.intent_level, " +
-                        "COUNT(v.id) AS visit_cnt, " +
-                        "(SELECT MAX(f.occurred_at) FROM biz_re_follow_up f WHERE f.tenant_id = o.tenant_id AND f.opportunity_id = o.id) AS last_fu " +
-                        "FROM biz_re_opportunity o " +
-                        "JOIN biz_re_visit_appointment v ON v.tenant_id = o.tenant_id AND v.opportunity_id = o.id AND v.status = 'COMPLETED' " +
-                        "WHERE o.tenant_id = ? AND o.deleted = 0 AND o.stage NOT IN ('SUBSCRIBED','SIGNED','DEAL') "
-        );
-        List<Object> flyArgs = new ArrayList<>();
-        flyArgs.add(actor.tenantId());
-        appendScopeClause(flySql, flyArgs, sf, "o.dept_id", "o.owner_user_id", actor);
-        flySql.append(" GROUP BY o.id, o.title, o.owner_user_name, o.stage, o.intent_level HAVING COUNT(v.id) >= 2 LIMIT 10");
-
         LocalDateTime fourteenDaysAgo = LocalDateTime.now().minusDays(14);
-        for (Map<String, Object> r : jdbcTemplate.queryForList(flySql.toString(), flyArgs.toArray())) {
+        for (Map<String, Object> r : management.stalledVisits(sf.access(actor))) {
             String stage = str(r.get("stage"), "");
             LocalDateTime lastFu = asDateTime(r.get("last_fu"));
             boolean isDropped = "LOST".equalsIgnoreCase(stage) || "INVALID".equalsIgnoreCase(stage) || "CLOSED".equalsIgnoreCase(stage);
@@ -377,23 +333,7 @@ public class RealEstateManagementAiService {
         }
 
         // Rule B: 疑似撞单预警（同一手机哈希存在多条不同顾问名下的活跃商机）
-        StringBuilder dupSql = new StringBuilder(
-                "SELECT fm.mobile_hash, MAX(fm.mobile_masked) AS mobile_masked, " +
-                        "COUNT(DISTINCT o.id) AS opp_cnt, COUNT(DISTINCT o.owner_user_id) AS owner_cnt, " +
-                        "GROUP_CONCAT(DISTINCT COALESCE(o.owner_user_name, '顾问') SEPARATOR ' / ') AS owners, " +
-                        "MIN(o.id) AS sample_opp_id " +
-                        "FROM biz_re_opportunity o " +
-                        "JOIN biz_re_family_member fm ON fm.tenant_id = o.tenant_id AND fm.family_id = o.family_id AND fm.deleted = 0 " +
-                        "WHERE o.tenant_id = ? AND o.deleted = 0 AND o.in_pool = 0 " +
-                        "AND o.stage NOT IN ('SIGNED','DEAL','LOST','CLOSED') " +
-                        "AND fm.mobile_hash IS NOT NULL AND fm.mobile_hash <> '' "
-        );
-        List<Object> dupArgs = new ArrayList<>();
-        dupArgs.add(actor.tenantId());
-        appendScopeClause(dupSql, dupArgs, sf, "o.dept_id", "o.owner_user_id", actor);
-        dupSql.append(" GROUP BY fm.mobile_hash HAVING COUNT(DISTINCT o.owner_user_id) >= 2 LIMIT 10");
-
-        for (Map<String, Object> r : jdbcTemplate.queryForList(dupSql.toString(), dupArgs.toArray())) {
+        for (Map<String, Object> r : management.duplicateOwners(sf.access(actor))) {
             alerts.add(new RiskAlertItem(
                     "COLLISION_" + r.get("sample_opp_id"),
                     "COLLISION",
@@ -409,19 +349,7 @@ public class RealEstateManagementAiService {
         }
 
         // Rule C: 蓄客注水 / 低质刷跟进预警（近 7 天内存在极短字数 <= 8 字的批量跟进记录 >= 3 条）
-        StringBuilder spamSql = new StringBuilder(
-                "SELECT f.operator_user_id, MAX(f.operator_user_name) AS advisor_name, COUNT(*) AS short_cnt " +
-                        "FROM biz_re_follow_up f " +
-                        "JOIN biz_re_opportunity o ON o.id = f.opportunity_id AND o.tenant_id = f.tenant_id " +
-                        "WHERE f.tenant_id = ? AND f.occurred_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) " +
-                        "AND CHAR_LENGTH(TRIM(COALESCE(f.quote_or_summary, ''))) <= 8 "
-        );
-        List<Object> spamArgs = new ArrayList<>();
-        spamArgs.add(actor.tenantId());
-        appendScopeClause(spamSql, spamArgs, sf, "o.dept_id", "o.owner_user_id", actor);
-        spamSql.append(" GROUP BY f.operator_user_id HAVING COUNT(*) >= 3 LIMIT 8");
-
-        for (Map<String, Object> r : jdbcTemplate.queryForList(spamSql.toString(), spamArgs.toArray())) {
+        for (Map<String, Object> r : management.shortFollowUps(sf.access(actor))) {
             alerts.add(new RiskAlertItem(
                     "SPAM_FU_" + r.get("operator_user_id"),
                     "LOW_QUALITY_FOLLOWUP",
@@ -437,19 +365,7 @@ public class RealEstateManagementAiService {
         }
 
         // Rule D: 认购超时未签约风险（已认购超过 7 天仍未转签）
-        StringBuilder signSql = new StringBuilder(
-                "SELECT ord.id, ord.order_no, ord.agreed_total_price, ord.subscribed_at, o.owner_user_name, o.title " +
-                        "FROM biz_re_order ord " +
-                        "JOIN biz_re_opportunity o ON o.id = ord.opportunity_id AND o.tenant_id = ord.tenant_id " +
-                        "WHERE ord.tenant_id = ? AND ord.deleted = 0 AND ord.order_status = 'SUBSCRIBED' " +
-                        "AND ord.subscribed_at IS NOT NULL AND ord.subscribed_at < DATE_SUB(NOW(), INTERVAL 7 DAY) "
-        );
-        List<Object> signArgs = new ArrayList<>();
-        signArgs.add(actor.tenantId());
-        appendScopeClause(signSql, signArgs, sf, "o.dept_id", "o.owner_user_id", actor);
-        signSql.append(" ORDER BY ord.subscribed_at ASC LIMIT 8");
-
-        for (Map<String, Object> r : jdbcTemplate.queryForList(signSql.toString(), signArgs.toArray())) {
+        for (Map<String, Object> r : management.pendingSignatures(sf.access(actor))) {
             alerts.add(new RiskAlertItem(
                     "SIGN_OVERDUE_" + r.get("id"),
                     "SIGN_OVERDUE",
@@ -465,21 +381,7 @@ public class RealEstateManagementAiService {
         }
 
         // Rule E: 回款计划逾期未核销预警
-        StringBuilder paySql = new StringBuilder(
-                "SELECT ps.id, ps.order_id, ps.phase_kind, ps.due_date, (ps.due_amount - ps.paid_amount) AS unpaid, " +
-                        "ord.order_no, o.owner_user_name " +
-                        "FROM biz_re_payment_schedule ps " +
-                        "JOIN biz_re_order ord ON ord.id = ps.order_id AND ord.tenant_id = ps.tenant_id AND ord.deleted = 0 " +
-                        "JOIN biz_re_opportunity o ON o.id = ord.opportunity_id AND o.tenant_id = ord.tenant_id " +
-                        "WHERE ps.tenant_id = ? AND ps.status IN ('PENDING','PARTIAL') AND ps.due_date < CURDATE() " +
-                        "AND (ps.due_amount - ps.paid_amount) > 0 "
-        );
-        List<Object> payArgs = new ArrayList<>();
-        payArgs.add(actor.tenantId());
-        appendScopeClause(paySql, payArgs, sf, "o.dept_id", "o.owner_user_id", actor);
-        paySql.append(" ORDER BY ps.due_date ASC LIMIT 8");
-
-        for (Map<String, Object> r : jdbcTemplate.queryForList(paySql.toString(), payArgs.toArray())) {
+        for (Map<String, Object> r : management.overduePayments(sf.access(actor))) {
             alerts.add(new RiskAlertItem(
                     "PAY_OVERDUE_" + r.get("id"),
                     "PAYMENT_OVERDUE",
@@ -504,8 +406,7 @@ public class RealEstateManagementAiService {
                 : String.format("在 %s 检出 %d 项经营风控预警（高危 %d 项、中危 %d 项），综合风控健康度 %d 分，请管理层优先督办高危项。",
                 sf.scopeLabel(), alerts.size(), high, medium, healthScore);
 
-        List<RagCitationItem> citations = knowledgeRagBridge.retrieve(
-                actor.tenantId(), actor.userId(),
+        List<RagCitationItem> citations = citations(actor,
                 "飞单 撞单 认购转签约 回款逾期 案场合规红线", 2
         );
 
@@ -521,7 +422,7 @@ public class RealEstateManagementAiService {
         String aiSource = ctx.citations.isEmpty() ? "RULE_ENGINE" : "RAG_RULE_ENGINE";
         String markdown = buildDeterministicBriefingMarkdown(ctx);
 
-        AiGatewayFacade gateway = aiGatewayProvider.getIfAvailable();
+        AiGatewayFacade gateway = authorizedGateway(actor);
         if (gateway != null && gateway.hasUsableModel()) {
             try {
                 AiGatewayFacade.ChatCompletionOutput out = gateway.complete(new AiGatewayFacade.ChatCompletionCommand(
@@ -558,7 +459,7 @@ public class RealEstateManagementAiService {
 
                 StringBuilder full = new StringBuilder();
                 String aiSource = ctx.citations.isEmpty() ? "RULE_STREAM" : "RAG_RULE_STREAM";
-                AiGatewayFacade gateway = aiGatewayProvider.getIfAvailable();
+                AiGatewayFacade gateway = authorizedGateway(actor);
                 boolean streamedByLlm = false;
 
                 if (gateway != null && gateway.hasUsableModel()) {
@@ -623,19 +524,12 @@ public class RealEstateManagementAiService {
 
     public List<BriefingHistoryItem> listBriefingHistory(Long deptId) {
         AuthPrincipal actor = requireActor();
-        StringBuilder sql = new StringBuilder(
-                "SELECT id, dept_id, dept_name, briefing_type, period_label, title, ai_source, created_by_name, created_at " +
-                        "FROM biz_re_mgmt_ai_briefing WHERE tenant_id = ? "
-        );
-        List<Object> args = new ArrayList<>();
-        args.add(actor.tenantId());
-        if (deptId != null && deptId > 0) {
-            sql.append("AND dept_id = ? ");
-            args.add(deptId);
+        var access = resolveScopeFilter(actor, null).access(actor);
+        if (deptId != null && deptId > 0 && !access.full() && !access.depts().contains(deptId)) {
+            throw new BizException("FORBIDDEN", "无权查看非管辖组织的管理简报");
         }
-        sql.append("ORDER BY id DESC LIMIT 12");
         List<BriefingHistoryItem> out = new ArrayList<>();
-        for (Map<String, Object> r : jdbcTemplate.queryForList(sql.toString(), args.toArray())) {
+        for (var r : management.history(access, deptId)) {
             out.add(new BriefingHistoryItem(
                     asLong(r.get("id")),
                     asLong(r.get("dept_id")),
@@ -653,10 +547,9 @@ public class RealEstateManagementAiService {
 
     public ManagementBriefingResponse getBriefingDetail(Long briefingId) {
         AuthPrincipal actor = requireActor();
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT * FROM biz_re_mgmt_ai_briefing WHERE tenant_id = ? AND id = ? LIMIT 1",
-                actor.tenantId(), briefingId
-        );
+        if (briefingId == null || briefingId <= 0) throw new BizException("NOT_FOUND", "简报记录不存在");
+        var access = resolveScopeFilter(actor, null).access(actor);
+        var rows = management.details(access, briefingId);
         if (rows.isEmpty()) {
             throw new BizException("NOT_FOUND", "简报记录不存在");
         }
@@ -679,6 +572,7 @@ public class RealEstateManagementAiService {
     }
 
     private record BriefingContext(
+            String scopeMarker,
             Long deptId,
             String deptName,
             String briefingType,
@@ -696,7 +590,11 @@ public class RealEstateManagementAiService {
     ) {}
 
     private BriefingContext buildBriefingContext(AuthPrincipal actor, BriefingGenerateRequest req) {
-        Long deptId = req != null ? req.deptId() : null;
+        Long deptId = req != null && req.deptId() != null && req.deptId() > 0 ? req.deptId() : null;
+        // Store the entitlement set independently of a selected department. A manager
+        // retaining the parent store must not reopen reports containing revoked children.
+        var audience = resolveScopeFilter(actor, null).access(actor);
+        var selection = deptId == null ? audience : resolveScopeFilter(actor, deptId).access(actor);
         String month = (req != null && req.month() != null && req.month().matches("\\d{4}-\\d{2}"))
                 ? req.month() : LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"));
         String type = (req != null && req.briefingType() != null && !req.briefingType().isBlank())
@@ -714,27 +612,20 @@ public class RealEstateManagementAiService {
         LossAttributionResponse lossAttr = analyzeLossAttribution(deptId, month);
         RiskRadarResponse riskRadar = scanRiskRadar(deptId);
 
-        int radarPings = 0;
-        try {
-            Integer cnt = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM biz_re_share_visit_log WHERE tenant_id = ? AND visited_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)",
-                    Integer.class, actor.tenantId()
-            );
-            radarPings = cnt != null ? cnt : 0;
-        } catch (Exception ignored) {}
+        int radarPings = management.recentPings(selection,
+                LocalDateTime.now().minusHours(24));
 
         String deptName = overview != null && overview.activeDeptName() != null
                 ? overview.activeDeptName() : resolveDeptName(actor.tenantId(), deptId);
         String todayStr = LocalDate.now().format(DateTimeFormatter.ofPattern("MM月dd日"));
         String title = todayStr + " · " + deptName + " · " + typeLabel;
 
-        List<RagCitationItem> citations = knowledgeRagBridge.retrieve(
-                actor.tenantId(), actor.userId(),
+        List<RagCitationItem> citations = citations(actor,
                 "早晚会 案场转化 认购转签约 竞品价格抗性 回款风控", 2
         );
 
         StringBuilder payload = new StringBuilder();
-        payload.append("简报类型：").append(typeLabel).append(" | 组织：").append(deptName).append(" | 周期：").append(month).append("\n");
+        payload.append("简报类型：").append(typeLabel).append(" | 组织：当前授权范围").append(" | 周期：").append(month).append("\n");
         if (overview != null && overview.kpis() != null) {
             var k = overview.kpis();
             payload.append(String.format("当月签约 GMV：%s（目标达成 %s%%），认购 %d 套 / 签约 %d 套，实收回款 %s，带看 %d 组，在跟活跃客 %d 组（超期 %d 组）。\n",
@@ -744,25 +635,24 @@ public class RealEstateManagementAiService {
         }
         if (rankings != null && rankings.personalRankings() != null && !rankings.personalRankings().isEmpty()) {
             var top = rankings.personalRankings().get(0);
-            payload.append("当月销冠：").append(top.userName()).append("（").append(top.deptName()).append("，签约 ")
+            payload.append("当月业绩第一名（签约 ")
                     .append(formatWan(top.signedGmv())).append(" / ").append(top.signedUnits()).append(" 套）。\n");
         }
         payload.append("近24小时公开海报/户型页访客雷达热度：").append(radarPings).append(" 次浏览。\n");
         payload.append("丢单与卡点归因：").append(lossAttr.executiveDiagnosis()).append("\n");
-        payload.append("异常风控雷达：").append(riskRadar.summaryHeadline()).append("\n");
+        payload.append("待核查经营预警：").append(riskRadar.alerts().size()).append(" 项。\n");
         if (!riskRadar.alerts().isEmpty()) {
-            payload.append("重点高危预警前3项：\n");
+            payload.append("待核查预警前3项：\n");
             for (int i = 0; i < Math.min(3, riskRadar.alerts().size()); i++) {
                 var a = riskRadar.alerts().get(i);
-                payload.append("- [").append(a.severity()).append("] ").append(a.title())
-                        .append("（").append(a.advisorName()).append(" · ").append(a.targetLabel()).append("）：")
-                        .append(a.evidence()).append("\n");
+                payload.append("- 风险等级 ").append(a.severity())
+                        .append("，请在平台内核查原始记录。\n");
             }
         }
-        String ragBlock = knowledgeRagBridge.formatPromptContext(citations);
+        String ragBlock = citations.isEmpty() ? "" : knowledgeRagBridge.formatPromptContext(citations);
         if (!ragBlock.isBlank()) payload.append("\n").append(ragBlock);
 
-        return new BriefingContext(deptId, deptName, type, typeLabel, month, title,
+        return new BriefingContext(audience.scopeMarker(), deptId, deptName, type, typeLabel, month, title,
                 overview, rankings, finance, lossAttr, riskRadar, radarPings, citations, payload.toString());
     }
 
@@ -824,36 +714,24 @@ public class RealEstateManagementAiService {
 
     private ManagementBriefingResponse persistAndBuildBriefingResponse(
             AuthPrincipal actor, BriefingContext ctx, String markdown, String aiSource) {
+        var current = resolveScopeFilter(actor, null).access(actor);
+        if (!current.scopeMarker().equals(ctx.scopeMarker)) {
+            throw new BizException("FORBIDDEN", "管理范围已变更，请重新生成简报");
+        }
         Long id = null;
         try {
-            KeyHolder kh = new GeneratedKeyHolder();
-            jdbcTemplate.update(con -> {
-                PreparedStatement ps = con.prepareStatement(
-                        "INSERT INTO biz_re_mgmt_ai_briefing " +
-                                "(tenant_id, dept_id, dept_name, briefing_type, period_label, title, content_markdown, metrics_snapshot_json, ai_source, created_by, created_by_name) " +
-                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        Statement.RETURN_GENERATED_KEYS
-                );
-                ps.setLong(1, actor.tenantId());
-                if (ctx.deptId != null) ps.setLong(2, ctx.deptId); else ps.setNull(2, java.sql.Types.BIGINT);
-                ps.setString(3, truncate(ctx.deptName, 120));
-                ps.setString(4, ctx.briefingType);
-                ps.setString(5, ctx.month);
-                ps.setString(6, truncate(ctx.title, 190));
-                ps.setString(7, markdown);
-                ps.setString(8, toJsonSafe(Map.of(
-                        "healthScore", ctx.riskRadar.healthScore(),
-                        "highAlerts", ctx.riskRadar.highCount(),
-                        "stalledOrLost", ctx.lossAttr.stalledOrLostCount(),
-                        "radarPings", ctx.todayRadarPings
-                )));
-                ps.setString(9, truncate(aiSource, 60));
-                ps.setLong(10, actor.userId());
-                ps.setString(11, actor.username());
-                return ps;
-            }, kh);
-            Number k = kh.getKey();
-            if (k != null) id = k.longValue();
+            var snapshot = toJsonSafe(Map.of(
+                    "audience", ctx.scopeMarker,
+                    "healthScore", ctx.riskRadar.healthScore(),
+                    "highAlerts", ctx.riskRadar.highCount(),
+                    "stalledOrLost", ctx.lossAttr.stalledOrLostCount(),
+                    "radarPings", ctx.todayRadarPings));
+            var data = new ReManagementAiMapper.Briefing(actor.tenantId(), ctx.deptId, truncate(ctx.deptName, 120),
+                    ctx.briefingType, ctx.month, truncate(ctx.title, 190), markdown, snapshot, truncate(aiSource, 60),
+                    actor.userId(), actor.username());
+            var insert = new ReManagementAiMapper.BriefingInsert(data);
+            management.insertBriefing(insert);
+            id = insert.getId();
         } catch (Exception ex) {
             log.warn("persistManagementBriefing failed: {}", ex.getMessage());
         }

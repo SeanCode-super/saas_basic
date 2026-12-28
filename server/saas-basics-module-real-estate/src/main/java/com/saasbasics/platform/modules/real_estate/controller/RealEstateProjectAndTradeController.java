@@ -17,12 +17,15 @@ public class RealEstateProjectAndTradeController {
 
     private final RealEstateProjectAndInventoryService projectService;
     private final RealEstateTradeAndMatchService tradeService;
+    private final RealEstatePublicCatalogService publicCatalogService;
 
     public RealEstateProjectAndTradeController(
             RealEstateProjectAndInventoryService projectService,
-            RealEstateTradeAndMatchService tradeService) {
+            RealEstateTradeAndMatchService tradeService,
+            RealEstatePublicCatalogService publicCatalogService) {
         this.projectService = projectService;
         this.tradeService = tradeService;
+        this.publicCatalogService = publicCatalogService;
     }
 
     @GetMapping("/access")
@@ -45,6 +48,21 @@ public class RealEstateProjectAndTradeController {
             @RequestParam(required = false) Long beforeId, @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "100") int size) {
         return ApiResponse.success(projectService.listProjects(includeInternalContacts, beforeId, keyword, size));
+    }
+
+    @GetMapping("/catalog/projects")
+    @RequirePermission("biz_real_estate:query")
+    public ApiResponse<List<RealEstatePublicCatalogService.CatalogProjectItem>> listPublicCatalogProjects(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String city) {
+        return ApiResponse.success(publicCatalogService.listCatalogProjects(keyword, city));
+    }
+
+    @PostMapping("/catalog/projects/{sourceProjectId}/import")
+    @RequirePermission("biz_real_estate:unit")
+    public ApiResponse<RealEstatePublicCatalogService.CatalogImportResult> importPublicCatalogProject(
+            @PathVariable Long sourceProjectId) {
+        return ApiResponse.success(publicCatalogService.importCatalogProject(sourceProjectId));
     }
 
     @GetMapping("/inventory-summaries")
@@ -286,6 +304,7 @@ public class RealEstateProjectAndTradeController {
         return ApiResponse.success(tradeService.subscribeBundle(req));
     }
     @GetMapping("/orders/{id}/bundle")
+    @RequirePermission("biz_real_estate:query")
     public ApiResponse<SaleBundleResponse> saleBundle(@PathVariable Long id) {
         return ApiResponse.success(tradeService.saleBundle(id));
     }
@@ -296,10 +315,13 @@ public class RealEstateProjectAndTradeController {
         return ApiResponse.success(tradeService.subscribeOrder(req));
     }
 
+    public record SigningReview(List<String> verifiedMaterials) {}
+
     @PostMapping("/orders/{orderId}/sign")
     @RequirePermission("biz_real_estate:trade")
-    public ApiResponse<OrderResponse> confirmSigning(@PathVariable Long orderId) {
-        return ApiResponse.success(tradeService.confirmSigning(orderId));
+    public ApiResponse<OrderResponse> confirmSigning(@PathVariable Long orderId,
+            @RequestBody(required = false) SigningReview review) {
+        return ApiResponse.success(tradeService.confirmSigning(orderId, review == null ? null : review.verifiedMaterials()));
     }
 
     @PostMapping("/orders/{orderId}/swap/initiate")

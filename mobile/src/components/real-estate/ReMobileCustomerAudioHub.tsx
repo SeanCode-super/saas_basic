@@ -132,7 +132,6 @@ export function ReMobileCustomerAudioHub({ opportunityId }: ReMobileCustomerAudi
               </Text>
             </View>
             <View className="mh-right">
-              <Text className="mh-win">胜率 {data.dealWinProbabilityPct}%</Text>
               <Button size="mini" className="mh-btn" disabled={loading} onClick={() => void load(true)}>
                 重析
               </Button>

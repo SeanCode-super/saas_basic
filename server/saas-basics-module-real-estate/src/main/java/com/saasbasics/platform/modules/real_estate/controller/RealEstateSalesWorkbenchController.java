@@ -251,6 +251,12 @@ public class RealEstateSalesWorkbenchController {
 
     // ==================== B06 AI 口述复盘与草稿 ====================
 
+    @GetMapping("/ai/recaps/availability/{id}")
+    @RequirePermission("biz_real_estate:ai")
+    public ApiResponse<Boolean> ability(@PathVariable long id) {
+        return ApiResponse.success(aiRecapService.textAvailable(id));
+    }
+
     @PostMapping("/ai/recaps/drafts")
     @RequirePermission("biz_real_estate:ai")
     public ApiResponse<AiRecapDraftResponse> generateAiRecapDraft(@Valid @RequestBody AiRecapGenerateRequest req) {

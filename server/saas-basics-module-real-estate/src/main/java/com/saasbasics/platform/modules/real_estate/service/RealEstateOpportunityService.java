@@ -33,6 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class RealEstateOpportunityService {
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private RealEstateTeamProgress teamProgress;
 
     private static final Set<String> VALID_VISIBILITY = Set.of("PUBLIC", "SUMMARY_ONLY");
     private static final Set<String> VALID_DEDUP_CHOICES = Set.of(
@@ -88,9 +91,10 @@ public class RealEstateOpportunityService {
         this.objectMapper = objectMapper;
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ReOpportunityDetailResponse createOpportunity(ReOpportunityCreateRequest req, String idempotencyKey) {
         AuthPrincipal actor = requirePrincipal();
+        if (teamProgress!=null) teamProgress.checkTeamAction(actor,null,false);
         Long tenantId = actor.tenantId();
         Long userId = actor.userId();
 
@@ -201,7 +205,7 @@ public class RealEstateOpportunityService {
         if (req.familyMembers() == null || req.familyMembers().isEmpty()) {
             ReFamilyMemberEntity primary = buildMemberEntity(
                     tenantId, family.getId(), crmCustomer.getId(), req.customerSalutation(),
-                    req.customerFullName(), List.of("CONTACT", "DECISION_MAKER"),
+                    req.customerFullName(), List.of("CONTACT"),
                     true, true, req.customerMobile(), req.preferredChannel(), req.contactWindow(),
                     false, null, null, null, null, sourceType, userId, now);
             primary.setOpportunityId(opp.getId());
@@ -448,11 +452,13 @@ public class RealEstateOpportunityService {
         return loadDetailResponse(opp, actor);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ReOpportunityDetailResponse updateOpportunity(Long opportunityId, ReOpportunityUpdateRequest req) {
         AuthPrincipal actor = requirePrincipal();
+        boolean team=teamProgress!=null && teamProgress.checkTeamAction(actor,null,false);
         Long tenantId = actor.tenantId();
         ReOpportunityEntity opp = requireVisibleOpportunity(actor, opportunityId);
+        if (team) securityService.requireOpportunityDetails(opp,actor);
         if (!securityService.mayViewOpportunity(opp, actor)) {
             throw new BizException("FORBIDDEN", "仅机会负责人或主管可编辑客户需求与购房档案");
         }
@@ -468,7 +474,12 @@ public class RealEstateOpportunityService {
         if (req.budgetMax() != null) opp.setBudgetMax(req.budgetMax());
         if (req.intentLevel() != null) opp.setIntentLevel(req.intentLevel());
         if (req.stage() != null && !req.stage().isBlank()) {
-            opp.setStage(req.stage().trim().toUpperCase(Locale.ROOT));
+            String requested=req.stage().trim().toUpperCase(Locale.ROOT);
+            if (team && !requested.equals(opp.getStage()) && (!Set.of("NEW","CONTACTED","VISITING","NEGOTIATING","DEFERRED","LOST").contains(requested)
+                    || Set.of("SIGNED","SUBSCRIBED","WON","DEAL").contains(opp.getStage()))) {
+                throw new BizException("TRANSACTION_STAGE_PROTECTED","认购与签约须由交易单推动，渠道凭据请在经营复盘单独登记");
+            }
+            opp.setStage(requested);
         }
         if (req.oldHomeSaleDependent() != null) {
             opp.setOldHomeSaleDependent(Boolean.TRUE.equals(req.oldHomeSaleDependent()) ? 1 : 0);
@@ -810,7 +821,17 @@ public class RealEstateOpportunityService {
                 .set(CrmCustomerEntity::getName,"已匿名客户").set(CrmCustomerEntity::getMobile,null).set(CrmCustomerEntity::getUpdatedAt,now));
         var identifiers=new LinkedHashSet<String>();identifiers.add(member.getSalutation());identifiers.add(member.getFullName());
         identifiers.add(member.getMobileMasked());
-        if(member.getMobileCipher()!=null) identifiers.add(securityService.decryptSensitive(member.getMobileCipher()));
+        var studioHashes=new LinkedHashSet<String>();
+        if(member.getMobileHash()!=null) studioHashes.add(member.getMobileHash());
+        if(member.getMobileCipher()!=null) {
+            String phone=securityService.decryptSensitive(member.getMobileCipher());
+            identifiers.add(phone);
+            studioHashes.addAll(securityService.phoneLookupIndexes(tenantId,phone));
+        }
+        if (!studioHashes.isEmpty()) {
+            subjectPrivacy.scrubStudio(tenantId,List.copyOf(studioHashes));
+            subjectPrivacy.forgetStudioGate(tenantId,List.copyOf(studioHashes));
+        }
         for(String term:identifiers) {
             if(term==null || term.trim().length()<2 || "已匿名成员".equals(term)) continue;
             subjectPrivacy.familyText(tenantId,member.getFamilyId(),term);subjectPrivacy.opportunityText(tenantId,member.getFamilyId(),term);
@@ -1024,7 +1045,7 @@ public class RealEstateOpportunityService {
         );
     }
 
-    private ReOpportunityDetailResponse loadDetailResponse(ReOpportunityEntity opp, AuthPrincipal actor) {
+    ReOpportunityDetailResponse loadDetailResponse(ReOpportunityEntity opp, AuthPrincipal actor) {
         boolean restricted = securityService.isSummaryRestrictedFor(opp, actor.userId());
         if (restricted) {
             return new ReOpportunityDetailResponse(

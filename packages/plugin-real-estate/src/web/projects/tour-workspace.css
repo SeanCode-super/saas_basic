@@ -1,0 +1,222 @@
+.re-tour-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.re-tour-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  padding: 6px 9px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--text-secondary, #485975);
+}
+.re-tour-tools button:hover,
+.re-tour-tools button[aria-pressed="true"] {
+  background: var(--brand-soft, #edf4ff);
+  color: var(--brand, #2466ee);
+}
+.re-tour-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 12px;
+}
+.re-tour-stage.with-panel {
+  grid-template-columns: minmax(0, 1fr) clamp(350px, 28%, 465px);
+}
+.re-tour {
+  border: 1px solid var(--border, #dce4f0);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.58;
+  min-width: 0;
+  max-height: 612px;
+  background: var(--surface, #fff);
+  color: var(--text-primary, #182540);
+}
+.re-tour > header,
+.re-tour .row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.re-tour > header {
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border, #dce4f0);
+  font-size: 13px;
+  font-weight: 600;
+  justify-content: space-between;
+}
+.re-tour .body {
+  padding: 12px 14px 16px;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+}
+.re-tour .body > * + *,
+.re-tour details > * + * {
+  margin-top: 10px;
+}
+.re-tour .between {
+  justify-content: space-between;
+}
+.re-tour .pair,
+.re-tour .triple {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.re-tour .triple {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.re-tour input:not([type="checkbox"]),
+.re-tour select {
+  border: 1px solid var(--border, #dce4f0);
+  border-radius: 6px;
+  min-width: 0;
+  width: 100%;
+  height: 32px;
+  padding: 0 7px;
+  font-size: 12px;
+  background: var(--surface, #fff);
+  color: inherit;
+}
+.re-tour label {
+  display: block;
+  min-width: 0;
+  color: var(--text-secondary, #485975);
+}
+.re-tour label > input:not([type="checkbox"]),
+.re-tour label > select {
+  margin-top: 4px;
+}
+.re-tour .row > input:not([type="checkbox"]),
+.re-tour .row > select {
+  flex: 1;
+  min-width: 86px;
+}
+.re-tour .muted,
+.re-tour small {
+  font-size: 11.5px;
+  color: var(--text-muted, #657797);
+  overflow-wrap: anywhere;
+}
+.re-tour .note {
+  padding: 10px;
+  border-radius: 7px;
+  background: var(--surface-subtle, #f5f8fc);
+  overflow-wrap: anywhere;
+}
+.re-tour .warn {
+  color: #a5570b;
+  background: #fff8eb;
+}
+.re-tour .item {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border-subtle, #edf1f7);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.re-tour .item strong {
+  font-weight: 600;
+}
+.re-tour .item button,
+.re-tour .pill,
+.re-tour summary {
+  cursor: pointer;
+}
+.re-tour .pill {
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: var(--surface-subtle, #f4f6fa);
+  color: var(--text-secondary, #485975);
+}
+.re-tour .pill[aria-pressed="true"] {
+  background: var(--brand, #2466ee);
+  color: white;
+}
+.re-tour .accent,
+.re-tour .link {
+  color: var(--brand, #2466ee);
+  font-weight: 500;
+}
+.re-tour .link {
+  cursor: pointer;
+}
+.re-tour .pill:disabled,
+.re-tour .link:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.re-tour .number {
+  display: block;
+  color: var(--text-primary, #182540);
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.re-tour .matrix {
+  overflow: auto;
+}
+.re-tour table {
+  border-collapse: collapse;
+  white-space: nowrap;
+  width: 100%;
+  text-align: left;
+  font-size: 11.5px;
+}
+.re-tour th,
+.re-tour td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--border, #dce4f0);
+}
+.re-tour th,
+.re-tour td:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--surface-subtle, #f5f8fc);
+  font-weight: 500;
+}
+.re-tour .minimap {
+  width: 100%;
+  display: block;
+  border-radius: 6px;
+  background: #edf4fb;
+}
+.re-tour .ok {
+  color: #087755;
+}
+@media (max-width: 980px) {
+  .re-tour-stage.with-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .re-tour-stage.with-panel > .re-tour {
+    max-height: 460px;
+  }
+  .re-tour-stage.with-panel > .re-tour-map {
+    min-height: 320px;
+  }
+}
+
+@media (min-width: 981px) {
+  .re-tour-stage.with-panel:has(.re-tour[aria-label="楼盘对比"]) {
+    grid-template-columns: minmax(0, 1fr) clamp(412px, 43%, 590px);
+  }
+}
+.re-tour .matrix th:not(:first-child) {
+  position: static;
+}
+.re-tour .matrix td:first-child,
+.re-tour .matrix th:first-child {
+  z-index: 1;
+}

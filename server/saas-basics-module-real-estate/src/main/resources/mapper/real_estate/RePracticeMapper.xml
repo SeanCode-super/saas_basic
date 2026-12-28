@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.RePracticeMapper">
+    <sql id="departments">
+        <choose>
+            <when test="full">1=1</when>
+            <when test="depts != null and !depts.isEmpty()">
+                o.dept_id IN <foreach collection="depts" item="dept" open="(" separator="," close=")">#{dept}</foreach>
+            </when>
+            <otherwise>1=0</otherwise>
+        </choose>
+    </sql>
+
+    <sql id="scope">
+        WHERE o.tenant_id=#{tenant} AND o.deleted=0 AND COALESCE(o.visibility_scope,'')&lt;&gt;'SUMMARY_ONLY'
+        AND (o.owner_user_id=#{viewer} OR (#{team} AND (<include refid="departments"/>)))
+    </sql>
+
+    <sql id="cohort">
+        WITH portfolio AS (
+          SELECT o.id,o.tenant_id,o.created_at,o.owner_user_name,o.owner_user_id,o.old_home_sale_dependent,o.budget_max,o.budget_currency,
+            CASE WHEN o.stage IN ('LOST','CLOSED','CANCELLED','DROPPED'<if test="teamProgress">,'INVALID'</if>)
+            <if test="teamProgress">
+              AND (EXISTS(SELECT 1 FROM biz_re_follow_up f WHERE f.tenant_id=o.tenant_id AND f.opportunity_id=o.id
+                    AND f.deleted=0 AND f.stage_after='LOST' AND f.occurred_at&lt;=NOW() AND CHAR_LENGTH(TRIM(f.quote_or_summary))&gt;0)
+                OR EXISTS(SELECT 1 FROM biz_re_team_progress h WHERE h.tenant_id=o.tenant_id AND h.opportunity_id=o.id
+                    AND h.action_kind='LOSS' AND h.to_advisor=o.owner_user_id))
+              AND COALESCE((SELECT e.action_kind FROM biz_re_team_evidence e WHERE e.tenant_id=o.tenant_id AND e.opportunity_id=o.id
+                    ORDER BY e.id DESC LIMIT 1),'') NOT IN ('SUBMIT','VERIFIED')
+            </if>
+            THEN 1 ELSE 0 END AS lost,
+            EXISTS(SELECT 1 FROM biz_re_follow_up f WHERE f.tenant_id=o.tenant_id AND f.opportunity_id=o.id AND f.deleted=0
+              AND f.effective_comm=1 AND COALESCE(f.deferred,0)=0 AND COALESCE(f.channel,'') NOT IN ('AI_SYNC','NOTE_ONLY')
+              AND f.occurred_at&lt;=NOW()) AS followed,
+            (SELECT COUNT(*) FROM biz_re_visit_appointment v WHERE v.tenant_id=o.tenant_id AND v.opportunity_id=o.id
+              AND v.deleted=0 AND v.status IN ('COMPLETED','LATE_COMPLETED') AND v.actual_end_at&lt;=NOW()) AS visitCount,
+            (SELECT COUNT(*) FROM biz_re_quote q WHERE q.tenant_id=o.tenant_id AND q.opportunity_id=o.id
+              AND q.approval_status='APPROVED') AS quoteCount,
+            EXISTS(SELECT 1 FROM biz_re_order ord WHERE ord.tenant_id=o.tenant_id AND ord.opportunity_id=o.id
+              AND ord.deleted=0 AND ord.order_status IN ('SIGNED','SUBSCRIBED') AND ord.cancelled_at IS NULL) AS ordered,
+            CASE WHEN EXISTS(SELECT 1 FROM biz_re_order ord WHERE ord.tenant_id=o.tenant_id AND ord.opportunity_id=o.id
+              AND ord.deleted=0 AND ord.order_status='SIGNED' AND ord.cancelled_at IS NULL AND ord.signed_at&lt;=NOW()) THEN 1 ELSE 0 END AS signed,
+            (SELECT MIN(ord.signed_at) FROM biz_re_order ord WHERE ord.tenant_id=o.tenant_id AND ord.opportunity_id=o.id
+              AND ord.deleted=0 AND ord.order_status='SIGNED' AND ord.cancelled_at IS NULL AND ord.signed_at&lt;=NOW()) AS signAt,
+            (SELECT MAX(e.id) FROM biz_re_advisor_event e WHERE e.tenant_id=o.tenant_id AND e.opportunity_id=o.id AND e.kind='REVIEW'
+              AND (COALESCE(JSON_UNQUOTE(JSON_EXTRACT(e.facts,'$.step')),'')&lt;&gt;'经理陪谈' OR (#{requestHelp} AND o.owner_user_id=#{viewer})
+                OR (#{resolveHelp} AND (<include refid="departments"/>)))) AS reviewId
+          FROM biz_re_opportunity o
+        <include refid="scope"/>
+          AND o.created_at BETWEEN TIMESTAMPADD(DAY,-180,NOW()) AND NOW() AND o.owner_user_id IS NOT NULL AND o.in_pool=0
+        )
+    </sql>
+
+    <select id="pendingHelp" resultType="java.util.LinkedHashMap">
+        SELECT h.id,h.topic,h.detail,h.deadline,o.id AS opportunity,o.title,o.owner_user_name AS advisor,
+            CASE WHEN #{resolveHelp} AND (<include refid="departments"/>) THEN 1 ELSE 0 END AS canResolve
+          FROM biz_re_opportunity o JOIN biz_re_advisor_event h ON h.tenant_id=o.tenant_id AND h.opportunity_id=o.id
+        <include refid="scope"/>
+         AND ((#{requestHelp} AND o.owner_user_id=#{viewer}) OR (#{resolveHelp} AND (<include refid="departments"/>)))
+         AND o.in_pool=0 AND h.kind='HELP' AND NOT EXISTS (SELECT 1 FROM biz_re_advisor_event e
+           WHERE e.tenant_id=h.tenant_id AND e.parent_id=h.id AND e.kind='RESOLVE')
+         ORDER BY h.deadline,h.id LIMIT 100
+    </select>
+
+    <select id="advisors" resultType="java.util.LinkedHashMap">
+        <include refid="cohort"/>
+        SELECT COALESCE(owner_user_name,'未分配') AS advisor,COUNT(*) AS clients,SUM(followed) AS contacted,
+          SUM(visitCount&gt;0) AS visited,SUM(visitCount&gt;1) AS revisited,SUM(quoteCount&gt;0) AS quoted,
+          SUM(ordered) AS ordered,SUM(signed) AS signed,SUM(lost AND NOT signed) AS lost
+        FROM portfolio GROUP BY owner_user_id,owner_user_name ORDER BY clients DESC,advisor
+    </select>
+
+    <select id="methods" resultType="java.util.LinkedHashMap">
+        <include refid="cohort"/>
+        SELECT COALESCE(e.topic,'未做复盘') AS obstacle,COALESCE(JSON_UNQUOTE(JSON_EXTRACT(e.facts,'$.step')),'未登记') AS step,
+          CASE WHEN budget_max&gt;0 AND budget_currency='CNY' THEN CEILING(budget_max/1000000.0)*100 ELSE 0 END AS band,
+          old_home_sale_dependent AS replacement,COUNT(*) AS clients,SUM(signed) AS signed,
+          SUM(lost AND NOT signed) AS lost,SUM(visitCount&gt;1) AS revisited,
+          ROUND(AVG(visitCount),1) AS visits,ROUND(AVG(quoteCount),1) AS quotes,
+          ROUND(AVG(TIMESTAMPDIFF(HOUR,b.created_at,b.signAt))/24,1) AS days
+        FROM portfolio b LEFT JOIN biz_re_advisor_event e ON e.id=b.reviewId AND e.tenant_id=b.tenant_id
+        WHERE b.signed=1 OR b.lost=1
+        GROUP BY obstacle,step,band,old_home_sale_dependent ORDER BY clients DESC,obstacle
+    </select>
+
+    <select id="losses" resultType="java.util.LinkedHashMap">
+        <include refid="cohort"/>
+        SELECT COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(e.facts,'$.destination')),''),'去向待核') AS destination,
+          COALESCE(e.topic,'原因待核') AS obstacle,COUNT(*) AS clients
+        FROM portfolio b LEFT JOIN biz_re_advisor_event e ON e.id=b.reviewId AND e.tenant_id=b.tenant_id
+        WHERE b.lost=1 AND b.signed=0 GROUP BY destination,obstacle ORDER BY clients DESC LIMIT 30
+    </select>
+
+    <select id="pipeline" resultType="java.util.LinkedHashMap">
+        SELECT o.id,o.title,o.owner_user_name AS advisor,o.planned_decision_date AS decisionDate,
+               o.next_action AS nextStep,o.next_action_due_at AS due,
+               EXISTS(SELECT 1 FROM biz_re_order ord WHERE ord.opportunity_id=o.id AND ord.tenant_id=o.tenant_id
+                AND ord.deleted=0 AND ord.order_status='SUBSCRIBED' AND ord.cancelled_at IS NULL) AS reserved,
+               EXISTS(SELECT 1 FROM biz_re_quote q WHERE q.tenant_id=o.tenant_id AND q.opportunity_id=o.id
+                AND q.approval_status='APPROVED' AND q.valid_until&gt;NOW()) AS quoted
+        FROM biz_re_opportunity o
+        <include refid="scope"/>
+        <if test="teamProgress">
+          AND COALESCE((SELECT e.action_kind FROM biz_re_team_evidence e WHERE e.tenant_id=o.tenant_id AND e.opportunity_id=o.id
+                ORDER BY e.id DESC LIMIT 1),'') NOT IN ('SUBMIT','VERIFIED')
+        </if>
+        AND o.in_pool=0 AND o.stage NOT IN ('WON','DEAL','SIGNED','LOST','CLOSED','INVALID','CANCELLED','DROPPED')
+        AND NOT EXISTS (SELECT 1 FROM biz_re_order org WHERE org.tenant_id=o.tenant_id AND org.opportunity_id=o.id
+          AND org.deleted=0 AND org.order_status='SIGNED' AND org.cancelled_at IS NULL)
+        AND (o.planned_decision_date BETWEEN CURRENT_DATE AND LAST_DAY(CURRENT_DATE)
+          OR EXISTS (SELECT 1 FROM biz_re_order ord WHERE ord.tenant_id=o.tenant_id AND ord.opportunity_id=o.id
+            AND ord.deleted=0 AND ord.order_status='SUBSCRIBED' AND ord.cancelled_at IS NULL))
+        ORDER BY reserved DESC,decisionDate, o.id LIMIT 50
+    </select>
+</mapper>

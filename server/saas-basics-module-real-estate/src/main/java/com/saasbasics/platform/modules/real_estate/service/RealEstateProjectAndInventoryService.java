@@ -377,15 +377,34 @@ public class RealEstateProjectAndInventoryService {
 
     @Transactional
     public UnitResponse createUnit(Long projectId, UnitUpsertItem unit) {
-        if (unit.unitStatus() != null && !unit.unitStatus().isBlank()
-                && !Set.of("AVAILABLE", "OFF_SHELF").contains(unit.unitStatus().trim().toUpperCase(Locale.ROOT))) {
-            throw new BizException("INVALID_INITIAL_UNIT_STATUS", "新增房源请选择可售或停售，交易状态由锁房或签约单更新");
+        return createUnits(projectId,List.of(unit)).getFirst();
+    }
+
+    @Transactional
+    public List<UnitResponse> createUnits(Long projectId,List<UnitUpsertItem> units) {
+        for (var unit:units) {
+            if (unit.unitStatus()!=null && !unit.unitStatus().isBlank()
+                    && !Set.of("AVAILABLE","OFF_SHELF").contains(unit.unitStatus().trim().toUpperCase(Locale.ROOT))) {
+                throw new BizException("INVALID_INITIAL_UNIT_STATUS","新增房源请选择可售或停售，交易状态由锁房或签约单更新");
+            }
         }
-        UnitResponse created = writeUnits(projectId, new UnitBatchUpsertRequest(false, List.of(unit)), true).units().getFirst();
-        var actor = requirePrincipal();
-        securityService.recordAudit(actor.tenantId(), actor, "UNIT_CREATE", "RE_UNIT",
-                String.valueOf(created.id()), toJson(Map.of("projectId", projectId)));
+        var created=writeUnits(projectId,new UnitBatchUpsertRequest(false,units),true).units();
+        var actor=requirePrincipal();
+        for (var item:created) securityService.recordAudit(actor.tenantId(),actor,"UNIT_CREATE","RE_UNIT",
+                String.valueOf(item.id()),toJson(Map.of("projectId",projectId)));
         return created;
+    }
+
+    // Preserve the published address. Normalize only for detecting aliases between manual, file and OCR input.
+    private static String addressPart(String input,String suffix) {
+        String plain=java.text.Normalizer.normalize(input==null?"":input,java.text.Normalizer.Form.NFKC)
+                .toLowerCase(Locale.ROOT).replaceAll("[\\p{Z}\\s]+","");
+        String shortName=plain.replaceFirst(suffix+"$","");
+        return shortName.isEmpty()?plain:shortName.replaceFirst("^0+(?=[0-9]+$)","");
+    }
+    private static List<String> addressKey(String building,String unit,String room) {
+        return List.of(addressPart(building,"(?:号楼|号栋|栋|幢|#楼|#|楼)"),
+                addressPart(unit==null||unit.isBlank()?"1":unit,"单元"),addressPart(room,"(?:室|号房|号)"));
     }
 
     @Transactional
@@ -403,14 +422,29 @@ public class RealEstateProjectAndInventoryService {
         List<UnitResponse> result = new ArrayList<>();
         LocalDateTime now = LocalDateTime.now();
 
+        // Serialize all writers on this project before reading the latest committed room labels.
+        if (!req.previewOnly()) {
+            var locked=projectMapper.selectOne(new LambdaQueryWrapper<ReProjectEntity>()
+                    .select(ReProjectEntity::getId).eq(ReProjectEntity::getTenantId,tenantId)
+                    .eq(ReProjectEntity::getId,projectId).eq(ReProjectEntity::getDeleted,0).last("FOR UPDATE"));
+            if (locked==null) throw new BizException("PROJECT_NOT_FOUND","项目已变更，请刷新");
+        }
+        var addresses=new java.util.HashMap<List<String>,Long>();
+        var labels=unitMapper.selectList(new LambdaQueryWrapper<ReUnitEntity>()
+                .select(ReUnitEntity::getId,ReUnitEntity::getBuildingCode,ReUnitEntity::getUnitNo,ReUnitEntity::getRoomNo)
+                .eq(ReUnitEntity::getTenantId,tenantId).eq(ReUnitEntity::getProjectId,projectId)
+                .eq(ReUnitEntity::getDeleted,0).last(!req.previewOnly(),"FOR UPDATE"));
+        for (var label:labels) addresses.merge(addressKey(label.getBuildingCode(),label.getUnitNo(),label.getRoomNo()),
+                label.getId(),(first,second)->-1L);
         Set<List<String>> rooms = new HashSet<>();
         for (UnitUpsertItem item : items) {
             var identity = List.of(item.buildingCode().trim().toLowerCase(Locale.ROOT),
                     item.unitNo() == null || item.unitNo().isBlank() ? "1" : item.unitNo().trim(), item.roomNo().trim());
-            if (!rooms.add(identity)) throw new BizException("DUPLICATE_ROOM", "同批房源重复：" + String.join("-", identity));
+            var canonical=addressKey(item.buildingCode(),item.unitNo(),item.roomNo());
+            if (!rooms.add(canonical)) throw new BizException("DUPLICATE_ROOM", "同批房源重复：" + String.join("-", identity));
             if (item.totalPrice() == null || item.totalPrice().signum() <= 0) throw new BizException("INVALID_UNIT_PRICE", "在售总价必须大于零");
             validateFiledPrice(item.totalPrice(), item.filedPrice());
-            // The create endpoint inserts directly against the tenant/project/room unique key.
+            // Only exact existing labels may enter the update flow.
             ReUnitEntity existing = createOnly ? null : unitMapper.selectOne(new LambdaQueryWrapper<ReUnitEntity>()
                     .eq(ReUnitEntity::getTenantId, tenantId)
                     .eq(ReUnitEntity::getProjectId, projectId)
@@ -419,6 +453,9 @@ public class RealEstateProjectAndInventoryService {
                     .eq(ReUnitEntity::getRoomNo, item.roomNo().trim())
                     .eq(ReUnitEntity::getDeleted, 0)
                     .last(!req.previewOnly(), "FOR UPDATE"));
+            var sameAddress=addresses.get(canonical);
+            if (sameAddress!=null && (existing==null || !sameAddress.equals(existing.getId())))
+                throw new BizException("UNIT_ALREADY_EXISTS","已存在同一楼栋、单元及房号，请核对原房源："+String.join("-",identity));
             boolean isNew = existing == null;
             String currency = item.currency();
             if (currency == null || currency.isBlank()) currency = isNew ? "CNY" : existing.getCurrency();

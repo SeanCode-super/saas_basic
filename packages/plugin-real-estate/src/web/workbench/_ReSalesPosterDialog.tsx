@@ -99,44 +99,6 @@ function drawWrappedText(
   return curY;
 }
 
-/**
- * 零依赖确定性二维识别码绘制（用于无 qrcode 依赖环境下的海报占位扫码矩阵）。
- */
-function drawDeterministicQrMatrix(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number) {
-  drawRoundedRect(ctx, x - 8, y - 8, size + 16, size + 16, 10, "#ffffff");
-  const cells = 21;
-  const cellSize = size / cells;
-  let seed = 2166136261;
-  for (let i = 0; i < text.length; i++) {
-    seed ^= text.charCodeAt(i);
-    seed = Math.imul(seed, 16777619);
-  }
-  const drawFinder = (gx: number, gy: number) => {
-    for (let r = 0; r < 7; r++) {
-      for (let c = 0; c < 7; c++) {
-        const outer = r === 0 || r === 6 || c === 0 || c === 6;
-        const inner = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-        ctx.fillStyle = outer || inner ? "#0f172a" : "#ffffff";
-        ctx.fillRect(x + (gx + c) * cellSize, y + (gy + r) * cellSize, Math.ceil(cellSize), Math.ceil(cellSize));
-      }
-    }
-  };
-  drawFinder(0, 0);
-  drawFinder(cells - 7, 0);
-  drawFinder(0, cells - 7);
-  for (let r = 0; r < cells; r++) {
-    for (let c = 0; c < cells; c++) {
-      const inFinder = (r < 8 && c < 8) || (r < 8 && c >= cells - 8) || (r >= cells - 8 && c < 8);
-      if (inFinder) continue;
-      seed = Math.imul(seed ^ (r * 31 + c * 17), 1664525) + 1013904223;
-      if ((seed >>> 28) & 1) {
-        ctx.fillStyle = "#0f172a";
-        ctx.fillRect(x + c * cellSize, y + r * cellSize, Math.ceil(cellSize), Math.ceil(cellSize));
-      }
-    }
-  }
-}
-
 export function ReSalesPosterDialog({ open, onOpenChange, payload }: ReSalesPosterDialogProps) {
   const { currentUser } = useWorkbenchAuth();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -149,8 +111,8 @@ export function ReSalesPosterDialog({ open, onOpenChange, payload }: ReSalesPost
   const [advisorTitleInput, setAdvisorTitleInput] = useState("资深置业顾问");
 
   const storageKey = useMemo(
-    () => `re_advisor_card_${currentUser?.userId || "me"}`,
-    [currentUser?.userId]
+    () => `re_advisor_card_${currentUser?.tenantId || "t"}_${currentUser?.userId || "me"}`,
+    [currentUser?.tenantId, currentUser?.userId]
   );
 
   const advisorName = useMemo(
@@ -317,17 +279,14 @@ export function ReSalesPosterDialog({ open, onOpenChange, payload }: ReSalesPost
       ctx.fillStyle = "#e2e8f0";
       ctx.font = "600 18px Inter, 'PingFang SC', sans-serif";
       ctx.fillText(
-        advisorPhoneInput.trim() ? `咨询专线：${advisorPhoneInput.trim()}` : "微信扫码 · 预约一对一专属看房",
+        advisorPhoneInput.trim() ? `咨询专线：${advisorPhoneInput.trim()}` : "如需了解详情，请联系置业顾问",
         140,
         1062
       );
 
       ctx.fillStyle = "#94a3b8";
       ctx.font = "400 14px 'PingFang SC', sans-serif";
-      ctx.fillText("免登录扫码查看高清详情 · 获取精准一房一价", 54, 1102);
-
-      const shareTarget = payload.shareUrl || `${window.location.origin}/public/re-floor-plan/1`;
-      drawDeterministicQrMatrix(ctx, shareTarget, W - 186, 952, 126);
+      ctx.fillText("请以最新核实的房态、价格及正式报价为准", 54, 1102);
 
       ctx.fillStyle = "#94a3b8";
       ctx.font = "400 13px 'PingFang SC', sans-serif";
@@ -433,25 +392,27 @@ export function ReSalesPosterDialog({ open, onOpenChange, payload }: ReSalesPost
         sctx.fillStyle = "#93c5fd";
         sctx.font = "600 14px 'PingFang SC', sans-serif";
         sctx.textAlign = "center";
-        sctx.fillText("03 · 长按识别二维码 · 预约免费专车看房", SW / 2, 70);
+        sctx.fillText("03 · 费用与房态核对", SW / 2, 70);
         sctx.fillStyle = "#ffffff";
         sctx.font = "700 24px 'PingFang SC', sans-serif";
         sctx.fillText(payload.projectName || "精选楼盘", SW / 2, 114);
-        drawDeterministicQrMatrix(sctx, shareTarget, (SW - 196) / 2, 192, 196);
+        sctx.fillStyle = "#cbd5e1";
+        sctx.font = "500 16px 'PingFang SC', sans-serif";
+        (payload.highlights || []).slice(0,4).forEach((line,i) => sctx.fillText(line,SW / 2,215 + 44*i,SW - 72));
         sctx.fillStyle = "#ffffff";
         sctx.font = "700 20px 'PingFang SC', sans-serif";
         sctx.fillText(`${advisorName} · ${advisorTitleInput || "资深置业顾问"}`, SW / 2, 456);
         sctx.fillStyle = "#93c5fd";
         sctx.font = "600 15px 'PingFang SC', sans-serif";
         sctx.fillText(
-          advisorPhoneInput.trim() ? `专线：${advisorPhoneInput.trim()}` : "免登录直达高清户型与一房一价表",
+          advisorPhoneInput.trim() ? `专线：${advisorPhoneInput.trim()}` : "请联系顾问核实最新房态",
           SW / 2,
           490
         );
         drawRoundedRect(sctx, 56, 524, SW - 112, 48, 24, "#1677ff");
         sctx.fillStyle = "#ffffff";
         sctx.font = "700 16px 'PingFang SC', sans-serif";
-        sctx.fillText("微信长按扫码 · 锁定专属渠道优惠", SW / 2, 554);
+        sctx.fillText("实际金额请核对正式报价和审批结果", SW / 2, 554);
         sctx.textAlign = "left";
         drawStep(2);
         urls.push(slideCanvas.toDataURL("image/png"));
@@ -579,7 +540,7 @@ export function ReSalesPosterDialog({ open, onOpenChange, payload }: ReSalesPost
           </div>
           {payload?.shareUrl && (
             <div>
-              <label className="mb-1 block text-xs font-medium text-fg-secondary">扫码直达页面（免登录）</label>
+              <label className="mb-1 block text-xs font-medium text-fg-secondary">分享链接</label>
               <Input value={payload.shareUrl} readOnly />
             </div>
           )}

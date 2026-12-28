@@ -6,7 +6,6 @@ import com.saasbasics.platform.common.tenant.TenantAccessContext;
 import com.saasbasics.platform.common.tenant.TenantAccessContextHolder;
 import com.saasbasics.platform.modules.tenant.dto.TenantQuotaItemResponse;
 import com.saasbasics.platform.modules.tenant.dto.TenantQuotaOverviewResponse;
-import com.saasbasics.platform.modules.tenant.entity.TenantEntity;
 import com.saasbasics.platform.modules.tenant.entity.TenantPackageEntity;
 import com.saasbasics.platform.modules.tenant.entity.TenantQuotaEntity;
 import com.saasbasics.platform.modules.tenant.mapper.PlatTenantMeteringMapper;
@@ -14,9 +13,6 @@ import com.saasbasics.platform.modules.tenant.mapper.TenantMapper;
 import com.saasbasics.platform.modules.tenant.mapper.TenantPackageMapper;
 import com.saasbasics.platform.modules.tenant.mapper.TenantQuotaMapper;
 import java.math.BigInteger;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -27,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class TenantQuotaService {
 
     private static final long BYTES_PER_MB = 1024L * 1024L;
-    private static final DateTimeFormatter EXPIRY_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final TenantQuotaMapper quotaMapper;
     private final TenantPackageMapper packageMapper;
@@ -81,12 +76,13 @@ public class TenantQuotaService {
     }
 
     private TenantQuotaOverviewResponse readQuotaOverview(Long tenantId) {
-        TenantEntity tenant = tenantMapper.selectById(tenantId);
+        // Use the same snapshot, database clock and trial provenance as the tenant overview.
+        var tenant = tenantMapper.selectTenantById(tenantId);
         if (tenant == null) {
             throw new BizException("TENANT_NOT_FOUND", "租户不存在");
         }
-        TenantPackageEntity pkg = packageMapper.selectById(tenant.getPackageId());
-        String packageName = pkg != null ? pkg.getPackageName() : "未分配套餐";
+        String packageName = tenant.packageName() == null || "UNASSIGNED".equals(tenant.packageName())
+                ? "未分配套餐" : tenant.packageName();
 
         List<TenantQuotaEntity> quotas = quotaMapper.selectList(new LambdaQueryWrapper<TenantQuotaEntity>()
                 .eq(TenantQuotaEntity::getTenantId, tenantId)
@@ -94,35 +90,22 @@ public class TenantQuotaService {
 
         List<TenantQuotaItemResponse> items = new ArrayList<>(quotas.size());
         // Tenant-owned tables may be in the target's dedicated data source.
-        try (var scope = TenantAccessContextHolder.openTenant(tenantId, tenant.getTenantCode(),
+        try (var scope = TenantAccessContextHolder.openTenant(tenantId, tenant.tenantCode(),
                 TenantAccessContextHolder.current().actorId())) {
             for (TenantQuotaEntity quota : quotas) {
                 items.add(readQuotaItem(tenantId, quota));
             }
         }
 
-        // Calculate lifecycle
-        LocalDateTime expireAt = tenant.getExpireAt();
-        Long daysRemaining = null;
-        String lifecycleStatus = tenant.getStatus();
-        if (expireAt != null) {
-            daysRemaining = ChronoUnit.DAYS.between(LocalDateTime.now(), expireAt);
-            if (daysRemaining < 0) {
-                lifecycleStatus = "EXPIRED";
-            } else if (daysRemaining <= 7 && "ACTIVE".equalsIgnoreCase(tenant.getStatus())) {
-                lifecycleStatus = "EXPIRING";
-            }
-        }
-
         return new TenantQuotaOverviewResponse(
-                tenant.getId(),
-                tenant.getTenantCode(),
-                tenant.getTenantName(),
-                tenant.getPackageId(),
+                tenant.id(),
+                tenant.tenantCode(),
+                tenant.tenantName(),
+                tenant.packageId(),
                 packageName,
-                expireAt != null ? expireAt.format(EXPIRY_FORMAT) : "永久有效",
-                daysRemaining,
-                lifecycleStatus,
+                tenant.expireAt() != null ? tenant.expireAt() : "永久有效",
+                tenant.daysRemaining(),
+                tenant.status(),
                 items
         );
     }

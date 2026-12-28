@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   Button,
@@ -33,7 +33,6 @@ import {
 export interface MatchComparePaneProps {
   opportunityId: number;
   selectedCandidates: ReAiMatchedUnit[];
-  allCandidates: ReAiMatchedUnit[];
   onGoShare?: () => void;
   onGoQuote?: (oppId: number, projectId: number, unitId: number) => void;
   onScheduleVisit?: (oppId: number, projectCode?: string, unitLabel?: string) => void;
@@ -42,7 +41,6 @@ export interface MatchComparePaneProps {
 export function MatchComparePane({
   opportunityId,
   selectedCandidates,
-  allCandidates,
   onGoShare,
   onGoQuote,
   onScheduleVisit
@@ -65,10 +63,7 @@ export function MatchComparePane({
   const [maintenanceFundPerSqm, setMaintenanceFundPerSqm] = useState(100);
   const [miscFees] = useState(500);
 
-  const compareUnits = useMemo(
-    () => (selectedCandidates.length > 0 ? selectedCandidates : allCandidates.slice(0, 3)),
-    [selectedCandidates, allCandidates]
-  );
+  const compareUnits = selectedCandidates;
 
   const projectFacts = (projectId: number): Record<string, string> => {
     const proj = projects.find((p) => p.id === projectId);

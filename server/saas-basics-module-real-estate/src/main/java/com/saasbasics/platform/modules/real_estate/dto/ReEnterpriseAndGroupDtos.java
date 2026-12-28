@@ -96,6 +96,8 @@ public final class ReEnterpriseAndGroupDtos {
     ) {
     }
 
+    public record ShareRevocation(boolean revoked) {}
+
     public record ShareGrantResponse(
             Long id,
             Long opportunityId,
@@ -103,7 +105,10 @@ public final class ReEnterpriseAndGroupDtos {
             List<Long> unitIds,
             String memberFeedbackJson,
             boolean revoked,
-            LocalDateTime expiresAt
+            LocalDateTime expiresAt,
+            String channel,
+            Integer selectionRevision,
+            boolean canImportFeedback
     ) {
     }
 

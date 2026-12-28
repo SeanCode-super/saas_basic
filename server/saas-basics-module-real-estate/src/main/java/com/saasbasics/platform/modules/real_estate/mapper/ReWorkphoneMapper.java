@@ -86,6 +86,10 @@ public interface ReWorkphoneMapper {
             @Param("tenantId") Long tenantId,
             @Param("externalCallId") String externalCallId);
 
+    Map<String, Object> findCallByIdAndTenant(
+            @Param("tenantId") Long tenantId,
+            @Param("id") Long id);
+
     @InterceptorIgnore(tenantLine = "true")
     Map<String, Object> findCallByIdGlobal(@Param("id") Long id);
 

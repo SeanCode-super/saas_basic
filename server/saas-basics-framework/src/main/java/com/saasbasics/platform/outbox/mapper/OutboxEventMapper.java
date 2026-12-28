@@ -12,6 +12,8 @@ public interface OutboxEventMapper {
                 @Param("aggregateType") String aggregateType, @Param("aggregateId") String aggregateId,
                 @Param("tenantId") Long tenantId, @Param("json") String json);
 
+    OutboxEventRecordView findEnqueued(@Param("eventId") String eventId, @Param("tenantId") long tenantId);
+
     List<OutboxEventRecordView> findPending();
 
     List<OutboxEventRecordView> findRecent(@Param("limit") int limit);

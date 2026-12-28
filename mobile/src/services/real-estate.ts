@@ -1,10 +1,12 @@
 import type { WorkPlanTiming } from "../../../shared/real-estate/calendar";
+import type { ShareIssued, ShareIssueRequest } from "../../../shared/real-estate/public-share";
 import type { DemandHandover, PoolChoice } from "../../../shared/real-estate/crm";
 import type { Reminder, ReminderQuery } from "../../../shared/real-estate/notifications";
 import type { FollowUpCursor, FollowUpPage } from "../../../shared/real-estate/follow-up-history";
 import { collectMapPages, type ProjectRegistration } from "../../../shared/real-estate/project";
 import type { ProjectCity, ProjectDirectoryPage } from "../../../shared/real-estate/project-directory";
 import type { ProjectInventoryPage, ProjectInventoryQuery } from "../../../shared/real-estate/project-inventory";
+import { currentMobileWorkspace } from "./workspaces";
 import { request, uploadFile } from "./request";
 import type { MapPoint, PlaceSearch } from "@/utils/re-project-location";
 import type { FieldDraft } from "@/utils/re-offline-cache";
@@ -259,24 +261,11 @@ export function apiListReAlerts() {
   });
 }
 
-export function apiSyncReOfflineDraft(
-  draftType: string,
-  targetId: number,
-  clientVersion: number,
-  localPayloadJson: string
-) {
-  return request<any>({
-    url: "/api/real-estate/offline/sync-draft",
-    method: "POST",
-    data: { draftType, targetId, clientVersion, localPayloadJson }
-  });
-}
-
-export function apiCreateReShareGrant(opportunityId: number, unitIds: number[], recipientPhoneLast4: string) {
-  return request<any>({
+export function apiCreateReShareGrant(data: ShareIssueRequest) {
+  return request<ShareIssued>({
     url: "/api/real-estate/public-shares",
     method: "POST",
-    data: { opportunityId, unitIds, recipientPhoneLast4 }
+    data
   });
 }
 
@@ -342,6 +331,7 @@ export function apiCreateReWorkPlan(
 }
 
 export function apiScheduleReVisit(payload: {
+  unitLabels?: string[];
   opportunityId: number;
   projectCode?: string;
   visitKind: string;
@@ -359,6 +349,7 @@ export function apiScheduleReVisit(payload: {
       visitKind: payload.visitKind,
       channel: payload.channel,
       candidateTime: payload.candidateTime,
+      unitLabels: payload.unitLabels,
       purpose: "移动端预约带看"
     }
   }).then((inv: any) => {
@@ -495,9 +486,17 @@ export function apiRejectReAssignment(assignmentId: number, reason = "日程冲�
   });
 }
 
+function offlineHeaders(expected: { workspacePublicId: string; version: string } | null = currentMobileWorkspace()) {
+  const current = currentMobileWorkspace();
+  if (!expected || !current || current.workspacePublicId !== expected.workspacePublicId || current.version !== expected.version) {
+    throw new Error("请刷新当前空间的授权后重试");
+  }
+  return { "X-Workspace-Version": current.version, "X-Workspace-Id": current.workspacePublicId };
+}
 export function apiListReOfflineConflicts() {
   return request<any[]>({
     url: "/api/real-estate/offline/conflicts",
+    header: offlineHeaders(),
     method: "GET",
     silent: true
   });
@@ -507,6 +506,7 @@ export function apiResolveReOfflineConflict(conflictId: number, acceptLocal: boo
   return request<any>({
     url: `/api/real-estate/offline/conflicts/${conflictId}/resolve`,
     method: "POST",
+    header: offlineHeaders(),
     params: { acceptLocal }
   });
 }
@@ -606,9 +606,10 @@ export function apiApproveReQuote(quoteId: number, approved: boolean) {
   });
 }
 
-export function apiConfirmReSigning(orderId: number) {
+export function apiConfirmReSigning(orderId: number, verifiedMaterials: string[] = []) {
   return request<any>({
     url: `/api/real-estate/orders/${orderId}/sign`,
+    data: { verifiedMaterials },
     method: "POST"
   });
 }
@@ -780,11 +781,12 @@ export function apiCreateOrUpdateReProject(payload: {
   });
 }
 
-export function apiSyncFieldDraft(draft: FieldDraft) {
+export function apiSyncFieldDraft(draft: FieldDraft, workspace: { workspacePublicId: string; version: string }) {
   return request<{ resolutionStatus: string }>({
     url: "/api/real-estate/offline/sync-draft",
     method: "POST",
     data: draft,
+    header: offlineHeaders(workspace),
     silent: true
   });
 }
@@ -1219,3 +1221,39 @@ export const reMobileApi = {
       timeout: 90000
     })
 };
+
+export interface MobileCatalogProjectItem {
+  sourceProjectId: number;
+  projectCode: string;
+  projectName: string;
+  city?: string | null;
+  district?: string | null;
+  developerName?: string | null;
+  unitCount: number;
+  minTotalPrice?: number | null;
+  maxTotalPrice?: number | null;
+  imported: boolean;
+  localProjectId?: number | null;
+}
+
+export function apiListRePublicCatalogProjects(keyword?: string) {
+  return request<MobileCatalogProjectItem[]>({
+    url: "/api/real-estate/catalog/projects",
+    params: keyword ? { keyword } : undefined
+  });
+}
+
+export function apiImportRePublicCatalogProject(sourceProjectId: number) {
+  return request<{
+    localProjectId: number;
+    projectCode: string;
+    projectName: string;
+    importedUnits: number;
+    importedPois: number;
+    alreadyImported: boolean;
+  }>({
+    url: `/api/real-estate/catalog/projects/${sourceProjectId}/import`,
+    method: "POST",
+    data: {}
+  });
+}

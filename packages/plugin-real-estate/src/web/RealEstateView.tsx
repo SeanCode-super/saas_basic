@@ -1,7 +1,9 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { X } from "lucide-react";
+import { getAuthBridge } from "@saas-basics/core-sdk";
 import { Button } from "@saas-basics/ui";
+import { DesktopSelection } from "./selection/DesktopSelection";
 import { EstateJobContext } from "./EstateJobContext";
 import {
   ReBusinessQueue,
@@ -152,7 +154,10 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
   const location = useLocation();
   const navigate = useNavigate();
   const params = useParams<{ section?: string }>();
-  const { user } = useCurrentAuth();
+  const { user, hasPermission } = useCurrentAuth();
+  const kind = getAuthBridge().getWorkspaceContext?.()?.kind;
+  const pilot = kind === "PERSONAL" || kind === "TEAM";
+  const canTrade = !pilot && hasPermission("biz_real_estate:trade");
   const isOnRealEstateRoute = location.pathname.startsWith("/apps/real_estate");
   const lastReRouteRef = useRef<RePaneRouteSnapshot>(
     parseRealEstateRoute(location.pathname, location.search, isOnRealEstateRoute)
@@ -165,6 +170,8 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
     : { ...lastReRouteRef.current, isActive: false };
 
   const { handle, domain, recordId } = activeRouteSnapshot;
+  const pilotShares = pilot && handle === "matching/shares";
+  const selectionBoard = handle === "matching/selection" || pilotShares;
 
   // Synchronized context across all sub-domain Zustand stores
   const tgOpportunities = useTradeGovernanceStore((s) => s.opportunities);
@@ -262,6 +269,7 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
       "visits/followups",
       "matching/needs",
       "matching/recommendations",
+      "matching/selection",
       "matching/compare",
       "matching/shares"
     ]);
@@ -418,7 +426,7 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
           initialSubView={handle === "customers/pool" ? "pool" : "list"}
           onGoMatch={handleGoMatch}
           onScheduleVisit={handleScheduleVisit}
-          onGoTrade={handleGoQuoteTrade}
+          onGoTrade={canTrade ? handleGoQuoteTrade : undefined}
           onSelectOpportunity={setSyncedOppId}
         />
       );
@@ -428,14 +436,29 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
         <ProjectsSection
           onGoMatch={handleGoMatch}
           onScheduleVisit={handleScheduleVisit}
-          onGoQuote={handleGoQuoteTrade}
+          onGoQuote={canTrade ? handleGoQuoteTrade : undefined}
         />
+      );
+    }
+    if (selectionBoard) {
+      const query = new URLSearchParams(activeRouteSnapshot.search);
+      const initialId = recordId || Number(query.get("opportunityId")) || undefined;
+      return (
+        <DesktopSelection key={(initialId || "trial")+activeRouteSnapshot.search} initialId={initialId}
+          panel={pilotShares ? "family" : query.get("panel") || undefined}
+          opportunities={!pilotShares && query.get("panel") === "opportunities"}
+          canShare={hasPermission("biz_real_estate:share")}
+          canTrade={canTrade} canVisit={hasPermission("biz_real_estate:visit")}
+          canSave={hasPermission("biz_real_estate:followup")} canCreate={hasPermission("biz_real_estate:create")}
+          visit={handleScheduleVisit} quote={handleGoQuoteTrade} customer={handleOpenCustomer}
+          project={(id) => go((pilot ? "projects/list/" : "projects/materials/") + id)} studio={() => go("work/today")}
+          shareHistory={(id) => go("matching/shares", { opportunityId: id })} />
       );
     }
     if (activeSection === "match") {
       return (
         <MatchSection
-          onGoQuote={handleGoQuoteTrade}
+          onGoQuote={canTrade ? handleGoQuoteTrade : undefined}
           onScheduleVisit={handleScheduleVisit}
           onOpenCustomer={handleOpenCustomer}
         />
@@ -524,9 +547,9 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
       className={`re-shell${cityMapHome ? " re-shell--city-map" : ""}`}
       data-re-watermark={`${operatorDisplay} · 天枢房产工作台`}
     >
-      <EstateJobContext />
+      {!pilot && <EstateJobContext />}
 
-      {!isQueue &&
+      {!isQueue && !selectionBoard &&
         (activeSection === "match" || activeSection === "trade" || activeSection === "opening") &&
         selectedOpportunity && (
           <div className="re-context-strip">
@@ -551,7 +574,7 @@ export function RealEstateView({ initialSection }: RealEstateViewProps = {}) {
                   帮该客户选房
                 </Button>
               )}
-              {activeSection !== "trade" && (
+              {activeSection !== "trade" && canTrade && (
                 <Button size="xs" variant="link" onClick={() => handleGoQuoteTrade(selectedOpportunity.id)}>
                   查看/发起交易
                 </Button>

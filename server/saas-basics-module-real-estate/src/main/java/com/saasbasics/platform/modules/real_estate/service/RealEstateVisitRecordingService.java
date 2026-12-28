@@ -18,6 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class RealEstateVisitRecordingService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private RealEstateAudioPolicy audioPolicy;
     private final ReVisitRecordingMapper recordings;
     private final ReVisitAppointmentMapper visits;
     private final ReOpportunityMapper opportunities;
@@ -83,13 +85,15 @@ public class RealEstateVisitRecordingService {
 
     String unavailableReason(long tenantId) {
         if (!enabled(tenantId)) return "本租户尚未启用现场录音，可填写带看手记";
+        if (audioPolicy!=null && !audioPolicy.allows(tenantId,"long"))
+            return "当前工作区尚未批准长录音与时长核验，可填写带看手记";
         if (!transcriber.configured()) return "尚未配置受控转写服务，可填写带看手记";
         if (!media.configured(tenantId)) return "尚未配置可用的录音文件存储，可填写带看手记";
         return null;
     }
 
     public Map<String,Object> configuration() {
-        return Map.of("enabled",enabled(actor().tenantId()),"asrConfigured",transcriber.configured());
+        return Map.of("enabled",enabled(actor().tenantId()),"asrConfigured",transcriber.configured() && (audioPolicy==null || audioPolicy.allows(actor().tenantId(),"long")));
     }
 
     @Transactional
@@ -162,6 +166,7 @@ public class RealEstateVisitRecordingService {
         String reason = unavailableReason(rec.getTenantId());
         if (reason != null) throw new BizException("RECORDING_UNAVAILABLE",reason);
         if (seconds <= 0 || seconds > 7200) throw new BizException("INVALID_AUDIO_DURATION","本段录音时长须在 1 秒至 2 小时内");
+        if (audioPolicy!=null) audioPolicy.verify(rec.getTenantId(),audio,seconds);
         media.save(rec,audio); rec.setDurationSeconds(seconds); rec.setTranscriptionStatus("QUEUED");
         rec.setUpdatedAt(LocalDateTime.now()); recordings.updateById(rec);
         return response(rec);

@@ -56,6 +56,7 @@ class RealEstateModuleIntegrationTest {
     static final java.util.concurrent.atomic.AtomicInteger asrCalls = new java.util.concurrent.atomic.AtomicInteger();
     static final java.util.concurrent.atomic.AtomicBoolean breakNextTranscription = new java.util.concurrent.atomic.AtomicBoolean();
     static com.sun.net.httpserver.HttpServer fixtureAsr;
+    private static final String FIXTURE_ASR_TOKEN = java.util.UUID.randomUUID().toString();
 
     static synchronized String asrEndpoint() {
         if (fixtureAsr == null) {
@@ -63,7 +64,8 @@ class RealEstateModuleIntegrationTest {
                 fixtureAsr = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
                 fixtureAsr.createContext("/segments", exchange -> {
                     String request = new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.ISO_8859_1);
-                    boolean valid = request.contains("RIFF") && request.contains("verbose_json");
+                    boolean valid = request.contains("RIFF") && request.contains("verbose_json")
+                            && ("Bearer " + FIXTURE_ASR_TOKEN).equals(exchange.getRequestHeaders().getFirst("Authorization"));
                     asrCalls.incrementAndGet();
                     String body = breakNextTranscription.getAndSet(false) ? "{\"segments\":[]}" : """
                             {"segments":[{"start":0.1,"end":0.7,"text":"这套很安静"},{"start":0.8,"end":1.5,"text":"我们预算最多二百六十万"},{"start":1.5,"end":1.7,"text":"这套临街我不考虑"},{"start":1.7,"end":2.0,"text":"再看看"}]}
@@ -94,6 +96,7 @@ class RealEstateModuleIntegrationTest {
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
         registry.add("saas.real-estate.asr.url", RealEstateModuleIntegrationTest::asrEndpoint);
+        registry.add("saas.real-estate.asr.token", () -> FIXTURE_ASR_TOKEN);
         registry.add("saas.real-estate.asr.poll-ms", () -> "1800000");
         registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
         registry.add("spring.datasource.username", MYSQL::getUsername);
@@ -753,7 +756,7 @@ class RealEstateModuleIntegrationTest {
             String businessStageSql = "SELECT stage FROM crm_business WHERE tenant_id=? AND id=?";
             assertThat(jdbc.queryForObject(businessStageSql, String.class, 303L, opp.crmBusinessId()))
                     .isEqualTo("SUBSCRIBED");
-            OrderResponse signed = tradeService.confirmSigning(order.id());
+            OrderResponse signed = tradeService.confirmSigning(order.id(), List.of());
             assertThat(signed.orderStatus()).isEqualTo("SIGNED");
             assertThat(signed.crmContractId()).isNotNull();
             assertThat(jdbc.queryForObject(businessStageSql, String.class, 303L, opp.crmBusinessId()))
@@ -803,6 +806,8 @@ class RealEstateModuleIntegrationTest {
 
         try (var s = loginAs(304L, "re_v13", 3041L, "sales_v13", perms)) {
             tenantAppService.subscribeApp(304L, new TenantAppSubscribeRequest("real_estate", null, null, 1));
+
+            installPublisher(304L,3041L,"query","trade","visit");
 
             // 1. 建立项目与2套房源 (U29/U30)
             ProjectResponse proj = projectService.createOrUpdateProject(new ProjectCreateRequest(
@@ -894,13 +899,16 @@ class RealEstateModuleIntegrationTest {
             assertThat(rec.transcriptionStatus()).isEqualTo("AWAITING_AUDIO");
             assertThat(recordingService.upload(recordingId, fixtureWav(), 2).transcriptionStatus()).isEqualTo("QUEUED");
             assertThat(recordingService.playback(recordingId).content()).isEqualTo(fixtureWav());
+            int callsBeforeRetry=asrCalls.get();
             breakNextTranscription.set(true);
             recordingWorker.run();
+            assertThat(asrCalls.get()).isEqualTo(callsBeforeRetry+1);
             assertThat(recordingService.listFor(oppId).getFirst().transcriptionStatus()).isEqualTo("FAILED");
             recordingService.retry(recordingId);
             recordingWorker.run();
             var draft=recordingService.listFor(oppId).getFirst();
-            assertThat(draft.transcriptionStatus()).isEqualTo("AWAITING_REVIEW");
+            assertThat(draft.transcriptionStatus()).as("转写结果 %s",draft.failureNote()).isEqualTo("AWAITING_REVIEW");
+            assertThat(asrCalls.get()).isEqualTo(callsBeforeRetry+2);
             assertThat(draft.segments()).hasSize(4);
             assertThat(draft.segments().get(1).endSec()).isEqualTo(2);
             assertThat(opportunityService.getOpportunityDetail(oppId).budgetMax()).isEqualByComparingTo("2800000");
@@ -1017,7 +1025,7 @@ class RealEstateModuleIntegrationTest {
             OrderResponse ord = tradeService.subscribeOrder(new OrderSubscribeRequest(
                     publicOppForOrder.id(), unit2, q.id(), "COMMERCIAL_LOAN", "[{\"name\":\"吴建\"}]",
                     null, List.of(), null, null));
-            OrderResponse signed = tradeService.confirmSigning(ord.id());
+            OrderResponse signed = tradeService.confirmSigning(ord.id(), List.of());
             financeService.saveScheme(new CommissionSchemeCreateRequest(
                     proj.id(), "v13标准", new BigDecimal("2.000"),
                     new BigDecimal("40.00"), new BigDecimal("30.00"), new BigDecimal("30.00"),
@@ -1085,7 +1093,8 @@ class RealEstateModuleIntegrationTest {
         try (var owner = loginAs(304,"re_v13",3041,"sales_v13",perms)) {
             assertThat(enterpriseService.listShareGrants(oppId)).allSatisfy(grant -> assertThat(java.util.Objects.toString(grant.memberFeedbackJson(),"")).doesNotContain("价格计划"));
             assertThat(enterpriseService.listShareGrants(oppId)).anyMatch(grant -> java.util.Objects.toString(grant.memberFeedbackJson(),"").contains("复看时核对公摊"));
-            assertThat(enterpriseService.revokeShareGrant(shareId).memberFeedbackJson()).isNull();
+            assertThat(json.valueToTree(enterpriseService.revokeShareGrant(shareId)).toString())
+                    .isEqualTo("{\"revoked\":true}");
         }
         AuthContext.clear();
         assertThatThrownBy(()->publicShareController.viewGuestShare(shareToken,"6789",cookie.getValue(),new MockHttpServletResponse())).isInstanceOf(BizException.class).hasMessageContaining("已撤回");
@@ -1206,6 +1215,12 @@ class RealEstateModuleIntegrationTest {
     void replacementShowsSixDayGapAndGuestSeesOnlyApprovedQuotations() throws Exception {
         long tenant=424,a=4241;salesTenant(tenant,a);
         try(var s=salesLogin(tenant,a)) {
+            assertThatThrownBy(()->v13Service.createPublicShare(new PublicShareCreateRequest(1L,List.of(1L),"9988",null)))
+                    .isInstanceOf(BizException.class).hasMessageContaining("当前岗位无权");
+        }
+        installPublisher(tenant,a,"query","share");
+        try(var s=loginAs(tenant,"accept_"+tenant,a,"顾问"+a,List.of("biz_real_estate:query","biz_real_estate:create",
+                "biz_real_estate:visit","biz_real_estate:phone","biz_real_estate:followup","biz_real_estate:share"))) {
             var opp=opportunityService.createOpportunity(json.convertValue(Map.of("customerSalutation","周老师"),ReOpportunityCreateRequest.class),null);
             var p=acceptanceProject("TIMELINE");
             var unit=projectService.upsertUnits(p.id(),new UnitBatchUpsertRequest(false,List.of(new UnitUpsertItem(null,"A","1",2,"201","A-201","RESIDENTIAL","三房","南",
@@ -1375,6 +1390,29 @@ class RealEstateModuleIntegrationTest {
     private TenantAccessContextHolder.Scope salesLogin(long tenant,long user) {
         return loginAs(tenant,"accept_"+tenant,user,"顾问"+user,List.of("tenant:write","biz_real_estate:query","biz_real_estate:create",
                 "biz_real_estate:visit","biz_real_estate:phone","biz_real_estate:assign","biz_real_estate:pool","biz_real_estate:followup"));
+    }
+
+    // Guest links recheck persisted installation and IAM, not the test thread's principal.
+    private void installPublisher(long tenant,long advisor,String... actions) {
+        assertThat(jdbc.queryForObject("SELECT installed_revision FROM plat_tenant_app WHERE tenant_id=? AND app_code='real_estate'",
+                Integer.class,tenant)).isPositive();
+        long role=tenant*1000+17;
+        jdbc.update("INSERT INTO iam_role(id,tenant_id,role_code,role_name) VALUES(?,?,'publisher','发卡顾问')",role,tenant);
+        jdbc.update("INSERT INTO iam_user_role(tenant_id,user_id,role_id) VALUES(?,?,?)",tenant,advisor,role);
+        for (String code:actions) {
+            String key="biz_real_estate:"+code;
+            // The lightweight share action may be absent on a legacy installation.
+            if (code.equals("share")) jdbc.update("""
+                    INSERT INTO iam_api_resource(tenant_id,resource_code,resource_name,http_method,url_pattern)
+                    SELECT ?,?,'分享选房单','POST','/api/real-estate/public-shares'
+                    WHERE NOT EXISTS (SELECT 1 FROM iam_api_resource WHERE tenant_id=? AND resource_code=? AND deleted=0)
+                    """,tenant,key,tenant,key);
+            assertThat(jdbc.update("""
+                    INSERT INTO iam_role_api(tenant_id,role_id,api_resource_id)
+                    SELECT tenant_id,?,id FROM iam_api_resource
+                    WHERE tenant_id=? AND resource_code=? AND status='ENABLED' AND deleted=0
+                    """,role,tenant,key)).isOne();
+        }
     }
 
     private void salesTenant(long tenant,long... users) {

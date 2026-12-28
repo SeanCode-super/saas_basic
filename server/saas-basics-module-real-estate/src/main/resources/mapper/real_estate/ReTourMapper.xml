@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReTourMapper">
+  <select id="profile" resultType="java.lang.String">
+    SELECT profile_json FROM biz_re_tour_profile WHERE tenant_id=#{tenant} AND project_id=#{project}
+  </select>
+
+  <insert id="create">
+    INSERT INTO biz_re_tour_profile (tenant_id,project_id,revision,profile_json,updated_by) VALUES (#{tenant},#{project},1,#{json},#{actor})
+  </insert>
+
+  <update id="update">
+    UPDATE biz_re_tour_profile SET profile_json=#{json},revision=revision+1,updated_by=#{actor},updated_at=NOW() WHERE tenant_id=#{tenant} AND project_id=#{project} AND revision=#{revision}
+  </update>
+
+  <insert id="present">
+    INSERT INTO biz_re_tour_session (tenant_id,project_id,opportunity_id,advisor_id,unit_id,rival_id,concern) VALUES (#{tenant},#{project},#{opportunity},#{actor},#{unit},#{rival},#{concern})
+  </insert>
+
+  <select id="outcomes" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReTourMapper$Outcome">
+    SELECT s.id AS sessionId, s.opportunity_id AS opportunityId, CONCAT(COALESCE(NULLIF(a.nickname,''),'顾问'),' #',s.advisor_id) AS advisor,
+           u.building_code AS building, u.unit_label AS room, rival.project_name AS rival, s.concern,
+           (SELECT r.reason_code FROM biz_re_match_rejection r
+              WHERE r.tenant_id=s.tenant_id AND r.opportunity_id=s.opportunity_id AND r.unit_id=s.unit_id
+              AND r.created_at >= s.presented_at ORDER BY r.id DESC LIMIT 1) AS rejection,
+           (SELECT COUNT(*) FROM biz_re_visit_appointment v
+              WHERE v.tenant_id=s.tenant_id AND v.opportunity_id=s.opportunity_id AND v.project_code=p.project_code
+              AND v.deleted=0 AND v.created_at >= s.presented_at AND v.status IN ('SCHEDULED','CONFIRMED','COMPLETED','LATE_COMPLETED')) AS scheduled,
+           (SELECT COUNT(*) FROM biz_re_visit_appointment v
+              WHERE v.tenant_id=s.tenant_id AND v.opportunity_id=s.opportunity_id AND v.project_code=p.project_code
+              AND v.deleted=0 AND v.scheduled_start_at >= s.presented_at AND v.status IN ('COMPLETED','LATE_COMPLETED')) AS visits,
+           (SELECT COUNT(*) FROM biz_re_order b
+              WHERE b.tenant_id=s.tenant_id AND b.opportunity_id=s.opportunity_id AND b.project_id=s.project_id
+              AND b.deleted=0 AND b.signed_at >= s.presented_at AND b.order_status='SIGNED'
+              AND (s.unit_id IS NULL OR b.unit_id=s.unit_id)) AS signed
+    FROM biz_re_tour_session s
+      JOIN biz_re_opportunity o ON o.tenant_id=s.tenant_id AND o.id=s.opportunity_id AND o.deleted=0
+      JOIN biz_re_project p ON p.tenant_id=s.tenant_id AND p.id=s.project_id AND p.deleted=0
+      LEFT JOIN iam_user a ON a.tenant_id=s.tenant_id AND a.id=s.advisor_id
+      LEFT JOIN biz_re_project rival ON rival.tenant_id=s.tenant_id AND rival.id=s.rival_id AND rival.deleted=0
+      LEFT JOIN biz_re_unit u ON u.tenant_id=s.tenant_id AND u.id=s.unit_id AND u.project_id=s.project_id AND u.deleted=0
+    WHERE s.tenant_id=#{tenant} AND s.project_id=#{project} AND s.presented_at >= #{since}
+      AND o.visibility_scope!='SUMMARY_ONLY' AND o.in_pool=0
+    <if test="departments != null">
+      AND o.dept_id IN <foreach collection="departments" item="dept" open="(" separator="," close=")">#{dept}</foreach>
+    </if>
+    ORDER BY s.id DESC LIMIT 5001
+  </select>
+</mapper>

@@ -19,6 +19,39 @@ public class ReShareGrantEntity {
     private String feedbackScope;
     private String disclaimerText;
     private Integer revoked;
+    private Integer includeTour;
+    private String selectionChannel;
+    private Integer selectionRevision;
+    private String selectionPricesJson;
+    private String channelMemberDigest;
+    private LocalDateTime channelGrantedAt;
+    private LocalDateTime channelRevokedAt;
+    private String issueKey;
+    private String issueHash;
+    private String publicStockHash;
+
+    public String getIssueKey() { return issueKey; }
+    public void setIssueKey(String value) { issueKey=value; }
+    public String getIssueHash() { return issueHash; }
+    public void setIssueHash(String value) { issueHash=value; }
+    public String getPublicStockHash() { return publicStockHash; }
+    public void setPublicStockHash(String value) { publicStockHash=value; }
+
+    public String getSelectionChannel() { return selectionChannel; }
+    public void setSelectionChannel(String value) { selectionChannel=value; }
+    public Integer getSelectionRevision() { return selectionRevision; }
+    public void setSelectionRevision(Integer value) { selectionRevision=value; }
+    public String getSelectionPricesJson() { return selectionPricesJson; }
+    public void setSelectionPricesJson(String value) { selectionPricesJson=value; }
+    public String getChannelMemberDigest() { return channelMemberDigest; }
+    public void setChannelMemberDigest(String value) { channelMemberDigest=value; }
+    public LocalDateTime getChannelGrantedAt() { return channelGrantedAt; }
+    public void setChannelGrantedAt(LocalDateTime value) { channelGrantedAt=value; }
+    public LocalDateTime getChannelRevokedAt() { return channelRevokedAt; }
+    public void setChannelRevokedAt(LocalDateTime value) { channelRevokedAt=value; }
+
+    public Integer getIncludeTour() { return includeTour; }
+    public void setIncludeTour(Integer value) { includeTour=value; }
     private LocalDateTime expiresAt;
     private LocalDateTime createdAt;
 

@@ -43,6 +43,8 @@ export async function copyTextWithToast(text: string, label = "内容"): Promise
 }
 
 export function readStoredAuthUser(): AuthCurrentUser | null {
+  const { getWorkspaceContext } = getAuthBridge();
+  if (getWorkspaceContext) return getWorkspaceContext()?.user ?? null;
   if (typeof localStorage === "undefined") return null;
   const raw = localStorage.getItem(USER_STORAGE_KEY);
   if (!raw) return null;
@@ -88,12 +90,18 @@ export function useWorkbenchAuth() {
     [hasPermission, isCompanyAdmin]
   );
 
+  const workspace = getAuthBridge().getWorkspaceContext?.();
+  const workspaceKind = workspace?.kind;
   const enabledRealEstatePaths = useMemo(() => {
+    const { getWorkspaceContext } = getAuthBridge();
+    const menus = getWorkspaceContext ? new Set(getWorkspaceContext()?.paths) : null;
     const set = new Set<string>();
     for (const domain of estateDomains) {
       for (const page of domain.pages) {
+        const handle = `${domain.key}/${page.key}`;
+        if (menus && !menus.has("/apps/real_estate/" + handle)) continue;
         if (!page.action || hasPermission("biz_real_estate:" + page.action)) {
-          set.add(`${domain.key}/${page.key}`);
+          set.add(handle);
         }
       }
     }
@@ -106,6 +114,7 @@ export function useWorkbenchAuth() {
     isSuperAdmin,
     isCompanyAdmin,
     isTeamManager,
+    workspaceKind,
     enabledRealEstatePaths
   };
 }
@@ -115,7 +124,7 @@ export function useReWorkPage() {
   const params = useParams<{ domain?: string; page?: string; recordId?: string }>();
   const location = useLocation();
   const [liveSearchParams] = useSearchParams();
-  const { hasPermission } = useWorkbenchAuth();
+  const { enabledRealEstatePaths } = useWorkbenchAuth();
 
   const searchParams = useMemo(
     () => (paneRoute ? new URLSearchParams(paneRoute.search) : liveSearchParams),
@@ -144,12 +153,8 @@ export function useReWorkPage() {
   }, [paneRoute, location.pathname, params.domain, params.page, params.recordId]);
 
   const canVisit = useCallback(
-    (targetHandle: string) => {
-      const [d, p] = targetHandle.split("/");
-      const def = getEstatePage(d, p);
-      return !!def && hasPermission("biz_real_estate:" + def.action);
-    },
-    [hasPermission]
+    (targetHandle: string) => enabledRealEstatePaths.has(targetHandle),
+    [enabledRealEstatePaths]
   );
 
   return {

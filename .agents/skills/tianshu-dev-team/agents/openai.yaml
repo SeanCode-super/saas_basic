@@ -1,0 +1,4 @@
+interface:
+  display_name: "天枢开发团队"
+  short_description: "按天枢岗位和业务结果分配开发、独立审查、复测及交付证据"
+  default_prompt: "使用 $tianshu-dev-team 协调本次天枢开发、审查和独立验收。"

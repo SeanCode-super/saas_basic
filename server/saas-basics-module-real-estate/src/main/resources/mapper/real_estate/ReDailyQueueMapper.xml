@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReDailyQueueMapper">
+  <resultMap id="row" type="com.saasbasics.platform.modules.real_estate.mapper.ReDailyQueueMapper$Row" autoMapping="true">
+    <id column="id" property="id"/>
+    <association property="latest" javaType="com.saasbasics.platform.modules.real_estate.entity.ReFollowUpEntity" notNullColumn="follow_id">
+      <id column="follow_id" property="id"/>
+      <result column="objections" property="interestsAndObjections"/>
+      <result column="occurred_at" property="occurredAt"/>
+    </association>
+    <association property="completed" javaType="com.saasbasics.platform.modules.real_estate.entity.ReVisitAppointmentEntity" notNullColumn="completed_at">
+      <result column="completed_at" property="actualEndAt"/>
+    </association>
+    <association property="scheduled" javaType="com.saasbasics.platform.modules.real_estate.entity.ReVisitAppointmentEntity" notNullColumn="scheduled_at">
+      <result column="scheduled_at" property="scheduledStartAt"/>
+    </association>
+    <association property="quote" javaType="com.saasbasics.platform.modules.real_estate.entity.ReQuoteEntity" notNullColumn="quote_id">
+      <id column="quote_id" property="id"/>
+      <result column="currency" property="currency"/>
+      <result column="payable_total_price" property="payableTotalPrice"/>
+      <result column="subscribable" property="subscribable"/>
+    </association>
+  </resultMap>
+
+  <sql id="assigned">
+    WHERE o.tenant_id=#{tenant} AND o.id>#{after} AND o.deleted=0 AND o.in_pool=0
+      AND o.owner_user_id IS NOT NULL
+      <choose>
+        <when test="team">
+          AND (o.owner_user_id=#{viewer} OR o.visibility_scope!='SUMMARY_ONLY')
+          <if test="departments != null">
+            AND o.dept_id IN <foreach collection="departments" item="id" open="(" close=")" separator=",">#{id}</foreach>
+          </if>
+        </when>
+        <otherwise>AND o.owner_user_id=#{viewer}</otherwise>
+      </choose>
+  </sql>
+
+  <select id="radar" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReDailyQueueMapper$RadarRow">
+    SELECT o.id,o.tenant_id,o.owner_user_id,o.owner_user_name,o.opportunity_code,o.title,o.origin_channel,
+           o.budget_min,o.budget_max,o.budget_currency,o.visibility_scope,o.dept_id,
+           o.original_source,o.source_type,o.stage,o.intent_level,o.created_at,o.next_action,o.next_action_due_at,
+           CASE WHEN 1=1
+           <include refid="com.saasbasics.platform.modules.real_estate.mapper.ReSmartReminderMapper.activeFollowTarget"/>
+           THEN 1 ELSE 0 END AS actionable,
+           (SELECT MAX(f.occurred_at) FROM biz_re_follow_up f
+            WHERE f.tenant_id=o.tenant_id AND f.opportunity_id=o.id AND f.deleted=0
+              AND f.effective_comm=1 AND COALESCE(f.deferred,0)=0 AND COALESCE(f.channel,'') NOT IN ('NOTE_ONLY','AI_SYNC')
+              AND f.occurred_at &lt;= NOW()) AS contacted_at,
+           EXISTS (SELECT 1 FROM biz_re_project_filing pf WHERE pf.tenant_id=o.tenant_id AND pf.opportunity_id=o.id
+                   AND pf.filing_status!='REJECTED') AS filed,
+           EXISTS (SELECT 1 FROM biz_re_visit_appointment v WHERE v.tenant_id=o.tenant_id AND v.opportunity_id=o.id
+                   AND v.deleted=0 AND v.status IN ('COMPLETED','LATE_COMPLETED')) AS visited,
+           (SELECT MAX(COALESCE(v.actual_end_at, v.scheduled_start_at)) FROM biz_re_visit_appointment v
+            WHERE v.tenant_id=o.tenant_id AND v.opportunity_id=o.id AND v.deleted=0
+              AND v.status IN ('COMPLETED','LATE_COMPLETED')) AS visited_at,
+           EXISTS (SELECT 1 FROM biz_re_work_plan w WHERE w.tenant_id=o.tenant_id AND w.opportunity_id=o.id
+                   AND w.deleted=0 AND LEFT(w.task_type,8)='PROMISE_' AND w.status='TODO') AS promise_pending,
+           <include refid="com.saasbasics.platform.modules.real_estate.mapper.ReSalesSignalMapper.pending"/> AS quote_pending,
+           EXISTS (SELECT 1 FROM biz_re_visit_appointment v WHERE v.tenant_id=o.tenant_id AND v.opportunity_id=o.id
+                   AND v.deleted=0 AND v.status IN ('SCHEDULED','CONFIRMED','IN_PROGRESS') AND v.scheduled_end_at>NOW()) AS scheduled,
+           EXISTS (SELECT 1 FROM biz_re_quote q WHERE q.tenant_id=o.tenant_id AND q.opportunity_id=o.id
+                   AND q.approval_status='APPROVED') AS quoted,
+           EXISTS (SELECT 1 FROM biz_re_order b WHERE b.tenant_id=o.tenant_id AND b.opportunity_id=o.id
+                   AND b.deleted=0 AND b.order_status IN ('SIGNED','SUBSCRIBED','SWAP_PENDING')) AS ordered,
+           EXISTS (SELECT 1 FROM biz_re_work_plan w WHERE w.tenant_id=o.tenant_id AND w.opportunity_id=o.id
+                   AND w.owner_user_id=o.owner_user_id AND w.deleted=0 AND w.task_type='INTERNAL_REVIEW'
+                   AND w.status IN ('TODO','IN_PROGRESS')) AS nudge_pending
+    FROM biz_re_opportunity o
+    <include refid="assigned"/>
+    <if test="only != null">AND o.id=#{only}</if>
+    ORDER BY o.id LIMIT 300
+  </select>
+
+  <select id="review" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReDailyQueueMapper$ReviewRow">
+    SELECT o.id,o.title,o.owner_user_id,o.owner_user_name,o.next_action,o.next_action_due_at,
+           CASE WHEN 1=1
+      <include refid="com.saasbasics.platform.modules.real_estate.mapper.ReSmartReminderMapper.activeFollowTarget"/>
+           THEN 1 ELSE 0 END AS actionable,
+           (SELECT MAX(f.occurred_at) FROM biz_re_follow_up f
+            WHERE f.tenant_id=o.tenant_id AND f.opportunity_id=o.id AND f.deleted=0
+              AND f.effective_comm=1 AND COALESCE(f.deferred,0)=0
+              AND COALESCE(f.channel,'') NOT IN ('NOTE_ONLY','AI_SYNC') AND f.occurred_at &lt;= #{now}) AS contacted_at,
+           (SELECT MAX(v.actual_end_at) FROM biz_re_visit_appointment v
+            WHERE v.tenant_id=o.tenant_id AND v.opportunity_id=o.id AND v.deleted=0
+              AND v.status IN ('COMPLETED','LATE_COMPLETED') AND v.actual_end_at &lt;= #{now}) AS visited_at,
+           (SELECT MIN(v.scheduled_start_at) FROM biz_re_visit_appointment v
+            WHERE v.tenant_id=o.tenant_id AND v.opportunity_id=o.id AND v.deleted=0
+              AND v.status IN ('SCHEDULED','CONFIRMED') AND v.scheduled_end_at > #{now}) AS next_visit,
+           (SELECT GROUP_CONCAT(DATE_FORMAT(v.scheduled_start_at,'%H:%i') ORDER BY v.scheduled_start_at SEPARATOR '、')
+            FROM biz_re_visit_appointment v WHERE v.tenant_id=o.tenant_id AND v.opportunity_id=o.id AND v.deleted=0
+              AND v.status IN ('SCHEDULED','CONFIRMED') AND v.scheduled_start_at >= #{tomorrow}
+              AND v.scheduled_start_at &lt; #{end}) AS tomorrow_visits
+    FROM biz_re_opportunity o
+    <include refid="assigned"/>
+    ORDER BY o.id LIMIT 300
+  </select>
+
+  <select id="batch" resultMap="row" resultOrdered="true">
+    SELECT o.id,o.title,o.owner_user_id,o.owner_user_name,o.intent_level,o.stage,o.protection_until,
+           o.next_action,o.next_action_due_at,o.budget_min,o.budget_max,o.budget_currency,o.old_home_sale_dependent,
+           LEFT(TRIM(o.blockers_text),1) AS blockers_text,
+           f.id AS follow_id,f.occurred_at,LEFT(TRIM(f.interests_and_objections),1) AS objections,
+           (SELECT MAX(COALESCE(v.actual_end_at,v.scheduled_start_at)) FROM biz_re_visit_appointment v
+            WHERE v.tenant_id=o.tenant_id AND v.opportunity_id=o.id AND v.deleted=0
+              AND v.status IN ('COMPLETED','LATE_COMPLETED')) AS completed_at,
+           (SELECT MIN(v.scheduled_start_at) FROM biz_re_visit_appointment v
+            WHERE v.tenant_id=o.tenant_id AND v.opportunity_id=o.id AND v.deleted=0
+              AND v.status IN ('SCHEDULED','CONFIRMED') AND v.scheduled_end_at>NOW()) AS scheduled_at,
+           <choose>
+             <when test="trade">
+               q.id AS quote_id,q.currency,q.payable_total_price,
+               <include refid="com.saasbasics.platform.modules.real_estate.mapper.ReQuoteMapper.briefValid"/> AS subscribable
+             </when>
+             <otherwise>NULL AS quote_id</otherwise>
+           </choose>
+    FROM biz_re_opportunity o
+    LEFT JOIN biz_re_follow_up f ON f.tenant_id=o.tenant_id AND f.id=(
+      SELECT h.id FROM biz_re_follow_up h WHERE h.tenant_id=o.tenant_id AND h.opportunity_id=o.id
+        AND h.deleted=0 AND ((h.effective_comm=1 AND COALESCE(h.channel,'') NOT IN ('NOTE_ONLY','AI_SYNC')) OR h.deferred=1)
+      ORDER BY h.occurred_at DESC,h.id DESC LIMIT 1)
+    <if test="trade">
+      LEFT JOIN biz_re_quote q ON q.tenant_id=o.tenant_id AND q.id=(
+        SELECT MAX(b.id) FROM biz_re_quote b WHERE b.tenant_id=o.tenant_id AND b.opportunity_id=o.id AND b.approval_status='APPROVED')
+      LEFT JOIN biz_re_unit u ON u.tenant_id=q.tenant_id AND u.id=q.unit_id AND u.project_id=q.project_id
+      LEFT JOIN biz_re_project p ON p.tenant_id=q.tenant_id AND p.id=q.project_id
+    </if>
+    <include refid="assigned"/>
+      <include refid="com.saasbasics.platform.modules.real_estate.mapper.ReSmartReminderMapper.activeFollowTarget"/>
+    ORDER BY o.id LIMIT 300
+  </select>
+
+  <select id="promiseEvents" resultType="com.saasbasics.platform.modules.real_estate.entity.ReWorkPlanEntity">
+    SELECT id,opportunity_id,title,status,scheduled_start_at,updated_at FROM biz_re_work_plan
+    WHERE tenant_id=#{tenant} AND deleted=0 AND LEFT(task_type,8)='PROMISE_' AND scheduled_start_at IS NOT NULL
+      AND opportunity_id IN <foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach>
+      AND (status='TODO' OR (status='DONE' AND updated_at>=#{today} AND updated_at &lt;= #{now}))
+    ORDER BY scheduled_start_at,id
+  </select>
+
+  <select id="feedback" resultType="com.saasbasics.platform.modules.real_estate.entity.ReShareGrantEntity">
+    SELECT opportunity_id,member_feedback_json,feedback_scope,share_token FROM (
+      SELECT opportunity_id,member_feedback_json,feedback_scope,share_token,
+             ROW_NUMBER() OVER (PARTITION BY opportunity_id ORDER BY id DESC) AS rn
+      FROM biz_re_share_grant WHERE tenant_id=#{tenant} AND revoked=0 AND expires_at>NOW()
+        AND member_feedback_json IS NOT NULL
+        AND opportunity_id IN <foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach>
+    ) g WHERE rn &lt;= 100
+  </select>
+</mapper>

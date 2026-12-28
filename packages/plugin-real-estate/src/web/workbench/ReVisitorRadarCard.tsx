@@ -17,11 +17,12 @@ export interface ReVisitorRadarCardRef {
 
 function eventLabel(ev: string): string {
   const map: Record<string, string> = {
+    GUEST_FEEDBACK: "主动反馈",
     OPEN_SHARE: "打开选房单",
     VIEW_FLOOR_PLAN: "细看户型图",
     FAVORITE_UNIT: "收藏房源",
     DURATION_PING: "深度停留",
-    ASK_AI: "咨询 AI 顾问"
+    ASK_AI: "查看房源问答"
   };
   return map[ev] || "浏览动态";
 }
@@ -79,7 +80,7 @@ export const ReVisitorRadarCard = forwardRef<ReVisitorRadarCardRef, ReVisitorRad
             <ReMicroMotionBadge variant={items.length ? "radar-pulse" : "live-dot"} />
             <strong>客户访客雷达</strong>
             {items.length > 0 && (
-              <span className="re-radar-count re-tabular">近 {items.length} 条实时动态</span>
+              <span className="re-radar-count re-tabular">近 {items.length} 条动态</span>
             )}
           </div>
           <Button size="xs" variant="outline" loading={loading} onClick={() => void load()}>
@@ -91,7 +92,7 @@ export const ReVisitorRadarCard = forwardRef<ReVisitorRadarCardRef, ReVisitorRad
         <div className="px-3.5 py-2.5">
           {items.length === 0 ? (
             <div className="re-radar-empty">
-              发送选房单或算价海报给客户后，客户打开查看或收藏房源时这里会实时提醒。
+              家庭选房单提交后可查看共享意见。查看与试算摘要仅在访客主动同意时展示。
             </div>
           ) : (
             <div className="re-radar-list">

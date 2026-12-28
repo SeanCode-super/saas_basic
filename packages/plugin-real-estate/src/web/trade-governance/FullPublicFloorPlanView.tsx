@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Calendar, CheckCircle2, Home, MapPin, Maximize2, Sparkles } from "lucide-react";
@@ -25,15 +25,16 @@ export function FullPublicFloorPlanView() {
   const params = useParams<{ floorPlanId?: string; token?: string }>();
   const [searchParams] = useSearchParams();
 
-  const floorPlanId = useMemo(
-    () => Number(params.floorPlanId || params.token || 0),
-    [params.floorPlanId, params.token]
-  );
-  const advisorParam = useMemo(() => {
-    const raw = Number(searchParams.get("advisor") || 0);
-    return Number.isFinite(raw) && raw > 0 ? raw : undefined;
-  }, [searchParams]);
+  const floorPlanId = Number(params.floorPlanId || params.token || 0);
+  const posterToken = searchParams.get("posterToken") || undefined;
 
+  // A different share can have a different advisor even when the floor plan is identical.
+  return <FloorPlanBooking key={`${floorPlanId}/${posterToken || ""}`} floorPlanId={floorPlanId} posterToken={posterToken} />;
+}
+
+function FloorPlanBooking({ floorPlanId, posterToken }: { floorPlanId: number; posterToken?: string }) {
+  const active = useRef(false);
+  const [imageFailed, setImageFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
   const [plan, setPlan] = useState<PublicFloorPlanView | null>(null);
@@ -50,29 +51,32 @@ export function FullPublicFloorPlanView() {
   const [visitDate, setVisitDate] = useState("");
   const [remark, setRemark] = useState("");
 
-  const load = useCallback(async () => {
-    if (!floorPlanId) {
-      setErrorMsg("户型链接参数无效");
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setErrorMsg("");
-    try {
-      setPlan(await getPublicFloorPlan(floorPlanId, advisorParam));
-    } catch (e: unknown) {
-      setErrorMsg(errMsg(e, "该户型页面暂不可访问"));
-    } finally {
-      setLoading(false);
-    }
-  }, [floorPlanId, advisorParam]);
+  const imageUrl = imageFailed ? "" : plan?.imageUrl?.trim();
 
   useEffect(() => {
+    let cancelled = false;
+    active.current = true;
+    async function load() {
+      try {
+        if (!Number.isSafeInteger(floorPlanId) || floorPlanId <= 0) throw new Error("户型链接参数无效");
+        const result = await getPublicFloorPlan(floorPlanId, posterToken);
+        if (!result || Number(result.id) !== floorPlanId) throw new Error("户型资料已变更，请重新获取链接");
+        if (!cancelled) setPlan(result);
+      } catch (e: unknown) {
+        if (!cancelled) setErrorMsg(errMsg(e, "该户型页面暂不可访问"));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
     void load();
-  }, [load]);
+    return () => {
+      cancelled = true;
+      active.current = false;
+    };
+  }, [floorPlanId, posterToken]);
 
   const submitInquiry = async () => {
-    if (!plan) return;
+    if (!plan || submitting) return;
     if (!customerName.trim()) {
       toast.warning("请填写您的称呼（如：张先生）");
       return;
@@ -88,14 +92,16 @@ export function FullPublicFloorPlanView() {
         mobile: mobile.trim(),
         visitDate: visitDate || undefined,
         remark: remark.trim() || undefined,
-        advisorUserId: plan.advisorUserId || advisorParam
+        posterToken
       });
+      if (!active.current) return;
+      if (!res?.submitted) throw new Error(res?.message || "未收到预约确认，请重试");
       setSubmittedResult(res);
       toast.success("预约提交成功！");
     } catch (e: unknown) {
-      toast.error(errMsg(e, "预约提交失败，请重试"));
+      if (active.current) toast.error(errMsg(e, "预约提交失败，请重试"));
     } finally {
-      setSubmitting(false);
+      if (active.current) setSubmitting(false);
     }
   };
 
@@ -142,7 +148,7 @@ export function FullPublicFloorPlanView() {
               <div className="pfp-specs">
                 <div>
                   <span>居室结构</span>
-                  <strong>{plan.roomStructure}</strong>
+                  <strong>{plan.roomStructure || "待核实"}</strong>
                 </div>
                 <div>
                   <span>参考建面</span>
@@ -150,7 +156,7 @@ export function FullPublicFloorPlanView() {
                 </div>
                 <div>
                   <span>采光朝向</span>
-                  <strong>{plan.orientation || "南北通透"}</strong>
+                  <strong>{plan.orientation?.trim() || "待核实"}</strong>
                 </div>
                 <div>
                   <span>参考得房率</span>
@@ -161,17 +167,17 @@ export function FullPublicFloorPlanView() {
 
             {/* High-Res Floor Plan Gallery Card */}
             <section className="pfp-card">
-              <div className="pfp-img-box" onClick={() => setZoomOpen(true)}>
-                <img
-                  src={plan.imageUrl || "/floor-plans/layout-3r2h2b.svg"}
-                  alt={plan.layoutName}
-                  className="pfp-img"
-                />
-                <span className="pfp-zoom-tip">
-                  <Maximize2 size={13} />
-                  高清全屏品鉴细节
-                </span>
-              </div>
+              {imageUrl ? (
+                <button type="button" className="pfp-img-box w-full" onClick={() => setZoomOpen(true)}>
+                  <img src={imageUrl} alt={plan.layoutName} className="pfp-img" onError={() => setImageFailed(true)} />
+                  <span className="pfp-zoom-tip">
+                    <Maximize2 size={13} />
+                    放大查看户型图
+                  </span>
+                </button>
+              ) : (
+                <p className="py-6 text-center text-sm text-slate-500">户型图待核实，可联系接待顾问确认。</p>
+              )}
 
               {plan.highlights && plan.highlights.length > 0 && (
                 <div className="pfp-tags">
@@ -202,9 +208,9 @@ export function FullPublicFloorPlanView() {
                 <div style={{ flex: 1 }}>
                   <div className="pfp-advisor-name">
                     <strong>{plan.advisorName}</strong>
-                    <span className="pfp-verified-pill">实名专属顾问</span>
+                    <span className="pfp-verified-pill">{plan.advisorUserId ? "预约顾问" : "案场统一接待"}</span>
                   </div>
-                  <p>免费专车接送看房 · 获取本户型精准一房一价与首付月供测算</p>
+                  <p>提交预约后，由接待人员与您确认到访时间和房源报价。</p>
                 </div>
               </div>
 
@@ -267,7 +273,7 @@ export function FullPublicFloorPlanView() {
                     onClick={() => void submitInquiry()}
                   >
                     <Calendar size={15} />
-                    预约看房并获取精准一房一价
+                    预约看房
                   </Button>
                 </div>
               )}
@@ -285,9 +291,9 @@ export function FullPublicFloorPlanView() {
         maxWidth="920px"
       >
         <div className="rounded-xl bg-slate-50 p-3 text-center">
-          {plan && (
+          {plan && imageUrl && (
             <img
-              src={plan.imageUrl || "/floor-plans/layout-3r2h2b.svg"}
+              src={imageUrl}
               alt={plan.layoutName}
               className="mx-auto max-h-[75vh] max-w-full object-contain"
             />

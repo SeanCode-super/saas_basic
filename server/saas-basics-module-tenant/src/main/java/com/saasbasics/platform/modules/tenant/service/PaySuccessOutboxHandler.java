@@ -1,43 +1,40 @@
 package com.saasbasics.platform.modules.tenant.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.saasbasics.platform.common.exception.BizException;
+import com.saasbasics.platform.common.tenant.TenantAccessContextHolder;
 import com.saasbasics.platform.modules.tenant.entity.PlatTenantBillEntity;
 import com.saasbasics.platform.modules.tenant.entity.TenantEntity;
 import com.saasbasics.platform.modules.tenant.mapper.PlatTenantBillMapper;
+import com.saasbasics.platform.modules.tenant.mapper.PlatTenantBillMapper.Entry;
+import com.saasbasics.platform.modules.tenant.mapper.PlatTenantBillMapper.Payment;
 import com.saasbasics.platform.modules.tenant.mapper.TenantMapper;
 import com.saasbasics.platform.outbox.OutboxEventHandler;
 import com.saasbasics.platform.outbox.OutboxEventPayload;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.HashSet;
 import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.util.Objects;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * 商业化闭环消费者：监听 PAY_ORDER_SUCCEEDED Outbox 事件，原子性完成租户订阅续期/升级与已付账单凭证落库。
- */
+/** All writers take the tenant lock before the order lock. Outbox delivery is at least once. */
 @Component
 public class PaySuccessOutboxHandler implements OutboxEventHandler {
+    private final ObjectProvider<TenantMapper> tenants;
+    private final ObjectProvider<PlatTenantBillMapper> bills;
+    private final ObjectMapper json;
 
-    private static final Logger log = LoggerFactory.getLogger(PaySuccessOutboxHandler.class);
-
-    private final ObjectProvider<TenantMapper> tenantMapperProvider;
-    private final ObjectProvider<PlatTenantBillMapper> billMapperProvider;
-    private final ObjectMapper objectMapper;
-
-    public PaySuccessOutboxHandler(
-            ObjectProvider<TenantMapper> tenantMapperProvider,
-            ObjectProvider<PlatTenantBillMapper> billMapperProvider,
-            ObjectMapper objectMapper) {
-        this.tenantMapperProvider = tenantMapperProvider;
-        this.billMapperProvider = billMapperProvider;
-        this.objectMapper = objectMapper;
+    public PaySuccessOutboxHandler(ObjectProvider<TenantMapper> tenants, ObjectProvider<PlatTenantBillMapper> bills,
+                                   ObjectMapper json) {
+        this.tenants = tenants;
+        this.bills = bills;
+        this.json = json;
     }
 
     @Override
@@ -48,61 +45,135 @@ public class PaySuccessOutboxHandler implements OutboxEventHandler {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void handle(OutboxEventPayload event) throws Exception {
-        JsonNode root = objectMapper.readTree(event.payloadJson());
-        long tenantId = root.hasNonNull("tenantId") ? root.get("tenantId").asLong() : (event.tenantId() != null ? event.tenantId() : 1L);
-        String orderNo = root.path("orderNo").asText(event.aggregateId());
-        String payTradeNo = root.path("payTradeNo").asText(orderNo);
-        String channel = root.path("channel").asText("ONLINE");
-        String subject = root.path("subject").asText("SaaS 平台订阅付费");
-        BigDecimal amount = root.hasNonNull("amount") ? new BigDecimal(root.get("amount").asText("0.00")) : BigDecimal.ZERO;
-        int durationDays = root.hasNonNull("durationDays") ? Math.max(1, root.get("durationDays").asInt(30)) : 30;
-        Long packageId = root.hasNonNull("packageId") ? root.get("packageId").asLong() : null;
+        post(event, false);
+    }
 
-        TenantMapper tenantMapper = tenantMapperProvider.getIfAvailable();
-        if (tenantMapper != null) {
-            TenantEntity tenant = tenantMapper.selectById(tenantId);
-            if (tenant != null) {
-                LocalDateTime base = tenant.getExpireAt() != null && tenant.getExpireAt().isAfter(LocalDateTime.now())
-                        ? tenant.getExpireAt()
-                        : LocalDateTime.now();
-                tenant.setExpireAt(base.plusDays(durationDays));
-                if (packageId != null && packageId > 0) {
-                    tenant.setPackageId(packageId);
-                }
-                if (!"ACTIVE".equalsIgnoreCase(tenant.getStatus()) && !"ENABLED".equalsIgnoreCase(tenant.getStatus())) {
-                    tenant.setStatus("ACTIVE");
-                }
-                tenantMapper.updateById(tenant);
-                log.info("[Billing] 租户 {} 订阅续期生效 +{} 天 -> expireAt={}", tenantId, durationDays, tenant.getExpireAt());
+    @Transactional(rollbackFor = Exception.class)
+    public void refund(OutboxEventPayload event) throws Exception {
+        post(event, true);
+    }
+
+    private void post(OutboxEventPayload event, boolean reversing) throws Exception {
+        long tenant = TenantAccessContextHolder.requiredTenantId();
+        if (!Long.valueOf(tenant).equals(event.tenantId()) || !"PAY_ORDER".equals(event.aggregateType())
+                || !(reversing ? "PAY_ORDER_REFUNDED" : supportedEventType()).equals(event.eventType())) throw conflict();
+        var mapper = bills.getObject();
+        TenantEntity account = mapper.lockTenant(tenant);
+        if (account == null) throw conflict();
+        Payment payment = mapper.lockPayment(tenant, event.aggregateId(), event.eventId(), event.eventType());
+        if (payment == null || !payment.orderNo().equals(event.aggregateId())) throw conflict();
+        validate(payment, tenant, json.readTree(event.payloadJson()), reversing);
+        String type = reversing ? "REVERSAL" : "CREDIT";
+        if (mapper.findEntry(tenant, payment.payTradeNo(), type) != null) return;
+        if (!reversing && "REFUNDED".equals(payment.status())) return;
+
+        boolean subscription = "SUBSCRIPTION".equals(payment.purpose());
+        boolean held = subscription && (!Set.of("ACTIVE", "ENABLED", "TRIAL").contains(account.getStatus())
+                || !Objects.equals(payment.workspaceId(), payment.currentWorkspaceId())
+                || !Objects.equals(payment.quotedSeats(), payment.currentSeats()));
+        LocalDateTime before = subscription ? account.getExpireAt() : null;
+        LocalDateTime after = before;
+        int days = payment.durationDays();
+        if (reversing) {
+            Entry credit = mapper.findEntry(tenant, payment.payTradeNo(), "CREDIT");
+            if (credit == null || !credit.purpose().equals(payment.purpose()) ||
+                    !credit.currency().equals(payment.currency()) || credit.amount().compareTo(payment.amount()) != 0)
+                throw conflict();
+            held = "HELD".equals(credit.state());
+            days = -credit.durationDays();
+        }
+        if (held) days = 0;
+        if (subscription && !held) {
+            after = reversing ? withoutRefundedTerm(mapper, tenant, payment.payTradeNo(), before)
+                    : extend(before, payment.paidAt(), days);
+        }
+        var entry = new Entry(tenant, payment.payTradeNo(), payment.orderNo(), payment.purpose(), type,
+                reversing ? payment.amount().negate() : payment.amount(), payment.currency(), days,
+                event.eventId(), held ? "HELD" : "APPLIED", before, after, reversing ? payment.now() : payment.paidAt());
+        requireOne(mapper.append(entry));
+        // Prepaid balances and property receipts are separate projections of this immutable journal.
+        if (!subscription) return;
+
+        String number = "BIL_" + payment.orderNo();
+        if (reversing) requireOne(mapper.markRefunded(tenant, number, payment.amount()));
+        else requireOne(mapper.insert(bill(entry, payment, number)));
+
+        if (!Objects.equals(before, after)) {
+            if (after == null) requireOne(mapper.clearExpiry(tenant));
+            else {
+                account.setExpireAt(after);
+                requireOne(tenants.getObject().updateById(account));
             }
         }
+    }
 
-        PlatTenantBillMapper billMapper = billMapperProvider.getIfAvailable();
-        if (billMapper != null) {
-            String billNo = "BIL_" + orderNo;
-            PlatTenantBillEntity existing = billMapper.selectOne(new LambdaQueryWrapper<PlatTenantBillEntity>()
-                    .eq(PlatTenantBillEntity::getBillNo, billNo)
-                    .last("LIMIT 1"));
-            if (existing == null) {
-                PlatTenantBillEntity bill = new PlatTenantBillEntity();
-                bill.setTenantId(tenantId);
-                bill.setBillNo(billNo);
-                bill.setBillingPeriod(YearMonth.now().toString());
-                bill.setTotalAmount(amount);
-                bill.setPaidAmount(amount);
-                bill.setPaymentStatus("PAID");
-                bill.setItemBreakdownJson(objectMapper.writeValueAsString(Map.of(
-                        "orderNo", orderNo,
-                        "payTradeNo", payTradeNo,
-                        "channel", channel,
-                        "subject", subject,
-                        "durationDays", durationDays
-                )));
-                bill.setRemark("支付成交自动核销出账 (" + channel + ")");
-                bill.setCreatedAt(LocalDateTime.now());
-                bill.setUpdatedAt(LocalDateTime.now());
-                billMapper.insert(bill);
-            }
+    private void validate(Payment payment, long tenant, JsonNode node, boolean reversing) {
+        if (!node.path("tenantId").isIntegralNumber() || !node.path("tenantId").canConvertToLong()
+                || node.path("tenantId").longValue() != tenant
+                || !payment.orderNo().equals(node.path("orderNo").textValue())
+                || !payment.payTradeNo().equals(node.path("payTradeNo").textValue())
+                || !payment.channel().equals(node.path("channel").textValue())
+                || !payment.channelTradeNo().equals(node.path("channelTradeNo").textValue())
+                || !payment.purpose().equals(node.path("purpose").textValue())
+                || !payment.currency().equals(node.path("currency").textValue())
+                || !node.path("durationDays").isIntegralNumber() || !node.path("durationDays").canConvertToInt()
+                || node.path("durationDays").intValue() != payment.durationDays()
+                || !node.path("amount").asText().matches("[0-9]{1,10}(\\.[0-9]{1,2})?")
+                || payment.amount().compareTo(new BigDecimal(node.path("amount").asText())) != 0
+                || !Set.of("SUCCESS", "REFUNDED").contains(payment.status())) throw conflict();
+        if (reversing && (!"REFUNDED".equals(payment.status()) || payment.refundNo() == null
+                || !payment.refundNo().equals(node.path("refundNo").textValue()))) throw conflict();
+    }
+
+    /** Rebuild only this tenant's subscription history, preserving later renewals and gaps. */
+    private LocalDateTime withoutRefundedTerm(PlatTenantBillMapper mapper, long tenant, String trade,
+                                               LocalDateTime current) {
+        var history = mapper.subscriptionHistory(tenant);
+        if (history.isEmpty() || !Objects.equals(history.getLast().afterExpireAt(), current)) throw conflict();
+        var reversed = new HashSet<String>();
+        reversed.add(trade);
+        for (var entry : history) {
+            if ("REVERSAL".equals(entry.entryType())) reversed.add(entry.payTradeNo());
         }
+        LocalDateTime expiry = history.getFirst().beforeExpireAt();
+        LocalDateTime previous = expiry;
+        for (var entry : history) {
+            // A manual adjustment is a reconciliation boundary, never silently overwrite it.
+            if (!Objects.equals(previous, entry.beforeExpireAt())) throw conflict();
+            previous = entry.afterExpireAt();
+            if ("CREDIT".equals(entry.entryType()) && !reversed.contains(entry.payTradeNo()))
+                expiry = extend(expiry, entry.postedAt(), entry.durationDays());
+        }
+        return expiry;
+    }
+
+    private LocalDateTime extend(LocalDateTime expiry, LocalDateTime paidAt, int days) {
+        return (expiry != null && expiry.isAfter(paidAt) ? expiry : paidAt).plusDays(days);
+    }
+
+    private PlatTenantBillEntity bill(Entry entry, Payment payment, String billNo) throws Exception {
+        var bill = new PlatTenantBillEntity();
+        bill.setTenantId(entry.tenantId());
+        bill.setBillNo(billNo);
+        bill.setBillingPeriod(YearMonth.from(payment.paidAt()).toString());
+        bill.setTotalAmount(entry.amount());
+        bill.setPaidAmount(entry.amount());
+        bill.setPaymentStatus("PAID");
+        bill.setItemBreakdownJson(json.writeValueAsString(Map.of(
+                "orderNo", payment.orderNo(), "payTradeNo", payment.payTradeNo(), "channel", payment.channel(),
+                "currency", payment.currency(), "purpose", payment.purpose(), "durationDays", entry.durationDays(),
+                "state", entry.state())));
+        bill.setRemark("HELD".equals(entry.state()) ? "款项已收，空间状态或席位变更，权益待核" : "订阅支付已核销");
+        bill.setCreatedAt(payment.now());
+        bill.setUpdatedAt(payment.now());
+        return bill;
+    }
+
+    private void requireOne(int changed) {
+        if (changed != 1) throw conflict();
+    }
+
+    private BizException conflict() {
+        return new BizException("PAY_POSTING_CONFLICT", "请核对原订单、权益和入账凭据");
     }
 }

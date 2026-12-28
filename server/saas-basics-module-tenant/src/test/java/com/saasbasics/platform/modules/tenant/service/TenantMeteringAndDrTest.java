@@ -213,7 +213,15 @@ class TenantMeteringAndDrTest {
         tenant.setId(1L);
         tenant.setTenantCode("platform");
         tenant.setStatus("ACTIVE");
-        when(tenantMapper.selectById(1L)).thenReturn(tenant);
+        when(billMapper.lockTenant(1L)).thenReturn(tenant);
+        var now = LocalDateTime.now();
+        when(billMapper.lockPayment(1L, "PO_888", "EVT_1", "PAY_ORDER_SUCCEEDED"))
+                .thenReturn(new PlatTenantBillMapper.Payment("PO_888", "PT_888", new java.math.BigDecimal("299.00"),
+                        "CNY", "WECHAT", "CH_888", "SUBSCRIPTION", 30, "SUCCESS", now,
+                        null, null, null, null, null, now));
+        when(billMapper.append(any())).thenReturn(1);
+        when(billMapper.insert(any(PlatTenantBillEntity.class))).thenReturn(1);
+        when(tenantMapper.updateById(tenant)).thenReturn(1);
 
         StaticListableBeanFactory bf = new StaticListableBeanFactory();
         bf.addBean("tenantMapper", tenantMapper);
@@ -231,9 +239,11 @@ class TenantMeteringAndDrTest {
                 "PAY_ORDER",
                 "PO_888",
                 1L,
-                "{\"tenantId\":1,\"orderNo\":\"PO_888\",\"payTradeNo\":\"PT_888\",\"amount\":\"299.00\",\"channel\":\"WECHAT\",\"durationDays\":30}"
+                "{\"tenantId\":1,\"orderNo\":\"PO_888\",\"payTradeNo\":\"PT_888\",\"amount\":\"299.00\",\"channel\":\"WECHAT\",\"durationDays\":30,\"purpose\":\"SUBSCRIPTION\",\"currency\":\"CNY\",\"channelTradeNo\":\"CH_888\"}"
         );
-        handler.handle(evt);
+        try (var ignored = com.saasbasics.platform.common.tenant.TenantAccessContextHolder.openTenant(1L, "platform", 0L)) {
+            handler.handle(evt);
+        }
 
         assertThat(tenant.getExpireAt()).isNotNull();
         verify(tenantMapper).updateById(tenant);

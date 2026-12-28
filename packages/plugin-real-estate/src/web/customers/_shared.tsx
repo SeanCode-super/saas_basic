@@ -1,3 +1,4 @@
+import { VerifiedProposalShare } from "../workbench/VerifiedProposalShare";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -836,8 +837,8 @@ export function CustomerDealCopilotDrawer({
           <>
             <section className="flex flex-wrap items-center gap-4 rounded-xl border border-brand-border bg-gradient-to-br from-blue-50/70 to-sky-50/70 p-4">
               <div className="flex h-[84px] w-[84px] shrink-0 flex-col items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-sky-600 text-white shadow-md">
-                <span className="text-2xl font-extrabold leading-tight tabular-nums">{data.winProbability}%</span>
-                <span className="text-[10px] opacity-90">预测赢单率</span>
+                <span className="text-2xl font-extrabold leading-tight tabular-nums">{data.winProbability} 分</span>
+                <span className="text-[10px] opacity-90">跟进规则评分</span>
               </div>
               <div className="min-w-0 flex-1">
                 <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -919,7 +920,7 @@ export function CustomerDealCopilotDrawer({
               </div>
             </SurfaceCard>
 
-            <section className="rounded-xl border border-amber-200 bg-gradient-to-b from-amber-50/70 to-white p-4">
+            {data.managerBrief && getAuthBridge().getWorkspaceContext?.()?.kind !== "PERSONAL" && <section className="rounded-xl border border-amber-200 bg-gradient-to-b from-amber-50/70 to-white p-4">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <h4 className="inline-flex items-center gap-1.5 text-sm font-bold text-fg">
                   <UserCheck className="h-4 w-4 text-amber-600" />
@@ -953,7 +954,7 @@ export function CustomerDealCopilotDrawer({
                 <strong>管理干预建议：</strong>
                 {data.managerBrief.recommendedIntervention}
               </p>
-            </section>
+            </section>}
           </>
         )}
       </div>
@@ -980,10 +981,12 @@ export function CustomerProposalDialog({
   const [loanYears, setLoanYears] = useState(30);
   const [annualRatePct, setAnnualRatePct] = useState(3.2);
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<ReAiProposalResult | null>(null);
+  const [estimate, setResult] = useState<ReAiProposalResult | null>(null);
+  const result = estimate?.opportunityId === opportunityId ? estimate : null;
 
   const generate = async (id = opportunityId) => {
     if (!id) return;
+    setResult(null);
     setLoading(true);
     try {
       const res = await generateReBuyerProposal(id, {
@@ -1066,18 +1069,6 @@ export function CustomerProposalDialog({
             <RefreshCw className="h-3.5 w-3.5" />
             重新测算方案
           </Button>
-          {result && (
-            <Button
-              variant="soft"
-              size="xs"
-              onClick={() =>
-                void copyTextWithToast(result.wechatShareText, "已复制《专属置业方案》，可直接粘贴发送给客户微信")
-              }
-            >
-              <Copy className="h-3.5 w-3.5" />
-              一键复制发微信
-            </Button>
-          )}
         </div>
 
         {loading && !result && <div className="py-12 text-center text-xs text-fg-muted">正在生成专属置业测算方案…</div>}
@@ -1126,22 +1117,7 @@ export function CustomerProposalDialog({
               <EmptyState title="当前暂无匹配在售房源，请先在楼栋销控表录入可售房源" />
             )}
 
-            <section className="rounded-xl border border-dashed border-emerald-300 bg-emerald-50/60 p-3.5">
-              <div className="mb-2 flex items-center justify-between text-[13px] font-semibold text-emerald-900">
-                <span>客户微信转发版（排版已优化）</span>
-                <Button
-                  variant="link"
-                  size="xs"
-                  onClick={() => void copyTextWithToast(result.wechatShareText, "已复制《专属置业方案》")}
-                >
-                  <Copy className="h-3 w-3" />
-                  复制全文
-                </Button>
-              </div>
-              <pre className="m-0 whitespace-pre-wrap font-sans text-xs leading-relaxed text-emerald-950">
-                {result.wechatShareText}
-              </pre>
-            </section>
+            <VerifiedProposalShare preview={result} terms={{downPaymentPct,loanYears,annualRatePct}} />
           </>
         )}
       </div>
@@ -1191,7 +1167,8 @@ export function CustomerAdvisorToolkitDrawer({
 
   // 1. Battle Card
   const [battleLoading, setBattleLoading] = useState(false);
-  const [battleData, setBattleData] = useState<BattleCardResponse | null>(null);
+  const [battleResult, setBattleData] = useState<BattleCardResponse | null>(null);
+  const battleData = battleResult?.opportunityId===opportunityId ? battleResult : null;
 
   // 2. Reply Copilot (SSE + Screenshot OCR)
   const [replyMode, setReplyMode] = useState<"text" | "screenshot">("text");
@@ -1235,7 +1212,8 @@ export function CustomerAdvisorToolkitDrawer({
   // 4. Proposal Card
   const [propLoading, setPropLoading] = useState(false);
   const [propForm, setPropForm] = useState({ downPaymentPct: 20, loanYears: 30, annualRatePct: 3.15 });
-  const [propData, setPropData] = useState<AdvisorProposalCardResponse | null>(null);
+  const [proposal, setPropData] = useState<AdvisorProposalCardResponse | null>(null);
+  const propData = proposal?.opportunityId===opportunityId ? proposal : null;
 
   // 5. Real Call Roleplay
   const [rpLoading, setRpLoading] = useState(false);
@@ -1311,6 +1289,7 @@ export function CustomerAdvisorToolkitDrawer({
 
   const loadProposalCard = async () => {
     if (!opportunityId) return;
+    setPropData(null);
     setPropLoading(true);
     try {
       setPropData(await generateAdvisorProposalCard(opportunityId, { ...propForm }));
@@ -1599,7 +1578,7 @@ export function CustomerAdvisorToolkitDrawer({
                 </div>
                 {battleData ? (
                   <div className="flex flex-col gap-3 text-xs">
-                    <InlineAlert tone="info" title={`${battleData.customerName} · 预计成交胜率 ${battleData.winProbabilityPct}%`}>
+                    <InlineAlert tone="info" title={`${battleData.customerName} · 跟进简报`}>
                       {battleData.oneLineStatus}
                       {battleData.lastStuckPoint ? `（上次卡点：${battleData.lastStuckPoint}）` : ""}
                     </InlineAlert>
@@ -1950,7 +1929,7 @@ export function CustomerAdvisorToolkitDrawer({
                             {u.projectName} · {u.unitLabel}
                           </div>
                           <div className="mt-0.5 text-fg-muted">
-                            {u.layoutText} · {u.areaSqm}㎡ · 匹配度 {u.fitScore}分
+                            {u.layoutText} · {u.areaSqm}㎡
                           </div>
                           <div className="mt-1.5 flex flex-wrap gap-2 font-semibold tabular-nums">
                             <span>总价 {fmtWanCompact(u.totalPrice)}</span>
@@ -1961,21 +1940,7 @@ export function CustomerAdvisorToolkitDrawer({
                         </SurfaceCard>
                       ))}
                     </div>
-                    <SurfaceCard padding="sm" className="border-emerald-200 bg-emerald-50/50">
-                      <div className="mb-1 flex items-center justify-between">
-                        <span className="font-semibold text-emerald-900">微信转发方案卡文案</span>
-                        <Button
-                          variant="link"
-                          size="xs"
-                          onClick={() => void copyTextWithToast(propData.wechatShareText, "方案卡文案已复制")}
-                        >
-                          复制
-                        </Button>
-                      </div>
-                      <pre className="m-0 whitespace-pre-wrap font-sans leading-relaxed text-emerald-950">
-                        {propData.wechatShareText}
-                      </pre>
-                    </SurfaceCard>
+                    <VerifiedProposalShare preview={propData} terms={propForm} />
                   </>
                 )}
               </>

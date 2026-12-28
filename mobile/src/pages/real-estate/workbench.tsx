@@ -1,3 +1,7 @@
+import ReMobileAdvisorMemo from "@/components/real-estate/ReMobileAdvisorMemo";
+import { request as selectionRequest } from "@/services/request";
+import MobileVisitRecapFields from "@/components/real-estate/MobileVisitRecapFields";
+import { emptyRecap, recapPayload } from "../../../../shared/real-estate/visit-recap";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Taro, { useDidShow, useLoad } from "@tarojs/taro";
@@ -16,6 +20,7 @@ import { AppIcon } from "@/components/AppIcon";
 import { MobileActionSheet, type MobileActionSheetItem } from "@/components/ui/MobileActionSheet";
 import ReAccessNotice from "@/components/real-estate/ReAccessNotice";
 import ReBuyerDocuments from "@/components/real-estate/ReBuyerDocuments";
+import ReMobileStudio from "@/components/real-estate/ReMobileStudio";
 import ReMobileDailyActionsCard from "@/components/real-estate/ReMobileDailyActionsCard";
 import ReMobileInbox from "@/components/real-estate/ReMobileInbox";
 import ReMobileNav from "@/components/real-estate/ReMobileNav";
@@ -47,20 +52,23 @@ import {
   apiResolveReOfflineConflict,
   apiRevealReDelegateContact,
   apiScheduleReVisit,
-  apiSubmitReLeave,
-  apiSyncFieldDraft
+  apiSubmitReLeave
 } from "@/services/real-estate";
-import { estateAccessDenied, hasReAction } from "@/utils/re-navigation";
+import { estateAccessDenied, hasReAction, mobileWorkUrl } from "@/utils/re-navigation";
 import {
   isOfflineNetworkError,
   loadReOfflineSnapshot,
-  removeFieldDraft,
+  hasOfflineGrant,
   resolveActiveReUserIdentity,
-  saveFieldDraft,
+  saveEditingDraft,
   saveReOfflineSnapshot,
   wipeReOfflineSnapshotsOnRevoke,
+  type EditingDraft,
   type FieldDraft
 } from "@/utils/re-offline-cache";
+import { currentMobileWorkspace, hasWorkspaceMembership, personalWorkspace } from "@/services/workspaces";
+import { useAuthStore } from "@/stores/auth";
+import { submitReDraft, syncReDrafts } from "@/utils/re-offline-sync";
 import { useEstatePageAccess } from "@/utils/re-page-access";
 import { useEstateReadState } from "@/utils/re-read-state";
 import {
@@ -108,6 +116,18 @@ function formatOpportunityLabel(o?: any): string {
   return rawTitle || customer || String(o.opportunityCode || "");
 }
 
+function draftSummary(value?: string) {
+  if (!value) return "请由当前经办人核对";
+  try {
+    const row = JSON.parse(value);
+    const fields = [row.title, row.opportunityTitle, row.status && (VISIT_STATUS_MAP[row.status] || row.status),
+      row.stage && (opportunityStageLabel(row.stage) || row.stage), row.scheduledStartAt, row.nextActionDueAt,
+      row.updatedAt && "更新于 " + row.updatedAt, row.outcome, row.quoteOrSummary,
+      row.unitFeedbacks, row.pendingQuestions, row.cancelOrNoShowReason, row.nextAction, row.nextPromise, row.followUpAt];
+    return fields.filter(Boolean).join(" · ") || "请核对原记录";
+  } catch { return "请核对原记录"; }
+}
+
 function readInitialParams(): Record<string, string | undefined> {
   try {
     return (Taro.getCurrentInstance()?.router?.params || {}) as Record<string, string | undefined>;
@@ -116,6 +136,35 @@ function readInitialParams(): Record<string, string | undefined> {
   }
 }
 
+function SelectionToday() {
+  const [count,setCount]=useState<number>();
+  const [revision,refreshCount]=useState(0);
+  useEffect(()=>{
+    if(process.env.TARO_ENV !== "h5")return;
+    const changed=()=>refreshCount(n=>n+1);
+    window.addEventListener("real-estate:selection-plan-changed",changed);
+    return ()=>window.removeEventListener("real-estate:selection-plan-changed",changed);
+  },[]);
+  useEffect(()=>{
+    let live=true;
+    (async()=>{
+      let cursor=0,total=0;
+      do {
+        const page:{rows:{planned:boolean}[];after:number}=await selectionRequest({url:"/api/real-estate/selection/opportunities?after="+cursor,method:"GET",silent:true});
+        if(!live)return;
+        total+=page.rows.filter(x=>!x.planned).length;
+        if(page.after<=cursor)break;
+        cursor=page.after;
+      }while(live);
+      setCount(total);
+    })().catch(()=>{});
+    return ()=>{live=false};
+  },[revision]);
+  return <>
+  {["practice","demand"].map((panel,i)=><Button key={panel} className="re-btn" style={{margin:0,flex:"none"}} onClick={()=>void Taro.navigateTo({url:mobileWorkUrl("matching","selection")+"&panel="+panel})}>{i?"需求拓盘":"经营复盘"}</Button>)}
+  <Button className="re-btn re-btn-primary" style={{margin:0,flex:"none"}} onClick={()=>void Taro.navigateTo({url:mobileWorkUrl("matching","selection")+"&panel=opportunities"})}>
+    今日机会{count==null?"":" ("+count+")"}</Button></>;
+}
 export default function RealEstateWorkbenchPage() {
   const todayStr = useMemo(() => localWorkDate(), []);
   const tomorrowStr = useMemo(() => localWorkDate(1), []);
@@ -155,6 +204,12 @@ export default function RealEstateWorkbenchPage() {
   const [offlineConflicts, setOfflineConflicts] = useState<any[]>([]);
 
   const [offlineNotice, setOfflineNotice] = useState("");
+  const [storageIssue, setStorageIssue] = useState("");
+  const [draftStatus, setDraftStatus] = useState("");
+  const restored = useRef(false);
+  const savingDraft = useRef(false);
+  const editVersion = useRef<number>();
+  const [resolving, setResolving] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [agendaBusy, setAgendaBusy] = useState(true);
 
@@ -177,6 +232,7 @@ export default function RealEstateWorkbenchPage() {
   const [delegateUserId, setDelegateUserId] = useState<number | undefined>(undefined);
   const [leaveReason, setLeaveReason] = useState("");
 
+  const [selectionRoom, setSelectionRoom] = useState<{opp:number; code:string; label:string}>();
   const [visitForm, setVisitForm] = useState({ date: todayStr, time: "10:00", projectCode: "" });
   const [rescheduleForm, setRescheduleForm] = useState({
     visitId: 0,
@@ -186,18 +242,22 @@ export default function RealEstateWorkbenchPage() {
     newTime: "14:00",
     reason: ""
   });
+  const [recap, setRecap] = useState(() => emptyRecap([]));
+  const [savingRecap, setSavingRecap] = useState(false);
   const [completeForm, setCompleteForm] = useState<{
     visitId: number;
     opportunityTitle: string;
     outcome: "COMPLETED" | "NO_SHOW" | "CANCELLED" | "CLIENT_CANCELLED";
     feedbackText: string;
-    nextPromise: string;
+    attendees: string;
+    canPlan: boolean;
   }>({
     visitId: 0,
     opportunityTitle: "",
     outcome: "COMPLETED",
     feedbackText: "",
-    nextPromise: ""
+    attendees: "1",
+    canPlan: false
   });
   const [followUpForm, setFollowUpForm] = useState({ quoteOrSummary: "", nextAction: "" });
   const [planForm, setPlanForm] = useState({
@@ -286,15 +346,61 @@ export default function RealEstateWorkbenchPage() {
   }, [activeDate, agendaFilter, plans, visits]);
 
   const openCompleteVisit = useCallback((v: any) => {
+    editVersion.current = v.version;
+    setRecap(emptyRecap(v.unitLabels || []));
     setCompleteForm({
       visitId: v.id,
       opportunityTitle: v.opportunityTitle,
       outcome: "COMPLETED",
       feedbackText: "",
-      nextPromise: ""
+      attendees: "1",
+      canPlan: !!v.ownerUserId && v.ownerUserId === resolveActiveReUserIdentity()?.userId && hasReAction("followup")
     });
     setActiveSheet("complete");
   }, []);
+
+  const restoreForm = useCallback((saved: EditingDraft | undefined, customers: any[], appointments: any[]) => {
+    if (restored.current || !saved || !hasReAction("followup")) return;
+    const row = (saved.type === "FOLLOW_UP" ? customers : appointments).find((item) => String(item.id) === String(saved.targetId));
+    if (!row) {
+      setDraftStatus("有未提交的草稿，请回到 " + saved.date + " 核对原客户或带看。");
+      return;
+    }
+    restored.current = true;
+    const fields = JSON.parse(saved.form);
+    editVersion.current = saved.clientVersion;
+    if (saved.type === "FOLLOW_UP") {
+      selectedOppIdRef.current = row.id;
+      setSelectedOppId(row.id);
+      setFollowUpForm(fields);
+      setActiveSheet("followup");
+    } else if (hasReAction("visit")) {
+      setCompleteForm({ ...fields.completeForm, visitId: row.id, opportunityTitle: row.opportunityTitle,
+        canPlan: String(row.ownerUserId) === String(resolveActiveReUserIdentity()?.userId) });
+      setRecap(fields.recap);
+      setActiveSheet("complete");
+    }
+    setDraftStatus("已恢复本机未提交的草稿，请核对后保存。");
+  }, []);
+
+  useEffect(() => {
+    if ((activeSheet !== "followup" && activeSheet !== "complete") || !agendaState.ready || savingDraft.current) return;
+    const who = resolveActiveReUserIdentity();
+    if (!who || !hasOfflineGrant()) return;
+    const follow = activeSheet === "followup";
+    const targetId = follow ? selectedOppId : completeForm.visitId;
+    if (!targetId) return;
+    const row = (follow ? opportunities : visits).find((r) => String(r.id) === String(targetId));
+    if (!row) return;
+    if (editVersion.current === undefined) editVersion.current = row.version;
+    if (follow && !followUpForm.quoteOrSummary && !followUpForm.nextAction) return;
+    const editing: EditingDraft = {
+      type: follow ? "FOLLOW_UP" : "VISIT_FEEDBACK", targetId, clientVersion: editVersion.current ?? row.version,
+      date: activeDateRef.current, form: JSON.stringify(follow ? followUpForm : { completeForm, recap })
+    };
+    restored.current = true;
+    void saveEditingDraft(who.tenantId, who.userId, editing).catch(() => setStorageIssue("本机草稿保存失败，请保留当前页面并联网提交。"));
+  }, [activeSheet, selectedOppId, completeForm, recap, followUpForm, agendaState.ready, opportunities, visits]);
 
   const loadAll = useCallback(
     async (override?: { date?: string; filter?: "" | "visits" | "plans" }) => {
@@ -307,34 +413,32 @@ export default function RealEstateWorkbenchPage() {
       setLoadError("");
       const identity = resolveActiveReUserIdentity();
       try {
-        const [p, v, pool, a, opps, projs, users, assigns, conflicts, leaves] = await Promise.all([
+        let uploaded = 0;
+        try {
+          uploaded = await syncReDrafts();
+          setStorageIssue(hasOfflineGrant() ? "" : "当前仅支持联网提交。");
+        } catch (error: any) {
+          if (isOfflineNetworkError(error) || estateAccessDenied(error) || !view.current()) throw error;
+          setStorageIssue("草稿未同步，已保留在本机。" + (error?.message || "请重新加载。"));
+        }
+        if (revision !== agendaRequestRef.current || !view.current()) return;
+        const [p, v, pool, a, opps, projs, users, assigns, refreshedConflicts, leaves] = await Promise.all([
           apiListReWorkPlans(curDate),
           curFilter === "visits" ? apiListMyReVisits(curDate) : apiListReDailyVisits(curDate),
           hasReAction("pool") ? apiListRePoolOpportunities() : [],
           apiListReAlerts(),
           apiListRealEstateOpportunities(),
           apiListReProjects(),
-          hasReAction("visit") || hasReAction("oa") ? apiListReTeamUsers() : [],
-          apiListRePendingAssignments().catch(() => []),
-          apiListReOfflineConflicts().catch(() => []),
-          hasReAction("query") ? apiListReLeave() : []
+          !personalWorkspace() && (hasReAction("visit") || hasReAction("oa")) ? apiListReTeamUsers() : [],
+          !personalWorkspace() ? apiListRePendingAssignments() : [],
+          hasWorkspaceMembership(useAuthStore.getState().home) && hasReAction("followup") ? apiListReOfflineConflicts() : [],
+          hasReAction("oa") ? apiListReLeave() : []
         ]);
         if (revision !== agendaRequestRef.current || !view.current()) return;
-        let refreshedConflicts = conflicts || [];
-        if (identity) {
-          const queue = loadReOfflineSnapshot(identity.tenantId, identity.userId)?.drafts || [];
-          for (const d of queue) {
-            const signedIn = resolveActiveReUserIdentity();
-            if (!signedIn || signedIn.tenantId !== identity.tenantId || signedIn.userId !== identity.userId) return;
-            await apiSyncFieldDraft(d);
-            await removeFieldDraft(identity.tenantId, identity.userId, d.draftKey);
-          }
-          if (queue.length) {
-            refreshedConflicts = await apiListReOfflineConflicts();
-            void Taro.showToast({ title: "离线草稿已同步", icon: "none" });
-          }
+        if (uploaded) {
+          const pending = refreshedConflicts.some(c => c.resolutionStatus === "CONFLICT_PENDING");
+          void Taro.showToast({ title: pending ? "离线草稿有冲突，请核对" : "离线草稿已同步", icon: "none" });
         }
-        if (revision !== agendaRequestRef.current || !view.current()) return;
         view.confirm();
         const nextPlans = p || [];
         const nextVisits = v || [];
@@ -364,15 +468,28 @@ export default function RealEstateWorkbenchPage() {
           selectedOppIdRef.current = nextOpps[0].id;
           setSelectedOppId(nextOpps[0].id);
         }
-        if (identity) {
+        if (identity && hasOfflineGrant()) {
+          const existing = await loadReOfflineSnapshot(identity.tenantId, identity.userId);
+          if (revision !== agendaRequestRef.current || !view.current()) return;
+          if (existing?.editing && !override && existing.editing.date !== curDate && !restored.current) {
+            activeDateRef.current = existing.editing.date;
+            setActiveDate(existing.editing.date);
+            void loadAll({ date: existing.editing.date });
+            return;
+          }
+          restoreForm(existing?.editing, nextOpps, nextVisits);
           await saveReOfflineSnapshot({
             opportunities: nextOpps.map((o: any) => ({ id: o.id, title: o.title, version: o.version })),
             tenantId: identity.tenantId,
             userId: identity.userId,
             savedAt: new Date().toISOString(),
-            plans: nextPlans,
-            visits: nextVisits
-          });
+            plans: nextPlans.map(({ id, planDate, title, taskType, status, opportunityId, startAt, endAt }) =>
+              ({ id, planDate, title, taskType, status, opportunityId, startAt, endAt })),
+            visits: nextVisits.map(({ id, opportunityId, opportunityTitle, scheduledStartAt, projectCode,
+              visitMode, status, version, unitLabels, ownerUserId, hostUserId, delegateUserId }) =>
+              ({ id, opportunityId, opportunityTitle, scheduledStartAt, projectCode, visitMode, status,
+                version, unitLabels, ownerUserId, hostUserId, delegateUserId }))
+          }).catch(() => setStorageIssue("本机没有保存本次日程，联网查看不受影响。"));
         }
       } catch (err: any) {
         if (revision !== agendaRequestRef.current || !view.current()) return;
@@ -385,8 +502,23 @@ export default function RealEstateWorkbenchPage() {
           return;
         }
         if (identity && isOfflineNetworkError(err)) {
-          const snap = loadReOfflineSnapshot(identity.tenantId, identity.userId);
+          const snap = await loadReOfflineSnapshot(identity.tenantId, identity.userId);
+          if (revision !== agendaRequestRef.current || !view.current()) return;
           if (snap) {
+            if (snap.editing && !override && snap.editing.date !== curDate && !restored.current) {
+              activeDateRef.current = snap.editing.date;
+              setActiveDate(snap.editing.date);
+              void loadAll({ date: snap.editing.date });
+              return;
+            }
+            restoreForm(snap.editing, snap.opportunities || [], snap.visits);
+            setPoolCards([]);
+            setPendingAssignments([]);
+            setLeaveRequests([]);
+            setTeamUsers([]);
+            setOfflineConflicts([]);
+            setAlerts([]);
+            setTab("today");
             setPlans((snap.plans || []).filter((plan) => plan.planDate === curDate));
             setVisits(
               (snap.visits || []).filter(
@@ -414,7 +546,7 @@ export default function RealEstateWorkbenchPage() {
         if (revision === agendaRequestRef.current) setAgendaBusy(false);
       }
     },
-    [agendaState, openCompleteVisit]
+    [agendaState, openCompleteVisit, restoreForm]
   );
 
   useLoad((params) => {
@@ -434,6 +566,14 @@ export default function RealEstateWorkbenchPage() {
       const oid = Number(params?.opportunityId);
       selectedOppIdRef.current = oid;
       setSelectedOppId(oid);
+      if (params?.intent === "visit" && hasReAction("visit")) {
+        openVisitWithOpp(oid);
+        if (params.projectCode) {
+          setSelectedProjectCode(params.projectCode);
+          if (params.unitLabel) setSelectionRoom({opp:oid, code:params.projectCode, label:params.unitLabel});
+          setVisitForm((f) => ({ ...f, projectCode: params.projectCode || "" }));
+        }
+      }
     }
     if (Number(params?.visitId) > 0) setRecordingVisitId(Number(params?.visitId));
   });
@@ -452,22 +592,12 @@ export default function RealEstateWorkbenchPage() {
   estateAccessRef.current = estateAccess;
 
   useEffect(() => {
-    const networkChanged = (state: { isConnected: boolean }) => {
-      if (state.isConnected && estateAccessRef.current === "allowed") void loadAll();
+    const reload = () => {
+      if (estateAccessRef.current === "allowed") void retryAccess();
     };
-    try {
-      Taro.onNetworkStatusChange(networkChanged);
-    } catch {
-      // ignore
-    }
-    return () => {
-      try {
-        Taro.offNetworkStatusChange(networkChanged);
-      } catch {
-        // ignore
-      }
-    };
-  }, [loadAll]);
+    Taro.eventCenter.on("re-workspace-reconnected", reload);
+    return () => { Taro.eventCenter.off("re-workspace-reconnected", reload); };
+  }, [retryAccess]);
 
   const openTeamManage = () => void Taro.navigateTo({ url: "/pages/real-estate/team" });
   const openQuickCreate = () => void Taro.navigateTo({ url: "/pages/real-estate/opportunities?intent=create" });
@@ -481,6 +611,7 @@ export default function RealEstateWorkbenchPage() {
     setRecordingVisitId(undefined);
     const idx = Number(e?.detail?.value);
     if (opportunities[idx]) {
+      if (activeSheet === "followup") editVersion.current = opportunities[idx].version;
       selectedOppIdRef.current = opportunities[idx].id;
       setSelectedOppId(opportunities[idx].id);
     }
@@ -511,6 +642,10 @@ export default function RealEstateWorkbenchPage() {
       setPlanForm((f) =>
         f.title.trim() ? f : { ...f, planDate: activeDate, timed: false, startTime: "", endTime: "" }
       );
+    }
+    if (name === "followup") {
+      editVersion.current = opportunities.find((o) => o.id === selectedOppId)?.version;
+      setFollowUpForm({ quoteOrSummary: "", nextAction: "" });
     }
     if (name === "visit") setVisitForm((f) => ({ ...f, date: activeDate }));
     setActiveSheet(name);
@@ -544,6 +679,7 @@ export default function RealEstateWorkbenchPage() {
   };
 
   const openFollowUpWithOpp = (oppId: number) => {
+    editVersion.current = opportunities.find((o) => o.id === oppId)?.version;
     selectedOppIdRef.current = oppId;
     setSelectedOppId(oppId);
     setFollowUpForm({ quoteOrSummary: "", nextAction: "" });
@@ -571,6 +707,7 @@ export default function RealEstateWorkbenchPage() {
       await apiScheduleReVisit({
         opportunityId: selectedOppId,
         projectCode: visitForm.projectCode || undefined,
+        unitLabels: selectionRoom?.opp===selectedOppId && selectionRoom.code===visitForm.projectCode ? [selectionRoom.label] : undefined,
         visitKind: "ONSITE",
         channel: "WECHAT",
         candidateTime: `${visitForm.date}T${visitForm.time}:00`,
@@ -580,6 +717,7 @@ export default function RealEstateWorkbenchPage() {
       setActiveSheet("");
       activeDateRef.current = visitForm.date;
       setActiveDate(visitForm.date);
+      setSelectionRoom(undefined);
       void Taro.showToast({ title: "带看已约好", icon: "success" });
       await loadAll({ date: visitForm.date });
     } catch (err: any) {
@@ -614,40 +752,42 @@ export default function RealEstateWorkbenchPage() {
     version: number,
     formPayload: object
   ) => {
-    const identity = resolveActiveReUserIdentity();
-    if (!identity) throw new Error("请重新登录以保存草稿");
-    const localDraft = await saveFieldDraft(identity.tenantId, identity.userId, {
-      draftType: kind,
-      targetId,
-      clientVersion: version,
-      localPayloadJson: JSON.stringify(formPayload)
-    });
+    if (savingDraft.current) throw new Error("正在保存，请稍候");
+    if (!Number.isInteger(version)) throw new Error("无法核对原记录版本，请刷新后重试");
+    savingDraft.current = true;
     try {
-      const result = await apiSyncFieldDraft(localDraft);
-      await removeFieldDraft(identity.tenantId, identity.userId, localDraft.draftKey);
-      return result.resolutionStatus === "CONFLICT_PENDING" ? "草稿已送入冲突箱，请核对" : "已保存";
-    } catch (error: any) {
-      if (isOfflineNetworkError(error)) return "草稿已加密保存在本机，联网后自动提交";
-      await removeFieldDraft(identity.tenantId, identity.userId, localDraft.draftKey);
-      throw error;
-    }
+      const message = await submitReDraft({
+        draftType: kind,
+        targetId,
+        clientVersion: editVersion.current ?? version,
+        localPayloadJson: JSON.stringify(formPayload)
+      });
+      setDraftStatus("");
+      return message;
+    } finally { savingDraft.current = false; }
   };
 
   const submitCompleteVisit = async () => {
+    if (savingRecap) return;
+    setSavingRecap(true);
     try {
-      const row = visits.find((v) => v.id === completeForm.visitId);
-      const msg = await submitFieldDraft("VISIT_FEEDBACK", completeForm.visitId, row?.version, {
+      const row = visits.find(v => v.id === completeForm.visitId);
+      if (!row) throw new Error("请刷新日程后重新选择带看");
+      const attended = completeForm.outcome === "COMPLETED";
+      const count = Number(completeForm.attendees);
+      if (attended && (!Number.isInteger(count) || count < 1)) throw new Error("请填写实际到场人数");
+      const msg = await submitFieldDraft("VISIT_FEEDBACK", completeForm.visitId, row.version, {
         outcome: completeForm.outcome,
-        actualAttendeeCount: completeForm.outcome === "COMPLETED" ? 1 : 0,
-        unitFeedbacks: completeForm.feedbackText.trim() ? [completeForm.feedbackText.trim()] : [],
-        nextPromise: completeForm.nextPromise.trim() || undefined,
-        cancelOrNoShowReason: completeForm.outcome === "COMPLETED" ? undefined : completeForm.feedbackText.trim()
+        actualAttendeeCount: attended ? count : 0,
+        ...(attended ? recapPayload(recap) : { cancelOrNoShowReason: completeForm.feedbackText.trim() })
       });
       setActiveSheet("");
       void Taro.showToast({ title: msg, icon: "none" });
       await loadAll();
     } catch (error: any) {
       void Taro.showToast({ title: error?.message || "登记失败", icon: "none" });
+    } finally {
+      setSavingRecap(false);
     }
   };
 
@@ -731,9 +871,18 @@ export default function RealEstateWorkbenchPage() {
   };
 
   const resolveConflict = async (conflictId: number, acceptLocal: boolean) => {
-    await apiResolveReOfflineConflict(conflictId, acceptLocal);
-    void Taro.showToast({ title: "离线冲突已处理", icon: "success" });
-    await loadAll();
+    if (resolving) return;
+    setResolving(true);
+    try {
+      const confirm = await Taro.showModal({ title: "处理草稿冲突", content: acceptLocal
+        ? "将本地内容写入当前记录，确认已核对双方版本？" : "沿用服务端记录，放弃本地修改？" });
+      if (!confirm.confirm) return;
+      await apiResolveReOfflineConflict(conflictId, acceptLocal);
+      void Taro.showToast({ title: "离线冲突已处理", icon: "success" });
+      await loadAll();
+    } catch (err: any) {
+      setStorageIssue(err?.message || "处理失败，请重新读取冲突记录");
+    } finally { setResolving(false); }
   };
 
   const reviewLeave = async (row: any, approve: boolean) => {
@@ -839,7 +988,7 @@ export default function RealEstateWorkbenchPage() {
     ...(hasReAction("query")
       ? [{ key: "workphone", label: "通话与微信工作台", onClick: openWorkphoneHub }]
       : []),
-    ...(hasReAction("query")
+    ...(hasReAction("analytics")
       ? [{ key: "feedai", label: "AI 转化分析中心", onClick: openFeedAiHub }]
       : []),
     ...(hasReAction("followup")
@@ -919,21 +1068,21 @@ export default function RealEstateWorkbenchPage() {
             </Text>
             <Text className="ds-hero-kpi-label">当日日程</Text>
           </View>
-          <View className="ds-hero-kpi" onClick={() => setTab("pool")}>
+          {hasReAction("pool") && <View className="ds-hero-kpi" onClick={() => setTab("pool")}>
             <Text className="ds-hero-kpi-val">{poolCards.length}</Text>
             <Text className="ds-hero-kpi-label">公海待接</Text>
-          </View>
-          <View className="ds-hero-kpi" onClick={() => setTab("today")}>
+          </View>}
+          {!personalWorkspace() && <View className="ds-hero-kpi" onClick={() => setTab("today")}>
             <Text className={`ds-hero-kpi-val${displayedAssignments.length > 0 ? " is-success" : ""}`}>
               {displayedAssignments.length}
             </Text>
             <Text className="ds-hero-kpi-label">待接派单</Text>
-          </View>
+          </View>}
         </View>
       </View>
 
       <View className="ds-quick-grid">
-        {hasReAction("visit") && (
+        {!offlineNotice && hasReAction("visit") && (
           <View className="ds-quick-item" onClick={() => openSheet("visit")}>
             <View className="ds-quick-icon tone-blue">
               <AppIcon name="calendar" size={20} color="#3370ff" />
@@ -941,7 +1090,7 @@ export default function RealEstateWorkbenchPage() {
             <Text className="ds-quick-label">约带看</Text>
           </View>
         )}
-        {hasReAction("create") && (
+        {!offlineNotice && hasReAction("create") && (
           <View className="ds-quick-item" onClick={openQuickCreate}>
             <View className="ds-quick-icon tone-indigo">
               <AppIcon name="user-plus" size={20} color="#5b5ce6" />
@@ -965,7 +1114,7 @@ export default function RealEstateWorkbenchPage() {
             <Text className="ds-quick-label">查销控</Text>
           </View>
         )}
-        {moreQuickItems.length > 0 && (
+        {!offlineNotice && moreQuickItems.length > 0 && (
           <View className="ds-quick-item" onClick={() => setMoreActionsOpen(true)}>
             <View className="ds-quick-icon tone-slate">
               <AppIcon name="more" size={20} color="#646a73" />
@@ -986,23 +1135,28 @@ export default function RealEstateWorkbenchPage() {
         <Button className={`ds-underline-tab ${tab === "today" ? "is-active" : ""}`} onClick={() => setTab("today")}>
           今日日程
         </Button>
-        {hasReAction("pool") && (
+        {!offlineNotice && hasReAction("pool") && (
           <Button className={`ds-underline-tab ${tab === "pool" ? "is-active" : ""}`} onClick={() => setTab("pool")}>
             待接需求
           </Button>
         )}
-        {(hasReAction("ai") || hasReAction("visit")) && (
+        {!offlineNotice && ((hasReAction("query") && hasReAction("followup")) || hasReAction("visit")) && (
           <Button className={`ds-underline-tab ${tab === "ai" ? "is-active" : ""}`} onClick={() => setTab("ai")}>
             带看复盘
           </Button>
         )}
-        {hasReAction("oa") && (
+        {!offlineNotice && hasReAction("oa") && (
           <Button className={`ds-underline-tab ${tab === "leave" ? "is-active" : ""}`} onClick={() => setTab("leave")}>
             请假代班
           </Button>
         )}
       </View>
 
+      {storageIssue && <View className="re-banner re-banner-warn">
+        <Text className="re-meta">{storageIssue}</Text>
+        <Button className="re-mini-btn" onClick={() => void loadAll()}>重试</Button>
+      </View>}
+      {draftStatus && <View className="re-banner re-banner-warn"><Text>{draftStatus}</Text></View>}
       {offlineNotice ? (
         <View className="re-banner re-banner-warn">
           <Text className="re-meta">{offlineNotice}</Text>
@@ -1020,8 +1174,18 @@ export default function RealEstateWorkbenchPage() {
         </View>
       ) : null}
 
-      {tab === "today" && hasReAction("query") && <ReMobileDailyActionsCard />}
-      {tab === "today" && hasReAction("query") && <ReMobileVisitorRadar />}
+      {!offlineNotice && process.env.TARO_ENV === "h5" && tab === "today" && hasReAction("query") && hasReAction("ai") && (
+        <View className="re-card">
+          <View className="re-row" style={{ display: "grid", gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:"8px" }}>
+            <SelectionToday/>
+            <Button className="re-btn re-btn-secondary" style={{ margin: 0, flex: "none" }}
+              onClick={() => void Taro.navigateTo({ url: mobileWorkUrl("matching","selection") })}>按需求选楼盘</Button>
+          </View>
+        </View>
+      )}
+      {!offlineNotice && process.env.TARO_ENV === "h5" && tab === "today" && hasReAction("query") && hasReAction("create") && <ReMobileStudio />}
+      {!offlineNotice && tab === "today" && hasReAction("query") && <ReMobileDailyActionsCard refreshKey={visits} onVisit={hasReAction("visit") ? openVisitWithOpp : undefined} />}
+      {!offlineNotice && tab === "today" && hasReAction("query") && <ReMobileVisitorRadar />}
       {agendaBusy && !agendaState.ready && <View className="estate-load-hint re-card re-empty">正在读取日程…</View>}
 
       {tab === "today" && agendaState.ready && !loadError && (
@@ -1051,16 +1215,16 @@ export default function RealEstateWorkbenchPage() {
                     {item.visit.visitMode === "ONLINE" ? "线上看房" : "现场带看"}
                   </Text>
                   <View className="re-row-actions">
-                    {item.visit.status === "SCHEDULED" ? (
+                    {hasReAction("visit") && item.visit.status === "SCHEDULED" ? (
                       <>
-                        <Button className="re-btn re-btn-secondary" onClick={() => openReschedule(item.visit)}>
+                        {!offlineNotice && <Button className="re-btn re-btn-secondary" onClick={() => openReschedule(item.visit)}>
                           改时间
-                        </Button>
-                        <Button className="re-btn re-btn-primary" onClick={() => openCompleteVisit(item.visit)}>
+                        </Button>}
+                        {hasReAction("followup") && <Button className="re-btn re-btn-primary" onClick={() => openCompleteVisit(item.visit)}>
                           登记带看结果
-                        </Button>
+                        </Button>}
                       </>
-                    ) : ["NO_SHOW", "CANCELLED", "CLIENT_CANCELLED"].includes(item.visit.status) ? (
+                    ) : !offlineNotice && hasReAction("visit") && ["NO_SHOW", "CANCELLED", "CLIENT_CANCELLED"].includes(item.visit.status) ? (
                       <Button
                         className="re-btn re-btn-warn"
                         onClick={() => openVisitWithOpp(item.visit.opportunityId)}
@@ -1068,13 +1232,13 @@ export default function RealEstateWorkbenchPage() {
                         再约一次
                       </Button>
                     ) : null}
-                    <Button
+                    {hasReAction("followup") && <Button
                       className="re-btn re-btn-secondary"
                       onClick={() => openFollowUpWithOpp(item.visit.opportunityId)}
                     >
                       记跟进
-                    </Button>
-                    {hasReAction("phone") &&
+                    </Button>}
+                    {!offlineNotice && hasReAction("phone") &&
                       item.visit.delegateUserId &&
                       item.visit.delegateUserId === resolveActiveReUserIdentity()?.userId &&
                       item.visit.status === "SCHEDULED" && (
@@ -1085,7 +1249,7 @@ export default function RealEstateWorkbenchPage() {
                           查看本场联系电话
                         </Button>
                       )}
-                    {hasReAction("visit") &&
+                    {!offlineNotice && hasReAction("visit") &&
                       ["SCHEDULED", "COMPLETED", "IN_PROGRESS"].includes(item.visit.status) && (
                         <Button className="re-btn re-btn-secondary" onClick={() => openRecording(item.visit)}>
                           本场录音与复盘
@@ -1103,10 +1267,22 @@ export default function RealEstateWorkbenchPage() {
                     {workPlanTitle(item.plan, agendaCustomers.get(item.plan.opportunityId))}
                   </Text>
                   <Text className="re-meta">计划日期：{item.plan.planDate}</Text>
-                  {item.plan.status === "TODO" ? (
+                  {item.plan.taskType === "TEAM_REPORT" ? (
+                    (item.plan.status === "TODO" || item.plan.status === "IN_PROGRESS") && !!item.plan.opportunityId &&
+                    currentMobileWorkspace()?.kind === "TEAM" && hasReAction("followup") && hasReAction("pool") &&
+                    hasReAction("query") && hasReAction("ai") && !offlineNotice && (
+                      <Button className="re-btn re-btn-primary" onClick={() => void Taro.navigateTo({
+                        url: mobileWorkUrl("matching","selection",item.plan.opportunityId) + "&panel=practice"
+                      })}>回报进展</Button>
+                    )
+                  ) : item.plan.taskType?.startsWith("PROMISE_") ? (
+                    <Button className="re-btn re-btn-primary" onClick={() => void Taro.navigateTo({
+                      url:mobileWorkUrl("customers","opportunities",item.plan.opportunityId)
+                    })}>查看承诺</Button>
+                  ) : item.plan.status === "TODO" ? (
                     <View className="re-row-actions">
                       <Button className="re-btn re-btn-primary" onClick={() => void completePlan(item.plan.id)}>
-                        完成计划
+                        {item.plan.taskType === "PRIVATE_REVIEW" ? "已核对安排" : "完成计划"}
                       </Button>
                     </View>
                   ) : item.plan.status === "DONE" && !item.plan.relatedAppointmentId ? (
@@ -1155,11 +1331,13 @@ export default function RealEstateWorkbenchPage() {
               {offlineConflicts.map((cf) => (
                 <View key={cf.id} className="re-notif-row">
                   <Text className="re-meta">{cf.conflictReason || "本地离线内容与服务端存在版本差"}</Text>
+                  <Text className="re-meta">本机 v{cf.clientVersion ?? "未知"} · {draftSummary(cf.localPayloadJson)}</Text>
+                  <Text className="re-meta">服务端 v{cf.serverVersion ?? "未知"} · {draftSummary(cf.serverPayloadJson)}</Text>
                   <View className="re-row-actions">
-                    <Button className="re-btn re-btn-primary" onClick={() => void resolveConflict(cf.id, true)}>
+                    <Button disabled={resolving} className="re-btn re-btn-primary" onClick={() => void resolveConflict(cf.id, true)}>
                       保留本地内容
                     </Button>
-                    <Button className="re-btn re-btn-secondary" onClick={() => void resolveConflict(cf.id, false)}>
+                    <Button disabled={resolving} className="re-btn re-btn-secondary" onClick={() => void resolveConflict(cf.id, false)}>
                       采纳服务端
                     </Button>
                   </View>
@@ -1169,7 +1347,7 @@ export default function RealEstateWorkbenchPage() {
           )}
 
           {(hasReAction("cashier") || hasReAction("cash_review") || hasReAction("service")) && <ReBuyerDocuments />}
-          <ReMobileInbox revision={inboxRevision} />
+          {!offlineNotice && <ReMobileInbox revision={inboxRevision} />}
 
           {poolCards.length > 0 && hasReAction("pool") && (
             <View className="re-card" style={{ borderLeft: "3px solid #f59e0b", background: "#fffbeb" }}>
@@ -1319,7 +1497,14 @@ export default function RealEstateWorkbenchPage() {
                 </View>
               </View>
             </Picker>
-            {hasReAction("ai") && (
+            {process.env.TARO_ENV === "h5" && !!selectedOppId && hasReAction("query") && hasReAction("followup") && !offlineNotice && (
+              <ReMobileAdvisorMemo
+                key={selectedOppId}
+                opportunity={selectedOppId}
+                onSaved={() => { void loadAll(); void loadSituation(); }}
+              />
+            )}
+            {process.env.TARO_ENV !== "h5" && hasReAction("ai") && hasReAction("followup") && (
               <Textarea
                 value={aiTranscript}
                 className="re-textarea"
@@ -1337,7 +1522,7 @@ export default function RealEstateWorkbenchPage() {
               />
             )}
             <View className="re-row-actions">
-              {hasReAction("ai") && (
+              {process.env.TARO_ENV !== "h5" && hasReAction("ai") && hasReAction("followup") && (
                 <Button className="re-btn re-btn-primary" onClick={() => void generateDraft()}>
                   生成复盘草稿
                 </Button>
@@ -1347,7 +1532,7 @@ export default function RealEstateWorkbenchPage() {
               </Button>
             </View>
 
-            {draft && (
+            {process.env.TARO_ENV !== "h5" && draft && (
               <View className="re-draft-box">
                 <Text className="re-card-title">
                   {["rule-fallback", "manual-review"].includes(draft.modelId) ? "口述摘录" : "模型整理"} ·{" "}
@@ -1620,6 +1805,13 @@ export default function RealEstateWorkbenchPage() {
                             </View>
                           </View>
                         </Picker>
+                        {selectionRoom && selectionRoom.opp===selectedOppId && selectionRoom.code===visitForm.projectCode && (
+                          <View className="re-sheet-row">
+                            <Text className="re-sheet-label">选盘房号</Text>
+                            <Text>{selectionRoom.label}</Text>
+                            <Text onClick={() => setSelectionRoom(undefined)}>移除</Text>
+                          </View>
+                        )}
                       </View>
                       <View className="re-sheet-group">
                         <Picker
@@ -1755,31 +1947,25 @@ export default function RealEstateWorkbenchPage() {
                           ))}
                         </View>
                       </View>
-                      <View className="re-sheet-group">
+                      {completeForm.outcome === "COMPLETED" ? <>
                         <View className="re-sheet-row">
-                          <Text className="re-sheet-label">现场反馈</Text>
-                          <Input
-                            value={completeForm.feedbackText}
-                            className="re-sheet-input"
-                            placeholder="客户与成员意见（或取消原因）"
-                            onInput={(e) => setCompleteForm((f) => ({ ...f, feedbackText: e.detail.value }))}
-                          />
+                          <Text className="re-sheet-label">到场人数</Text>
+                          <Input className="re-sheet-input" type="number" value={completeForm.attendees}
+                            onInput={e => setCompleteForm(f => ({ ...f, attendees: e.detail.value }))} />
                         </View>
+                        <MobileVisitRecapFields value={recap} onChange={setRecap} canPlan={completeForm.canPlan} />
+                      </> : (
                         <View className="re-sheet-row">
-                          <Text className="re-sheet-label">下一步安排</Text>
-                          <Input
-                            value={completeForm.nextPromise}
-                            className="re-sheet-input"
-                            placeholder="选填，如下次复看或发报价"
-                            onInput={(e) => setCompleteForm((f) => ({ ...f, nextPromise: e.detail.value }))}
-                          />
+                          <Text className="re-sheet-label">原因说明</Text>
+                          <Input value={completeForm.feedbackText} className="re-sheet-input" placeholder="未到或取消原因"
+                            onInput={e => setCompleteForm(f => ({ ...f, feedbackText: e.detail.value }))} />
                         </View>
-                      </View>
+                      )}
                       <View className="re-sheet-footer">
                         <Button className="re-sheet-btn-cancel" onClick={() => setActiveSheet("")}>
                           取消
                         </Button>
-                        <Button className="re-sheet-btn-primary" onClick={() => void submitCompleteVisit()}>
+                        <Button className="re-sheet-btn-primary" disabled={savingRecap} onClick={() => void submitCompleteVisit()}>
                           保存结果
                         </Button>
                       </View>

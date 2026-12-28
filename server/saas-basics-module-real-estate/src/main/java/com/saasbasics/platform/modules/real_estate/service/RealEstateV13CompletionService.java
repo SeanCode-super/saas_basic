@@ -1,6 +1,7 @@
 package com.saasbasics.platform.modules.real_estate.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -20,6 +21,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.*;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,11 +34,16 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class RealEstateV13CompletionService {
+    @org.springframework.beans.factory.annotation.Autowired @org.springframework.context.annotation.Lazy
+    private RealEstateTeamProgress teamProgress;
     @org.springframework.beans.factory.annotation.Autowired private RealEstatePostingPeriods postingPeriods;
     @org.springframework.beans.factory.annotation.Autowired private RealEstateTierCommissionService tiers;
     @org.springframework.beans.factory.annotation.Autowired private RealEstateOperationsService financialAccess;
     @org.springframework.beans.factory.annotation.Autowired private com.saasbasics.platform.modules.real_estate.mapper.ReOrderMapper accountingOrders;
     @org.springframework.beans.factory.annotation.Autowired(required = false) private com.saasbasics.platform.modules.real_estate.mapper.ReProjectFloorPlanMapper floorPlanMapper;
+
+    @org.springframework.beans.factory.annotation.Autowired private RealEstateGuestTour guestTour;
+    @org.springframework.beans.factory.annotation.Autowired private RealEstateChannelFeedback channelFeedback;
 
     private static final String DEFAULT_DISCLAIMER =
             "法定免责声明：房源面积、交付日期、周边配套及优惠政策以正式商品房买卖合同及政府规划公示为准，本页面仅作选房沟通参考，禁止截屏扩散。";
@@ -59,6 +66,7 @@ public class RealEstateV13CompletionService {
     private final RealEstateTradeAndMatchService tradeService;
     private final RealEstateSecurityService securityService;
     private final ObjectMapper objectMapper;
+    private final com.saasbasics.platform.common.auth.WorkspacePublisherGuard publishers;
 
     public RealEstateV13CompletionService(
             RealEstateVisitRecordingService visitRecordings,
@@ -78,7 +86,9 @@ public class RealEstateV13CompletionService {
             ReCommissionLedgerMapper commissionLedgerMapper,
             RealEstateTradeAndMatchService tradeService,
             RealEstateSecurityService securityService,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            com.saasbasics.platform.common.auth.WorkspacePublisherGuard publishers) {
+        this.publishers=publishers;
         this.visitRecordings = visitRecordings;
         this.recommendationMapper = recommendationMapper;
         this.orphanDealMapper = orphanDealMapper;
@@ -306,38 +316,85 @@ public class RealEstateV13CompletionService {
 
     // ==================== FR-05 免登录外客选房短链页（手机尾号核验+水印+撤回） ====================
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ShareGrantResponse createPublicShare(PublicShareCreateRequest req) {
         AuthPrincipal actor = requirePrincipal();
-        ReOpportunityEntity opportunity = requireOpportunity(actor.tenantId(), req.opportunityId());
+        if (teamProgress!=null) teamProgress.checkTeamAction(actor,null,false);
+        RealEstateRoleAccess.require(actor,"query");
+        RealEstateRoleAccess.require(actor,"share","trade");
+        if (!publishers.activePublisher(actor.tenantId(),actor.userId(),true))
+            throw new BizException("SHARE_REVOKED", "当前空间或分享权限已失效");
+        // Serialize both regular and channel issues with changes of ownership and saved selection.
+        ReOpportunityEntity opportunity = opportunityMapper.lockForNeeds(actor.tenantId(),req.opportunityId());
         securityService.requireOpportunityDetails(opportunity, actor);
+        if (!shareableBy(opportunity,actor.userId()))
+            throw new BizException("SHARE_RESTRICTED","当前客户未授权对外分享");
         if (req.unitIds() == null || req.unitIds().isEmpty() || req.unitIds().size() > 20
                 || req.recipientPhoneLast4() == null || !req.recipientPhoneLast4().matches("[0-9]{4}")
-                || availableFor(opportunity, req.unitIds()).size() != req.unitIds().size()) {
+                || req.unitIds().stream().anyMatch(Objects::isNull)) {
             throw new BizException("SHARE_STOCK_CHANGED", "请核对受邀人尾号和所选房号，部分房源已不符合客户条件或库存待核");
         }
+        var stock = availableFor(opportunity, req.unitIds());
+        if (stock.size() != req.unitIds().size())
+            throw new BizException("SHARE_STOCK_CHANGED", "部分房源已不符合客户条件或库存待核");
         if (opportunity.getFamilyId()!=null && opportunityMapper.countRestrictedShareRecipients(actor.tenantId(),opportunity.getFamilyId(),req.recipientPhoneLast4())>0)
             throw new BizException("CUSTOMER_DND_ACTIVE","受邀客户已设置勿扰，请保留内部选房记录");
         ReShareGrantEntity share = new ReShareGrantEntity();
         share.setTenantId(actor.tenantId());
         share.setOpportunityId(req.opportunityId());
         share.setCreatorUserId(actor.userId());
-        share.setShareToken("PUB-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16));
+        share.setShareToken("PUB-" + UUID.randomUUID().toString().replace("-", ""));
         share.setRecipientPhoneLast4(req.recipientPhoneLast4().trim());
         share.setUnitIdsJson(toJson(req.unitIds()));
+        share.setIncludeTour(req.includeTour()?1:0);
         share.setFeedbackScope("ADVISOR_ONLY");
         share.setDisclaimerText(DEFAULT_DISCLAIMER);
         share.setRevoked(0);
-        share.setExpiresAt(req.expiresAt() != null ? req.expiresAt() : LocalDateTime.now().plusDays(7));
+        share.setExpiresAt((req.expiresAt() != null ? req.expiresAt() : LocalDateTime.now().plusDays(7)).withNano(0));
+        if (!share.getExpiresAt().isAfter(LocalDateTime.now()))
+            throw new BizException("SHARE_REVOKED", "请核对分享有效期");
         share.setCreatedAt(LocalDateTime.now());
-        shareMapper.insert(share);
+        share.setPublicStockHash(RealEstateShareIssue.stockHash(stock));
+        if (req.channel()!=null || req.selectionRevision()!=null || req.prices()!=null) channelFeedback.bind(share,req);
+        RealEstateShareIssue.identify(share,req);
+        var prior = shareMapper.issued(actor.tenantId(),actor.userId(),share.getIssueKey());
+        if (prior != null) {
+            if (!share.getIssueHash().equals(prior.getIssueHash()))
+                throw new BizException("IDEMPOTENCY_CONFLICT", "发卡请求编号已用于其他内容，请核对原卡片");
+            if (req.requestId()==null && !prior.getExpiresAt().isAfter(LocalDateTime.now())) {
+                // An old client has no way to start a fresh issue after the previous card's lifetime.
+                shareMapper.update(null,new LambdaUpdateWrapper<ReShareGrantEntity>()
+                        .eq(ReShareGrantEntity::getTenantId,actor.tenantId())
+                        .eq(ReShareGrantEntity::getCreatorUserId,actor.userId())
+                        .eq(ReShareGrantEntity::getId,prior.getId())
+                        .eq(ReShareGrantEntity::getIssueKey,share.getIssueKey())
+                        .le(ReShareGrantEntity::getExpiresAt,LocalDateTime.now())
+                        .set(ReShareGrantEntity::getIssueKey,null));
+            } else {
+                if (!Integer.valueOf(0).equals(prior.getRevoked()) || prior.getChannelRevokedAt()!=null
+                        || !prior.getExpiresAt().isAfter(LocalDateTime.now()))
+                    throw new BizException("SHARE_REVOKED","原卡片或授权已失效，请重新核对后再发卡");
+                if (!share.getPublicStockHash().equals(prior.getPublicStockHash()))
+                    throw new BizException("SHARE_STOCK_CHANGED","房态或价格已变动，请重新选房");
+                if (prior.getSelectionChannel()!=null) channelFeedback.requireCurrent(prior);
+                return toShareResponse(prior);
+            }
+        }
+        try {
+            shareMapper.insert(share);
+        } catch (DuplicateKeyException collision) {
+            // Two different opportunities can race for the same explicit request ID.
+            throw new BizException("IDEMPOTENCY_CONFLICT", "发卡请求编号已使用，请核对原卡片");
+        }
         return toShareResponse(share);
     }
 
+    @Transactional
     public PublicShareGuestViewResponse viewGuestShare(String token, String phoneLast4) {
         return viewGuestShare(token,phoneLast4,null);
     }
 
+    @Transactional
     public PublicShareGuestViewResponse viewGuestShare(String token, String phoneLast4, String device) {
         ReShareGrantEntity share;
         try (TenantAccessContextHolder.Scope ignored = TenantAccessContextHolder.openSystemBypass(
@@ -346,10 +403,18 @@ public class RealEstateV13CompletionService {
         }
         try (TenantAccessContextHolder.Scope ignored = TenantAccessContextHolder.openTenant(
                 share.getTenantId(), "public_share", 0L)) {
+            if (share.getSelectionChannel()!=null) channelFeedback.requireCurrent(share);
             List<Long> unitIds = fromJson(share.getUnitIdsJson(), new TypeReference<>() {});
             List<PublicShareUnitCard> cards = new ArrayList<>();
             ReOpportunityEntity opportunity = requireOpportunity(share.getTenantId(), share.getOpportunityId());
-            for (ReUnitEntity u : availableFor(opportunity, unitIds)) {
+            // Keep the advisor's comparison baseline even when the matching order changes.
+            var current = new java.util.HashMap<Long, ReUnitEntity>();
+            var stock = availableFor(opportunity, unitIds);
+            requireCurrentPublicStock(share,unitIds,stock);
+            for (var unit : stock) current.put(unit.getId(),unit);
+            for (Long unitId : new java.util.LinkedHashSet<>(unitIds)) {
+                var u = current.get(unitId);
+                if (u == null) continue;
                 ReProjectEntity p = projectMapper.selectById(u.getProjectId());
                 String fpImg = null;
                 String fpName = null;
@@ -371,7 +436,7 @@ public class RealEstateV13CompletionService {
                         u.getLayoutText(), u.getAreaSqm(), u.getTotalPrice(),
                         shareMapper.approvedBenefits(share.getTenantId(), share.getOpportunityId(), u.getId(), u.getPriceVersion())
                                 .stream().map(q -> RealEstateCustomerBenefits.label(objectMapper, q)).filter(label -> !label.isEmpty()).distinct().toList(),
-                        fpImg, fpName));
+                        fpImg, fpName, u.getCurrency()));
             }
             String watermark = "天枢外客选房只读页 · 尾号" + share.getRecipientPhoneLast4() + " · 严禁外传";
             String author = RealEstateShareFeedback.deviceKey(share.getShareToken(),device);
@@ -389,14 +454,44 @@ public class RealEstateV13CompletionService {
                     notes.addAll(RealEstateShareFeedback.visible(objectMapper,link,false,null));
             }
             String visibleFeedback = RealEstateShareFeedback.writeVisible(objectMapper,notes);
+            var me=author==null?null:RealEstateShareFeedback.entries(objectMapper,share).get(author);
+            var notices=me==null || me.get("memberRef")==null ? List.<ReShareGrantMapper.GuestNotice>of():
+                    shareMapper.guestNotices(share.getTenantId(),share.getId(),me.get("memberRef"),me.get("requestRef"));
             return new PublicShareGuestViewResponse(
                     share.getShareToken(),
                     watermark,
                     share.getDisclaimerText() != null ? share.getDisclaimerText() : DEFAULT_DISCLAIMER,
                     notes.stream().filter(note -> "true".equals(note.get("mine"))).map(note -> note.get("scope")).findFirst().orElse("ADVISOR_ONLY"),
                     visibleFeedback,
-                    cards);
+                    cards,
+                    Integer.valueOf(1).equals(share.getIncludeTour()) ?
+                        guestTour.scenes(share.getTenantId(),cards.stream().map(card->current.get(card.unitId())).toList()) : List.of(),notices,
+                    share.getSelectionChannel(),author!=null && author.equals(share.getChannelMemberDigest())
+                            && share.getChannelGrantedAt()!=null && share.getChannelRevokedAt()==null);
         }
+    }
+
+    private void requireCurrentPublicStock(ReShareGrantEntity share, List<Long> ids, List<ReUnitEntity> stock) {
+        boolean channel = share.getSelectionChannel()!=null;
+        boolean legacy = share.getPublicStockHash()==null;
+        // Earlier channel cards already carry the price and version snapshot checked in requireCurrent.
+        if (legacy && channel && stock.size()==ids.size()) return;
+        // For a pre-migration regular card, use inventory history and the original live-room filter.
+        // Only live units are rendered. The change log rejects any post-issue change,
+        // including withdrawals. A missing issue timestamp is rejected by changedSince.
+        if (legacy && !channel && !ids.isEmpty()
+                && !shareMapper.changedSince(share.getTenantId(),ids,share.getCreatedAt())) return;
+        if (!channel && stock.isEmpty() && !ids.isEmpty()) {
+            // The original regular-card protocol keeps the conversation after signing, with no quote.
+            var signed = unitMapper.selectCount(new LambdaQueryWrapper<ReUnitEntity>()
+                    .eq(ReUnitEntity::getTenantId,share.getTenantId())
+                    .eq(ReUnitEntity::getDeleted,0).eq(ReUnitEntity::getUnitStatus,"SIGNED")
+                    .in(ReUnitEntity::getId,ids));
+            if (signed==ids.size()) return;
+        }
+        if (legacy || ids.isEmpty() || stock.size()!=ids.size()
+                || !share.getPublicStockHash().equals(RealEstateShareIssue.stockHash(stock)))
+            throw new BizException("SHARE_STOCK_CHANGED","房态或价格已变动，请联系顾问重新分享");
     }
 
     @Transactional
@@ -420,32 +515,109 @@ public class RealEstateV13CompletionService {
             if (req.memberFeedbackJson() == null || req.memberFeedbackJson().isBlank() || req.memberFeedbackJson().length() > 4096)
                 throw new BizException("INVALID_FEEDBACK", "请输入选房意见，最多 4000 字");
             Map<String, Map<String, String>> entries = RealEstateShareFeedback.entries(objectMapper,share);
+            var grantedAt = share.getChannelGrantedAt();
+            var revokedAt = share.getChannelRevokedAt();
+            if (share.getSelectionChannel()!=null) {
+                channelFeedback.recordConsent(share,device,scope,req.allowChannelFeedback());
+            } else if (Boolean.TRUE.equals(req.allowChannelFeedback())) {
+                throw new BizException("SELECTION_CHANNEL","请使用已绑定原选盘方案的微信或企微卡片");
+            }
             String memberKey = RealEstateShareFeedback.deviceKey(share.getShareToken(),device);
             if (memberKey == null) memberKey = "legacy-" + req.phoneLast4().trim();
             if (!entries.containsKey(memberKey) && entries.size() >= 80) throw new BizException("FEEDBACK_LIMIT", "此清单的反馈人数已满，请联系顾问");
             Map<String, String> entry = new LinkedHashMap<>();
+            if (device!=null && RealEstateShareFeedback.deviceKey(share.getShareToken(),device)!=null) {
+                entry.put("memberRef",entries.getOrDefault(memberKey,Map.of()).getOrDefault("memberRef",java.util.UUID.randomUUID().toString()));
+                entry.put("requestRef",java.util.UUID.randomUUID().toString());
+            }
             entry.put("scope", scope);
             entry.put("payload", req.memberFeedbackJson());
-            entries.put(memberKey, entry);
-            share.setFeedbackScope(scope);
-            share.setMemberFeedbackJson(toJson(entries));
-            shareMapper.updateById(share);
+            if (!"SELF_ONLY".equals(scope)) {
+                entry.put("receivedAt", LocalDateTime.now().toString());
+                try {
+                    var payload = objectMapper.readTree(req.memberFeedbackJson());
+                    if (payload!=null && payload.hasNonNull("visitAt")) {
+                        if (!"ADVISOR_ONLY".equals(scope) || !payload.path("revisit").asBoolean() || !entry.containsKey("memberRef"))
+                            throw new BizException("VISIT_SCOPE","请选择仅顾问可见，并在本浏览器中提交复看意愿");
+                        List<Long> unitIds=fromJson(share.getUnitIdsJson(),new TypeReference<>() {});
+                        if (unitIds==null || !unitIds.contains(payload.path("visitUnit").asLong(-1)))
+                            throw new BizException("VISIT_ROOM","请在本选房单内选择房源");
+                        try {
+                            var at=LocalDateTime.parse(payload.path("visitAt").asText());
+                            if (!at.isAfter(LocalDateTime.now()) || at.isAfter(LocalDateTime.now().plusDays(90)))
+                                throw new BizException("VISIT_TIME","请在未来 90 天内选一个时间");
+                        } catch(java.time.DateTimeException bad) { throw new BizException("VISIT_TIME","请核对复看时间"); }
+                    }
+                    boolean activity=payload!=null && "ADVISOR_ONLY".equals(scope)
+                            && payload.path("shareActivity").isBoolean() && payload.path("shareActivity").booleanValue();
+                    if (payload instanceof com.fasterxml.jackson.databind.node.ObjectNode obj && !activity
+                            && (obj.has("interest") || obj.has("shareActivity"))) {
+                        obj.remove(List.of("interest","shareActivity"));
+                        entry.put("payload",toJson(obj));
+                    }
+                    if (payload != null && (payload.hasNonNull("room") || payload.path("reactions").size() > 0
+                            || payload.hasNonNull("visitAt") || activity && payload.path("interest").size()>0)) {
+                        List<Long> ids = fromJson(share.getUnitIdsJson(), new TypeReference<>() {});
+                        if (ids != null && !ids.isEmpty()) {
+                            var rooms = shareMapper.sharedRooms(share.getTenantId(),ids).stream()
+                                    .filter(r -> r.unitLabel() != null && (r.unitLabel().equals(payload.path("room").asText())
+                                            || payload.path("reactions").has(r.unitLabel())
+                                            || activity && payload.path("interest").has(r.id().toString())
+                                            || r.id().equals(payload.path("visitUnit").asLong(-1)))).toList();
+                            entry.put("rooms",toJson(rooms));
+                        }
+                    }
+                } catch (JsonProcessingException legacyText) {
+                    // Plain-text feedback has no room selections.
+                }
+            }
+            // A dropped acknowledgement must not move the customer's request or detach an advisor's reply.
+            var previous = entries.get(memberKey);
+            if (!RealEstateShareFeedback.sameSubmission(objectMapper,previous,entry)) {
+                entries.put(memberKey, entry);
+                share.setFeedbackScope(scope);
+                String encoded = toJson(entries);
+                if (encoded.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 65535)
+                    throw new BizException("FEEDBACK_LIMIT","此清单的反馈已满，请联系顾问");
+                share.setMemberFeedbackJson(encoded);
+                shareMapper.updateById(share);
+            } else if (!Objects.equals(grantedAt,share.getChannelGrantedAt())
+                    || !Objects.equals(revokedAt,share.getChannelRevokedAt())) {
+                shareMapper.updateById(share);
+            }
         }
         return viewGuestShare(token, req.phoneLast4(),device);
+    }
+
+    private static boolean shareableBy(ReOpportunityEntity opportunity,Long user) {
+        return user!=null && Objects.equals(opportunity.getOwnerUserId(),user)
+                && !Integer.valueOf(1).equals(opportunity.getInPool())
+                && !"SUMMARY_ONLY".equalsIgnoreCase(opportunity.getVisibilityScope());
     }
 
     private ReShareGrantEntity validatePublicShareAccess(String token, String phoneLast4, boolean lock) {
         ReShareGrantEntity share = shareMapper.selectOne(new LambdaQueryWrapper<ReShareGrantEntity>()
                 .eq(ReShareGrantEntity::getShareToken, token.trim())
                 .last(lock ? "FOR UPDATE" : "LIMIT 1"));
-        if (share == null || Integer.valueOf(1).equals(share.getRevoked())
-                || (share.getExpiresAt() != null && share.getExpiresAt().isBefore(LocalDateTime.now()))) {
+        if (share == null || !Objects.equals(share.getShareToken(),token.trim()) || Integer.valueOf(1).equals(share.getRevoked())
+                || (share.getExpiresAt() != null && !share.getExpiresAt().isAfter(LocalDateTime.now()))) {
             throw new BizException("SHARE_REVOKED", "选房分享链接已撤回或已失效");
         }
         if (share.getRecipientPhoneLast4() == null || !share.getRecipientPhoneLast4().matches("[0-9]{4}"))
             throw new BizException("SHARE_REISSUE", "此旧清单未绑定受邀客户，请联系顾问重新生成分享");
         if (phoneLast4 == null || !share.getRecipientPhoneLast4().equals(phoneLast4.trim())) {
             throw new BizException("SHARE_PHONE_VERIFY_FAILED", "受邀人手机尾号核验未通过");
+        }
+        // Limit the privileged lookup to the opaque token. Do not trust the
+        // original grant for current employment, sharing rights or ownership.
+        try (var scope=TenantAccessContextHolder.openTenant(share.getTenantId(),"public_share",0L)) {
+            if (share.getCreatorUserId()==null || !publishers.activePublisher(share.getTenantId(),share.getCreatorUserId(),true))
+                throw new BizException("SHARE_REVOKED","发布权限已失效，请联系顾问重新确认");
+            var opportunity=requireOpportunity(share.getTenantId(),share.getOpportunityId());
+            if (!shareableBy(opportunity,share.getCreatorUserId())
+                    || (opportunity.getFamilyId()!=null && opportunityMapper.countRestrictedShareRecipients(
+                            share.getTenantId(),opportunity.getFamilyId(),share.getRecipientPhoneLast4())>0))
+                throw new BizException("SHARE_REVOKED","客户授权或归属已变化，请联系顾问重新确认");
         }
         return share;
     }
@@ -717,6 +889,9 @@ public class RealEstateV13CompletionService {
         int sent=0;
         for (var n:overdue) {
             try (var tenant=TenantAccessContextHolder.openTenant(n.getTenantId(),"scheduler",0L)) {
+                if (notificationMapper.requiresWorkspaceCheck(n.getTenantId())
+                        && (!publishers.activePublisher(n.getTenantId(),n.getTargetUserId())
+                        || !publishers.activePublisher(n.getTenantId(),n.getEscalatedToUserId()))) continue;
                 if(notificationMapper.claim(n.getTenantId(),n.getId(),n.getEscalatedToUserId(),now)!=1)continue;
                 var esc=new ReNotificationRouteEntity();
                 esc.setTenantId(n.getTenantId());esc.setEventType("ESCALATED_"+n.getEventType());
@@ -824,7 +999,8 @@ public class RealEstateV13CompletionService {
         return new ShareGrantResponse(
                 s.getId(), s.getOpportunityId(), s.getShareToken(),
                 fromJson(s.getUnitIdsJson(), new TypeReference<>() {}),
-                RealEstateShareFeedback.staffView(objectMapper,s), Integer.valueOf(1).equals(s.getRevoked()), s.getExpiresAt());
+                RealEstateShareFeedback.staffView(objectMapper,s), Integer.valueOf(1).equals(s.getRevoked()), s.getExpiresAt(),
+                s.getSelectionChannel(),s.getSelectionRevision(),false);
     }
 
     private OrphanDealResponse toOrphanResponse(ReOrphanDealEntity d) {

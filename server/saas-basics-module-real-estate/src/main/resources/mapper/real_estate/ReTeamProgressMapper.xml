@@ -1,0 +1,293 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReTeamProgressMapper">
+    <select id="pooledCustomer" resultType="int">
+        SELECT COUNT(*) FROM biz_re_opportunity o JOIN plat_workspace s ON s.local_tenant_id=o.tenant_id AND s.kind='TEAM'
+         WHERE o.tenant_id=#{tenant} AND o.primary_customer_id=#{customer} AND o.deleted=0 AND o.in_pool=1
+          AND NOT EXISTS(SELECT 1 FROM biz_re_opportunity owned WHERE owned.tenant_id=#{tenant} AND owned.primary_customer_id=#{customer}
+              AND owned.deleted=0 AND owned.in_pool=0 AND owned.owner_user_id=#{viewer})
+    </select>
+    <select id="team" resultType="int">
+        SELECT COUNT(*) FROM plat_workspace WHERE local_tenant_id=#{tenant} AND kind='TEAM'
+    </select>
+    <select id="lockTeam" resultType="string" flushCache="true" useCache="false">
+        SELECT public_id FROM plat_workspace WHERE local_tenant_id=#{tenant} AND kind='TEAM' FOR UPDATE
+    </select>
+    <select id="members" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReTeamProgressMapper$Member" useCache="false" flushCache="true">
+        SELECT m.local_user_id, u.nickname, e.dept_id, (m.role_code='re_store_manager') AS leader
+        FROM plat_workspace_member m
+        JOIN plat_workspace s ON s.local_tenant_id=m.local_tenant_id AND s.kind='TEAM'
+        JOIN iam_user u ON u.tenant_id=m.local_tenant_id AND u.id=m.local_user_id AND u.deleted=0 AND u.status='ENABLED'
+        JOIN iam_employee e ON e.tenant_id=u.tenant_id AND e.id=u.employee_id AND e.deleted=0 AND e.employee_status='ACTIVE'
+        JOIN iam_position p ON p.tenant_id=u.tenant_id AND p.id=e.position_id AND p.position_code=m.role_code AND p.deleted=0 AND p.status='ENABLED'
+        JOIN iam_department d ON d.tenant_id=u.tenant_id AND d.id=e.dept_id AND d.deleted=0 AND d.status='ENABLED'
+        WHERE m.local_tenant_id=#{tenant} AND m.status='ACTIVE'
+          AND (m.role_code='re_advisor' OR (m.role_code='re_store_manager' AND s.founder=m.account_code))
+          AND 3=(
+             SELECT COUNT(DISTINCT ar.resource_code) FROM iam_user_role ur
+             JOIN iam_role r ON r.tenant_id=u.tenant_id AND r.id=ur.role_id AND r.deleted=0
+               AND r.status='ENABLED' AND r.role_code=m.role_code
+             JOIN iam_role_api ra ON ra.tenant_id=r.tenant_id AND ra.role_id=r.id AND ra.deleted=0
+             JOIN iam_api_resource ar ON ar.tenant_id=r.tenant_id AND ar.id=ra.api_resource_id
+               AND ar.status='ENABLED' AND ar.deleted=0
+             WHERE ur.tenant_id=u.tenant_id AND ur.user_id=u.id AND ur.deleted=0
+              AND (ur.expire_at IS NULL OR ur.expire_at&gt;NOW(3))
+              AND ar.resource_code IN ('biz_real_estate:query','biz_real_estate:followup','biz_real_estate:pool')
+          )
+        ORDER BY m.local_user_id
+    </select>
+
+    <select id="projects" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReTeamProgressMapper$Project">
+        SELECT id,project_name FROM biz_re_project WHERE tenant_id=#{tenant} AND deleted=0 AND sale_status='ON_SALE' ORDER BY project_name,id
+    </select>
+    <sql id="proof">
+        SELECT id,tenant_id,opportunity_id,actor_id,submitter,request_id,action_kind,parent_id,project_id,project_name,receipt_code,signed_on,note
+        FROM biz_re_team_evidence WHERE tenant_id=#{tenant}
+    </sql>
+    <select id="findProof" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReTeamProgressMapper$Proof">
+        <include refid="proof"/> AND actor_id=#{user} AND request_id=#{key}
+    </select>
+    <select id="latestProof" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReTeamProgressMapper$Proof">
+        <include refid="proof"/> AND opportunity_id=#{id} ORDER BY id DESC LIMIT 1
+    </select>
+    <select id="used" resultType="string">
+        SELECT action_kind FROM biz_re_team_evidence WHERE tenant_id=#{tenant} AND project_id=#{project}
+           AND receipt_code=#{reference} ORDER BY id DESC LIMIT 1
+    </select>
+    <insert id="logProof">
+        INSERT INTO biz_re_team_evidence(tenant_id,opportunity_id,actor_id,submitter,request_id,action_kind,parent_id,
+           project_id,project_name,receipt_code,signed_on,note)
+        VALUES(#{tenant},#{opportunity},#{actor},#{submitter},#{key},#{kind},#{parent},#{project},#{projectName},
+           #{reference},#{signedOn},#{note})
+    </insert>
+    <select id="lossRecorded" resultType="int">
+        SELECT COUNT(*) FROM biz_re_team_progress WHERE tenant_id=#{tenant} AND opportunity_id=#{id} AND action_kind='LOSS' AND source_version=#{version}
+    </select>
+    <sql id="signedOrder">
+        b.order_status='SIGNED' AND b.deleted=0 AND b.cancelled_at IS NULL AND b.signed_at&lt;=NOW()
+    </sql>
+    <sql id="pipeline">
+        WITH evidence AS (
+          SELECT o.tenant_id,o.id,o.opportunity_code,o.version,o.owner_user_id,o.owner_user_name,o.title,
+                 o.blockers_text,o.stage,o.next_action,o.next_action_due_at,
+            (SELECT MAX(f.occurred_at) FROM biz_re_follow_up f WHERE f.tenant_id=#{tenant} AND f.opportunity_id=o.id
+               AND f.deleted=0 AND f.effective_comm=1 AND COALESCE(f.deferred,0)=0
+               AND f.channel NOT IN ('NOTE_ONLY','AI_SYNC') AND f.occurred_at&lt;=NOW()) AS contacted,
+            (SELECT MAX(v.actual_end_at) FROM biz_re_visit_appointment v WHERE v.tenant_id=#{tenant} AND v.opportunity_id=o.id
+               AND v.deleted=0 AND v.status IN ('COMPLETED','LATE_COMPLETED') AND v.actual_end_at&lt;=NOW()) AS visited,
+            (SELECT MIN(v.scheduled_start_at) FROM biz_re_visit_appointment v WHERE v.tenant_id=#{tenant} AND v.opportunity_id=o.id
+               AND v.deleted=0 AND v.status IN ('SCHEDULED','CONFIRMED','IN_PROGRESS')) AS next_visit,
+            (SELECT MAX(b.signed_at) FROM biz_re_order b WHERE b.tenant_id=#{tenant} AND b.opportunity_id=o.id
+               AND <include refid="signedOrder"/>) AS signed_at,
+            (SELECT MIN(COALESCE(w.scheduled_start_at,TIMESTAMP(w.plan_date,'23:59:59'))) FROM biz_re_work_plan w
+               WHERE w.tenant_id=#{tenant} AND w.opportunity_id=o.id AND w.owner_user_id=o.owner_user_id
+               AND w.deleted=0 AND w.status IN ('TODO','IN_PROGRESS')) AS next_plan,
+            (SELECT COUNT(*) FROM biz_re_work_plan w WHERE w.tenant_id=#{tenant} AND w.opportunity_id=o.id
+               AND w.owner_user_id=o.owner_user_id AND w.deleted=0 AND LEFT(w.task_type,8)='PROMISE_'
+               AND w.status IN ('TODO','IN_PROGRESS')) AS promises,
+            EXISTS(SELECT 1 FROM biz_re_follow_up f WHERE f.tenant_id=#{tenant} AND f.opportunity_id=o.id
+               AND f.deleted=0 AND f.stage_after='LOST' AND f.occurred_at&lt;=NOW() AND CHAR_LENGTH(TRIM(f.quote_or_summary))&gt;0)
+               AS loss_proof,
+            (SELECT MAX(x.id) FROM biz_re_team_evidence x WHERE x.tenant_id=#{tenant} AND x.opportunity_id=o.id) AS proof_id,
+            (SELECT MAX(h.id) FROM biz_re_team_progress h WHERE h.tenant_id=#{tenant} AND h.opportunity_id=o.id
+              AND h.to_advisor=o.owner_user_id) AS last_event
+          FROM biz_re_opportunity o
+          WHERE o.tenant_id=#{tenant} AND o.deleted=0 AND o.in_pool=0 AND o.visibility_scope&lt;&gt;'SUMMARY_ONLY'
+            AND o.dept_id=#{dept} AND (#{leader} OR o.owner_user_id=#{user})
+          <if test="focus!=null">AND o.id=#{focus} AND o.owner_user_id=#{user}</if>
+        ), facts AS (
+            SELECT e.*,h.action_kind,h.note,h.created_at,h.deadline,h.plans,h.appointments,h.invitations,h.closed_cards,h.feedback_cards,h.parent_id,
+                x.action_kind AS proof_state,x.project_name,x.receipt_code,x.signed_on,x.note AS proof_note,
+                x.submitter,origin.note AS submission_note,x.created_at AS checked_at,
+                CASE WHEN e.signed_at IS NOT NULL THEN 'SIGNED'
+                     WHEN x.action_kind='VERIFIED' AND e.stage NOT IN ('LOST','CLOSED','CANCELLED','DROPPED','INVALID') THEN 'EXTERNAL'
+                     WHEN x.action_kind IN ('SUBMIT','VERIFIED') THEN 'UNVERIFIED'
+                     WHEN e.stage IN ('LOST','CLOSED','CANCELLED','DROPPED','INVALID') AND (e.loss_proof OR h.action_kind='LOSS') THEN 'LOST'
+                     WHEN e.stage IN ('SIGNED','DEAL','WON','LOST','CLOSED','CANCELLED','DROPPED','INVALID') THEN 'UNVERIFIED'
+                     ELSE 'OPEN' END AS result,
+                CASE WHEN h.action_kind IN ('DIRECT','ASSIGN','HANDOVER','ACCEPT','CLAIM') THEN 1 ELSE 0 END AS awaiting,
+                NULLIF(LEAST(IFNULL(e.next_action_due_at,'9999-12-31 23:59:59'),IFNULL(e.next_visit,'9999-12-31 23:59:59'),
+                    IFNULL(e.next_plan,'9999-12-31 23:59:59'),IFNULL(h.deadline,'9999-12-31 23:59:59')),'9999-12-31 23:59:59') AS due_at
+            FROM evidence e LEFT JOIN biz_re_team_progress h ON h.tenant_id=#{tenant} AND h.id=e.last_event
+            LEFT JOIN biz_re_team_evidence x ON x.tenant_id=#{tenant} AND x.id=e.proof_id
+            LEFT JOIN biz_re_team_evidence origin ON origin.tenant_id=#{tenant} AND origin.id=x.parent_id
+        )
+    </sql>
+    <select id="totals" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReTeamProgressMapper$Totals">
+        <include refid="pipeline"/>
+        SELECT COUNT(IF(result='OPEN',1,NULL)), COUNT(IF((result='OPEN' OR awaiting=1) AND due_at&lt;NOW(),1,NULL)),
+            COUNT(IF(awaiting=1,1,NULL)), COUNT(IF(result='SIGNED',1,NULL)),
+            COUNT(IF(result='LOST',1,NULL)), COUNT(IF(result='UNVERIFIED',1,NULL)), COUNT(IF(result='EXTERNAL',1,NULL)) FROM facts
+    </select>
+    <select id="rows" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReTeamProgressMapper$Row">
+        <include refid="pipeline"/>
+        SELECT id,opportunity_code,version,owner_user_id,owner_user_name,title,blockers_text,stage,result,next_action,
+               CAST(due_at AS DATETIME),contacted,visited,next_visit,signed_at,promises,awaiting,IF(due_at&lt;NOW(),1,0) AS overdue,
+               last_event,action_kind,note,created_at,deadline,IFNULL(plans,0),IFNULL(appointments,0),
+               IFNULL(invitations,0),IFNULL(closed_cards,0),IFNULL(feedback_cards,0),parent_id,proof_id,proof_state,project_name,receipt_code,signed_on,proof_note,submitter,submission_note,checked_at
+        FROM facts
+        <choose>
+          <when test="view=='OVERDUE'">WHERE (result='OPEN' OR awaiting=1) AND due_at&lt;NOW()</when>
+          <when test="view=='AWAITING'">WHERE awaiting=1</when>
+          <otherwise>WHERE result=#{view}</otherwise>
+        </choose>
+        ORDER BY overdue DESC,awaiting DESC,(due_at IS NULL),due_at,id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="prior" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReTeamProgressMapper$Event">
+        SELECT tenant_id,opportunity_id,actor_id,from_advisor,to_advisor,action_kind,request_id,note,deadline,task_id,parent_id,
+               source_version,plans,appointments,invitations,closed_cards,feedback_cards
+        FROM biz_re_team_progress WHERE tenant_id=#{tenant} AND actor_id=#{actor} AND request_id=#{key}
+    </select>
+    <select id="pending" resultType="long">
+        SELECT CASE WHEN action_kind IN ('DIRECT','ASSIGN','HANDOVER','ACCEPT','CLAIM') THEN id END
+        FROM biz_re_team_progress WHERE tenant_id=#{tenant} AND opportunity_id=#{id} AND to_advisor=#{owner}
+        ORDER BY id DESC LIMIT 1
+    </select>
+    <select id="plan" resultType="long">
+        SELECT task_id FROM biz_re_team_progress WHERE tenant_id=#{tenant} AND opportunity_id=#{id} AND id=#{event}
+    </select>
+    <update id="finishPlan">
+        UPDATE biz_re_work_plan SET status='DONE',reminder_active=0,result_note=#{note},updated_by=#{owner},updated_at=NOW(),version=version+1
+        WHERE tenant_id=#{tenant} AND id=#{plan} AND task_type='TEAM_REPORT' AND opportunity_id=#{id}
+          AND owner_user_id=#{owner} AND status IN ('TODO','IN_PROGRESS') AND deleted=0
+    </update>
+    <insert id="log">
+        INSERT INTO biz_re_team_progress(tenant_id,opportunity_id,actor_id,from_advisor,to_advisor,action_kind,request_id,
+            note,deadline,task_id,parent_id,source_version,plans,appointments,invitations,closed_cards,feedback_cards)
+        VALUES(#{tenant},#{opportunity},#{actor},#{source},#{target},#{kind},#{key},#{note},#{deadline},#{plan},#{parent},
+            #{version},#{plans},#{visits},#{invitations},#{cards},#{feedback})
+    </insert>
+    <select id="signed" resultType="int">
+        SELECT COUNT(*) FROM biz_re_order b WHERE b.tenant_id=#{tenant} AND b.opportunity_id=#{id} AND <include refid="signedOrder"/>
+    </select>
+    <!-- Return counts and dates only. A workspace handover never grants access to private case content. -->
+    <select id="protectedCases" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReTeamProgressMapper$ProtectedCase">
+        SELECT o.id,o.version,COUNT(DISTINCT w.id),COUNT(DISTINCT v.id),COUNT(DISTINCT i.id),
+               CAST(NULLIF(LEAST(IFNULL(MIN(COALESCE(w.scheduled_start_at,TIMESTAMP(w.plan_date,'23:59:59'))),'9999-12-31 23:59:59'),
+                   IFNULL(MIN(v.scheduled_start_at),'9999-12-31 23:59:59'),
+                   IFNULL(MIN(i.candidate_time),'9999-12-31 23:59:59'),
+                   IFNULL(o.next_action_due_at,'9999-12-31 23:59:59')),'9999-12-31 23:59:59') AS DATETIME) AS due
+        FROM biz_re_opportunity o
+        LEFT JOIN biz_re_work_plan w ON w.tenant_id=o.tenant_id AND w.opportunity_id=o.id AND w.deleted=0 AND w.status IN ('TODO','IN_PROGRESS')
+        LEFT JOIN biz_re_visit_appointment v ON v.tenant_id=o.tenant_id AND v.opportunity_id=o.id AND v.deleted=0 AND v.status IN ('SCHEDULED','CONFIRMED','IN_PROGRESS')
+        LEFT JOIN biz_re_invitation i ON i.tenant_id=o.tenant_id AND i.opportunity_id=o.id AND i.deleted=0 AND i.status='PENDING'
+        WHERE o.tenant_id=#{tenant} AND o.deleted=0 AND o.in_pool=0 AND o.owner_user_id=#{from} AND o.visibility_scope='SUMMARY_ONLY'
+        GROUP BY o.id,o.version,o.next_action_due_at
+    </select>
+    <update id="protectPrivateTasks">
+        UPDATE biz_re_work_plan SET delegated_to_user_id=NULL,reminder_active=0,updated_at=NOW(),version=version+1
+        WHERE tenant_id=#{tenant} AND opportunity_id=#{id} AND deleted=0 AND status IN ('TODO','IN_PROGRESS')
+    </update>
+    <update id="protectPrivateVisits">
+        UPDATE biz_re_visit_appointment SET delegate_user_id=NULL,delegate_end_at=NULL,updated_at=NOW(),version=version+1
+        WHERE tenant_id=#{tenant} AND opportunity_id=#{id} AND deleted=0 AND status IN ('SCHEDULED','CONFIRMED','IN_PROGRESS')
+    </update>
+    <select id="remaining" resultType="long">
+        SELECT id FROM biz_re_opportunity WHERE tenant_id=#{tenant} AND deleted=0 AND in_pool=0 AND owner_user_id=#{from}
+          AND visibility_scope&lt;&gt;'SUMMARY_ONLY'
+        ORDER BY id
+    </select>
+    <update id="changeOwner">
+        UPDATE biz_re_opportunity SET owner_user_id=#{to},owner_user_name=#{name},dept_id=#{dept},source_type='COLLEAGUE_TRANSFER',
+            version=version+1,updated_at=NOW(),updated_by=#{actor}
+        WHERE tenant_id=#{tenant} AND id=#{id} AND deleted=0 AND in_pool=0 AND owner_user_id=#{from} AND version=#{version}
+    </update>
+    <update id="changeCustomer">
+        UPDATE crm_customer c JOIN biz_re_opportunity o ON o.tenant_id=c.tenant_id AND o.primary_customer_id=c.id
+          AND o.id=#{id} AND o.deleted=0 AND o.owner_user_id=#{to}
+        SET c.owner_user_id=#{to},c.owner_user_name=#{name},c.dept_id=#{dept},c.updated_by=#{actor},c.updated_at=NOW()
+        WHERE c.tenant_id=#{tenant} AND c.owner_user_id=#{from} AND c.deleted=0 AND c.is_pool=0 AND c.lock_status=0
+          AND NOT EXISTS (SELECT 1 FROM biz_re_opportunity other WHERE other.tenant_id=#{tenant}
+            AND other.primary_customer_id=c.id AND other.deleted=0 AND other.id&lt;&gt;#{id}
+            AND (other.owner_user_id&lt;&gt;#{to} OR other.visibility_scope='SUMMARY_ONLY' OR other.in_pool=1))
+    </update>
+    <update id="changeVisits">
+        UPDATE biz_re_visit_appointment SET
+          owner_user_name=IF(owner_user_id=#{from},#{name},owner_user_name),
+          owner_user_id=IF(owner_user_id=#{from},#{to},owner_user_id),
+          host_user_id=IF(host_user_id=#{from},#{to},host_user_id),
+          delegate_end_at=IF(delegate_user_id IN (#{from},#{to}),NULL,delegate_end_at),
+          delegate_user_id=IF(delegate_user_id IN (#{from},#{to}),NULL,delegate_user_id),
+          version=version+1,updated_at=NOW(),updated_by=#{actor}
+        WHERE tenant_id=#{tenant} AND opportunity_id=#{id} AND deleted=0
+          AND status IN ('SCHEDULED','CONFIRMED','IN_PROGRESS')
+          AND (owner_user_id=#{from} OR host_user_id=#{from} OR delegate_user_id=#{from})
+    </update>
+    <update id="changeInvitations">
+        UPDATE biz_re_invitation SET host_user_id=IF(host_user_id=#{from},#{to},host_user_id),
+          next_owner_user_id=IF(next_owner_user_id=#{from},#{to},next_owner_user_id),version=version+1,updated_at=NOW(),updated_by=#{actor}
+        WHERE tenant_id=#{tenant} AND opportunity_id=#{id} AND deleted=0 AND status='PENDING'
+          AND (host_user_id=#{from} OR next_owner_user_id=#{from})
+    </update>
+    <update id="changePlans">
+        UPDATE biz_re_work_plan SET owner_user_id=IF(owner_user_id=#{from},#{to},owner_user_id),
+          delegated_to_user_id=IF(delegated_to_user_id IN (#{from},#{to}),NULL,delegated_to_user_id),
+          version=version+1,updated_at=NOW(),updated_by=#{actor}
+        WHERE tenant_id=#{tenant} AND opportunity_id=#{id} AND deleted=0 AND status IN ('TODO','IN_PROGRESS')
+          AND (owner_user_id=#{from} OR delegated_to_user_id=#{from})
+    </update>
+    <select id="feedback" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReTeamProgressMapper$Feedback">
+        SELECT g.member_feedback_json,g.feedback_scope,
+            CASE WHEN g.channel_granted_at IS NOT NULL AND g.channel_revoked_at IS NULL AND EXISTS (
+                SELECT 1 FROM biz_re_channel_feedback f WHERE f.tenant_id=#{tenant} AND f.grant_id=g.id
+                 AND f.opportunity_id=g.opportunity_id AND f.advisor_id=g.creator_user_id) THEN 1 ELSE 0 END AS approved_channel
+        FROM biz_re_share_grant g
+        WHERE g.tenant_id=#{tenant} AND g.opportunity_id=#{id} AND g.revoked=0 AND g.expires_at&gt;NOW()
+          AND (g.member_feedback_json IS NOT NULL OR g.channel_granted_at IS NOT NULL)
+    </select>
+    <update id="closeCards">
+        UPDATE biz_re_share_grant SET revoked=1 WHERE tenant_id=#{tenant} AND opportunity_id=#{id} AND revoked=0
+    </update>
+    <update id="cancelOffers">
+        UPDATE biz_re_opportunity_assignment SET status='CANCELLED',responded_at=NOW(),updated_at=NOW()
+        WHERE tenant_id=#{tenant} AND opportunity_id=#{id} AND status='PENDING_ACCEPT'
+    </update>
+    <update id="closeDepartedCards">
+        UPDATE biz_re_share_grant SET revoked=1 WHERE tenant_id=#{tenant} AND creator_user_id=#{from} AND revoked=0
+    </update>
+    <update id="releaseInvitations">
+        UPDATE biz_re_invitation i JOIN biz_re_opportunity o ON o.tenant_id=i.tenant_id AND o.id=i.opportunity_id
+        SET i.host_user_id=IF(i.host_user_id=#{from},#{to},i.host_user_id),
+            i.next_owner_user_id=IF(i.next_owner_user_id=#{from},#{to},i.next_owner_user_id),
+            i.updated_by=#{to},i.updated_at=NOW(),i.version=i.version+1
+        WHERE i.tenant_id=#{tenant} AND i.deleted=0 AND o.deleted=0 AND o.visibility_scope&lt;&gt;'SUMMARY_ONLY'
+          AND i.status='PENDING' AND (i.host_user_id=#{from} OR i.next_owner_user_id=#{from})
+    </update>
+    <update id="cancelIncoming">
+        UPDATE biz_re_opportunity_assignment SET status='CANCELLED',responded_at=NOW(),updated_at=NOW()
+        WHERE tenant_id=#{tenant} AND to_user_id=#{from} AND status='PENDING_ACCEPT'
+    </update>
+    <update id="releaseVisitRoles">
+        UPDATE biz_re_visit_appointment v JOIN biz_re_opportunity o ON o.tenant_id=v.tenant_id AND o.id=v.opportunity_id
+        SET v.host_user_id=IF(v.host_user_id=#{from},#{to},v.host_user_id),v.delegate_end_at=IF(v.delegate_user_id=#{from},NULL,v.delegate_end_at),
+            v.delegate_user_id=IF(v.delegate_user_id=#{from},NULL,v.delegate_user_id),v.version=v.version+1,v.updated_at=NOW(),v.updated_by=#{to}
+        WHERE v.tenant_id=#{tenant} AND v.deleted=0 AND o.deleted=0 AND o.visibility_scope&lt;&gt;'SUMMARY_ONLY'
+          AND v.status IN ('SCHEDULED','CONFIRMED','IN_PROGRESS') AND (v.host_user_id=#{from} OR v.delegate_user_id=#{from})
+    </update>
+    <update id="returnTasks">
+        UPDATE biz_re_work_plan w JOIN biz_re_opportunity o ON o.tenant_id=w.tenant_id AND o.id=w.opportunity_id
+        SET w.owner_user_id=CASE WHEN o.owner_user_id IN
+            <foreach collection="eligible" item="user" open="(" close=")" separator=",">#{user}</foreach>
+            THEN o.owner_user_id ELSE #{exit.to} END,
+            w.delegated_to_user_id=NULL,w.updated_by=#{exit.to},w.updated_at=NOW(),w.version=w.version+1
+        WHERE w.tenant_id=#{exit.tenant} AND w.deleted=0 AND w.owner_user_id=#{exit.from}
+          AND w.status IN ('TODO','IN_PROGRESS') AND o.deleted=0 AND o.in_pool=0 AND o.owner_user_id&lt;&gt;#{exit.from}
+          AND (o.visibility_scope&lt;&gt;'SUMMARY_ONLY' OR o.owner_user_id IN
+            <foreach collection="eligible" item="user" open="(" close=")" separator=",">#{user}</foreach>)
+    </update>
+    <update id="releaseDelegation">
+        UPDATE biz_re_work_plan w JOIN biz_re_opportunity o ON o.tenant_id=w.tenant_id AND o.id=w.opportunity_id
+        SET w.delegated_to_user_id=NULL,w.updated_by=#{to},w.updated_at=NOW(),w.version=w.version+1
+        WHERE w.tenant_id=#{tenant} AND w.deleted=0 AND w.delegated_to_user_id=#{from}
+          AND w.status IN ('TODO','IN_PROGRESS') AND o.deleted=0 AND o.visibility_scope&lt;&gt;'SUMMARY_ONLY'
+    </update>
+    <select id="blockingJobs" resultType="int">
+        SELECT CASE WHEN EXISTS(SELECT 1 FROM biz_re_work_plan WHERE tenant_id=#{tenant} AND opportunity_id=#{id}
+          AND deleted=0 AND status IN ('TODO','IN_PROGRESS'))
+          OR EXISTS(SELECT 1 FROM biz_re_invitation WHERE tenant_id=#{tenant} AND opportunity_id=#{id}
+          AND deleted=0 AND status='PENDING')
+          OR EXISTS(SELECT 1 FROM biz_re_visit_appointment WHERE tenant_id=#{tenant} AND opportunity_id=#{id}
+          AND deleted=0 AND status IN ('SCHEDULED','CONFIRMED','IN_PROGRESS')) THEN 1 ELSE 0 END
+    </select>
+</mapper>

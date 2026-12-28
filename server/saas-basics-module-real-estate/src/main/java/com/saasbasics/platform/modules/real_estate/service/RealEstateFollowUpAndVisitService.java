@@ -24,6 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class RealEstateFollowUpAndVisitService {
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private RealEstateTeamProgress teamProgress;
     @org.springframework.beans.factory.annotation.Autowired private org.springframework.beans.factory.ObjectProvider<RealEstateSalesReviewService> salesReviews;
     @org.springframework.beans.factory.annotation.Autowired private org.springframework.beans.factory.ObjectProvider<RealEstateAiConversionService> aiConversion;
 
@@ -85,9 +88,10 @@ public class RealEstateFollowUpAndVisitService {
 
     // ==================== B03 跟进与意向 ====================
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public FollowUpResponse addFollowUp(FollowUpCreateRequest req) {
         AuthPrincipal actor = requirePrincipal();
+        if (teamProgress!=null) teamProgress.checkTeamAction(actor,req.nextOwnerUserId(),false);
         Long tenantId = actor.tenantId();
         ReOpportunityEntity opp = requireEditableOpportunity(actor, req.opportunityId());
         LocalDateTime now = LocalDateTime.now();
@@ -220,9 +224,10 @@ public class RealEstateFollowUpAndVisitService {
 
     // ==================== B03/B04 邀约、改约（爽约断链）与日带看 ====================
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public InvitationResponse createInvitation(InvitationCreateRequest req) {
         AuthPrincipal actor = requirePrincipal();
+        if (teamProgress!=null) teamProgress.checkTeamAction(actor,req.hostUserId(),false);
         Long tenantId = actor.tenantId();
         ReOpportunityEntity opp = requireEditableOpportunity(actor, req.opportunityId());
         LocalDateTime now = LocalDateTime.now();
@@ -254,9 +259,10 @@ public class RealEstateFollowUpAndVisitService {
         return invitationResult(inv, null);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public InvitationResponse respondInvitation(Long invitationId, InvitationResponseRequest req, String idempotencyKey) {
         AuthPrincipal actor = requirePrincipal();
+        if (teamProgress!=null) teamProgress.checkTeamAction(actor,req.nextOwnerUserId(),false);
         Long tenantId = actor.tenantId();
         ReInvitationEntity inv = invitationMapper.lockForWork(tenantId,invitationId);
         if (inv == null || Integer.valueOf(1).equals(inv.getDeleted()) || !tenantId.equals(inv.getTenantId())) {
@@ -371,9 +377,10 @@ public class RealEstateFollowUpAndVisitService {
         return resp;
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public VisitAppointmentResponse rescheduleVisit(Long appointmentId, RescheduleVisitRequest req) {
         AuthPrincipal actor = requirePrincipal();
+        if (teamProgress!=null) teamProgress.checkTeamAction(actor,null,false);
         Long tenantId = actor.tenantId();
         ReVisitAppointmentEntity oldAppt = requireVisit(tenantId, appointmentId);
         ReOpportunityEntity opp = requireEditableOpportunity(actor, oldAppt.getOpportunityId());
@@ -489,12 +496,16 @@ public class RealEstateFollowUpAndVisitService {
         return toVisitResponse(nextAppt, opp, actor.userId());
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public VisitAppointmentResponse completeVisit(Long appointmentId, VisitCompletionRequest req) {
         AuthPrincipal actor = requirePrincipal();
+        if (teamProgress!=null) teamProgress.checkTeamAction(actor,null,false);
         Long tenantId = actor.tenantId();
         ReVisitAppointmentEntity appt = requireVisit(tenantId, appointmentId);
-        ReOpportunityEntity opp = opportunityMapper.selectById(appt.getOpportunityId());
+        ReOpportunityEntity opp = req.followUpAt() == null ? opportunityMapper.selectById(appt.getOpportunityId())
+                : opportunityMapper.lockForNeeds(tenantId, appt.getOpportunityId());
+        if (opp == null || !tenantId.equals(opp.getTenantId()) || Integer.valueOf(1).equals(opp.getDeleted()))
+            throw new BizException("OPPORTUNITY_NOT_FOUND","带看所属客户不存在");
 
         LocalDateTime now = LocalDateTime.now();
         boolean isOwnerOrMgr = Objects.equals(opp.getOwnerUserId(),actor.userId()) ||
@@ -511,6 +522,21 @@ public class RealEstateFollowUpAndVisitService {
             throw new BizException("INVALID_VISIT_STATUS","当前带看不能登记此结果");
         if (wasCompleted && !Set.of("COMPLETED","LATE_COMPLETED").contains(outcome))
             throw new BizException("INVALID_VISIT_STATUS","已接待的带看只能修正接待内容");
+        boolean attended = Set.of("COMPLETED","LATE_COMPLETED").contains(outcome);
+        if (!attended && (req.followUpAt()!=null || req.roomDecisions()!=null && !req.roomDecisions().isEmpty()))
+            throw new BizException("VISIT_NOT_ATTENDED","未到场不能登记房源选择或带看回访");
+        if (req.followUpAt() != null) {
+            RealEstateRoleAccess.require(actor, "followup");
+            if (!Objects.equals(actor.userId(),opp.getOwnerUserId()) || !Objects.equals(appt.getOwnerUserId(),opp.getOwnerUserId())
+                    || Integer.valueOf(1).equals(opp.getInPool()))
+                throw new BizException("FORBIDDEN","请由当前客户负责人安排回访，或清空回访时间仅保存复盘");
+            if (wasCompleted)
+                throw new BizException("VISIT_ALREADY_COMPLETED","已登记过带看，请在日程中核对回访，避免重复创建");
+            if (!req.followUpAt().isAfter(now) || req.nextPromise()==null || req.nextPromise().isBlank() || req.nextPromise().length()>200)
+                throw new BizException("INVALID_CALLBACK","请填写不超过200字的下一步安排和未来的回访时间");
+            if (!opportunityMapper.activeForVisitCallback(tenantId,opp.getId()))
+                throw new BizException("VISIT_CALLBACK_PAUSED","当前客户不适合安排回访，请清空时间仅保存复盘");
+        }
         appt.setStatus(outcome);
         appt.setVersion(appt.getVersion()==null?1:appt.getVersion()+1);
         if (Set.of("COMPLETED","LATE_COMPLETED").contains(outcome)) {
@@ -552,6 +578,30 @@ public class RealEstateFollowUpAndVisitService {
             chainMapper.updateById(chain);
         }
 
+        if (!wasCompleted && attended) {
+            workPlanMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<ReWorkPlanEntity>()
+                    .eq(ReWorkPlanEntity::getTenantId,tenantId).eq(ReWorkPlanEntity::getRelatedAppointmentId,appointmentId)
+                    .eq(ReWorkPlanEntity::getDeleted,0).eq(ReWorkPlanEntity::getTaskType,"VISIT")
+                    .in(ReWorkPlanEntity::getStatus,"TODO","IN_PROGRESS")
+                    .set(ReWorkPlanEntity::getStatus,"DONE").set(ReWorkPlanEntity::getReminderActive,0)
+                    .set(ReWorkPlanEntity::getUpdatedBy,actor.userId()).set(ReWorkPlanEntity::getUpdatedAt,now));
+        }
+        if (req.followUpAt() != null) {
+            var due = req.followUpAt();
+            var remind = due.minusMinutes(15);
+            createPlanInternal(tenantId,opp.getOwnerUserId(),opp.getId(),appt.getId(),"FOLLOW_UP",
+                    req.nextPromise().trim(),due.toLocalDate(),due,due.plusMinutes(30),false,"NORMAL",
+                    remind.isBefore(now) ? now : remind,actor.userId(),now);
+            // Preserve an earlier promise. Both appointments remain in the calendar.
+            if (opp.getNextActionDueAt()==null || !opp.getNextActionDueAt().isAfter(now) || due.isBefore(opp.getNextActionDueAt())) {
+                opp.setNextAction(req.nextPromise().trim());
+                opp.setNextActionDueAt(due);
+                opp.setUpdatedAt(now);
+                opp.setUpdatedBy(actor.userId());
+                opp.setVersion(opp.getVersion()==null ? 1 : opp.getVersion()+1);
+                if (opportunityMapper.updateById(opp)!=1) throw new BizException("VISIT_CONFLICT","客户安排已变化，请刷新后重试");
+            }
+        }
         if (!wasCompleted && ("COMPLETED".equals(outcome) || "LATE_COMPLETED".equals(outcome))) {
             poolService.recordContribution(tenantId, appt.getOpportunityId(), actor.userId(), actor.username(),
                     opp.getDeptId(), Objects.equals(appt.getDelegateUserId(), actor.userId()) ? "DELEGATE_VISIT" : "FIRST_VISIT",
@@ -561,9 +611,10 @@ public class RealEstateFollowUpAndVisitService {
         return toVisitResponse(appt, opp, actor.userId());
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public VisitAppointmentResponse recordWalkInVisit(WalkInVisitRequest req) {
         AuthPrincipal actor = requirePrincipal();
+        if (teamProgress!=null) teamProgress.checkTeamAction(actor,null,false);
         Long tenantId = actor.tenantId();
         ReOpportunityEntity opp = requireEditableOpportunity(actor, req.opportunityId());
         LocalDateTime now = LocalDateTime.now();
@@ -645,12 +696,7 @@ public class RealEstateFollowUpAndVisitService {
     public AgendaCounts agendaCounts(LocalDate date) {
         AuthPrincipal actor = requirePrincipal();
         long visits = visitMapper.selectCount(visitsInRange(actor, date, date, false));
-        long plans = workPlanMapper.selectCount(new LambdaQueryWrapper<ReWorkPlanEntity>()
-                .eq(ReWorkPlanEntity::getTenantId, actor.tenantId())
-                .eq(ReWorkPlanEntity::getDeleted, 0)
-                .eq(ReWorkPlanEntity::getPlanDate, date)
-                .and(q -> q.eq(ReWorkPlanEntity::getOwnerUserId, actor.userId())
-                        .or().eq(ReWorkPlanEntity::getDelegatedToUserId, actor.userId())));
+        long plans = workPlanMapper.calendarCount(actor.tenantId(), actor.userId(), date);
         return new AgendaCounts(visits, plans);
     }
 
@@ -676,10 +722,13 @@ public class RealEstateFollowUpAndVisitService {
 
     // ==================== B04 个人日/周计划 ====================
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public WorkPlanResponse createWorkPlan(WorkPlanCreateRequest req) {
         AuthPrincipal actor = requirePrincipal();
+        if (teamProgress!=null) teamProgress.checkTeamAction(actor,null,false);
         Long tenantId = actor.tenantId();
+        if (privateReview(req.taskType()) || teamReport(req.taskType()) || RealEstateCustomerPromises.reserved(req.taskType()) || "INTERNAL_REVIEW".equalsIgnoreCase(req.taskType()))
+            throw new BizException("PLAN_TYPE","请在客户档案或团队督办中创建此类计划");
         LocalDateTime start=req.scheduledStartAt(), end=req.scheduledEndAt();
         if(Boolean.TRUE.equals(req.allDay()) && (start!=null || end!=null))
             throw new BizException("WORK_PLAN_TIME","不指定时间的计划只需填写计划日期");
@@ -710,14 +759,15 @@ public class RealEstateFollowUpAndVisitService {
                 .stream().map(this::toPlanResponse).toList();
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public WorkPlanResponse completeWorkPlan(Long planId, WorkPlanCompleteRequest req) {
         AuthPrincipal actor = requirePrincipal();
+        if (teamProgress!=null) teamProgress.checkTeamAction(actor,null,false);
         Long tenantId = actor.tenantId();
         ReWorkPlanEntity plan = requirePlan(tenantId, actor.userId(), planId);
         plan.setStatus("DONE");
         plan.setReminderActive(0);
-        plan.setResultNote(req != null ? req.resultNote() : null);
+        plan.setResultNote(privateReview(plan.getTaskType())?"已核对交接安排，未代为答复客户":req != null ? req.resultNote() : null);
         plan.setUpdatedAt(LocalDateTime.now());
         plan.setUpdatedBy(actor.userId());
         workPlanMapper.updateById(plan);
@@ -729,9 +779,10 @@ public class RealEstateFollowUpAndVisitService {
         return toPlanResponse(plan);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public WorkPlanResponse reopenWorkPlan(Long planId) {
         AuthPrincipal actor = requirePrincipal();
+        if (teamProgress!=null) teamProgress.checkTeamAction(actor,null,false);
         Long tenantId = actor.tenantId();
         ReWorkPlanEntity plan = requirePlan(tenantId, actor.userId(), planId);
         if (plan.getRelatedAppointmentId() != null) {
@@ -751,11 +802,13 @@ public class RealEstateFollowUpAndVisitService {
         return toPlanResponse(plan);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public WorkPlanResponse carryOverWorkPlan(Long planId, WorkPlanCarryOverRequest req) {
         AuthPrincipal actor = requirePrincipal();
+        if (teamProgress!=null) teamProgress.checkTeamAction(actor,null,false);
         Long tenantId = actor.tenantId();
         ReWorkPlanEntity oldPlan = requirePlan(tenantId, actor.userId(), planId);
+        if (privateReview(oldPlan.getTaskType())) throw new BizException("PRIVATE_REVIEW_ONLY","受限交接须按原期限核对，不可顺延");
         LocalDateTime now = LocalDateTime.now();
 
         oldPlan.setStatus("DEFERRED_NEXT_DAY");
@@ -845,6 +898,7 @@ public class RealEstateFollowUpAndVisitService {
                 }
             }
             if (activate) for(var plan:plans) {
+                if (privateReview(plan.getTaskType()) || teamReport(plan.getTaskType()) || RealEstateCustomerPromises.reserved(plan.getTaskType())) continue;
                 boolean overlaps=plan.getScheduledStartAt()==null || (plan.getScheduledStartAt().isBefore(leave.getEndAt())
                         && (plan.getScheduledEndAt()==null || plan.getScheduledEndAt().isAfter(leave.getStartAt())));
                 if (!overlaps) continue;
@@ -1014,14 +1068,26 @@ public class RealEstateFollowUpAndVisitService {
         return appt;
     }
 
+    private static boolean privateReview(String type) {
+        return type!=null && "PRIVATE_REVIEW".equalsIgnoreCase(type.strip());
+    }
+
+    private static boolean teamReport(String type) {
+        return type!=null && "TEAM_REPORT".equalsIgnoreCase(type.strip());
+    }
+
     private ReWorkPlanEntity requirePlan(Long tenantId, Long actorUserId, Long planId) {
         ReWorkPlanEntity plan = workPlanMapper.selectById(planId);
         if (plan == null || Integer.valueOf(1).equals(plan.getDeleted()) || !tenantId.equals(plan.getTenantId())) {
             throw new BizException("WORK_PLAN_NOT_FOUND", "工作计划不存在");
         }
+        if (RealEstateCustomerPromises.reserved(plan.getTaskType()))
+            throw new BizException("PROMISE_ONLY","请在客户档案的客户承诺中登记答复或改期");
         if (!Objects.equals(plan.getOwnerUserId(), actorUserId) && !Objects.equals(plan.getDelegatedToUserId(), actorUserId)) {
             throw new BizException("FORBIDDEN", "无权操作他人工作计划");
         }
+        if (teamReport(plan.getTaskType()))
+            throw new BizException("TEAM_REPORT_ONLY","请从今日工作进入经营复盘，选择待回报客户后回报进展");
         return plan;
     }
 

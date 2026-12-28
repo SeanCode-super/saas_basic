@@ -378,21 +378,21 @@
   padding: 0 14px;
   gap: 10px;
   border-radius: 12px;
+  border: 1.5px solid rgba(148, 163, 184, 0.36);
   background: rgba(248, 250, 252, 0.95);
-  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.36) inset;
-  transition: box-shadow 180ms ease, background 180ms ease;
+  overflow: hidden;
+  transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
 }
 
 .login-universe .prism-input-wrap:hover {
   background: #ffffff;
-  box-shadow: 0 0 0 1px rgba(var(--portal-glow-rgb), 0.56) inset;
+  border-color: rgba(var(--portal-glow-rgb), 0.56);
 }
 
 .login-universe .prism-input-wrap:focus-within {
   background: #ffffff;
-  box-shadow:
-    0 0 0 1.5px var(--portal-glow) inset,
-    0 0 22px -6px rgba(var(--portal-glow-rgb), 0.38);
+  border-color: var(--portal-glow);
+  box-shadow: 0 0 0 3px rgba(var(--portal-glow-rgb), 0.14);
 }
 
 .login-universe .prism-input-icon {
@@ -405,7 +405,7 @@
 .login-universe .prism-input {
   flex: 1;
   min-width: 0;
-  height: 100%;
+  height: calc(100% - 4px);
   border: 0;
   outline: none;
   background: transparent;
@@ -420,10 +420,14 @@
   font-weight: 400;
 }
 
-.login-universe .prism-input:-webkit-autofill {
+.login-universe .prism-input:-webkit-autofill,
+.login-universe .prism-input:-webkit-autofill:hover,
+.login-universe .prism-input:-webkit-autofill:focus,
+.login-universe .prism-input:-webkit-autofill:active {
   -webkit-text-fill-color: #0f172a;
-  -webkit-box-shadow: 0 0 0 1000px #f8fafc inset;
-  transition: background-color 5000s ease-in-out 0s;
+  -webkit-box-shadow: 0 0 0 1000px transparent inset;
+  background-clip: text;
+  transition: background-color 99999s ease-in-out 0s;
 }
 
 .login-universe .prism-eye-btn {
@@ -443,19 +447,19 @@
 
 .login-universe.is-dark .prism-input-wrap {
   background: rgba(17, 25, 48, 0.88);
-  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.34) inset;
+  border-color: rgba(148, 163, 184, 0.34);
+  box-shadow: none;
 }
 
 .login-universe.is-dark .prism-input-wrap:hover {
   background: rgba(22, 33, 62, 0.95);
-  box-shadow: 0 0 0 1px rgba(var(--portal-glow-rgb), 0.68) inset;
+  border-color: rgba(var(--portal-glow-rgb), 0.68);
 }
 
 .login-universe.is-dark .prism-input-wrap:focus-within {
   background: rgba(24, 36, 68, 0.98);
-  box-shadow:
-    0 0 0 1.5px var(--portal-glow) inset,
-    0 0 22px -5px rgba(var(--portal-glow-rgb), 0.58);
+  border-color: var(--portal-glow);
+  box-shadow: 0 0 22px -5px rgba(var(--portal-glow-rgb), 0.58);
 }
 
 .login-universe.is-dark .prism-input {
@@ -467,9 +471,13 @@
   color: rgba(148, 163, 184, 0.78);
 }
 
-.login-universe.is-dark .prism-input:-webkit-autofill {
+.login-universe.is-dark .prism-input:-webkit-autofill,
+.login-universe.is-dark .prism-input:-webkit-autofill:hover,
+.login-universe.is-dark .prism-input:-webkit-autofill:focus,
+.login-universe.is-dark .prism-input:-webkit-autofill:active {
   -webkit-text-fill-color: #ffffff;
-  -webkit-box-shadow: 0 0 0 1000px #111930 inset;
+  -webkit-box-shadow: 0 0 0 1000px transparent inset;
+  background-clip: text;
 }
 
 .login-universe.is-dark .prism-input-icon,
@@ -520,7 +528,7 @@
 }
 
 .login-universe.is-dark .meta-link-btn {
-  color: #7dd3fc;
+  color: #e2e8f0;
 }
 
 .login-universe.is-dark .meta-link-btn:hover {

@@ -16,6 +16,26 @@ final class RealEstateShareFeedback {
 
     private RealEstateShareFeedback() {}
 
+    static boolean sameSubmission(ObjectMapper json, Map<String,String> previous, Map<String,String> current) {
+        if (previous == null || !Objects.equals(previous.get("scope"),current.get("scope"))) return false;
+        String before = previous.get("payload"), after = current.get("payload");
+        if (Objects.equals(before,after)) return true;
+        if (before == null || after == null) return false;
+        try {
+            if (json.readTree(before) instanceof com.fasterxml.jackson.databind.node.ObjectNode original
+                    && json.readTree(after) instanceof com.fasterxml.jackson.databind.node.ObjectNode retry) {
+                // The browser sets submittedAt on each click. Preserve the server's original receivedAt
+                // and requestRef unless the guest changed their actual feedback or disclosure scope.
+                original.remove("submittedAt");
+                retry.remove("submittedAt");
+                return original.equals(retry);
+            }
+        } catch (JsonProcessingException legacyText) {
+            // Plain-text notes require an exact match.
+        }
+        return false;
+    }
+
     static String deviceKey(String token, String device) {
         if (device == null || !device.matches("[A-Za-z0-9_-]{43}")) return null;
         try {
@@ -53,7 +73,20 @@ final class RealEstateShareFeedback {
             // The device digest, the matching mobile digits and raw author identity stay on the server.
             var note = new LinkedHashMap<String, String>();
             note.put("scope", scope);
-            note.put("payload", entry.get("payload"));
+            String payload=entry.get("payload");
+            // Detailed activity is only exposed through the opportunity owner's selection panel.
+            if (advisor && payload!=null) {
+                try {
+                    if (json.readTree(payload) instanceof com.fasterxml.jackson.databind.node.ObjectNode obj
+                            && (obj.has("interest") || obj.has("shareActivity"))) {
+                        obj.remove(List.of("interest","shareActivity"));
+                        payload=json.writeValueAsString(obj);
+                    }
+                } catch (JsonProcessingException legacy) {
+                    // Older feedback can be plain text.
+                }
+            }
+            note.put("payload",payload);
             if (mine) note.put("mine", "true");
             visible.add(note);
         });

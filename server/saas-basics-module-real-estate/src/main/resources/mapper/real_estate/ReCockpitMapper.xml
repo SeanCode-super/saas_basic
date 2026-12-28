@@ -46,26 +46,51 @@
       (SELECT COUNT(*) FROM biz_re_order ord WHERE ord.tenant_id=#{tenant} AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE_FORMAT(COALESCE(ord.signed_at,ord.updated_at),'%Y-%m')=#{month} <include refid="orderScope"/>) signedOrders,
       (SELECT COALESCE(SUM(ord.agreed_total_price),0) FROM biz_re_order ord WHERE ord.tenant_id=#{tenant} AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE_FORMAT(COALESCE(ord.signed_at,ord.updated_at),'%Y-%m')=#{month} <include refid="orderScope"/>) signedGmv,
       (SELECT COALESCE(SUM(r.amount),0) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id
-        WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND r.receipt_kind='COMPANY_HOUSING_CASH' AND DATE_FORMAT(r.received_at,'%Y-%m')=#{month} <include refid="orderScope"/>) cashReceived,
+        WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND r.receipt_kind IN ('HOUSING_CASH','COMPANY_HOUSING_CASH') AND r.settlement_channel NOT IN ('BARTER','OFFSET') AND DATE_FORMAT(r.received_at,'%Y-%m')=#{month} <include refid="orderScope"/>) cashReceived,
       (SELECT COALESCE(SUM(r.amount),0) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id
-        WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND r.receipt_kind='AGENCY_SERVICE_FEE' AND DATE_FORMAT(r.received_at,'%Y-%m')=#{month} <include refid="orderScope"/>) agencyFeeReceived,
+        WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND r.receipt_kind='AGENCY_SERVICE_FEE' AND r.settlement_channel NOT IN ('BARTER','OFFSET') AND DATE_FORMAT(r.received_at,'%Y-%m')=#{month} <include refid="orderScope"/>) agencyFeeReceived,
       (SELECT COALESCE(SUM(c.commission_amount),0) FROM biz_re_commission_ledger c JOIN biz_re_order ord ON ord.id=c.order_id AND ord.tenant_id=c.tenant_id
         WHERE c.tenant_id=#{tenant} AND c.commission_amount > 0 AND DATE_FORMAT(c.created_at,'%Y-%m')=#{month} <include refid="orderScope"/>) accruedCommission,
       (SELECT COALESCE(SUM(ABS(c.commission_amount)),0) FROM biz_re_commission_ledger c JOIN biz_re_order ord ON ord.id=c.order_id AND ord.tenant_id=c.tenant_id
         WHERE c.tenant_id=#{tenant} AND c.commission_amount &lt; 0 AND DATE_FORMAT(c.created_at,'%Y-%m')=#{month} <include refid="orderScope"/>) clawbackCommission
   </select>
 
-  <select id="queryFunnelCounts" resultType="java.util.LinkedHashMap">
-    SELECT
-      (SELECT COUNT(*) FROM biz_re_opportunity o WHERE o.tenant_id=#{tenant} AND o.deleted=0 AND DATE_FORMAT(o.created_at,'%Y-%m')=#{month} <include refid="oppScope"/>) newOpps,
-      (SELECT COUNT(DISTINCT f.opportunity_id) FROM biz_re_follow_up f JOIN biz_re_opportunity o ON o.id=f.opportunity_id AND o.tenant_id=f.tenant_id
-        WHERE f.tenant_id=#{tenant} AND f.deleted=0 AND DATE_FORMAT(f.created_at,'%Y-%m')=#{month} <include refid="oppScope"/>) followedOpps,
-      (SELECT COUNT(DISTINCT i.opportunity_id) FROM biz_re_invitation i JOIN biz_re_opportunity o ON o.id=i.opportunity_id AND o.tenant_id=i.tenant_id
-        WHERE i.tenant_id=#{tenant} AND i.deleted=0 AND DATE_FORMAT(i.created_at,'%Y-%m')=#{month} <include refid="oppScope"/>) invitedOpps,
-      (SELECT COUNT(DISTINCT v.opportunity_id) FROM biz_re_visit_appointment v JOIN biz_re_opportunity o ON o.id=v.opportunity_id AND o.tenant_id=v.tenant_id
-        WHERE v.tenant_id=#{tenant} AND v.deleted=0 AND v.status='COMPLETED' AND DATE_FORMAT(COALESCE(v.actual_start_at,v.scheduled_start_at),'%Y-%m')=#{month} <include refid="oppScope"/>) visitedOpps,
-      (SELECT COUNT(DISTINCT ord.opportunity_id) FROM biz_re_order ord WHERE ord.tenant_id=#{tenant} AND ord.deleted=0 AND ord.order_status IN ('SUBSCRIBED','SIGNED') AND DATE_FORMAT(COALESCE(ord.subscribed_at,ord.created_at),'%Y-%m')=#{month} <include refid="orderScope"/>) subscribedOpps,
-      (SELECT COUNT(DISTINCT ord.opportunity_id) FROM biz_re_order ord WHERE ord.tenant_id=#{tenant} AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE_FORMAT(COALESCE(ord.signed_at,ord.updated_at),'%Y-%m')=#{month} <include refid="orderScope"/>) signedOpps
+  <!-- One row per opportunity created in the selected month. Related records may be later. -->
+  <select id="cohort" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReCockpitMapper$CohortRow">
+    SELECT o.id,o.stage,
+      <if test="details">
+        o.title,o.owner_user_id AS ownerId,o.owner_user_name AS ownerName,o.next_action_due_at AS dueAt,
+        (EXISTS(SELECT 1 FROM biz_re_family_member m WHERE m.tenant_id=o.tenant_id AND m.family_id=o.family_id
+          AND m.deleted=0 AND m.dnd_enabled=1 AND (m.dnd_resume_at IS NULL OR m.dnd_resume_at > NOW()))
+          OR COALESCE((SELECT h.deferred FROM biz_re_follow_up h WHERE h.tenant_id=o.tenant_id AND h.opportunity_id=o.id
+          AND h.deleted=0 AND ((h.effective_comm=1 AND COALESCE(h.channel,'') NOT IN ('NOTE_ONLY','AI_SYNC')) OR h.deferred=1) ORDER BY h.occurred_at DESC,h.id DESC LIMIT 1),0)=1) AS paused,
+        EXISTS(SELECT 1 FROM biz_re_visit_appointment a WHERE a.tenant_id=o.tenant_id AND a.opportunity_id=o.id
+          AND a.deleted=0 AND a.status IN ('SCHEDULED','CONFIRMED') AND a.scheduled_end_at>NOW()) AS scheduled,
+      </if>
+      EXISTS(SELECT 1 FROM biz_re_follow_up f WHERE f.tenant_id=o.tenant_id AND f.opportunity_id=o.id
+        AND f.deleted=0 AND f.effective_comm=1 AND COALESCE(f.deferred,0)=0
+        AND COALESCE(f.channel,'') NOT IN ('NOTE_ONLY','AI_SYNC') AND f.occurred_at &lt;= NOW()) AS followed,
+      EXISTS(SELECT 1 FROM biz_re_invitation i WHERE i.tenant_id=o.tenant_id AND i.opportunity_id=o.id AND i.deleted=0) AS invited,
+      (SELECT COUNT(*) FROM biz_re_visit_appointment v WHERE v.tenant_id=o.tenant_id AND v.opportunity_id=o.id
+        AND v.deleted=0 AND v.status IN ('COMPLETED','LATE_COMPLETED')) AS visits,
+      EXISTS(SELECT 1 FROM biz_re_quote q WHERE q.tenant_id=o.tenant_id AND q.opportunity_id=o.id
+        AND q.approval_status='APPROVED') AS quoted,
+      (SELECT COALESCE(MAX(CASE WHEN b.order_status='SIGNED' THEN 2 ELSE 1 END),0) FROM biz_re_order b
+        WHERE b.tenant_id=o.tenant_id AND b.opportunity_id=o.id AND b.deleted=0
+          AND b.order_status IN ('SUBSCRIBED','SIGNED','SWAP_PENDING')) AS orderStep
+    FROM biz_re_opportunity o
+    WHERE o.tenant_id=#{tenant} AND o.deleted=0 AND o.in_pool=0 AND o.owner_user_id IS NOT NULL
+      AND o.created_at >= #{start} AND o.created_at &lt; #{end}
+      AND (o.owner_user_id=#{actor} OR o.visibility_scope!='SUMMARY_ONLY')
+      <if test="!manager">AND o.owner_user_id=#{actor}</if>
+      <if test="!all">
+        AND (1=0
+          <if test="!selected"> OR o.owner_user_id=#{actor}</if>
+          <if test="depts != null and !depts.isEmpty()">
+            OR o.dept_id IN <foreach collection="depts" item="d" open="(" close=")" separator=",">#{d}</foreach>
+          </if>)
+      </if>
+    <if test="details">ORDER BY o.next_action_due_at IS NULL, o.next_action_due_at, o.id</if>
   </select>
 
   <select id="queryOrgTargetSum" resultType="java.util.LinkedHashMap">
@@ -97,7 +122,7 @@
   <select id="queryMonthlyTrend" resultType="java.util.LinkedHashMap">
     SELECT m.month,
       COALESCE((SELECT SUM(ord.agreed_total_price) FROM biz_re_order ord WHERE ord.tenant_id=#{tenant} AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE_FORMAT(COALESCE(ord.signed_at,ord.updated_at),'%Y-%m')=m.month <include refid="orderScope"/>),0) signedGmv,
-      COALESCE((SELECT SUM(r.amount) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND DATE_FORMAT(r.received_at,'%Y-%m')=m.month <include refid="orderScope"/>),0) cashReceived,
+      COALESCE((SELECT SUM(r.amount) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND r.receipt_kind IN ('HOUSING_CASH','COMPANY_HOUSING_CASH','AGENCY_SERVICE_FEE') AND r.settlement_channel NOT IN ('BARTER','OFFSET') AND DATE_FORMAT(r.received_at,'%Y-%m')=m.month <include refid="orderScope"/>),0) cashReceived,
       COALESCE((SELECT COUNT(*) FROM biz_re_visit_appointment v JOIN biz_re_opportunity o ON o.id=v.opportunity_id AND o.tenant_id=v.tenant_id WHERE v.tenant_id=#{tenant} AND v.deleted=0 AND DATE_FORMAT(v.scheduled_start_at,'%Y-%m')=m.month <include refid="oppScope"/>),0) visitCount,
       COALESCE((SELECT COUNT(*) FROM biz_re_order ord WHERE ord.tenant_id=#{tenant} AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE_FORMAT(COALESCE(ord.signed_at,ord.updated_at),'%Y-%m')=m.month <include refid="orderScope"/>),0) signedUnits
     FROM (
@@ -166,9 +191,9 @@
 
   <select id="queryFinanceSummary" resultType="java.util.LinkedHashMap">
     SELECT
-      COALESCE((SELECT SUM(r.amount) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND r.receipt_kind='COMPANY_HOUSING_CASH' <include refid="orderScope"/>),0) selfSaleCash,
+      COALESCE((SELECT SUM(r.amount) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND r.receipt_kind IN ('HOUSING_CASH','COMPANY_HOUSING_CASH') AND r.settlement_channel NOT IN ('BARTER','OFFSET') <include refid="orderScope"/>),0) selfSaleCash,
       COALESCE((SELECT SUM(r.amount) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND r.receipt_kind='DEVELOPER_ESCROW' <include refid="orderScope"/>),0) developerEscrowCash,
-      COALESCE((SELECT SUM(r.amount) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND r.receipt_kind='AGENCY_SERVICE_FEE' <include refid="orderScope"/>),0) agencyFeeCash,
+      COALESCE((SELECT SUM(r.amount) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id WHERE r.tenant_id=#{tenant} AND r.status='CONFIRMED' AND r.receipt_kind='AGENCY_SERVICE_FEE' AND r.settlement_channel NOT IN ('BARTER','OFFSET') <include refid="orderScope"/>),0) agencyFeeCash,
       COALESCE((SELECT SUM(ABS(c.commission_amount)) FROM biz_re_commission_ledger c JOIN biz_re_order ord ON ord.id=c.order_id AND ord.tenant_id=c.tenant_id WHERE c.tenant_id=#{tenant} AND c.commission_amount &lt; 0 <include refid="orderScope"/>),0) totalClawback,
       COALESCE((SELECT SUM(d.remaining_deficit_amount) FROM biz_re_personal_deficit_ledger d WHERE d.tenant_id=#{tenant} AND d.status IN ('OPEN','PENDING_OFFSET')),0) pendingDeficit
   </select>
@@ -183,10 +208,10 @@
         ELSE '逾期90天以上'
       END bucketLabel,
       COUNT(*) scheduleCount,
-      COALESCE(SUM(GREATEST(0, s.due_amount - COALESCE(s.paid_amount,0))),0) unpaidAmount
+      COALESCE(SUM(GREATEST(0, s.due_amount - IF(ord.sale_mode='AGENCY',s.external_reported_amount,s.paid_amount))),0) unpaidAmount
     FROM biz_re_payment_schedule s
     JOIN biz_re_order ord ON ord.id=s.order_id AND ord.tenant_id=s.tenant_id
-    WHERE s.tenant_id=#{tenant} AND s.status IN ('PENDING','PARTIAL') AND ord.order_status != 'CANCELLED' <include refid="orderScope"/>
+    WHERE s.tenant_id=#{tenant} AND s.status IN ('PENDING','PARTIAL') AND ord.deleted=0 AND ord.order_status IN ('SUBSCRIBED','SIGNED') <include refid="orderScope"/>
     GROUP BY bucketLabel
   </select>
 
@@ -243,7 +268,7 @@
     SELECT u.id userId, COALESCE(u.nickname, u.username) userName, e.dept_id deptId, COALESCE(d.dept_name,'未分配组织') deptName,
       COALESCE((SELECT SUM(ord.agreed_total_price) FROM biz_re_order ord WHERE ord.tenant_id=u.tenant_id AND ord.owner_user_id=u.id AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE(COALESCE(ord.signed_at,ord.updated_at)) BETWEEN #{startDate} AND #{endDate}),0) signedGmv,
       COALESCE((SELECT COUNT(*) FROM biz_re_order ord WHERE ord.tenant_id=u.tenant_id AND ord.owner_user_id=u.id AND ord.deleted=0 AND ord.order_status='SIGNED' AND DATE(COALESCE(ord.signed_at,ord.updated_at)) BETWEEN #{startDate} AND #{endDate}),0) signedUnits,
-      COALESCE((SELECT SUM(r.amount) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id WHERE r.tenant_id=u.tenant_id AND ord.owner_user_id=u.id AND r.status='CONFIRMED' AND DATE(r.received_at) BETWEEN #{startDate} AND #{endDate}),0) cashReceived,
+      COALESCE((SELECT SUM(r.amount) FROM biz_re_receipt_record r JOIN biz_re_order ord ON ord.id=r.order_id AND ord.tenant_id=r.tenant_id WHERE r.tenant_id=u.tenant_id AND ord.owner_user_id=u.id AND r.status='CONFIRMED' AND r.receipt_kind IN ('HOUSING_CASH','COMPANY_HOUSING_CASH','AGENCY_SERVICE_FEE') AND r.settlement_channel NOT IN ('BARTER','OFFSET') AND DATE(r.received_at) BETWEEN #{startDate} AND #{endDate}),0) cashReceived,
       COALESCE((SELECT COUNT(*) FROM biz_re_visit_appointment v WHERE v.tenant_id=u.tenant_id AND (v.host_user_id=u.id OR v.owner_user_id=u.id) AND v.deleted=0 AND v.status IN ('COMPLETED','SCHEDULED','CONFIRMED') AND DATE(v.scheduled_start_at) BETWEEN #{startDate} AND #{endDate}),0) visitCount,
       COALESCE((SELECT SUM(t.signed_amount) FROM biz_re_team_target t WHERE t.tenant_id=u.tenant_id AND t.owner_user_id=u.id AND t.period_month LIKE CONCAT(#{monthPrefix},'%')),0) targetAmount
     FROM iam_user u

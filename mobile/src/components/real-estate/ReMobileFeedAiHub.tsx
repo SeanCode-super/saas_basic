@@ -72,8 +72,7 @@ export function ReMobileFeedAiHub() {
     if (!targetUserId) return;
     try {
       const res: any = await rePost(`ai/feed/golden-rescue/${oppId}/reassign`, { targetUserId });
-      if (res?.icebreakerScript) void Taro.setClipboardData({ data: res.icebreakerScript });
-      void Taro.showToast({ title: `已改派给${res?.newOwnerName}`, icon: "success" });
+      void Taro.showToast({ title: `待${res?.newOwnerName}签收，原顾问继续负责`, icon: "none" });
       setRescue(await reGet<any>("ai/feed/golden-rescue"));
     } catch (e: any) {
       void Taro.showToast({ title: e?.message || "改派失败", icon: "none" });
@@ -141,7 +140,7 @@ export function ReMobileFeedAiHub() {
                 </Text>
               </View>
               <Text className="sub">
-                归属：{item.ownerUserName} · 推荐销冠：{item.recommendedAdvisorName} ({item.recommendedReason})
+                归属：{item.ownerUserName} · 建议接手人　{item.recommendedAdvisorName} ({item.recommendedReason})
               </Text>
               <View className="script-box">{item.aiIcebreakerWechat}</View>
               <View className="btn-row">
@@ -154,7 +153,7 @@ export function ReMobileFeedAiHub() {
                     className="btn-danger"
                     onClick={() => void handleReassign(item.opportunityId, item.recommendedAdvisorId)}
                   >
-                    抢救改派给销冠
+                    发起转交
                   </Button>
                 )}
               </View>
@@ -233,16 +232,16 @@ export function ReMobileFeedAiHub() {
               value={wakeupForm.projectName}
               onInput={(e) => setWakeupForm((p) => ({ ...p, projectName: e.detail.value }))}
               className="mf-inp"
-              placeholder="触发利好楼盘名"
+              placeholder="待核实项目（选填）"
             />
             <Input
               value={wakeupForm.hookDetail}
               onInput={(e) => setWakeupForm((p) => ({ ...p, hookDetail: e.detail.value }))}
               className="mf-inp"
-              placeholder="利好钩子（如：工抵特价直降35万）"
+              placeholder="内部备注（不发给客户）"
             />
             <Button size="mini" className="btn-pri" onClick={() => void scanWakeup()}>
-              AI 重新扫描存量老客
+              刷新回访清单
             </Button>
             {wakeup && (
               <Text className="sub" style={{ color: "#15803d", fontWeight: 600 }}>
@@ -257,7 +256,7 @@ export function ReMobileFeedAiHub() {
                   {w.customerName} ›
                 </Text>
                 <Text className="tag warn">
-                  匹配度 {w.matchScore}分 · 沉睡{w.dormantDays}天
+                  未互动 {w.dormantDays}天
                 </Text>
               </View>
               <Text className="sub">{w.memoryAnchor}</Text>
@@ -266,7 +265,7 @@ export function ReMobileFeedAiHub() {
                 <Button size="mini" className="btn-pri" onClick={() => copyScript(w.aiWakeupWechatScript, "老客唤醒话术")}>
                   复制唤醒微信
                 </Button>
-                <Button size="mini" className="btn-soft" onClick={() => void dispatchOneWakeup(w.opportunityId)}>
+                <Button size="mini" className="btn-soft" disabled={!w.canDispatch} onClick={() => void dispatchOneWakeup(w.opportunityId)}>
                   派发跟进提醒
                 </Button>
               </View>
@@ -279,20 +278,20 @@ export function ReMobileFeedAiHub() {
           {roi && (
             <View className="mf-kpi-grid">
               <View className="k">
-                <Text className="v">{fmtMoney(roi.totalMonthlySpend)}</Text>
+                <Text className="v">{roi.showCosts ? fmtMoney(roi.totalMonthlySpend) : "—"}</Text>
                 <Text className="l">月度总花费</Text>
               </View>
               <View className="k">
                 <Text className="v">{roi.totalLeads}条</Text>
-                <Text className="l">总线索({fmtMoney(roi.avgCostPerLead)}/条)</Text>
+                <Text className="l">总线索({roi.showCosts && roi.totalLeads ? fmtMoney(roi.avgCostPerLead) : "—"}/条)</Text>
               </View>
               <View className="k">
                 <Text className="v danger">{roi.totalDeals}单</Text>
                 <Text className="l">成单({roi.overallConversionPct}%)</Text>
               </View>
               <View className="k">
-                <Text className="v ok">+{roi.projectedExtraDeals}单</Text>
-                <Text className="l">AI优化预计增量</Text>
+                <Text className="v ok">{roi.channels.length}个</Text>
+                <Text className="l">可见计划</Text>
               </View>
             </View>
           )}
@@ -303,11 +302,11 @@ export function ReMobileFeedAiHub() {
                 <Text className={`tag ${ch.aiDecisionType || ""}`}>{ch.aiDecision}</Text>
               </View>
               <Text className="sub">
-                花费 {fmtMoney(ch.monthlySpend)} · {ch.totalLeads}条 · 有效通时率 {ch.validCallRatePct}% · 真意向率{" "}
+                花费 {roi?.showCosts ? fmtMoney(ch.monthlySpend) : "—"} · {ch.totalLeads}条 · 有效通时率 {ch.validCallRatePct}% · 高意向率{" "}
                 {ch.highIntentRatePct}%
               </Text>
               <Text className="sub">
-                成单 {ch.dealCount} 单 · 单均成本 {fmtMoney(ch.costPerDeal)}
+                成单 {ch.dealCount} 单 · 单均成本 {roi?.showCosts && ch.dealCount ? fmtMoney(ch.costPerDeal) : "—"}
               </Text>
               <Text className="sub" style={{ color: "#334155" }}>
                 {ch.aiReason}

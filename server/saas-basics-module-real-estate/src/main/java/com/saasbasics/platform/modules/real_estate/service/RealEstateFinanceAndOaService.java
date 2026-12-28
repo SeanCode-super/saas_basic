@@ -124,6 +124,11 @@ public class RealEstateFinanceAndOaService {
                     "外联代理项目代收房款归开发商监管户，公司账仅允许登记 AGENCY_SERVICE_FEE（代理服务费实收）");
         }
 
+        if (!Set.of("SUBSCRIBED", "SIGNED").contains(order.getOrderStatus()))
+            throw new BizException("RECEIPT_ORDER_STATUS", "仅认购或已签约的成交单可登记收款");
+        if (req.amount().stripTrailingZeros().scale() > 2)
+            throw new BizException("RECEIPT_AMOUNT", "收款金额最多保留两位小数");
+        List<Allocation> allocations = planReceipt(order, req, kind);
         LocalDateTime now = req.receivedAt() != null ? req.receivedAt() : LocalDateTime.now();
         ReReceiptRecordEntity receipt = new ReReceiptRecordEntity();
         receipt.setTenantId(tenantId);
@@ -146,26 +151,21 @@ public class RealEstateFinanceAndOaService {
         receipt.setCreatedBy(actor.userId());
         receiptMapper.insert(receipt);
 
-        if (req.scheduleId() != null) {
-            RePaymentScheduleEntity schedule = scheduleMapper.selectById(req.scheduleId());
-            if (schedule==null || !tenantId.equals(schedule.getTenantId()) || !order.getId().equals(schedule.getOrderId())) throw new BizException("SCHEDULE_MISMATCH","该付款计划不属于当前成交单");
-            if ("SUPERSEDED".equals(schedule.getStatus())) throw new BizException("SCHEDULE_SUPERSEDED","本期计划已经变更，请选择现行期次");
-            if (!"AGENCY_SERVICE_FEE".equals(kind)) {
-                BigDecimal collected="AGENCY".equals(order.getSaleMode())?schedule.getExternalReportedAmount():schedule.getPaidAmount();
-                if (collected.add(req.amount()).compareTo(schedule.getDueAmount())>0) throw new BizException("SCHEDULE_EXCEEDED","到账超过本期未收金额，请核对期次");
-                if ("AGENCY".equals(order.getSaleMode())) {
-                    schedule.setExternalReportedAmount(schedule.getExternalReportedAmount().add(req.amount()));
-                } else {
-                    schedule.setPaidAmount(schedule.getPaidAmount().add(req.amount()));
-                }
-                BigDecimal effectivePaid = "AGENCY".equals(order.getSaleMode())
-                        ? schedule.getExternalReportedAmount() : schedule.getPaidAmount();
-                if (effectivePaid.compareTo(schedule.getDueAmount()) >= 0) {
-                    schedule.setStatus("PAID");
-                }
-                schedule.setUpdatedAt(LocalDateTime.now());
-                scheduleMapper.updateById(schedule);
+        for (Allocation part : allocations) {
+            var phase = part.phase();
+            BigDecimal total = part.credited().add(part.amount());
+            if ("DEVELOPER_ESCROW".equals(kind)) phase.setExternalReportedAmount(total);
+            else phase.setPaidAmount(total);
+            if (total.compareTo(phase.getDueAmount()) == 0) phase.setStatus("PAID");
+            phase.setVersion(phase.getVersion() + 1);
+            phase.setUpdatedAt(LocalDateTime.now());
+            if (scheduleMapper.updateById(phase) != 1)
+                throw new BizException("SCHEDULE_CONFLICT", "付款计划已变更，请刷新后核对");
+            if ("PAID".equals(phase.getStatus())) {
+                orderMapper.completePaidScheduleTasks(tenantId, order.getId(), phase.getId(), actor.userId());
             }
+            securityService.recordAudit(tenantId, actor, "RECEIPT_ALLOCATED", "RECEIPT", String.valueOf(receipt.getId()),
+                    "{\"scheduleId\":" + phase.getId() + ",\"amount\":" + part.amount().toPlainString() + "}");
         }
 
         if (!"DEVELOPER_ESCROW".equals(kind)) {
@@ -173,6 +173,36 @@ public class RealEstateFinanceAndOaService {
             tiers.synchronize(order,receipt.getAccountingMonth());
         }
         return toReceiptResponse(receipt);
+    }
+
+    private record Allocation(RePaymentScheduleEntity phase, BigDecimal credited, BigDecimal amount) {}
+
+    // recordReceipt 已持有成交单结算锁。先验证整笔金额，再一次性写入回单、逐期冲抵和佣金。
+    private List<Allocation> planReceipt(ReOrderEntity order, ReceiptRecordRequest request, String kind) {
+        if ("AGENCY_SERVICE_FEE".equals(kind)) {
+            if (request.scheduleId() != null)
+                throw new BizException("SCHEDULE_MISMATCH", "代理服务费不能冲抵购房款");
+            return List.of();
+        }
+        List<RePaymentScheduleEntity> phases = scheduleMapper.selectList(new LambdaQueryWrapper<RePaymentScheduleEntity>()
+                .eq(RePaymentScheduleEntity::getTenantId, order.getTenantId())
+                .eq(RePaymentScheduleEntity::getOrderId, order.getId())
+                .eq(request.scheduleId() != null, RePaymentScheduleEntity::getId, request.scheduleId())
+                .in(RePaymentScheduleEntity::getStatus, "PENDING", "PARTIAL")
+                .orderByAsc(RePaymentScheduleEntity::getPhaseNo, RePaymentScheduleEntity::getId));
+        if (phases.isEmpty()) throw new BizException("SCHEDULE_MISMATCH", "未找到本单待收期次，请刷新并核对付款计划");
+        BigDecimal remaining = request.amount();
+        List<Allocation> parts = new ArrayList<>();
+        for (var phase : phases) {
+            BigDecimal credited = "DEVELOPER_ESCROW".equals(kind) ? phase.getExternalReportedAmount() : phase.getPaidAmount();
+            BigDecimal applied = phase.getDueAmount().subtract(credited).min(remaining);
+            if (applied.signum() <= 0) continue;
+            parts.add(new Allocation(phase, credited, applied));
+            remaining = remaining.subtract(applied);
+            if (remaining.signum() == 0) return parts;
+        }
+        throw new BizException("SCHEDULE_EXCEEDED", request.scheduleId() == null
+                ? "到账超过本单剩余应收金额，请核对回单" : "到账超过本期剩余应收金额，请核对期次");
     }
 
     /**

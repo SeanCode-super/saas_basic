@@ -1,6 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as auth from "@saas-basics/core-sdk/api/auth";
+import * as session from "@/app/workspaceSession";
+import { before, after, initialUser, teamSession, teamUser, team } from "./workspaceFixtures.spec-helper";
 import { queryClient } from "@/app/queryClient";
-import { useAuthStore } from "./auth";
+import { resetSessionData, useAuthStore } from "./auth";
 import { parseMenuTarget } from "./menu";
 import { useTabsStore } from "./tabs";
 import { useTenantStore } from "./tenant";
@@ -11,19 +14,40 @@ describe("web-react enterprise stores", () => {
     queryClient.clear();
   });
 
-  it("flushes entire TanStack Query cache when switching tenant context", () => {
-    const clearSpy = vi.spyOn(queryClient, "clear");
-    useTenantStore.setState({
-      currentTenant: { id: 1, code: "platform", name: "平台空间", plan: "SUPREME", isolationMode: "PLATFORM" },
-      tenantOptions: [
-        { id: 1, code: "platform", name: "平台空间", plan: "SUPREME", isolationMode: "PLATFORM" },
-        { id: 2, code: "acme", name: "ACME 企业", plan: "ENTERPRISE", isolationMode: "SHARED_SCHEMA" }
-      ]
-    });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetSessionData();
+    useAuthStore.setState(useAuthStore.getInitialState());
+    vi.unstubAllGlobals();
+  });
 
-    useTenantStore.getState().switchTenant("acme");
+  it("flushes entire TanStack Query cache when switching tenant context", async () => {
+    const entries = new Map([["sb-access-token", "original"]]);
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => entries.set(key, value),
+      removeItem: (key: string) => entries.delete(key)
+    });
+    useAuthStore.setState({ currentUser: initialUser, token: "original" });
+    useTenantStore.getState().syncWithUser(initialUser, before);
+    const replace = vi.spyOn(session, "replaceWorkspaceDocument").mockImplementation(() => undefined);
+    const switchCall = vi.spyOn(auth, "switchWorkspace").mockResolvedValue(teamSession);
+    const verify = vi.spyOn(auth, "verifyWorkspaceUser").mockResolvedValue(teamUser);
+    vi.spyOn(auth, "fetchWorkspaceHome").mockResolvedValue(after);
+    const clearSpy = vi.spyOn(queryClient, "clear");
+    queryClient.setQueryData(["customers"], ["original"]);
+    useTabsStore.getState().addTab({ path: "/previous", title: "旧客户", fullPath: "/previous" });
+
+    await useAuthStore.getState().switchTenant(team.workspacePublicId);
     expect(useTenantStore.getState().currentTenant.code).toBe("acme");
     expect(clearSpy).toHaveBeenCalledTimes(1);
+    expect(switchCall).toHaveBeenCalledWith({ workspacePublicId: "t1", version: "t-v1" });
+    expect(verify).toHaveBeenCalledWith("next");
+    expect(entries.get("sb-access-token")).toBe("next");
+    expect(entries.get("sb-refresh-token")).toBe("next-renew");
+    expect(queryClient.getQueryData(["customers"])).toBeUndefined();
+    expect(useTabsStore.getState().tabs).toHaveLength(1);
+    expect(replace).toHaveBeenCalledWith("/dashboard");
     clearSpy.mockRestore();
   });
 

@@ -1,4 +1,5 @@
 import axios, { AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig } from "axios";
+import type { AuthCurrentUser, Workspace } from "./api/modules/auth";
 import { buildPortalLoginUrl, extractSubdomainTenant } from "./utils/portal-context";
 import {
   normalizeApiPathname,
@@ -20,6 +21,10 @@ declare module "axios" {
     _plainUrl?: string;
     _plainParams?: unknown;
     _plainData?: unknown;
+    /** Probe a freshly issued session, isolated from background request retries. */
+    candidateToken?: string;
+    skipSessionRecovery?: boolean;
+    _sessionSignal?: AbortSignal;
   }
 }
 
@@ -29,6 +34,8 @@ export interface AuthBridge {
   setAccessToken: (token: string) => void;
   onSessionInvalidated: (reason?: string) => void;
   getTenantCodeOverride?: () => string | null;
+  getSessionSignal?: () => AbortSignal;
+  getWorkspaceContext?: () => { kind: Workspace["kind"]; paths: string[]; user: AuthCurrentUser } | null;
 }
 
 const DEFAULT_TOKEN_KEY = "sb-access-token";
@@ -165,34 +172,31 @@ function isBinaryOrUploadRequest(config: AxiosRequestConfig): boolean {
   return contentType.toLowerCase().startsWith("multipart/");
 }
 
-interface QueuedRefreshWaiter {
-  resolve: (token: string) => void;
-  reject: (reason: unknown) => void;
-}
+let pendingRefresh: { session?: AbortSignal; promise: Promise<string> } | undefined;
 
-let isRefreshing = false;
-let retryQueue: QueuedRefreshWaiter[] = [];
-
-function flushRefreshQueue(error: unknown, token?: string): void {
-  const pending = retryQueue;
-  retryQueue = [];
-  for (const waiter of pending) {
-    if (error || !token) {
-      waiter.reject(error ?? new Error("Session refresh failed"));
-    } else {
-      waiter.resolve(token);
-    }
+function assertActive(config?: AxiosRequestConfig) {
+  const signal = config?._sessionSignal;
+  if (signal && (signal.aborted || signal !== authBridge.getSessionSignal?.())) {
+    throw new axios.CanceledError("工作区已变更，请在当前空间重新操作");
   }
 }
 
 http.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
-  const token = authBridge.getAccessToken();
+  config._sessionSignal ??= authBridge.getSessionSignal?.();
+  assertActive(config);
+  if (config._sessionSignal) {
+    if (!config.signal) config.signal = config._sessionSignal;
+    else if (config.signal instanceof AbortSignal && AbortSignal.any) {
+      config.signal = AbortSignal.any([config._sessionSignal, config.signal]);
+    }
+  }
+  const token = config.candidateToken ?? authBridge.getAccessToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
-  }
-  const tenantOverride = authBridge.getTenantCodeOverride?.() || extractSubdomainTenant();
-  if (tenantOverride) {
-    config.headers["X-Tenant-Code"] = tenantOverride;
+    config.headers.delete("X-Tenant-Code");
+  } else {
+    const portal = authBridge.getTenantCodeOverride?.() || extractSubdomainTenant();
+    if (portal) config.headers["X-Tenant-Code"] = portal;
   }
 
   if (isBinaryOrUploadRequest(config)) {
@@ -205,6 +209,7 @@ http.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   }
 
   const policy = await getTransportPolicy();
+  assertActive(config);
   if (shouldEncryptRequest(fullPath, policy, config.transportEncrypt) && policy) {
     if (config._plainUrl === undefined) {
       config._plainUrl = config.url;
@@ -264,6 +269,7 @@ function tryDecryptAxiosPayload(
 
 http.interceptors.response.use(
   (response) => {
+    assertActive(response.config);
     response.data = tryDecryptAxiosPayload(
       response.config,
       response.data,
@@ -273,6 +279,7 @@ http.interceptors.response.use(
   },
   async (error) => {
     const originalRequest = error?.config as AxiosRequestConfig | undefined;
+    assertActive(originalRequest);
     if (error?.response) {
       error.response.data = tryDecryptAxiosPayload(
         originalRequest,
@@ -301,10 +308,16 @@ http.interceptors.response.use(
       }
       invalidateTransportPolicyCache();
       await getTransportPolicy(true);
+      assertActive(originalRequest);
       return http(originalRequest);
     }
 
+    if (originalRequest?.candidateToken || originalRequest?.skipSessionRecovery) {
+      return Promise.reject(error);
+    }
+
     if (
+      (responseCode === "WORKSPACE_REVOKED" && originalRequest?.url === "/auth/workspaces") ||
       responseCode === "AUTH_SESSION_KICKED" ||
       responseCode === "AUTH_USER_DISABLED" ||
       responseCode === "AUTH_TENANT_DISABLED"
@@ -337,45 +350,30 @@ http.interceptors.response.use(
         (originalRequest.headers as Record<string, string>).Authorization = `Bearer ${newToken}`;
       };
 
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          retryQueue.push({
-            resolve: (newToken: string) => {
-              prepareRetryRequest(newToken);
-              resolve(http(originalRequest));
-            },
-            reject
-          });
+      const session = originalRequest._sessionSignal;
+      if (!pendingRefresh || pendingRefresh.session !== session) {
+        const promise = http.post(
+          "/auth/refresh-token", { refreshToken: storedRefreshToken },
+          { _retry: true, _sessionSignal: session, skipSessionRecovery: true }
+        ).then((result) => {
+          assertActive(originalRequest);
+          const token = result.data?.data?.accessToken as string | undefined;
+          if (!token) throw new Error("刷新令牌未返回有效访问凭据");
+          authBridge.setAccessToken(token);
+          return token;
+        }).catch((cause) => {
+          assertActive(originalRequest);
+          authBridge.onSessionInvalidated("REFRESH_FAILED");
+          throw cause;
+        }).finally(() => {
+          if (pendingRefresh?.promise === promise) pendingRefresh = undefined;
         });
+        pendingRefresh = { session, promise };
       }
-
-      originalRequest._retry = true;
-      isRefreshing = true;
-
-      try {
-        const refreshRes = await http.post(
-          "/auth/refresh-token",
-          { refreshToken: storedRefreshToken },
-          { _retry: true }
-        );
-        const newAccessToken = refreshRes.data?.data?.accessToken as string | undefined;
-        if (newAccessToken) {
-          authBridge.setAccessToken(newAccessToken);
-          flushRefreshQueue(null, newAccessToken);
-          prepareRetryRequest(newAccessToken);
-          return http(originalRequest);
-        }
-        const failErr = new Error("刷新令牌未返回有效访问凭据");
-        flushRefreshQueue(failErr);
-        authBridge.onSessionInvalidated("REFRESH_EMPTY");
-        return Promise.reject(error);
-      } catch (refreshErr) {
-        flushRefreshQueue(refreshErr);
-        authBridge.onSessionInvalidated("REFRESH_FAILED");
-        return Promise.reject(refreshErr);
-      } finally {
-        isRefreshing = false;
-      }
+      const token = await pendingRefresh.promise;
+      assertActive(originalRequest);
+      prepareRetryRequest(token);
+      return http(originalRequest);
     }
 
     return Promise.reject(error);

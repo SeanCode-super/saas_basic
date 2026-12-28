@@ -11,7 +11,19 @@ export interface TenantCredentialsModalProps {
 }
 
 export function TenantCredentialsModal({ receipt, onClose }: TenantCredentialsModalProps) {
-  const loginUrl = receipt ? buildTenantSubdomainUrl(receipt.tenantCode) : "";
+  const isPersonalOrTeam = receipt?.workspaceKind === "PERSONAL" || receipt?.workspaceKind === "TEAM";
+  const spaceLabel =
+    receipt?.workspaceKind === "PERSONAL"
+      ? "个人空间"
+      : receipt?.workspaceKind === "TEAM"
+        ? "团队空间"
+        : "企业租户";
+  const accountLabel = isPersonalOrTeam ? "登录账号" : "初始管理员账号";
+  const loginUrl = receipt
+    ? isPersonalOrTeam && typeof window !== "undefined"
+      ? `${window.location.origin}/login`
+      : buildTenantSubdomainUrl(receipt.tenantCode)
+    : "";
 
   const handleCopy = async (value: string, label: string) => {
     const ok = await copyTextToClipboard(value);
@@ -25,9 +37,9 @@ export function TenantCredentialsModal({ receipt, onClose }: TenantCredentialsMo
   const handleCopyFullReceipt = async () => {
     if (!receipt) return;
     const text = [
-      `企业租户：${receipt.tenantName} (${receipt.tenantCode})`,
-      `专属登录地址：${loginUrl}`,
-      `初始管理员账号：${receipt.initialAdmin.username}`,
+      `${spaceLabel}：${receipt.tenantName}${isPersonalOrTeam ? "" : ` (${receipt.tenantCode})`}`,
+      `${isPersonalOrTeam ? "登录地址" : "专属登录地址"}：${loginUrl}`,
+      `${accountLabel}：${receipt.initialAdmin.username}`,
       `初始临时密码：${receipt.initialAdmin.temporaryPassword}`
     ].join("\n");
     await handleCopy(text, "完整交付凭据");
@@ -42,10 +54,14 @@ export function TenantCredentialsModal({ receipt, onClose }: TenantCredentialsMo
       title={
         <span className="inline-flex items-center gap-2">
           <CheckCircle2 className="h-4 w-4 text-success" />
-          租户已开通 · 初始管理员凭据回执
+          {isPersonalOrTeam ? `${spaceLabel}已开通 · 初始登录凭据` : "租户已开通 · 初始管理员凭据回执"}
         </span>
       }
-      description="底层权限基线与订阅配额已自动初始化完成，请安全交付以下登录信息。"
+      description={
+        isPersonalOrTeam
+          ? "独立工作空间、房产模块及 14 天试用权益已自动初始化，可直接发送以下账号密码给客户登录。"
+          : "底层权限基线与订阅配额已自动初始化完成，请安全交付以下登录信息。"
+      }
       maxWidth="540px"
       footer={
         <>
@@ -79,7 +95,7 @@ export function TenantCredentialsModal({ receipt, onClose }: TenantCredentialsMo
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 text-[11px] text-fg-muted">
                     <Link2 className="h-3 w-3" />
-                    专属登录入口
+                    {isPersonalOrTeam ? "登录入口" : "专属登录入口"}
                   </div>
                   <div className="mt-0.5 truncate font-mono text-fg">{loginUrl}</div>
                 </div>
@@ -91,7 +107,7 @@ export function TenantCredentialsModal({ receipt, onClose }: TenantCredentialsMo
 
               <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2">
                 <div className="min-w-0">
-                  <div className="text-[11px] text-fg-muted">初始管理员账号</div>
+                  <div className="text-[11px] text-fg-muted">{accountLabel}</div>
                   <div className="mt-0.5 font-mono text-[13px] font-semibold text-fg select-all">
                     {receipt.initialAdmin.username}
                   </div>
@@ -99,7 +115,7 @@ export function TenantCredentialsModal({ receipt, onClose }: TenantCredentialsMo
                 <Button
                   variant="ghost"
                   size="xs"
-                  onClick={() => void handleCopy(receipt.initialAdmin.username, "管理员账号")}
+                  onClick={() => void handleCopy(receipt.initialAdmin.username, accountLabel)}
                 >
                   <Copy className="h-3 w-3" />
                   复制

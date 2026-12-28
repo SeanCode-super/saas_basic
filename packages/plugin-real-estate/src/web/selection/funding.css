@@ -1,0 +1,101 @@
+.re-funding {
+  background: var(--rp-bg, #fff);
+  border: 1px solid var(--rp-line, #dfe7f2);
+  border-radius: 10px;
+  color: var(--rp-ink, #17253c);
+  font-size: 13px;
+  margin: 8px 0;
+  min-width: 0;
+}
+.re-funding summary {
+  font-weight: 600;
+  padding: 12px 14px;
+  cursor: pointer;
+}
+.re-funding .rf-content {
+  padding: 0 14px 14px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.re-funding small,
+.re-funding .rf-case span {
+  font-size: 12px;
+  color: var(--rp-muted, #627594);
+  line-height: 1.6;
+}
+.re-funding .rf-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(138px, 100%), 1fr));
+  gap: 9px;
+}
+.re-funding .rf-fields :is(label) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+}
+.re-funding .rf-fields :is(input),
+.re-funding select,
+.re-funding :is(button) {
+  border: 1px solid var(--rp-line, #dfe7f2);
+  background: var(--rp-bg, #fff);
+  border-radius: 7px;
+  height: 34px;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  font-size: 13px;
+  padding: 0 7px;
+  color: inherit;
+}
+.re-funding .rf-stats,
+.re-funding .rf-case {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  align-items: center;
+}
+.re-funding .rf-stats {
+  padding: 10px;
+  background: var(--rp-highlight, #eef5ff);
+  color: var(--rp-blue, #2366e5);
+  border-radius: 8px;
+}
+.re-funding .rf-case {
+  border-top: 1px solid var(--rp-line, #dfe7f2);
+  padding-top: 9px;
+  justify-content: space-between;
+}
+.re-funding .rf-short {
+  color: #b45309;
+}
+.re-funding :is(button) {
+  width: auto;
+  justify-self: start;
+  cursor: pointer;
+}
+@media (max-width: 420px) {
+  .re-funding .rf-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.re-funding a.rf-amap {
+  color: var(--rp-blue, #2366e5);
+  display: inline;
+  font-size: 12px;
+}
+.re-funding .rf-case .rf-fields {
+  width: min(100%, 315px);
+  margin: 6px 0;
+}
+.re-funding .rf-fields :is(input),
+.re-funding select {
+  box-sizing: border-box;
+}
+.re-funding .rf-fields select {
+  min-width: 0;
+}

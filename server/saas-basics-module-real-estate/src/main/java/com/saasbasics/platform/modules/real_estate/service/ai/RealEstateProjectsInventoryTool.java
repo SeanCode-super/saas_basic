@@ -6,11 +6,10 @@ import com.saasbasics.platform.modules.ai.api.AiToolHandler;
 import com.saasbasics.platform.modules.ai.api.ToolRiskLevel;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.saasbasics.platform.modules.real_estate.mapper.ReAiReportMapper;
 import org.springframework.stereotype.Component;
 
 /**
@@ -19,11 +18,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class RealEstateProjectsInventoryTool implements AiToolHandler {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final ReAiReportMapper reports;
     private final ObjectMapper objectMapper;
 
-    public RealEstateProjectsInventoryTool(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
-        this.jdbcTemplate = jdbcTemplate;
+    public RealEstateProjectsInventoryTool(ReAiReportMapper reports, ObjectMapper objectMapper) {
+        this.reports = reports;
         this.objectMapper = objectMapper;
     }
 
@@ -59,6 +58,9 @@ public class RealEstateProjectsInventoryTool implements AiToolHandler {
 
     @Override
     public AiToolExecutionResult execute(Long tenantId, Long userId, Map<String, Object> arguments) {
+        if (tenantId == null || tenantId <= 0 || userId == null || userId <= 0) {
+            return AiToolExecutionResult.error("请先确认当前空间和账号");
+        }
         try {
             String city = arguments != null && arguments.get("city") != null ? String.valueOf(arguments.get("city")).trim() : "";
             String keyword = arguments != null && arguments.get("keyword") != null ? String.valueOf(arguments.get("keyword")).trim() : "";
@@ -67,39 +69,11 @@ public class RealEstateProjectsInventoryTool implements AiToolHandler {
                 maxBudgetWan = BigDecimal.valueOf(n.doubleValue());
             }
 
-            List<Object> params = new ArrayList<>();
-            StringBuilder sql = new StringBuilder("""
-                    SELECT p.id, p.project_code, p.project_name, p.city, p.district, p.sale_mode, p.sale_status,
-                           COUNT(u.id) AS total_units,
-                           SUM(CASE WHEN u.unit_status IN ('AVAILABLE', 'FOR_SALE') THEN 1 ELSE 0 END) AS for_sale_units,
-                           SUM(CASE WHEN u.unit_status IN ('SUBSCRIBED', 'SIGNED') THEN 1 ELSE 0 END) AS sold_units,
-                           ROUND(MIN(u.total_price) / 10000, 2) AS min_price_wan,
-                           ROUND(MAX(u.total_price) / 10000, 2) AS max_price_wan,
-                           ROUND(COALESCE(SUM(u.total_price), 0) / 10000, 2) AS total_value_wan
-                    FROM biz_re_project p
-                    LEFT JOIN biz_re_unit u ON u.project_id = p.id AND u.deleted = 0
-                    WHERE p.tenant_id = ? AND p.deleted = 0
-                    """);
-            params.add(tenantId);
-            if (!city.isEmpty()) {
-                sql.append(" AND p.city LIKE ?");
-                params.add("%" + city + "%");
-            }
-            if (!keyword.isEmpty()) {
-                sql.append(" AND (p.project_name LIKE ? OR p.district LIKE ? OR p.address LIKE ?)");
-                String like = "%" + keyword + "%";
-                params.add(like);
-                params.add(like);
-                params.add(like);
-            }
-            sql.append(" GROUP BY p.id, p.project_code, p.project_name, p.city, p.district, p.sale_mode, p.sale_status");
-            if (maxBudgetWan != null && maxBudgetWan.compareTo(BigDecimal.ZERO) > 0) {
-                sql.append(" HAVING MIN(u.total_price) <= ?");
-                params.add(maxBudgetWan.multiply(BigDecimal.valueOf(10000)));
-            }
-            sql.append(" ORDER BY total_value_wan DESC LIMIT 20");
-
-            List<Map<String, Object>> projects = jdbcTemplate.queryForList(sql.toString(), params.toArray());
+            var query = new ReAiReportMapper.InventoryQuery(tenantId,
+                    city.isBlank() ? null : "%" + city + "%",
+                    keyword.isBlank() ? null : "%" + keyword + "%",
+                    maxBudgetWan == null || maxBudgetWan.signum() <= 0 ? null : maxBudgetWan.movePointRight(4));
+            List<Map<String, Object>> projects = reports.projects(query);
             long totalUnits = 0;
             long forSaleUnits = 0;
             BigDecimal totalValueWan = BigDecimal.ZERO;
@@ -124,7 +98,7 @@ public class RealEstateProjectsInventoryTool implements AiToolHandler {
             );
             return AiToolExecutionResult.ok(summary, objectMapper.writeValueAsString(payload));
         } catch (Exception e) {
-            return AiToolExecutionResult.error("查询房产在售项目库存失败: " + e.getMessage());
+            return AiToolExecutionResult.error("查询房产在售项目库存失败，请稍后重试");
         }
     }
 }

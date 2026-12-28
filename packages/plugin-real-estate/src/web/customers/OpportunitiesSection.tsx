@@ -1,3 +1,5 @@
+import { advisorTextAvailable } from "../workbench/advisorMemoApi";
+import { SalesBriefCard } from "./SalesBriefCard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -115,7 +117,7 @@ export interface OpportunitiesSectionProps {
   onSelectOpportunity?: (oppId: number) => void;
 }
 
-type DetailTab = "profile" | "timeline" | "workphone" | "members" | "followups" | "dedup" | "situation";
+type DetailTab = "deal" | "profile" | "timeline" | "workphone" | "members" | "followups" | "dedup" | "situation";
 type ResourceTab = "ALL" | "COMPANY" | "SELF" | "OVERDUE";
 type TimelineFilter = "ALL" | "VISIT" | "FOLLOWUP" | "DISPATCH" | "ORDER";
 
@@ -322,7 +324,7 @@ export function OpportunitiesSection({
     if (page === "dedup") return "dedup";
     if (page === "needs") return "situation";
     if (handle.startsWith("visits/")) return "followups";
-    return "profile";
+    return "deal";
   }, [page, handle]);
 
   const [subView, setSubView] = useState<"list" | "pool">(
@@ -391,8 +393,8 @@ export function OpportunitiesSection({
   // 编辑档案表单
   const [editForm, setEditForm] = useState({
     title: "",
-    purpose: "IMPROVE",
-    paymentMethod: "MORTGAGE",
+    purpose: "",
+    paymentMethod: "",
     budgetMin: undefined as number | undefined,
     budgetMax: undefined as number | undefined,
     intentLevel: 3,
@@ -427,6 +429,22 @@ export function OpportunitiesSection({
 
   // AI 口述复盘
   const [aiTranscript, setAiTranscript] = useState("");
+  const [modelPermission, setModelPermission] = useState<number>();
+  const [approvedText, setApprovedText] = useState(false);
+  const busyExtracting = useRef(false);
+  const recapAttempt = useRef(entrySubmissionKey());
+  const [extracting, setExtracting] = useState(false);
+  const allowRecap = auth.hasPermission("biz_real_estate:followup") && auth.hasPermission("biz_real_estate:ai") && auth.hasPermission("biz_real_estate:query");
+  useEffect(() => {
+    setApprovedText(false);
+    setModelPermission(undefined);
+    if (!allowRecap || detailTab !== "followups" || !detail?.id || detail.summaryRestricted) return;
+    let live = true;
+    void advisorTextAvailable(detail.id).then(allowed => {
+      if (live && allowed) setModelPermission(detail.id);
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [allowRecap,detail?.id,detail?.summaryRestricted,detailTab]);
   const [aiDraft, setAiDraft] = useState<ReAiRecapDraft | null>(null);
   const [aiEditedSummary, setAiEditedSummary] = useState("");
   const [selectedNeeds, setSelectedNeeds] = useState<string[]>([]);
@@ -647,11 +665,11 @@ export function OpportunitiesSection({
   const syncEditForm = (d: ReOpportunityDetail) => {
     setEditForm({
       title: d.title || "",
-      purpose: d.purpose || "SELF_USE",
-      paymentMethod: d.paymentMethod || "MORTGAGE",
+      purpose: d.purpose || "",
+      paymentMethod: d.paymentMethod || "",
       budgetMin: d.budgetMin,
       budgetMax: d.budgetMax,
-      intentLevel: d.intentLevel || 3,
+      intentLevel: d.intentLevel ?? 0,
       stage: d.stage || "NEW",
       oldHomeSaleDependent: Boolean(d.oldHomeSaleDependent),
       oldHomeNotes: d.oldHomeNotes || "",
@@ -671,11 +689,12 @@ export function OpportunitiesSection({
         setFollowUpDialogVisible(false);
         setAiDraft(null);
         setAiTranscript("");
+        setApprovedText(false);
         setAiEditedSummary("");
         setTimelineEvents([]);
       }
       setDetailVisible(true);
-      setDetailTab(defaultTab);
+      setDetailTab(defaultTab === "deal" && !auth.hasPermission("biz_real_estate:query") ? "profile" : defaultTab);
       setTimelineFilter("ALL");
       setRevealedPhones({});
       setLatestRecommendation(undefined);
@@ -695,6 +714,7 @@ export function OpportunitiesSection({
         void loadTimeline(id);
         qc.setQueryData(RE_QUERY_KEYS.opportunityDetail(id), d);
         setDetail(d);
+        if (d.summaryRestricted) setDetailTab("profile");
         syncEditForm(d);
         setDetailRevision((r) => r + 1);
         setDetailContributions(contrib);
@@ -974,8 +994,8 @@ export function OpportunitiesSection({
     try {
       const updated = await updateReOpportunity(detail.id, {
         title: editForm.title.trim(),
-        purpose: editForm.purpose,
-        paymentMethod: editForm.paymentMethod,
+        purpose: editForm.purpose || undefined,
+        paymentMethod: editForm.paymentMethod || undefined,
         budgetMin: editForm.budgetMin,
         budgetMax: editForm.budgetMax,
         intentLevel: editForm.intentLevel,
@@ -1172,7 +1192,7 @@ export function OpportunitiesSection({
     setFollowUpForm({
       channel: "PHONE",
       effectiveComm: true,
-      intentLevel: detail?.intentLevel || 4,
+      intentLevel: detail?.intentLevel ?? 0,
       stageAfter: "",
       quoteOrSummary: "",
       interestsAndObjections: "",
@@ -1223,20 +1243,30 @@ export function OpportunitiesSection({
       return;
     }
     const generation = detailSequenceRef.current;
+    if (busyExtracting.current) return;
+    busyExtracting.current = true;
+    setExtracting(true);
+    const useModel = approvedText && modelPermission === detail.id;
+    setApprovedText(false);
     try {
       const draft = await generateReAiRecapDraft({
         opportunityId: detail.id,
+        requestId: recapAttempt.current([detail.id, aiTranscript.trim(), useModel]),
         transcript: aiTranscript.trim(),
-        inputMode: "TEXT"
+        inputMode: useModel ? "DEIDENTIFIED_OPT_IN" : "TEXT"
       });
       if (generation !== detailSequenceRef.current) return;
+      recapAttempt.current = entrySubmissionKey();
       setAiDraft(draft);
       setAiEditedSummary(draft.rawTranscript);
       setSelectedNeeds([]);
       setRecapNextAction(readRecapFields(draft.extractedJson).nextAction);
       setRecapDueAt("");
     } catch (e) {
-      toast.error(extractApiErrorMessage(e, "生成 AI 复盘草稿失败"));
+      toast.error(extractApiErrorMessage(e, "生成复盘草稿失败"));
+    } finally {
+      busyExtracting.current = false;
+      setExtracting(false);
     }
   };
 
@@ -1559,31 +1589,44 @@ export function OpportunitiesSection({
       {/* 我的客户主列表 */}
       {subView === "list" ? (
         <SurfaceCard padding="md">
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            {(
+          {(() => {
+            const showCompanySplit =
+              auth.hasPermission("biz_real_estate:pool") ||
+              auth.hasPermission("biz_real_estate:assign") ||
+              auth.hasPermission("biz_real_estate:team");
+            const pills = (
               [
                 { key: "ALL", label: "全部客户", count: oppCounts.all, activeClass: "bg-brand-soft border-brand-border text-brand-text" },
-                { key: "COMPANY", label: "公司资源", count: oppCounts.company, activeClass: "bg-brand-soft border-brand-border text-brand-text" },
-                { key: "SELF", label: "自拓资源", count: oppCounts.self, activeClass: "bg-emerald-50 border-emerald-300 text-emerald-700" },
+                ...(showCompanySplit
+                  ? [
+                      { key: "COMPANY" as const, label: "公司资源", count: oppCounts.company, activeClass: "bg-brand-soft border-brand-border text-brand-text" },
+                      { key: "SELF" as const, label: "自拓资源", count: oppCounts.self, activeClass: "bg-emerald-50 border-emerald-300 text-emerald-700" }
+                    ]
+                  : []),
                 { key: "OVERDUE", label: "逾期未跟进", count: oppCounts.overdue, activeClass: "bg-red-50 border-red-300 text-red-700" }
               ] as const
-            ).map((pill) => (
-              <button
-                key={pill.key}
-                type="button"
-                onClick={() => switchResourceTab(pill.key)}
-                className={cn(
-                  "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                  resourceTab === pill.key
-                    ? `${pill.activeClass} font-semibold`
-                    : "border-line bg-surface-subtle text-fg-secondary hover:bg-surface-hover"
-                )}
-              >
-                <span>{pill.label}</span>
-                <span className="tabular-nums opacity-85">{pill.count}</span>
-              </button>
-            ))}
-          </div>
+            );
+            return (
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                {pills.map((pill) => (
+                  <button
+                    key={pill.key}
+                    type="button"
+                    onClick={() => switchResourceTab(pill.key)}
+                    className={cn(
+                      "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                      resourceTab === pill.key
+                        ? `${pill.activeClass} font-semibold`
+                        : "border-line bg-surface-subtle text-fg-secondary hover:bg-surface-hover"
+                    )}
+                  >
+                    <span>{pill.label}</span>
+                    <span className="tabular-nums opacity-85">{pill.count}</span>
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
 
           <div className="overflow-x-auto rounded-lg border border-line">
             <table className="w-full border-collapse text-left text-xs">
@@ -1613,7 +1656,7 @@ export function OpportunitiesSection({
                 ) : (
                   rows.map((row) => {
                     const acq = acquisitionBadge(row);
-                    const stars = Math.max(1, Math.min(5, row.intentLevel || 3));
+                    const stars = Math.max(0, Math.min(5, row.intentLevel ?? 0));
                     return (
                       <tr
                         key={row.id}
@@ -1651,7 +1694,12 @@ export function OpportunitiesSection({
                           <div className="flex flex-col items-start gap-1">
                             <div className="flex flex-wrap gap-1">
                               <StatusBadge tone={isCompanyResource(row) ? "primary" : "success"}>
-                                {isCompanyResource(row) ? "公司资源" : "自拓资源"}
+                                {isCompanyResource(row)
+                                  ? "公司资源"
+                                  : auth.hasPermission("biz_real_estate:pool") ||
+                                      auth.hasPermission("biz_real_estate:team")
+                                    ? "自拓资源"
+                                    : "个人客户"}
                               </StatusBadge>
                               {acq && <StatusBadge tone={acq.tone}>{acq.label}</StatusBadge>}
                             </div>
@@ -1972,20 +2020,28 @@ export function OpportunitiesSection({
                     <Button size="xs" variant="primary" onClick={openFollowUpModal}>
                       记跟进
                     </Button>
-                    <Button size="xs" variant="soft" onClick={() => setFilingDialogVisible(true)}>
-                      一键报备
-                    </Button>
+                    {auth.hasPermission("biz_real_estate:trade") && (
+                      <Button size="xs" variant="soft" onClick={() => setFilingDialogVisible(true)}>
+                        一键报备
+                      </Button>
+                    )}
                   </>
                 )}
-                <Button size="xs" variant="outline" onClick={() => emitScheduleVisit(detail.id)}>
-                  约带看
-                </Button>
-                <Button size="xs" variant="outline" onClick={() => emitGoMatch(detail.id)}>
-                  帮选房
-                </Button>
-                <Button size="xs" variant="outline" onClick={() => emitGoTrade(detail.id)}>
-                  报价/认购
-                </Button>
+                {!detail.summaryRestricted && auth.hasPermission("biz_real_estate:visit") && (
+                  <Button size="xs" variant="outline" onClick={() => emitScheduleVisit(detail.id)}>
+                    约带看
+                  </Button>
+                )}
+                {!detail.summaryRestricted && auth.hasPermission("biz_real_estate:ai") && (
+                  <Button size="xs" variant="outline" onClick={() => emitGoMatch(detail.id)}>
+                    帮选房
+                  </Button>
+                )}
+                {!detail.summaryRestricted && auth.hasPermission("biz_real_estate:trade") && (
+                  <Button size="xs" variant="outline" onClick={() => emitGoTrade(detail.id)}>
+                    报价/认购
+                  </Button>
+                )}
                 <Button
                   size="xs"
                   variant="link"
@@ -2059,12 +2115,13 @@ export function OpportunitiesSection({
               </DropdownMenu>
             </div>
 
-            {/* 7 Tab 切换 */}
-            <SegmentedTabs
+            <SegmentedTabs<DetailTab>
               size="sm"
-              value={detailTab}
+              value={detailTab === "deal" && detail.summaryRestricted ? "profile" : detailTab}
               onChange={setDetailTab}
               options={[
+                ...(!detail.summaryRestricted && auth.hasPermission("biz_real_estate:query")
+                  ? [{ value: "deal" as const, label: "成交作战" }] : []),
                 { value: "profile", label: "档案" },
                 { value: "timeline", label: `全流程 (${timelineEvents.length})` },
                 { value: "members", label: "家庭诉求" },
@@ -2075,8 +2132,34 @@ export function OpportunitiesSection({
               ]}
             />
 
-            {/* Tab 1: 档案编辑 */}
-            {detailTab === "profile" && (
+            {detailTab === "deal" && !detail.summaryRestricted && detailVisible && auth.hasPermission("biz_real_estate:query") && (
+              <div className="space-y-2 text-xs">
+                  <SalesBriefCard key={detail.id + "-" + detail.version} id={detail.id}
+                    openAdvisor={()=>navigate("/apps/real_estate/matching/selection?opportunityId="+detail.id+"&panel=advisor")}
+                    profile={detail} onSaved={() => {
+                      toast.success("跟进和勾选项已保存");
+                      void invalidateReDomain(qc, ["opportunities", { opportunityDetail: detail.id }]);
+                      void openDetail(detail.id, "deal");
+                      void loadOpportunities();
+                    }}
+                    can={(permission) => auth.hasPermission("biz_real_estate:" + permission)}
+                    onAction={(action, view) => {
+                      if (action === "MATCH") emitGoMatch(detail.id);
+                      if (action === "VISIT") emitScheduleVisit(detail.id);
+                      if (action === "TRADE") emitGoTrade(detail.id);
+                      if (action === "FOLLOW") {
+                        openFollowUpModal();
+                        setFollowUpForm((f) => ({ ...f, nextAction: view.nextAction, nextDueAt: view.nextDueAt || "" }));
+                      }
+                    }} />
+                <div className="flex flex-wrap gap-2">
+                  <Button size="xs" variant="outline" onClick={() => setDetailTab("profile")}>核对档案</Button>
+                  <Button size="xs" variant="outline" onClick={() => setDetailTab("members")}>家庭诉求</Button>
+                  <Button size="xs" variant="outline" onClick={() => setDetailTab("timeline")}>查看完整时间轴</Button>
+                </div>
+              </div>
+            )}
+            {(detailTab === "profile" || (detailTab === "deal" && detail.summaryRestricted)) && (
               <div className="flex flex-col gap-3.5 text-xs">
                 {latestRecommendation && !detail.summaryRestricted && (
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-subtle px-3.5 py-3">
@@ -2145,6 +2228,7 @@ export function OpportunitiesSection({
                       <div>
                         <label className="mb-1 block font-medium text-fg-secondary">购房目的</label>
                         <Select
+                          placeholder="待确认"
                           value={editForm.purpose}
                           onValueChange={(v) => setEditForm({ ...editForm, purpose: v })}
                           options={[
@@ -2157,6 +2241,7 @@ export function OpportunitiesSection({
                       <div>
                         <label className="mb-1 block font-medium text-fg-secondary">付款意向</label>
                         <Select
+                          placeholder="待确认"
                           value={editForm.paymentMethod}
                           onValueChange={(v) => setEditForm({ ...editForm, paymentMethod: v })}
                           options={[
@@ -2561,22 +2646,27 @@ export function OpportunitiesSection({
 
                 {!detail.summaryRestricted && (
                   <>
-                    <SurfaceCard padding="md">
+                    {allowRecap && <SurfaceCard padding="md">
                       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                        <strong className="text-sm text-fg">AI 口述复盘转入档</strong>
+                        <strong className="text-sm text-fg">文字复盘</strong>
                         <span className="text-xs text-fg-muted">
-                          粘贴或口述带看复盘，一键提取核心需求与下一步计划
+                          默认在工作区内整理，经核对后写入正式跟进
                         </span>
                       </div>
                       <Textarea
                         rows={3}
                         value={aiTranscript}
-                        onChange={(e) => setAiTranscript(e.target.value)}
-                        placeholder="输入带看后语音转写或通话口述内容..."
+                        disabled={extracting}
+                        onChange={(e) => { setAiTranscript(e.target.value); setApprovedText(false); setAiDraft(null); }}
+                        placeholder="输入顾问本人的带看手记，请去除姓名和联系方式"
                         className="mb-2.5"
                       />
-                      <Button size="xs" variant="primary" onClick={() => void runAiRecap()}>
-                        生成 AI 复盘草稿
+                      {modelPermission === detail.id && <label className="mb-2 flex items-center gap-2 text-xs text-fg-secondary">
+                        <input type="checkbox" disabled={extracting} checked={approvedText} onChange={e => setApprovedText(e.target.checked)} />
+                        已去除个人识别信息，仅本次允许将上述文字发给获准模型整理，占用一次文字额度
+                      </label>}
+                      <Button size="xs" variant="primary" disabled={extracting} onClick={() => void runAiRecap()}>
+                        {approvedText && modelPermission === detail.id ? "用模型整理" : "本地整理草稿"}
                       </Button>
 
                       {aiDraft && (
@@ -2640,7 +2730,7 @@ export function OpportunitiesSection({
                           </div>
                         </div>
                       )}
-                    </SurfaceCard>
+                    </SurfaceCard>}
 
                     <div className="overflow-hidden rounded-xl border border-line bg-surface">
                       <button

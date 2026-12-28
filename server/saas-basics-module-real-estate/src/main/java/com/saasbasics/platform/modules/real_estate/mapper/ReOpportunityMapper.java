@@ -1,6 +1,8 @@
 package com.saasbasics.platform.modules.real_estate.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.saasbasics.platform.common.auth.DataScope;
+import com.saasbasics.platform.common.crm.CustomerPrivacyExtension.CustomerSummary;
 import com.saasbasics.platform.modules.real_estate.entity.ReOpportunityEntity;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -9,6 +11,23 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface ReOpportunityMapper extends BaseMapper<ReOpportunityEntity> {
+
+    record VisibleCustomerLevel(String level, long cnt, long poolCount) {}
+
+    long countSummaryOnlyOpportunities(@Param("tenantId") Long tenantId, @Param("customerId") Long customerId,
+                                       @Param("viewerUserId") Long viewerUserId);
+
+    @DataScope(resource = "crm:customer", tableAlias = "c", orgColumn = "", unitColumn = "dept_id", userColumn = "owner_user_id")
+    List<CustomerSummary> searchVisibleCustomers(@Param("tenantId") Long tenantId,
+                                                 @Param("viewerUserId") Long viewerUserId,
+                                                 @Param("keyword") String keyword, @Param("limit") int limit);
+
+    @DataScope(resource = "crm:customer", tableAlias = "c", orgColumn = "", unitColumn = "dept_id", userColumn = "owner_user_id")
+    List<VisibleCustomerLevel> visibleCustomerLevels(@Param("tenantId") Long tenantId,
+                                                     @Param("viewerUserId") Long viewerUserId);
+
+    @DataScope(resource = "crm:customer", tableAlias = "c", orgColumn = "", unitColumn = "dept_id", userColumn = "owner_user_id")
+    long countVisiblePoolCustomers(@Param("tenantId") Long tenantId, @Param("viewerUserId") Long viewerUserId);
 
     @com.saasbasics.platform.common.auth.DataScope(resource = "real_estate:opportunity", tableAlias = "o", orgColumn = "dept_id", unitColumn = "dept_id", userColumn = "owner_user_id")
     List<ReOpportunityEntity> searchOpportunitiesForViewer(
@@ -56,6 +75,8 @@ public interface ReOpportunityMapper extends BaseMapper<ReOpportunityEntity> {
     Long findDelegateContact(@Param("tenantId") Long tenantId,@Param("userId") Long userId,@Param("appointmentId") Long appointmentId);
 
     int countRestrictedShareRecipients(@Param("tenantId") Long tenantId,@Param("familyId") Long familyId,@Param("last4") String last4);
+
+    boolean activeForVisitCallback(@Param("tenantId") Long tenantId, @Param("id") Long id);
 
     ReOpportunityEntity lockForNeeds(@Param("tenantId") Long tenantId, @Param("id") Long id);
 

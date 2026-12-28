@@ -9,7 +9,7 @@ export function reGet<T = any>(path: string, params?: Record<string, unknown>) {
 }
 
 export function rePost<T = any>(path: string, data?: object, params?: Record<string, unknown>) {
-  const timeout = path.startsWith("ai/") || path.includes("/transcribe") ? 90000 : undefined;
+  const timeout = path.startsWith("ai/") || path.endsWith("/sales-brief/question") || path.includes("/transcribe") ? 90000 : undefined;
   return request<T>({ url: base + path, method: "POST", data, params, silent: true, timeout });
 }
 

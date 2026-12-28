@@ -5,6 +5,7 @@ export default defineAppConfig({
     "pages/crm/customers",
     "pages/contact/index",
     "pages/profile/profile",
+    "pages/profile/workspaces",
     "pages/profile/edit",
     "pages/profile/password",
     "pages/profile/sessions",

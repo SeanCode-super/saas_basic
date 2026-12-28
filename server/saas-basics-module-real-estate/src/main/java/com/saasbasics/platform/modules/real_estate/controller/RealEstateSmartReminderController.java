@@ -9,6 +9,7 @@ import com.saasbasics.platform.modules.real_estate.service.RealEstateSmartRemind
 import com.saasbasics.platform.modules.real_estate.service.RealEstateSmartReminderEngine.MenuBadgesResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -25,8 +26,8 @@ public class RealEstateSmartReminderController {
 
     @GetMapping("/action-center")
     @RequirePermission("biz_real_estate:query")
-    public ApiResponse<ActionCenterResponse> actionCenter() {
-        return ApiResponse.success(reminderEngine.getActionCenter());
+    public ApiResponse<ActionCenterResponse> actionCenter(@RequestParam(defaultValue = "false") boolean team) {
+        return ApiResponse.success(reminderEngine.getActionCenter(team));
     }
 
     @GetMapping("/menu-badges")

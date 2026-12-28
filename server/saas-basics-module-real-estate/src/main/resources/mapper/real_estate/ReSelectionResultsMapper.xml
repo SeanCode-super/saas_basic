@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReSelectionResultsMapper">
+    <!-- Keep receipts, commissions and visits independent so multiple facts cannot multiply one another. -->
+    <sql id="netReceipts">
+        <choose>
+            <when test="cash">
+                (SELECT COALESCE(SUM(r.amount - COALESCE((SELECT SUM(f.amount) FROM biz_re_finance_document f
+                    WHERE f.tenant_id=r.tenant_id AND f.source_receipt_id=r.id AND f.document_kind='REFUND'
+                      AND f.status='SETTLED' AND f.currency='CNY'),0)),0)
+                 FROM biz_re_receipt_record r WHERE r.tenant_id=o.tenant_id AND r.order_id=o.id AND r.status='CONFIRMED'
+                   AND r.receipt_kind&lt;&gt;'DEVELOPER_ESCROW' AND r.currency='CNY'
+                   AND r.received_at BETWEEN b.delivered_at AND NOW(3))
+            </when>
+            <otherwise>0</otherwise>
+        </choose>
+    </sql>
+
+    <sql id="paidCommission">
+        <choose>
+            <when test="commission">
+                (SELECT COALESCE(SUM(l.paid_commission_amount),0) FROM biz_re_commission_ledger l
+                  WHERE l.tenant_id=o.tenant_id AND l.order_id=o.id AND l.beneficiary_user_id=b.advisor_id
+                    AND l.settlement_status='PAID' AND l.currency='CNY' AND l.paid_at BETWEEN b.delivered_at AND NOW(3))
+            </when>
+            <otherwise>0</otherwise>
+        </choose>
+    </sql>
+
+    <select id="forEachDelivery" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReSelectionResultsMapper$Observation">
+        WITH base AS (
+          SELECT d.id,d.tenant_id,d.project_id,d.advisor_id,d.opportunity_id,d.unit_id,d.delivered_at,
+                 p.project_code,p.project_name,COALESCE(NULLIF(d.layout_text,''),'户型待核') layout_name,
+                 COALESCE(a.nickname,'离职顾问') advisor
+            FROM biz_re_selection_delivery d
+            JOIN biz_re_project p ON p.tenant_id=d.tenant_id AND p.id=d.project_id
+            JOIN biz_re_opportunity op ON op.tenant_id=d.tenant_id AND op.id=d.opportunity_id AND op.deleted=0
+            LEFT JOIN iam_user a ON a.tenant_id=d.tenant_id AND a.id=d.advisor_id AND a.deleted=0
+           WHERE d.tenant_id=#{tenant} AND d.delivered_at BETWEEN TIMESTAMPADD(DAY,-#{days},NOW(3)) AND NOW(3)
+           <if test="!team or !full">
+             AND (d.advisor_id=#{viewer}
+               <if test="team and departments != null and !departments.isEmpty()">
+                  OR d.advisor_dept_id IN
+                  <foreach collection="departments" item="dept" open="(" separator="," close=")">#{dept}</foreach>
+               </if>
+             )
+           </if>
+             AND NOT EXISTS (SELECT 1 FROM biz_re_selection_delivery prev WHERE prev.tenant_id=d.tenant_id
+                   AND prev.opportunity_id=d.opportunity_id AND prev.unit_id=d.unit_id AND prev.id&lt;d.id)
+        ), visits AS (
+          SELECT b.tenant_id,b.id,MAX(CASE WHEN du.decision='PASS' THEN 1 ELSE 0 END) passed
+            FROM base b JOIN biz_re_visit_appointment v ON v.tenant_id=b.tenant_id AND v.opportunity_id=b.opportunity_id
+             AND v.deleted=0 AND v.status IN ('COMPLETED','LATE_COMPLETED') AND v.actual_end_at BETWEEN b.delivered_at AND NOW(3)
+            LEFT JOIN biz_re_visit_unit_decision du ON du.tenant_id=b.tenant_id AND du.appointment_id=v.id AND du.unit_id=b.unit_id
+            JOIN biz_re_unit u ON u.tenant_id=b.tenant_id AND u.id=b.unit_id
+           WHERE du.unit_id IS NOT NULL OR (v.project_code=b.project_code AND JSON_CONTAINS(v.unit_labels_json,JSON_QUOTE(u.unit_label))
+             AND NOT EXISTS(SELECT 1 FROM biz_re_unit other WHERE other.tenant_id=u.tenant_id AND other.project_id=u.project_id
+                   AND other.unit_label=u.unit_label AND other.id&lt;&gt;u.id))
+           GROUP BY b.tenant_id,b.id
+        ), deals AS (
+          SELECT b.tenant_id,b.id,MIN(CASE WHEN o.order_status='SIGNED' AND o.signed_at BETWEEN b.delivered_at AND NOW(3)
+                 THEN o.signed_at END) sign_time,
+                 SUM(<include refid="netReceipts"/>) net,SUM(<include refid="paidCommission"/>) paid
+            FROM base b JOIN biz_re_order o ON o.tenant_id=b.tenant_id AND o.opportunity_id=b.opportunity_id
+             AND o.project_id=b.project_id AND o.unit_id=b.unit_id AND o.deleted=0 AND o.cancelled_at IS NULL
+             AND o.currency='CNY' AND o.order_status IN ('SUBSCRIBED','SIGNED') AND o.created_at BETWEEN b.delivered_at AND NOW(3)
+           GROUP BY b.tenant_id,b.id
+        )
+        SELECT b.opportunity_id,b.advisor_id,b.advisor,b.project_id,b.project_name,b.layout_name,
+               v.id IS NOT NULL visited,COALESCE(v.passed,0) passed,b.delivered_at&lt;=TIMESTAMPADD(DAY,-7,NOW()) aged,
+               EXISTS(SELECT 1 FROM biz_re_quote q WHERE q.tenant_id=b.tenant_id AND q.opportunity_id=b.opportunity_id
+                 AND q.unit_id=b.unit_id AND q.project_id=b.project_id AND q.approval_status='APPROVED'
+                 AND q.created_at BETWEEN b.delivered_at AND NOW(3)) quoted,
+               o.id IS NOT NULL subscribed,o.sign_time,TIMESTAMPDIFF(HOUR,b.delivered_at,o.sign_time) cycle_hours,
+               COALESCE(o.net,0) net,COALESCE(o.paid,0) paid
+          FROM base b
+          LEFT JOIN visits v ON v.tenant_id=b.tenant_id AND v.id=b.id
+          LEFT JOIN deals o ON o.tenant_id=b.tenant_id AND o.id=b.id
+    </select>
+</mapper>

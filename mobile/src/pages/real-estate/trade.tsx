@@ -341,8 +341,20 @@ export default function RealEstateTradePage() {
   };
 
   const sign = async (row: any) => {
+    let missing: string[];
+    try {
+      missing = JSON.parse(row.complianceMissingJson || "[]");
+      if (!Array.isArray(missing)) throw new Error();
+    } catch {
+      setIssue("材料清单格式有误，请先核对买受人资料");
+      return;
+    }
+    for (const item of missing) {
+      const result = await Taro.showModal({ title: "核验待补材料", content: item, confirmText: "已核验", cancelText: "暂未齐" });
+      if (!result.confirm) return;
+    }
     const ok = await Taro.showModal({ title: "确认签约", content: "请核对合同 " + row.orderNo + " 已完成签署。" });
-    if (ok.confirm) await runAction(() => apiConfirmReSigning(row.id), "已登记签约");
+    if (ok.confirm) await runAction(() => apiConfirmReSigning(row.id, missing), "已登记签约");
   };
 
   const decideQuote = async (row: any, yes: boolean) => {

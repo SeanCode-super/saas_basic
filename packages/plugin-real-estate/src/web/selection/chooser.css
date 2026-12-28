@@ -1,0 +1,62 @@
+.rp-chooser {
+  color: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.rp-chooser h3,
+.rp-chooser p {
+  margin: 0;
+}
+.rp-chooser p,
+.rp-chooser small {
+  color: #657693;
+}
+.rp-chooser .rpc-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.rp-chooser .rpc-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+  gap: 8px;
+}
+.rp-chooser :is(label) {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.rp-chooser :is(input),
+.rp-chooser select,
+.rp-chooser :is(button) {
+  font: inherit;
+  min-width: 0;
+  background: #fff;
+  border: 1px solid #dce5f2;
+  padding: 6px 9px;
+  border-radius: 7px;
+  color: #213451;
+  height: 35px;
+  max-width: 100%;
+}
+.rp-chooser :is(input) {
+  width: 100%;
+}
+.rp-chooser :is(button) {
+  flex-shrink: 0;
+  background: #306fff;
+  border-color: #306fff;
+  color: white;
+  cursor: pointer;
+}
+.rp-chooser article {
+  border-top: 1px solid #e1e8f2;
+  padding: 12px 0 2px;
+}
+.rp-chooser a {
+  color: #2468ed;
+}

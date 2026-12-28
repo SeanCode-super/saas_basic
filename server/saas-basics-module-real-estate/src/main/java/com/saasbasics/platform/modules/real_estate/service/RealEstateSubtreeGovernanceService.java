@@ -25,6 +25,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class RealEstateSubtreeGovernanceService {
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private RealEstateTeamProgress teamProgress;
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ISO_LOCAL_DATE;
 
@@ -232,8 +235,10 @@ public class RealEstateSubtreeGovernanceService {
                 .toList();
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ActionReceiptResponse batchReassign(BatchReassignRequest req) {
+        if (teamProgress!=null && teamProgress.dispatch(actor(),req.opportunityIds(),req.targetUserId(),req.reason()))
+            return new ActionReceiptResponse((int)req.opportunityIds().stream().distinct().count(),"已同步客户归属和待办，请从经营复盘核对");
         AuthPrincipal a = actor();
         EffectiveTarget targetUser = resolveAuthorizedTarget(a, null, req.targetUserId());
         Map<String, Object> u = mapper.findUserWithDept(a.tenantId(), req.targetUserId());
@@ -247,6 +252,7 @@ public class RealEstateSubtreeGovernanceService {
 
     @Transactional
     public ActionReceiptResponse batchDropToPool(BatchDropPoolRequest req) {
+        if (teamProgress!=null) teamProgress.disallowLegacyTeam(actor());
         AuthPrincipal a = actor();
         int count = mapper.batchDropOpportunitiesToPool(a.tenantId(), req.opportunityIds(), a.userId());
         securityService.recordAudit(a.tenantId(), a, "SUBTREE_DROP_POOL", "RE_OPPORTUNITY",
@@ -270,6 +276,7 @@ public class RealEstateSubtreeGovernanceService {
 
     @Transactional
     public ActionReceiptResponse transferEmployeeDept(TransferDeptRequest req) {
+        if (teamProgress!=null) teamProgress.disallowLegacyTeam(actor());
         AuthPrincipal a = actor();
         resolveAuthorizedTarget(a, null, req.userId());
         EffectiveTarget targetDept = resolveAuthorizedTarget(a, req.targetDeptId(), null);
@@ -282,6 +289,7 @@ public class RealEstateSubtreeGovernanceService {
 
     @Transactional
     public ActionReceiptResponse delegateScopeWithCeiling(DelegateScopeRequest req) {
+        if (teamProgress!=null) teamProgress.disallowLegacyTeam(actor());
         AuthPrincipal a = actor();
         var scope = operations.scope(a);
         if ("USER".equalsIgnoreCase(req.subjectType())) {
@@ -303,6 +311,7 @@ public class RealEstateSubtreeGovernanceService {
 
     @Transactional
     public ActionReceiptResponse createSubDepartment(CreateSubDeptRequest req) {
+        if (teamProgress!=null) teamProgress.disallowLegacyTeam(actor());
         AuthPrincipal a = actor();
         EffectiveTarget parent = resolveAuthorizedTarget(a, req.parentDeptId(), null);
         String name = req.deptName().trim();
@@ -347,6 +356,7 @@ public class RealEstateSubtreeGovernanceService {
 
     @Transactional
     public OffboardHandoverReceipt offboardHandover(OffboardHandoverRequest req) {
+        if (teamProgress!=null) teamProgress.disallowLegacyTeam(actor());
         AuthPrincipal a = actor();
         if (Objects.equals(req.userId(), req.successorUserId())) {
             throw new BizException("SAME_USER", "交接人与接任人不能为同一人");

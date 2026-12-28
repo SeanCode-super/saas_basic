@@ -139,16 +139,28 @@ public class RealEstateFinanceAndServiceController {
         return ApiResponse.success(afterSalesService.importLegacyData(req));
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.saasbasics.platform.common.auth.OfflineWorkspaceGuard offlineGuard;
+
+    private void requireOfflineScope() {
+        var attrs = org.springframework.web.context.request.RequestContextHolder.currentRequestAttributes();
+        var http = ((org.springframework.web.context.request.ServletRequestAttributes) attrs).getRequest();
+        offlineGuard.requireOffline(com.saasbasics.platform.common.auth.AuthContext.requirePrincipal(),
+                http.getHeader("X-Workspace-Id"), http.getHeader("X-Workspace-Version"));
+    }
+
     @PostMapping("/offline/sync-draft")
     @RequirePermission("biz_real_estate:followup")
     public ApiResponse<OfflineConflictResponse> syncOfflineDraft(
             @Valid @RequestBody OfflineSyncRequest req) {
+        requireOfflineScope();
         return ApiResponse.success(afterSalesService.syncOfflineDraft(req, null));
     }
 
     @GetMapping("/offline/conflicts")
     @RequirePermission("biz_real_estate:query")
     public ApiResponse<List<OfflineConflictResponse>> listOfflineConflicts() {
+        requireOfflineScope();
         return ApiResponse.success(afterSalesService.listOfflineConflicts());
     }
 
@@ -157,6 +169,7 @@ public class RealEstateFinanceAndServiceController {
     public ApiResponse<OfflineConflictResponse> resolveOfflineConflict(
             @PathVariable Long conflictId,
             @RequestParam(defaultValue = "false") boolean acceptLocal) {
+        requireOfflineScope();
         return ApiResponse.success(afterSalesService.resolveOfflineConflict(conflictId, acceptLocal));
     }
 

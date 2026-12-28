@@ -23,7 +23,20 @@
       COALESCE(latest.dispatch_note, '') AS dispatchNote,
       o.budget_min AS budgetMin,
       o.budget_max AS budgetMax,
-      o.stage AS stage,
+      <choose>
+        <when test="managed">
+          CASE WHEN EXISTS (SELECT 1 FROM biz_re_order ord WHERE ord.tenant_id=o.tenant_id AND ord.opportunity_id=o.id
+             AND ord.deleted=0 AND ord.order_status='SIGNED' AND ord.signed_at&lt;=NOW() AND ord.cancelled_at IS NULL) THEN 'DEAL'
+           WHEN o.stage IN ('SIGNED','DEAL','WON') THEN 'UNVERIFIED'
+           WHEN o.stage IN ('LOST','CANCELLED','CLOSED','DROPPED','INVALID') THEN
+             CASE WHEN EXISTS(SELECT 1 FROM biz_re_follow_up f WHERE f.tenant_id=o.tenant_id AND f.opportunity_id=o.id
+               AND f.deleted=0 AND f.stage_after='LOST' AND f.occurred_at&lt;=NOW() AND CHAR_LENGTH(TRIM(f.quote_or_summary))&gt;0)
+              OR EXISTS(SELECT 1 FROM biz_re_team_progress h WHERE h.tenant_id=o.tenant_id AND h.opportunity_id=o.id
+                AND h.action_kind='LOSS' AND h.to_advisor=o.owner_user_id) THEN 'LOST' ELSE 'UNVERIFIED' END
+           ELSE o.stage END
+        </when>
+        <otherwise>o.stage</otherwise>
+      </choose> AS stage,
       COALESCE(o.intent_level, 3) AS intentLevel,
       o.next_action AS nextAction,
       o.next_action_due_at AS nextActionDueAt,
@@ -78,7 +91,7 @@
       GROUP BY v.opportunity_id
     ) va ON va.opportunity_id = o.id
     WHERE o.tenant_id = #{tenantId}
-      AND o.deleted = 0
+      AND o.deleted = 0 AND o.in_pool=0 AND o.visibility_scope&lt;&gt;'SUMMARY_ONLY'
       AND (
         o.source_type = 'COMPANY_ASSIGNED'
         OR o.source_type LIKE 'COMPANY%'

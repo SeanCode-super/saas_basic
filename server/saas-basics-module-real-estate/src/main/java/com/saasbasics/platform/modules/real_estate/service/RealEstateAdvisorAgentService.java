@@ -1,6 +1,9 @@
 package com.saasbasics.platform.modules.real_estate.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.saasbasics.platform.common.auth.AuthContext;
 import com.saasbasics.platform.common.auth.AuthPrincipal;
@@ -10,21 +13,19 @@ import com.saasbasics.platform.modules.real_estate.dto.ReAdvisorAiDtos.*;
 import com.saasbasics.platform.modules.real_estate.dto.ReOpportunityCreateRequest;
 import com.saasbasics.platform.modules.real_estate.dto.ReOpportunityDetailResponse;
 import com.saasbasics.platform.modules.real_estate.dto.ReSalesWorkbenchDtos.*;
+import com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorAgentMapper;
+import com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorAgentMapper.Opportunity;
+import com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorAgentMapper.Project;
 import com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorAiMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
-import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.sql.PreparedStatement;
-import java.sql.Statement;
-import java.sql.Timestamp;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -37,7 +38,7 @@ import java.util.regex.Pattern;
 /**
  * 置业顾问侧「一句话/语音 → Tool-Calling 自主执行 Agent」：
  * 1) plan(instruction, opportunityId): 解析自然语言意图（大模型结构化 Tool-Calling + 中文规则 NLU 兜底），
- *    自动匹配租户内真实客户、可售房源、项目与企业知识库 RAG 政策依据，生成可勾选/可编辑的多步动作草案。
+ *    自动匹配租户内真实客户、可售房源、项目与企业知识库 RAG 政策依据，生成可勾选的多步动作草案。
  * 2) execute(planId, actions): 顾问点击「一键确认执行」后，按依赖顺序事务调用真实领域服务落库
  *    （建客 -> 改预算/意向 -> 写跟进 -> 约带看 -> 建待办），并保留全链路审计回执与跳转路径。
  */
@@ -53,7 +54,7 @@ public class RealEstateAdvisorAgentService {
     private static final Pattern NAME_PATTERN = Pattern.compile("([\\u4e00-\\u9fa5]{1,3}(?:先生|女士|总|哥|姐|太太|阿姨|叔叔))");
     private static final Pattern HOUR_PATTERN = Pattern.compile("(上午|早上|中午|下午|晚上|傍晚)?\\s*(\\d{1,2})\\s*(?:点|时)(半|30分?)?");
 
-    private final JdbcTemplate jdbcTemplate;
+    private final ReAdvisorAgentMapper agent;
     private final ReAdvisorAiMapper advisorMapper;
     private final RealEstateOperationsService operationsService;
     private final RealEstateOpportunityService opportunityService;
@@ -63,7 +64,7 @@ public class RealEstateAdvisorAgentService {
     private final ObjectMapper objectMapper;
 
     public RealEstateAdvisorAgentService(
-            JdbcTemplate jdbcTemplate,
+            ReAdvisorAgentMapper agent,
             ReAdvisorAiMapper advisorMapper,
             RealEstateOperationsService operationsService,
             RealEstateOpportunityService opportunityService,
@@ -72,7 +73,7 @@ public class RealEstateAdvisorAgentService {
             ObjectProvider<AiGatewayFacade> aiGatewayProvider,
             ObjectMapper objectMapper
     ) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.agent = agent;
         this.advisorMapper = advisorMapper;
         this.operationsService = operationsService;
         this.opportunityService = opportunityService;
@@ -83,28 +84,48 @@ public class RealEstateAdvisorAgentService {
     }
 
     private AuthPrincipal requireActor() {
-        AuthPrincipal p = AuthContext.get();
-        if (p == null || p.tenantId() == null) {
+        var actor = AuthContext.get();
+        if (actor == null || actor.tenantId() == null || actor.userId() == null) {
             throw new BizException("UNAUTHORIZED", "请先登录后操作");
         }
-        return p;
+        RealEstateRoleAccess.require(actor, "query");
+        RealEstateRoleAccess.require(actor, "ai");
+        return actor;
     }
 
-    private boolean isCompanyAdmin(AuthPrincipal p) {
-        if ("SUPER_ADMIN".equalsIgnoreCase(p.userType()) || "TENANT_ADMIN".equalsIgnoreCase(p.userType())
-                || "admin".equalsIgnoreCase(p.username())) {
-            return true;
+    record Access(AuthPrincipal actor, Set<String> current) {
+        boolean has(String permission) {
+            return RealEstateRoleAccess.has(actor, permission) &&
+                    (current.contains("*") || current.contains("*:*:*") || current.contains("biz_real_estate:" + permission));
         }
-        List<String> perms = p.permissions();
-        return perms != null && perms.stream().anyMatch(x ->
-                "*".equals(x) || "*:*:*".equals(x) || "biz_real_estate:governance".equals(x));
+        void require(String permission) {
+            if (!has(permission)) throw new BizException("FORBIDDEN", "岗位授权已变更，请重新核对可办理的动作");
+        }
     }
 
-    private List<Map<String, Object>> listScopedOpportunities(AuthPrincipal actor) {
-        RealEstateOperationsService.Scope sc = operationsService.scope(actor);
-        boolean scopeAll = sc.all() || isCompanyAdmin(actor);
-        List<Long> deptIds = (!scopeAll && sc.departments() != null) ? sc.departments() : List.of();
-        return advisorMapper.listScopedActiveOpportunities(actor.tenantId(), actor.userId(), scopeAll, deptIds);
+    private Access currentAccess(AuthPrincipal actor) {
+        return requireAiAccess(agent, actor, "query");
+    }
+
+    static Access requireAiAccess(ReAdvisorAgentMapper agent, AuthPrincipal actor, String action) {
+        RealEstateRoleAccess.require(actor, "ai");
+        RealEstateRoleAccess.require(actor, action);
+        Set<String> current = new HashSet<>();
+        for (var grant : agent.currentGrants(actor.tenantId(), actor.userId())) {
+            if (grant.apiCode() != null) current.add(grant.apiCode());
+            if (grant.menuCode() != null) current.add(grant.menuCode());
+        }
+        var access = new Access(actor, current);
+        access.require(action);
+        access.require("ai");
+        return access;
+    }
+
+    private ReAdvisorAgentMapper.Scope scope(Access access) {
+        var actor = access.actor();
+        var visible = operationsService.scope(actor);
+        return new ReAdvisorAgentMapper.Scope(actor.tenantId(), actor.userId(),
+                access.has("team") || access.has("manage"), visible.all(), visible.departments());
     }
 
     public AgentPlanResponse plan(AgentPlanRequest req) {
@@ -114,49 +135,35 @@ public class RealEstateAdvisorAgentService {
         }
         String instruction = req.instruction().trim();
 
-        // 1. 检索企业房产知识库 RAG 依据
-        List<RagCitationItem> ragCitations = knowledgeRagBridge.retrieve(actor.tenantId(), actor.userId(), instruction, 3);
-
-        // 2. 加载顾问可见范围内的活跃客户与项目清单用于精准消歧
-        List<Map<String, Object>> scopedOpps = listScopedOpportunities(actor);
-        List<Map<String, Object>> activeProjects = jdbcTemplate.queryForList(
-                "SELECT id, project_code, project_name, city, district FROM biz_re_project " +
-                        "WHERE tenant_id = ? AND deleted = 0 ORDER BY id ASC LIMIT 30",
-                actor.tenantId()
-        );
-
-        // 3. 解析客户归属（优先显式 opportunityId -> 姓名/手机号匹配 -> 新建客户）
-        Map<String, Object> resolvedOpp = null;
-        if (req.opportunityId() != null) {
-            resolvedOpp = advisorMapper.findOpportunityDetail(actor.tenantId(), req.opportunityId());
+        // Validate explicit customer choices before any retrieval, model call or plan write.
+        var scopedOpps = agent.visibleOpportunities(scope(currentAccess(actor)), req.opportunityId());
+        if (req.opportunityId() != null && scopedOpps.isEmpty()) {
+            throw new BizException("NOT_FOUND", "客户档案不存在或无权访问");
         }
         String extractedName = extractName(instruction);
         String extractedMobile = extractMobile(instruction);
-        if (resolvedOpp == null) {
-            resolvedOpp = matchOpportunityFromInstruction(scopedOpps, instruction, extractedName, extractedMobile);
-        }
-
-        Long resolvedOppId = resolvedOpp != null
-                ? (asLong(resolvedOpp.get("id")) != null ? asLong(resolvedOpp.get("id")) : asLong(resolvedOpp.get("opportunity_id")))
-                : null;
+        var resolvedOpp = req.opportunityId() != null ? scopedOpps.getFirst()
+                : matchOpportunityFromInstruction(scopedOpps, instruction, extractedName, extractedMobile);
+        Long resolvedOppId = resolvedOpp != null ? resolvedOpp.id() : null;
         String resolvedCustomerName = resolvedOpp != null
-                ? str(resolvedOpp.get("customer_name"), str(resolvedOpp.get("title"), "客户"))
+                ? str(resolvedOpp.customerName(), "客户")
                 : (extractedName != null ? extractedName : "新意向客户");
+        List<Project> activeProjects = agent.projects(actor.tenantId());
 
-        // 4. 解析结构化需求参数（预算、面积、居室、项目、日期时间、意图动作）
+        // 解析结构化需求参数（预算、面积、居室、项目、日期时间、意图动作）
         BigDecimal[] budgetPair = extractBudgetRangeYuan(instruction);
         BigDecimal budgetMin = budgetPair[0];
         BigDecimal budgetMax = budgetPair[1];
         if (budgetMax == null && resolvedOpp != null) {
-            budgetMax = asDecimal(resolvedOpp.get("budget_max"));
+            budgetMax = resolvedOpp.budgetMax();
         }
         if (budgetMin == null && resolvedOpp != null) {
-            budgetMin = asDecimal(resolvedOpp.get("budget_min"));
+            budgetMin = resolvedOpp.budgetMin();
         }
 
         BigDecimal targetArea = extractAreaSqm(instruction);
         String targetLayoutKeyword = extractLayoutKeyword(instruction);
-        Map<String, Object> matchedProject = matchProjectFromInstruction(activeProjects, instruction);
+        Project matchedProject = matchProjectFromInstruction(activeProjects, instruction);
         LocalDateTime targetDateTime = extractDateTime(instruction);
 
         boolean wantsCreateCustomer = resolvedOppId == null && (
@@ -177,25 +184,41 @@ public class RealEstateAdvisorAgentService {
             wantsPlan = true;
         }
 
-        // 5. 实时匹配可售房源 Top 3（结合项目、预算、面积、居室）
+        // 实时匹配可售房源 Top 3（结合项目、预算、面积、居室）
         List<AgentMatchedUnit> matchedUnits = queryMatchingAvailableUnits(
                 actor.tenantId(),
-                matchedProject != null ? asLong(matchedProject.get("id")) : null,
+                matchedProject != null ? matchedProject.id() : null,
                 budgetMax,
                 targetArea,
                 targetLayoutKeyword
         );
         AgentMatchedUnit topUnit = matchedUnits.isEmpty() ? null : matchedUnits.get(0);
         if (matchedProject == null && topUnit != null) {
-            for (Map<String, Object> p : activeProjects) {
-                if (Objects.equals(asLong(p.get("id")), topUnit.projectId())) {
+            for (Project p : activeProjects) {
+                if (Objects.equals(p.id(), topUnit.projectId())) {
                     matchedProject = p;
                     break;
                 }
             }
         }
 
-        // 6. 尝试使用真实 LLM 优化动作摘要与确认微信话术（无 Key 时规则引擎完整生成）
+        // Keep the raw instruction, contact details and customer identity on this server.
+        var facts = new StringJoiner("，");
+        if (wantsCreateCustomer) facts.add("新建客户");
+        if (wantsUpdateBudgetOrReq) facts.add("调整需求");
+        if (wantsFollowUp) facts.add("记录跟进");
+        if (wantsVisit) facts.add("预约带看");
+        if (wantsPlan) facts.add("安排待办");
+        if (targetLayoutKeyword != null) facts.add(targetLayoutKeyword);
+        if (targetArea != null) facts.add("面积" + targetArea + "平方米");
+        if (budgetPair[1] != null) facts.add("预算上限" + formatWan(budgetPair[1]));
+        for (String topic : List.of("首付", "利率", "税费", "月供", "公积金", "学区", "交付", "通勤", "贷款", "限购")) {
+            if (instruction.contains(topic)) facts.add(topic);
+        }
+        currentAccess(actor);
+        List<RagCitationItem> ragCitations = knowledgeRagBridge.retrieve(actor.tenantId(), actor.userId(), facts.toString(), 3);
+
+        // 尝试使用真实 LLM 优化动作摘要与确认微信话术（无 Key 时规则引擎完整生成）
         String aiSource = ragCitations.isEmpty() ? "RULE_AGENT" : "RAG_RULE_AGENT";
         String intentSummary = buildDefaultIntentSummary(
                 resolvedCustomerName, wantsCreateCustomer, budgetPair[1], targetDateTime, matchedProject, topUnit
@@ -207,6 +230,7 @@ public class RealEstateAdvisorAgentService {
 
         AiGatewayFacade gateway = aiGatewayProvider.getIfAvailable();
         if (gateway != null && gateway.hasUsableModel()) {
+            currentAccess(actor);
             try {
                 String ragCtx = knowledgeRagBridge.formatPromptContext(ragCitations);
                 String unitsDesc = matchedUnits.stream()
@@ -221,10 +245,13 @@ public class RealEstateAdvisorAgentService {
   "planTitle": "简明待办日程标题（25字以内）"
 }
 """;
-                String usr = "顾问指令：" + instruction + "\n客户：" + resolvedCustomerName
+                String usr = "办理需求：" + facts
                         + "\n匹配可售房源：" + unitsDesc
                         + (targetDateTime != null ? "\n识别时间：" + targetDateTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) : "")
-                        + (ragCtx.isBlank() ? "" : "\n\n" + ragCtx);
+                        + (ragCtx == null || ragCtx.isBlank() ? "" : "\n\n" + ragCtx);
+                if (!resolvedCustomerName.isBlank()) usr = usr.replace(resolvedCustomerName, "客户");
+                if (extractedName != null) usr = usr.replace(extractedName, "客户");
+                usr = usr.replaceAll("[\\d -]{8,}|[\\w.+-]+@[\\w.-]+", "[已隐去]");
                 AiGatewayFacade.ChatCompletionOutput out = gateway.complete(new AiGatewayFacade.ChatCompletionCommand(
                         null, "RE_ADVISOR_AGENT_PLAN",
                         List.of(
@@ -245,7 +272,7 @@ public class RealEstateAdvisorAgentService {
             }
         }
 
-        // 7. 组装可执行的多步 Tool-Calling 动作草案
+        // 组装可执行的多步 Tool-Calling 动作草案
         List<AgentActionProposal> actions = new ArrayList<>();
         int step = 1;
 
@@ -273,7 +300,7 @@ public class RealEstateAdvisorAgentService {
             p.put("opportunityId", resolvedOppId);
             if (budgetPair[0] != null) p.put("budgetMin", budgetPair[0]);
             if (budgetPair[1] != null) p.put("budgetMax", budgetPair[1]);
-            p.put("intentLevel", wantsVisit ? 4 : Math.max(3, asInt(resolvedOpp.get("intent_level"), 3)));
+            p.put("intentLevel", wantsVisit ? 4 : Math.max(3, Objects.requireNonNullElse(resolvedOpp.intentLevel(), 3)));
             p.put("nextAction", wantsVisit ? "落实带看复访与算价方案" : truncate(followUpSummary, 60));
             if (targetDateTime != null) {
                 p.put("nextActionDueAt", targetDateTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
@@ -295,10 +322,10 @@ public class RealEstateAdvisorAgentService {
             if (resolvedOppId != null) p.put("opportunityId", resolvedOppId);
             p.put("channel", instruction.contains("电话") ? "PHONE" : "WECHAT");
             p.put("quoteOrSummary", followUpSummary);
-            if (matchedProject != null) p.put("projectCode", str(matchedProject.get("project_code"), ""));
+            if (matchedProject != null) p.put("projectCode", str(matchedProject.projectCode(), ""));
             if (topUnit != null) p.put("unitLabel", topUnit.unitLabel());
-            p.put("nextAction", wantsVisit ? "确认带看行程与看房清单" : "跟进客户反馈");
             if (targetDateTime != null) {
+                p.put("nextAction", wantsVisit ? "确认带看行程与看房清单" : "跟进客户反馈");
                 p.put("nextDueAt", targetDateTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
             }
             actions.add(new AgentActionProposal(
@@ -319,9 +346,9 @@ public class RealEstateAdvisorAgentService {
             p.put("visitKind", "PROJECT_TOUR");
             p.put("channel", "WECHAT");
             p.put("candidateTime", visitAt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
-            p.put("projectCode", matchedProject != null ? str(matchedProject.get("project_code"), "") : (topUnit != null ? topUnit.projectCode() : ""));
-            p.put("projectName", matchedProject != null ? str(matchedProject.get("project_name"), "") : (topUnit != null ? topUnit.projectName() : "主推在售项目"));
-            p.put("location", matchedProject != null ? str(matchedProject.get("project_name"), "项目营销中心") + "营销中心" : "项目营销中心");
+            p.put("projectCode", matchedProject != null ? str(matchedProject.projectCode(), "") : (topUnit != null ? topUnit.projectCode() : ""));
+            p.put("projectName", matchedProject != null ? str(matchedProject.projectName(), "") : (topUnit != null ? topUnit.projectName() : "主推在售项目"));
+            p.put("location", matchedProject != null ? str(matchedProject.projectName(), "项目营销中心") + "营销中心" : "项目营销中心");
             p.put("purpose", "AI 指令安排实地带看" + (topUnit != null ? "（重点看 " + topUnit.unitLabel() + " " + topUnit.layoutText() + "）" : ""));
             p.put("unitLabels", topUnit != null ? List.of(topUnit.unitLabel()) : List.of());
             actions.add(new AgentActionProposal(
@@ -343,7 +370,7 @@ public class RealEstateAdvisorAgentService {
             if (resolvedOppId != null) p.put("opportunityId", resolvedOppId);
             p.put("taskType", wantsVisit ? "VISIT" : "FOLLOW_UP");
             p.put("title", (wantsVisit ? "带看确认：" : "重点回访：") + resolvedCustomerName
-                    + (matchedProject != null ? " · " + str(matchedProject.get("project_name"), "") : ""));
+                    + (matchedProject != null ? " · " + str(matchedProject.projectName(), "") : ""));
             p.put("planDate", planAt.toLocalDate().toString());
             p.put("scheduledStartAt", planAt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
             p.put("priority", "HIGH");
@@ -381,311 +408,307 @@ public class RealEstateAdvisorAgentService {
         );
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AgentExecuteResponse execute(AgentExecuteRequest req) {
         AuthPrincipal actor = requireActor();
-        if (req == null || req.actions() == null || req.actions().isEmpty()) {
-            throw new BizException("BAD_REQUEST", "请至少勾选一项要执行的动作");
+        RealEstateRoleAccess.require(actor, "followup");
+        if (req == null || req.planId() == null || req.planId() <= 0 || req.actions() == null || req.actions().isEmpty()) {
+            throw new BizException("BAD_REQUEST", "请先生成计划并至少勾选一项动作");
         }
 
-        Long activeOppId = req.opportunityId();
+        // Recheck current grants after waiting for a concurrent confirmation of the same plan.
+        var stored = agent.lockPlan(actor.tenantId(), actor.userId(), req.planId());
+        if (stored == null) throw new BizException("NOT_FOUND", "计划不存在或无权操作");
+        var access = currentAccess(actor);
+        access.require("followup");
+        var plan = readStored(stored.planJson(), AgentPlanResponse.class);
+        List<AgentActionExecuteItem> actions = confirmedActions(req, plan, access);
+        if (stored.opportunityId() != null && agent.lockOpportunity(scope(access), stored.opportunityId()) == null) {
+            throw new BizException("FORBIDDEN", "客户档案不存在或无权操作");
+        }
+        if ("EXECUTED".equals(stored.status())) {
+            var prior = readStored(stored.executionResultJson(), AgentExecuteResponse.class);
+            if (!Objects.equals(prior.planId(), req.planId()) || !Objects.equals(prior.opportunityId(), stored.opportunityId())
+                    || prior.receipts() == null || prior.receipts().size() != actions.size()) throw planChanged();
+            for (int i = 0; i < actions.size(); i++) {
+                var item = actions.get(i);
+                var receipt = prior.receipts().get(i);
+                if (!item.actionId().equals(receipt.actionId()) || !item.toolType().equals(receipt.toolType())
+                        || !(item.selected() ? "SUCCESS" : "SKIPPED").equals(receipt.status())) throw planChanged();
+            }
+            return prior;
+        }
+        if (!"PLANNED".equals(stored.status()) || stored.executionResultJson() != null
+                || !Objects.equals(plan.resolvedOpportunityId(), stored.opportunityId())) throw planChanged();
+
+        Long activeOppId = plan.resolvedOpportunityId();
         List<AgentActionReceipt> receipts = new ArrayList<>();
         int ok = 0;
-        int fail = 0;
         int skip = 0;
 
-        for (AgentActionExecuteItem item : req.actions()) {
+        for (AgentActionExecuteItem item : actions) {
             if (!item.selected()) {
                 skip++;
                 receipts.add(new AgentActionReceipt(item.actionId(), item.toolType(), "SKIPPED", "已取消勾选，跳过执行", null, null));
                 continue;
             }
             Map<String, Object> params = item.params() != null ? item.params() : Map.of();
-            String type = item.toolType() != null ? item.toolType().trim().toUpperCase(Locale.ROOT) : "";
-            try {
-                switch (type) {
-                    case "CREATE_OPPORTUNITY" -> {
-                        String salutation = str(params.get("customerSalutation"), "新意向客户");
-                        String mobile = str(params.get("customerMobile"), "");
-                        BigDecimal bMin = asDecimal(params.get("budgetMin"));
-                        BigDecimal bMax = asDecimal(params.get("budgetMax"));
-                        ReOpportunityCreateRequest createReq = new ReOpportunityCreateRequest(
-                                null, null, salutation, salutation,
-                                mobile.isBlank() ? null : mobile,
-                                "WECHAT", null,
-                                str(params.get("title"), salutation + "购房计划"),
-                                "SELF_DEVELOPED", "AI_AGENT_QUICK_CAPTURE", null,
-                                "PUBLIC", "SELF_USE", "MORTGAGE", "CNY",
-                                bMin, bMax, null, null, null, null,
-                                null, null, false, null, null, null,
-                                str(params.get("nextAction"), "跟进购房需求并安排首访"),
-                                LocalDateTime.now().plusDays(1),
-                                null, "v1", "WECHAT", null, null, null
-                        );
-                        ReOpportunityDetailResponse created = opportunityService.createOpportunity(
-                                createReq, "ai-agent-" + UUID.randomUUID()
-                        );
-                        activeOppId = created.id();
-                        ok++;
-                        receipts.add(new AgentActionReceipt(
-                                item.actionId(), type, "SUCCESS",
-                                "已成功建档客户「" + salutation + "」（机会 #" + activeOppId + "）",
-                                activeOppId, "/apps/real_estate/customers/mine"
-                        ));
-                    }
-                    case "UPDATE_OPPORTUNITY" -> {
-                        Long oppId = asLong(params.get("opportunityId"));
-                        if (oppId == null) oppId = activeOppId;
-                        if (oppId == null) throw new BizException("BAD_REQUEST", "未关联到可更新的客户机会");
-                        requireScopedOpportunityId(actor, oppId);
-                        BigDecimal bMin = asDecimal(params.get("budgetMin"));
-                        BigDecimal bMax = asDecimal(params.get("budgetMax"));
-                        Integer intent = params.get("intentLevel") != null ? asInt(params.get("intentLevel"), 4) : null;
-                        String nextAction = str(params.get("nextAction"), null);
-                        LocalDateTime nextDue = parseDateTimeSafe(str(params.get("nextActionDueAt"), null), null);
-                        advisorMapper.updateOpportunityFromAiSync(
-                                actor.tenantId(), oppId,
-                                bMin, bMax, null, null, null,
-                                intent, "AI指令代办自动更新", null, null,
-                                nextAction, nextDue, actor.userId()
-                        );
-                        activeOppId = oppId;
-                        ok++;
-                        receipts.add(new AgentActionReceipt(
-                                item.actionId(), type, "SUCCESS",
-                                "已更新客户档案" + (bMax != null ? "（预算上限 " + formatWan(bMax) + "）" : ""),
-                                oppId, "/apps/real_estate/customers/mine"
-                        ));
-                    }
-                    case "ADD_FOLLOW_UP" -> {
-                        Long oppId = asLong(params.get("opportunityId"));
-                        if (oppId == null) oppId = activeOppId;
-                        if (oppId == null) throw new BizException("BAD_REQUEST", "请先建档或选定客户后再写入跟进");
-                        FollowUpCreateRequest fuReq = new FollowUpCreateRequest(
-                                oppId,
-                                LocalDateTime.now(),
-                                List.of(),
-                                str(params.get("channel"), "WECHAT"),
-                                blankToNull(str(params.get("projectCode"), "")),
-                                blankToNull(str(params.get("unitLabel"), "")),
-                                true,
-                                str(params.get("quoteOrSummary"), "AI 指令代办自动记录客户最新购房诉求"),
-                                null, null, null, null,
-                                blankToNull(str(params.get("nextAction"), "")),
-                                null,
-                                parseDateTimeSafe(str(params.get("nextDueAt"), null), null),
-                                false, null, false
-                        );
-                        FollowUpResponse fu = followUpAndVisitService.addFollowUp(fuReq);
-                        ok++;
-                        receipts.add(new AgentActionReceipt(
-                                item.actionId(), type, "SUCCESS",
-                                "已写入跟进记录 #" + fu.id(),
-                                fu.id(), "/apps/real_estate/customers/mine"
-                        ));
-                    }
-                    case "CREATE_VISIT_INVITATION" -> {
-                        Long oppId = asLong(params.get("opportunityId"));
-                        if (oppId == null) oppId = activeOppId;
-                        if (oppId == null) throw new BizException("BAD_REQUEST", "请先建档或选定客户后再发起带看邀约");
-                        LocalDateTime candidateTime = parseDateTimeSafe(
-                                str(params.get("candidateTime"), null),
-                                LocalDate.now().plusDays(1).atTime(15, 0)
-                        );
-                        List<String> unitLabels = toStringList(params.get("unitLabels"));
-                        InvitationCreateRequest invReq = new InvitationCreateRequest(
-                                oppId,
-                                str(params.get("visitKind"), "PROJECT_TOUR"),
-                                List.of(),
-                                str(params.get("channel"), "WECHAT"),
-                                str(params.get("purpose"), "AI 指令安排实地带看"),
-                                candidateTime,
-                                str(params.get("location"), "项目营销中心"),
-                                actor.userId(),
-                                blankToNull(str(params.get("projectCode"), "")),
-                                null,
-                                unitLabels
-                        );
-                        InvitationResponse inv = followUpAndVisitService.createInvitation(invReq);
-                        ok++;
-                        receipts.add(new AgentActionReceipt(
-                                item.actionId(), type, "SUCCESS",
-                                "已创建带看邀约 #" + inv.id() + "（" + candidateTime.format(DateTimeFormatter.ofPattern("MM-dd HH:mm")) + "）",
-                                inv.id(), "/apps/real_estate/follow-ups/visits"
-                        ));
-                    }
-                    case "CREATE_WORK_PLAN" -> {
-                        Long oppId = asLong(params.get("opportunityId"));
-                        if (oppId == null) oppId = activeOppId;
-                        LocalDateTime startAt = parseDateTimeSafe(
-                                str(params.get("scheduledStartAt"), null),
-                                LocalDate.now().plusDays(1).atTime(10, 0)
-                        );
-                        LocalDate planDate = parseDateSafe(str(params.get("planDate"), null), startAt.toLocalDate());
-                        WorkPlanCreateRequest wpReq = new WorkPlanCreateRequest(
-                                oppId,
-                                str(params.get("taskType"), "FOLLOW_UP"),
-                                str(params.get("title"), "AI 指令安排跟进计划"),
-                                planDate,
-                                startAt,
-                                startAt.plusMinutes(45),
-                                false,
-                                str(params.get("priority"), "HIGH"),
-                                startAt.minusMinutes(30)
-                        );
-                        WorkPlanResponse wp = followUpAndVisitService.createWorkPlan(wpReq);
-                        ok++;
-                        receipts.add(new AgentActionReceipt(
-                                item.actionId(), type, "SUCCESS",
-                                "已加入工作待办计划 #" + wp.id() + "（" + planDate + "）",
-                                wp.id(), "/apps/real_estate/work/today"
-                        ));
-                    }
-                    case "DRAFT_WECHAT_MESSAGE" -> {
-                        ok++;
-                        receipts.add(new AgentActionReceipt(
-                                item.actionId(), type, "SUCCESS",
-                                "确认微信话术已就绪，可直接点击复制发送客户",
-                                null, null
-                        ));
-                    }
-                    default -> {
-                        skip++;
-                        receipts.add(new AgentActionReceipt(item.actionId(), type, "SKIPPED", "暂不支持的动作类型：" + type, null, null));
-                    }
+            String type = item.toolType();
+            switch (type) {
+                case "CREATE_OPPORTUNITY" -> {
+                    String salutation = str(params.get("customerSalutation"), "新意向客户");
+                    String mobile = str(params.get("customerMobile"), "");
+                    BigDecimal bMin = asDecimal(params.get("budgetMin"));
+                    BigDecimal bMax = asDecimal(params.get("budgetMax"));
+                    ReOpportunityCreateRequest createReq = new ReOpportunityCreateRequest(
+                            null, null, salutation, salutation,
+                            mobile.isBlank() ? null : mobile,
+                            "WECHAT", null,
+                            str(params.get("title"), salutation + "购房计划"),
+                            "SELF_DEVELOPED", "AI_AGENT_QUICK_CAPTURE", null,
+                            "PUBLIC", "SELF_USE", "MORTGAGE", "CNY",
+                            bMin, bMax, null, null, null, null,
+                            null, null, false, null, null, null,
+                            str(params.get("nextAction"), "跟进购房需求并安排首访"),
+                            LocalDateTime.now().plusDays(1),
+                            null, "v1", "WECHAT", null, null, null
+                    );
+                    ReOpportunityDetailResponse created = opportunityService.createOpportunity(
+                            createReq, "ai-agent-" + req.planId()
+                    );
+                    activeOppId = created.id();
+                    ok++;
+                    receipts.add(new AgentActionReceipt(
+                            item.actionId(), type, "SUCCESS",
+                            "已成功建档客户「" + salutation + "」（机会 #" + activeOppId + "）",
+                            activeOppId, "/apps/real_estate/customers/mine"
+                    ));
                 }
-            } catch (Exception ex) {
-                fail++;
-                log.warn("Agent action {} ({}) failed: {}", item.actionId(), type, ex.getMessage());
-                receipts.add(new AgentActionReceipt(
-                        item.actionId(), type, "FAILED",
-                        "执行失败：" + (ex.getMessage() != null ? ex.getMessage() : "未知错误"),
-                        null, null
-                ));
+                case "UPDATE_OPPORTUNITY" -> {
+                    Long oppId = asLong(params.get("opportunityId"));
+                    if (oppId == null) oppId = activeOppId;
+                    if (oppId == null) throw new BizException("BAD_REQUEST", "未关联到可更新的客户机会");
+                    BigDecimal bMin = asDecimal(params.get("budgetMin"));
+                    BigDecimal bMax = asDecimal(params.get("budgetMax"));
+                    Integer intent = params.get("intentLevel") != null ? asInt(params.get("intentLevel"), 4) : null;
+                    String nextAction = str(params.get("nextAction"), null);
+                    LocalDateTime nextDue = parseDateTimeSafe(str(params.get("nextActionDueAt"), null), null);
+                    int changed = advisorMapper.updateOpportunityFromAiSync(
+                            actor.tenantId(), oppId,
+                            bMin, bMax, null, null, null,
+                            intent, "AI指令代办自动更新", null, null,
+                            nextAction, nextDue, actor.userId()
+                    );
+                    if (changed != 1) throw new BizException("AGENT_WRITE_FAILED", "客户档案未更新，请刷新后再试");
+                    activeOppId = oppId;
+                    ok++;
+                    receipts.add(new AgentActionReceipt(
+                            item.actionId(), type, "SUCCESS",
+                            "已更新客户档案" + (bMax != null ? "（预算上限 " + formatWan(bMax) + "）" : ""),
+                            oppId, "/apps/real_estate/customers/mine"
+                    ));
+                }
+                case "ADD_FOLLOW_UP" -> {
+                    Long oppId = asLong(params.get("opportunityId"));
+                    if (oppId == null) oppId = activeOppId;
+                    if (oppId == null) throw new BizException("BAD_REQUEST", "请先建档或选定客户后再写入跟进");
+                    FollowUpCreateRequest fuReq = new FollowUpCreateRequest(
+                            oppId,
+                            LocalDateTime.now(),
+                            List.of(),
+                            str(params.get("channel"), "WECHAT"),
+                            blankToNull(str(params.get("projectCode"), "")),
+                            blankToNull(str(params.get("unitLabel"), "")),
+                            true,
+                            str(params.get("quoteOrSummary"), "AI 指令代办自动记录客户最新购房诉求"),
+                            null, null, null, null,
+                            blankToNull(str(params.get("nextAction"), "")),
+                            null,
+                            parseDateTimeSafe(str(params.get("nextDueAt"), null), null),
+                            false, null, false
+                    );
+                    FollowUpResponse fu = followUpAndVisitService.addFollowUp(fuReq);
+                    ok++;
+                    receipts.add(new AgentActionReceipt(
+                            item.actionId(), type, "SUCCESS",
+                            "已写入跟进记录 #" + fu.id(),
+                            fu.id(), "/apps/real_estate/customers/mine"
+                    ));
+                }
+                case "CREATE_VISIT_INVITATION" -> {
+                    Long oppId = asLong(params.get("opportunityId"));
+                    if (oppId == null) oppId = activeOppId;
+                    if (oppId == null) throw new BizException("BAD_REQUEST", "请先建档或选定客户后再发起带看邀约");
+                    LocalDateTime candidateTime = parseDateTimeSafe(
+                            str(params.get("candidateTime"), null),
+                            LocalDate.now().plusDays(1).atTime(15, 0)
+                    );
+                    List<String> unitLabels = toStringList(params.get("unitLabels"));
+                    InvitationCreateRequest invReq = new InvitationCreateRequest(
+                            oppId,
+                            str(params.get("visitKind"), "PROJECT_TOUR"),
+                            List.of(),
+                            str(params.get("channel"), "WECHAT"),
+                            str(params.get("purpose"), "AI 指令安排实地带看"),
+                            candidateTime,
+                            str(params.get("location"), "项目营销中心"),
+                            actor.userId(),
+                            blankToNull(str(params.get("projectCode"), "")),
+                            null,
+                            unitLabels
+                    );
+                    InvitationResponse inv = followUpAndVisitService.createInvitation(invReq);
+                    ok++;
+                    receipts.add(new AgentActionReceipt(
+                            item.actionId(), type, "SUCCESS",
+                            "已创建带看邀约 #" + inv.id() + "（" + candidateTime.format(DateTimeFormatter.ofPattern("MM-dd HH:mm")) + "）",
+                            inv.id(), "/apps/real_estate/follow-ups/visits"
+                    ));
+                }
+                case "CREATE_WORK_PLAN" -> {
+                    Long oppId = asLong(params.get("opportunityId"));
+                    if (oppId == null) oppId = activeOppId;
+                    LocalDateTime startAt = parseDateTimeSafe(
+                            str(params.get("scheduledStartAt"), null),
+                            LocalDate.now().plusDays(1).atTime(10, 0)
+                    );
+                    LocalDate planDate = parseDateSafe(str(params.get("planDate"), null), startAt.toLocalDate());
+                    WorkPlanCreateRequest wpReq = new WorkPlanCreateRequest(
+                            oppId,
+                            str(params.get("taskType"), "FOLLOW_UP"),
+                            str(params.get("title"), "AI 指令安排跟进计划"),
+                            planDate,
+                            startAt,
+                            startAt.plusMinutes(45),
+                            false,
+                            str(params.get("priority"), "HIGH"),
+                            startAt.minusMinutes(30)
+                    );
+                    WorkPlanResponse wp = followUpAndVisitService.createWorkPlan(wpReq);
+                    ok++;
+                    receipts.add(new AgentActionReceipt(
+                            item.actionId(), type, "SUCCESS",
+                            "已加入工作待办计划 #" + wp.id() + "（" + planDate + "）",
+                            wp.id(), "/apps/real_estate/work/today"
+                    ));
+                }
+                case "DRAFT_WECHAT_MESSAGE" -> {
+                    ok++;
+                    receipts.add(new AgentActionReceipt(
+                            item.actionId(), type, "SUCCESS",
+                            "确认微信话术已就绪，可直接点击复制发送客户",
+                            null, null
+                    ));
+                }
+                default -> throw planChanged();
             }
         }
 
-        String status = fail == 0 ? "EXECUTED" : (ok > 0 ? "PARTIAL" : "FAILED");
-        String summary = String.format("AI 代办执行完成：成功 %d 项%s%s",
-                ok, fail > 0 ? "，失败 " + fail + " 项" : "", skip > 0 ? "，跳过 " + skip + " 项" : "");
-
-        AgentExecuteResponse response = new AgentExecuteResponse(req.planId(), activeOppId, ok, fail, skip, receipts, summary);
-        if (req.planId() != null) {
-            try {
-                jdbcTemplate.update(
-                        "UPDATE biz_re_ai_agent_execution SET opportunity_id = COALESCE(?, opportunity_id), " +
-                                "status = ?, execution_result_json = ?, executed_at = NOW() " +
-                                "WHERE id = ? AND tenant_id = ? AND user_id = ?",
-                        activeOppId, status, objectMapper.writeValueAsString(response),
-                        req.planId(), actor.tenantId(), actor.userId()
-                );
-            } catch (Exception ignored) {
-            }
+        String summary = String.format("AI 代办执行完成：成功 %d 项%s", ok, skip > 0 ? "，跳过 " + skip + " 项" : "");
+        var response = new AgentExecuteResponse(req.planId(), activeOppId, ok, 0, skip, receipts, summary);
+        if (agent.completePlan(actor.tenantId(), actor.userId(), req.planId(), activeOppId, encode(response)) != 1) {
+            throw new BizException("AGENT_WRITE_FAILED", "计划回执写入失败，请刷新后重试");
         }
         return response;
     }
 
-    public List<AgentHistoryItem> listHistory() {
-        AuthPrincipal actor = requireActor();
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT id, opportunity_id, instruction, status, ai_source, created_at, executed_at " +
-                        "FROM biz_re_ai_agent_execution WHERE tenant_id = ? AND user_id = ? " +
-                        "ORDER BY id DESC LIMIT 15",
-                actor.tenantId(), actor.userId()
-        );
-        List<AgentHistoryItem> out = new ArrayList<>();
-        for (Map<String, Object> r : rows) {
-            out.add(new AgentHistoryItem(
-                    asLong(r.get("id")),
-                    asLong(r.get("opportunity_id")),
-                    str(r.get("instruction"), ""),
-                    str(r.get("status"), "PLANNED"),
-                    str(r.get("ai_source"), "RULE_AGENT"),
-                    asDateTime(r.get("created_at")),
-                    asDateTime(r.get("executed_at"))
-            ));
+    // The clients may change the checkboxes. Execute only the server's saved parameters, in the saved order.
+    private List<AgentActionExecuteItem> confirmedActions(AgentExecuteRequest request, AgentPlanResponse plan, Access access) {
+        if (request.opportunityId() != null && !request.opportunityId().equals(plan.resolvedOpportunityId())) throw planChanged();
+        if (plan.actions() == null || request.actions().size() > plan.actions().size()) throw planChanged();
+        Map<String,AgentActionExecuteItem> submitted = new HashMap<>();
+        for (var action : request.actions()) {
+            if (action == null || action.actionId() == null || submitted.put(action.actionId(), action) != null) throw planChanged();
         }
-        return out;
+        List<AgentActionExecuteItem> confirmed = new ArrayList<>();
+        boolean hasCustomer = plan.resolvedOpportunityId() != null;
+        for (var proposed : plan.actions()) {
+            var action = submitted.remove(proposed.actionId());
+            if (action != null && (!proposed.toolType().equals(action.toolType())
+                    || !sameParameters(proposed.params(), action.params()))) throw planChanged();
+            boolean selected = action != null && action.selected();
+            if (selected) {
+                if (proposed.params().containsKey("opportunityId") &&
+                        !Objects.equals(asLong(proposed.params().get("opportunityId")), plan.resolvedOpportunityId())) throw planChanged();
+                switch (proposed.toolType()) {
+                    case "CREATE_OPPORTUNITY" -> {
+                        access.require("create");
+                        if (hasCustomer || !plan.willCreateNewCustomer()) throw planChanged();
+                        hasCustomer = true;
+                    }
+                    case "UPDATE_OPPORTUNITY" -> access.require("update");
+                    case "CREATE_VISIT_INVITATION" -> access.require("visit");
+                    case "ADD_FOLLOW_UP", "CREATE_WORK_PLAN", "DRAFT_WECHAT_MESSAGE" -> access.require("followup");
+                    default -> throw planChanged();
+                }
+                if (!hasCustomer && Set.of("UPDATE_OPPORTUNITY", "ADD_FOLLOW_UP", "CREATE_VISIT_INVITATION")
+                        .contains(proposed.toolType())) throw new BizException("BAD_REQUEST", "请先选择客户或勾选新建档案");
+            }
+            confirmed.add(new AgentActionExecuteItem(proposed.actionId(), proposed.toolType(), selected, proposed.params()));
+        }
+        if (!submitted.isEmpty() || confirmed.stream().noneMatch(AgentActionExecuteItem::selected)) throw planChanged();
+        return confirmed;
     }
 
-    private void requireScopedOpportunityId(AuthPrincipal actor, Long oppId) {
-        Map<String, Object> opp = advisorMapper.findOpportunityDetail(actor.tenantId(), oppId);
-        if (opp == null) {
-            throw new BizException("NOT_FOUND", "客户档案不存在");
+    private boolean sameParameters(Map<String,Object> expected, Map<String,Object> actual) {
+        JsonNode saved = objectMapper.valueToTree(expected);
+        JsonNode submitted = objectMapper.valueToTree(actual);
+        return saved.equals((left, right) -> left.isNumber() && right.isNumber()
+                ? left.decimalValue().compareTo(right.decimalValue()) : left.equals(right) ? 0 : 1, submitted);
+    }
+
+    private static BizException planChanged() {
+        return new BizException("AGENT_PLAN_CONFLICT", "计划或勾选的动作已变动，请重新生成后核对");
+    }
+
+    private <T> T readStored(String json, Class<T> type) {
+        if (json == null) throw planChanged();
+        try {
+            T value = objectMapper.readerFor(type).with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readValue(json);
+            if (value == null) throw planChanged();
+            return value;
+        } catch (JsonProcessingException invalid) {
+            throw planChanged();
         }
-        RealEstateOperationsService.Scope sc = operationsService.scope(actor);
-        if (sc.all() || isCompanyAdmin(actor)) return;
-        Long ownerId = asLong(opp.get("owner_user_id"));
-        Long deptId = asLong(opp.get("dept_id"));
-        boolean ok = Objects.equals(ownerId, actor.userId())
-                || (deptId != null && sc.departments() != null && sc.departments().contains(deptId));
-        if (!ok) {
-            throw new BizException("FORBIDDEN", "无权操作其他顾问或门店名下的客户");
+    }
+
+    private String encode(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JsonProcessingException invalid) {
+            throw new BizException("AGENT_WRITE_FAILED", "计划或执行回执无法保存，请重试");
         }
+    }
+
+    public List<AgentHistoryItem> listHistory() {
+        var access = currentAccess(requireActor());
+        return agent.history(scope(access)).stream().map(row -> new AgentHistoryItem(
+                row.planId(), row.opportunityId(), str(row.instruction(), ""), str(row.status(), "PLANNED"),
+                str(row.aiSource(), "RULE_AGENT"), row.createdAt(), row.executedAt())).toList();
     }
 
     private Long insertAgentPlanLog(AuthPrincipal actor, Long oppId, String instruction, AgentPlanResponse plan, String aiSource) {
-        try {
-            String planJson = objectMapper.writeValueAsString(plan);
-            KeyHolder kh = new GeneratedKeyHolder();
-            jdbcTemplate.update(con -> {
-                PreparedStatement ps = con.prepareStatement(
-                        "INSERT INTO biz_re_ai_agent_execution (tenant_id, user_id, user_name, opportunity_id, instruction, plan_json, status, ai_source) " +
-                                "VALUES (?, ?, ?, ?, ?, ?, 'PLANNED', ?)",
-                        Statement.RETURN_GENERATED_KEYS
-                );
-                ps.setLong(1, actor.tenantId());
-                ps.setLong(2, actor.userId());
-                ps.setString(3, actor.username());
-                if (oppId != null) ps.setLong(4, oppId); else ps.setNull(4, java.sql.Types.BIGINT);
-                ps.setString(5, instruction);
-                ps.setString(6, planJson);
-                ps.setString(7, truncate(aiSource, 60));
-                return ps;
-            }, kh);
-            Number key = kh.getKey();
-            return key != null ? key.longValue() : null;
-        } catch (Exception ex) {
-            log.warn("insertAgentPlanLog failed: {}", ex.getMessage());
-            return null;
+        var key = new ReAdvisorAgentMapper.PlanKey();
+        var draft = new ReAdvisorAgentMapper.Plan(actor.tenantId(), actor.userId(), actor.username(),
+                oppId, instruction, encode(plan), truncate(aiSource, 60));
+        if (agent.insertPlan(draft, key) != 1 || key.id == null || key.id <= 0) {
+            throw new BizException("AGENT_WRITE_FAILED", "代办计划未保存，请重新生成");
         }
+        return key.id;
     }
 
     private List<AgentMatchedUnit> queryMatchingAvailableUnits(
             Long tenantId, Long projectId, BigDecimal budgetMax, BigDecimal targetArea, String layoutKeyword) {
-        StringBuilder sql = new StringBuilder(
-                "SELECT u.id AS unit_id, u.project_id, p.project_code, p.project_name, u.unit_label, " +
-                        "COALESCE(u.layout_text, '') AS layout_text, u.area_sqm, u.total_price " +
-                        "FROM biz_re_unit u " +
-                        "JOIN biz_re_project p ON p.id = u.project_id AND p.tenant_id = u.tenant_id AND p.deleted = 0 " +
-                        "WHERE u.tenant_id = ? AND u.deleted = 0 AND u.unit_status = 'AVAILABLE' " +
-                        "AND u.total_price IS NOT NULL AND u.total_price > 0 "
-        );
-        List<Object> args = new ArrayList<>();
-        args.add(tenantId);
-        if (projectId != null) {
-            sql.append("AND u.project_id = ? ");
-            args.add(projectId);
-        }
-        sql.append("LIMIT 60");
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql.toString(), args.toArray());
+        var rows = agent.availableUnits(tenantId, projectId);
         if (rows.isEmpty() && projectId != null) {
-            rows = jdbcTemplate.queryForList(
-                    "SELECT u.id AS unit_id, u.project_id, p.project_code, p.project_name, u.unit_label, " +
-                            "COALESCE(u.layout_text, '') AS layout_text, u.area_sqm, u.total_price " +
-                            "FROM biz_re_unit u " +
-                            "JOIN biz_re_project p ON p.id = u.project_id AND p.tenant_id = u.tenant_id AND p.deleted = 0 " +
-                            "WHERE u.tenant_id = ? AND u.deleted = 0 AND u.unit_status = 'AVAILABLE' " +
-                            "AND u.total_price IS NOT NULL AND u.total_price > 0 LIMIT 60",
-                    tenantId
-            );
+            rows = agent.availableUnits(tenantId, null);
         }
 
         List<Map.Entry<Integer, AgentMatchedUnit>> scored = new ArrayList<>();
-        for (Map<String, Object> r : rows) {
-            BigDecimal total = asDecimal(r.get("total_price"));
-            BigDecimal area = asDecimal(r.get("area_sqm"));
-            String layout = str(r.get("layout_text"), "");
+        for (var r : rows) {
+            BigDecimal total = r.totalPrice();
+            BigDecimal area = r.areaSqm();
+            String layout = str(r.layoutText(), "");
             int score = 60;
             List<String> reasons = new ArrayList<>();
             if (budgetMax != null && total != null) {
@@ -718,11 +741,11 @@ public class RealEstateAdvisorAgentService {
             BigDecimal monthly = calcMonthlyPayment(loan, 30, 3.1);
 
             scored.add(Map.entry(score, new AgentMatchedUnit(
-                    asLong(r.get("unit_id")),
-                    asLong(r.get("project_id")),
-                    str(r.get("project_code"), ""),
-                    str(r.get("project_name"), ""),
-                    str(r.get("unit_label"), ""),
+                    r.unitId(),
+                    r.projectId(),
+                    str(r.projectCode(), ""),
+                    str(r.projectName(), ""),
+                    str(r.unitLabel(), ""),
                     layout,
                     area,
                     total,
@@ -744,21 +767,17 @@ public class RealEstateAdvisorAgentService {
         return BigDecimal.valueOf(pay).setScale(0, RoundingMode.HALF_UP);
     }
 
-    private Map<String, Object> matchOpportunityFromInstruction(
-            List<Map<String, Object>> scopedOpps, String instruction, String extractedName, String extractedMobile) {
+    private Opportunity matchOpportunityFromInstruction(
+            List<Opportunity> scopedOpps, String instruction, String extractedName, String extractedMobile) {
         if (scopedOpps == null || scopedOpps.isEmpty()) return null;
-        for (Map<String, Object> opp : scopedOpps) {
-            String cname = str(opp.get("customer_name"), "");
-            String title = str(opp.get("title"), "");
+        for (Opportunity opp : scopedOpps) {
+            String cname = str(opp.customerName(), "");
             if (!cname.isBlank() && (instruction.contains(cname) || (extractedName != null && cname.contains(extractedName)))) {
-                return opp;
-            }
-            if (!title.isBlank() && extractedName != null && title.contains(extractedName)) {
                 return opp;
             }
             if (extractedMobile != null && extractedMobile.length() == 11) {
                 String tail = extractedMobile.substring(7);
-                String masked = str(opp.get("phone_masked"), "");
+                String masked = str(opp.phoneMasked(), "");
                 if (masked.endsWith(tail)) {
                     return opp;
                 }
@@ -767,9 +786,9 @@ public class RealEstateAdvisorAgentService {
         return null;
     }
 
-    private Map<String, Object> matchProjectFromInstruction(List<Map<String, Object>> projects, String instruction) {
-        for (Map<String, Object> p : projects) {
-            String name = str(p.get("project_name"), "");
+    private Project matchProjectFromInstruction(List<Project> projects, String instruction) {
+        for (Project p : projects) {
+            String name = str(p.projectName(), "");
             if (name.length() >= 2 && instruction.contains(name)) {
                 return p;
             }
@@ -871,18 +890,18 @@ public class RealEstateAdvisorAgentService {
 
     private String buildDefaultIntentSummary(
             String customerName, boolean willCreate, BigDecimal budgetMax,
-            LocalDateTime dt, Map<String, Object> project, AgentMatchedUnit topUnit) {
+            LocalDateTime dt, Project project, AgentMatchedUnit topUnit) {
         StringBuilder sb = new StringBuilder();
         sb.append(willCreate ? "新建客户「" : "同步客户「").append(customerName).append("」档案");
         if (budgetMax != null) sb.append("（预算").append(formatWan(budgetMax)).append("）");
         if (topUnit != null) sb.append(" + 匹配可售房源").append(topUnit.unitLabel());
-        else if (project != null) sb.append(" + 关联项目").append(str(project.get("project_name"), ""));
+        else if (project != null) sb.append(" + 关联项目").append(str(project.projectName(), ""));
         if (dt != null) sb.append(" + 安排").append(dt.format(DateTimeFormatter.ofPattern("MM月dd日HH:mm"))).append("日程/带看");
         return sb.toString();
     }
 
     private String buildDefaultFollowUpSummary(
-            String instruction, BigDecimal budgetMax, Map<String, Object> project, AgentMatchedUnit topUnit) {
+            String instruction, BigDecimal budgetMax, Project project, AgentMatchedUnit topUnit) {
         StringBuilder sb = new StringBuilder("【AI 指令记录】");
         sb.append(truncate(instruction, 120));
         if (budgetMax != null) sb.append("；最新意向预算上限约").append(formatWan(budgetMax));
@@ -890,13 +909,13 @@ public class RealEstateAdvisorAgentService {
             sb.append("；已初选匹配房源：").append(topUnit.projectName()).append(" ").append(topUnit.unitLabel())
                     .append("（").append(topUnit.layoutText()).append("，总价约").append(formatWan(topUnit.totalPrice())).append("）");
         } else if (project != null) {
-            sb.append("；意向项目：").append(str(project.get("project_name"), ""));
+            sb.append("；意向项目：").append(str(project.projectName(), ""));
         }
         return sb.toString();
     }
 
     private String buildDefaultWechatDraft(
-            String customerName, LocalDateTime dt, Map<String, Object> project,
+            String customerName, LocalDateTime dt, Project project,
             AgentMatchedUnit topUnit, List<RagCitationItem> citations, String instruction) {
         StringBuilder sb = new StringBuilder();
         sb.append(customerName).append("您好！刚按您最新要求帮您核对完实时销控表");
@@ -908,7 +927,7 @@ public class RealEstateAdvisorAgentService {
                     .append(formatWan(topUnit.downPaymentEstimate())).append("、月供约¥")
                     .append(topUnit.monthlyEstimate().toPlainString()).append("）");
         } else if (project != null) {
-            sb.append("，已为您整理好「").append(str(project.get("project_name"), "")).append("」最新在售精选户型与一房一价表");
+            sb.append("，已为您整理好「").append(str(project.projectName(), "")).append("」最新在售精选户型与一房一价表");
         }
         if (dt != null) {
             sb.append("。已为您预留").append(dt.format(DateTimeFormatter.ofPattern("M月d日 HH:mm")))
@@ -985,13 +1004,6 @@ public class RealEstateAdvisorAgentService {
             if (s.isEmpty() || "null".equalsIgnoreCase(s)) return null;
             return new BigDecimal(s);
         } catch (Exception e) { return null; }
-    }
-
-    private static LocalDateTime asDateTime(Object v) {
-        if (v == null) return null;
-        if (v instanceof LocalDateTime ldt) return ldt;
-        if (v instanceof Timestamp ts) return ts.toLocalDateTime();
-        return parseDateTimeSafe(String.valueOf(v), null);
     }
 
     private static LocalDate parseDateSafe(String s, LocalDate def) {

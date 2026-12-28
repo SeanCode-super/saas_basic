@@ -1,0 +1,43 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f6f8fb;color:#24334b;font:15px/1.82 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+a{color:#1753ac;text-underline-offset:4px;text-decoration:none}a:hover{text-decoration:underline}
+header{background:#fff;border-bottom:1px solid #dfe6ef}
+header>div,main{max-width:1280px;padding:0 26px;margin:auto}
+header>div,header>div>a,nav{display:flex;align-items:center;gap:24px}
+header>div>a{gap:10px;color:#0f172a;font-size:16px;font-weight:650}
+header img{width:26px;height:26px}
+nav a{color:#465d7d;font-size:14px;padding:15px 0;border-bottom:2px solid transparent}
+nav .active{font-weight:600;color:#164cac;border-color:#164cac}
+main{display:grid;grid-template-columns:210px minmax(0,1fr);gap:26px;padding-block:24px}
+aside{position:sticky;top:20px;align-self:start;font-size:14px}
+aside a{padding:7px 5px;display:block;color:#334b69}
+hr{border:0;border-top:1px solid #dce4ee}
+article{background:white;border:1px solid #dfe6ef;padding:30px 38px 40px;min-width:0;border-radius:8px}
+h1,h2,strong{color:#0f172a}
+h1{font-size:27px;line-height:1.4;margin:0 0 16px}
+h2{font-size:20px;margin:28px 0 10px;border-top:1px solid #dfe6ef;padding-top:18px;scroll-margin:16px}
+p{margin:12px 0}
+.scroll{overflow:auto;margin:18px 0}
+table{width:100%;min-width:640px;font-size:14px;border-collapse:collapse;line-height:1.65}
+td,th{text-align:left;vertical-align:top;border:1px solid #dfe6ef;padding:10px 12px}
+th{background:#f6f8fb;font-weight:600}
+td:first-child{min-width:108px}
+code{font:inherit;font-size:.95em;color:#194e97}
+li+li{margin-top:10px}
+ol{padding-left:20px}
+@media(max-width:950px){main{display:block;padding:14px}aside{position:static;display:flex;flex-wrap:wrap;gap:0 10px;margin-bottom:10px}aside hr{display:none}aside a{font-size:13px;padding:4px}article{padding:20px}header>div{flex-wrap:wrap;gap:0 24px;padding:10px 18px 0}nav{gap:14px}nav a{padding:9px 0}h1{font-size:23px}}
+@media(max-width:550px){body{font-size:15px}main{padding:10px}article{padding:16px}h1{font-size:21px}h2{font-size:18px}table{min-width:580px}td,th{padding:8px}aside a:nth-last-child(-n+3){display:none}nav a{font-size:13px}header>div{justify-content:space-between}.scroll{border-right:2px solid #bed1ec}}
+@media print{aside,header{display:none}main,article{display:block;padding:0;border:0}body{background:white;font-size:11pt}.scroll{overflow:visible}table{min-width:0;font-size:9pt}tr{break-inside:avoid}h2{break-after:avoid}}
+
+@media(max-width:650px){.scroll{overflow:visible;border:0}table,tbody,td,tr{display:block;min-width:0}thead{position:absolute;clip-path:inset(100%);height:1px;width:1px;overflow:hidden}tr{border-top:1px solid #dfe6ef;padding:8px 0 12px}td{padding:6px 0;text-align:left!important;border:none}td:first-child{color:#0f172a;font-weight:650;font-size:15px}td:not(:first-child):before{content:attr(data-label);display:block;font-size:13px;color:#526b88;margin-bottom:2px}article a{white-space:normal}}
+.task-name{font-weight:650;color:#0f172a;scroll-margin-top:22px}
+.task-state{display:inline-block;color:#526b88;font-size:13px;font-weight:400;white-space:normal;margin-top:3px}
+td[data-label="任务与状态"]{width:18%}
+td[data-label="需提供的证据"]{width:19%}
+@media(max-width:650px){td[data-label="任务与状态"],td[data-label="需提供的证据"]{width:auto}td[data-label="任务与状态"] br{display:none}.task-state{margin:0 0 0 10px}}
+@media print{aside,header{display:none}main{display:block;padding:0}article{padding:0;border:0}.scroll{overflow:visible}tr{break-inside:avoid}h2{break-after:avoid}}
+
+pre{padding:12px 14px;border:1px solid #dfe6ef;background:#f6f8fb;overflow:auto;max-width:100%;border-radius:6px}
+pre code{font-family:ui-monospace,monospace;font-size:13px;line-height:1.65}
+@media(max-width:650px){header nav{flex-wrap:wrap;gap:0 12px}header nav a{font-size:13px;padding:8px 0}td[data-label="任务与状态"] .task-state{margin-left:8px}}
+@media(min-width:951px){aside{max-height:calc(100vh - 48px);overflow-y:auto}}

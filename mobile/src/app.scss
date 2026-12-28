@@ -67,6 +67,23 @@ taro-button-core::after {
   display: none !important;
 }
 
+/* 统一原生反馈层 z-index：确保 Toast 高于业务弹窗，且 Modal 对话框始终高于 Toast */
+.taro__toast {
+  z-index: 10050 !important;
+}
+
+.taro-modal {
+  z-index: 10060 !important;
+}
+
+.taro_page {
+  scrollbar-width: none;
+}
+
+.taro_page::-webkit-scrollbar {
+  display: none;
+}
+
 /* Reset Taro H5 WeUI default button/input element styles (low specificity so any class rule overrides cleanly) */
 body taro-button-core {
   display: inline-flex;
@@ -773,4 +790,12 @@ taro-tabbar .weui-tabbar__label {
   text-align: center;
   color: #94a3b8;
   font-size: 13px;
+}
+
+// Trial advisor spaces have no organization approvals or staff directory.
+.mobile-advisor-space taro-tabbar .weui-tabbar__item:nth-child(n+2):nth-child(-n+4) {
+  display: none !important;
+}
+.mobile-advisor-space taro-tabbar.taro-tabbar__tabbar:not(.taro-tabbar__tabbar-hide) .weui-tabbar {
+  max-width: 256px !important;
 }

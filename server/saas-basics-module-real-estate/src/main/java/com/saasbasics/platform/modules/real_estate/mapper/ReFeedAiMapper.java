@@ -13,6 +13,12 @@ public interface ReFeedAiMapper {
             @Param("tenantId") Long tenantId,
             @Param("budgetMonth") String budgetMonth);
 
+    List<Map<String, Object>> channelCohort(
+            @Param("tenantId") Long tenantId, @Param("month") String month,
+            @Param("from") java.time.LocalDate from, @Param("until") java.time.LocalDate until,
+            @Param("viewer") Long viewer, @Param("team") boolean team,
+            @Param("departments") List<Long> departments);
+
     int upsertChannelBudget(
             @Param("tenantId") Long tenantId,
             @Param("budgetMonth") String budgetMonth,
@@ -48,21 +54,15 @@ public interface ReFeedAiMapper {
             @Param("scopeAll") boolean scopeAll,
             @Param("deptIds") List<Long> deptIds);
 
-    List<Map<String, Object>> listAdvisorHorseRaceMetrics(@Param("tenantId") Long tenantId);
+    List<Map<String, Object>> listAdvisorHorseRaceMetrics(@Param("tenantId") Long tenantId,
+            @Param("departments") List<Long> departments);
+
+    Long eligibleForTransfer(@Param("tenantId") Long tenantId, @Param("opportunityId") Long opportunityId,
+            @Param("departments") List<Long> departments);
 
     Map<String, Object> findOpportunityBasic(
             @Param("tenantId") Long tenantId,
             @Param("opportunityId") Long opportunityId);
-
-    Map<String, Object> findUserBasic(
-            @Param("tenantId") Long tenantId,
-            @Param("userId") Long userId);
-
-    int reassignOpportunityOwner(
-            @Param("tenantId") Long tenantId,
-            @Param("opportunityId") Long opportunityId,
-            @Param("newOwnerUserId") Long newOwnerUserId,
-            @Param("newOwnerUserName") String newOwnerUserName);
 
     Map<String, Object> findCallRecordById(
             @Param("tenantId") Long tenantId,

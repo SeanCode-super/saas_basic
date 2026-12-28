@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Taro from "@tarojs/taro";
 import { Button, Text, View } from "@tarojs/components";
 import { apiGetReConversionRadar, apiNudgeReOpportunityConversion } from "@/services/real-estate";
@@ -20,14 +20,18 @@ export function ReMobileConversionRadar() {
     return all.filter((x: any) => x.bottleneckType === bucketFilter);
   }, [radar, bucketFilter]);
 
+  const radarSeq = useRef(0);
   const load = useCallback(async (src: "ALL" | "COMPANY" | "SELF" = sourceFilter) => {
     setLoading(true);
+    const seq = ++radarSeq.current;
+    setRadar(null);
     try {
-      setRadar(await apiGetReConversionRadar(src));
+      const data = await apiGetReConversionRadar(src);
+      if (seq === radarSeq.current) setRadar(data);
     } catch (e: any) {
       void Taro.showToast({ title: e?.message || "转化诊断加载失败", icon: "none" });
     } finally {
-      setLoading(false);
+      if (seq === radarSeq.current) setLoading(false);
     }
   }, [sourceFilter]);
 
@@ -39,7 +43,7 @@ export function ReMobileConversionRadar() {
     void Taro.setClipboardData({
       data: script,
       success: () => {
-        void Taro.showToast({ title: "AI逼定微信话术已复制", icon: "success" });
+        void Taro.showToast({ title: "参考问句已复制", icon: "success" });
       }
     });
   };
@@ -48,12 +52,10 @@ export function ReMobileConversionRadar() {
     if (nudgingId) return;
     setNudgingId(row.opportunityId);
     try {
-      const res = await apiNudgeReOpportunityConversion(row.opportunityId, {
-        actionTitle: `【AI促单督办】${row.bottleneckLabel} · ${row.suggestedAction}`,
-        customScript: row.wechatBoostScript
+      await apiNudgeReOpportunityConversion(row.opportunityId, {
+        actionTitle: row.suggestedAction
       });
-      if (res.wechatBoostScript) void Taro.setClipboardData({ data: res.wechatBoostScript });
-      void Taro.showToast({ title: "已派促单军令并复制话术", icon: "success" });
+      void Taro.showToast({ title: "已建内部督办，原约定不变", icon: "success" });
       await load();
     } catch (e: any) {
       void Taro.showToast({ title: e?.message || "派发失败", icon: "none" });
@@ -73,7 +75,7 @@ export function ReMobileConversionRadar() {
           🔥 信息流AI提转化
         </Button>
         <Button className={`mpill${mode === "funnel" ? " on" : ""}`} onClick={() => setMode("funnel")}>
-          6阶转化漏斗
+          客户进展
         </Button>
       </View>
 
@@ -86,13 +88,13 @@ export function ReMobileConversionRadar() {
               [
                 ["ALL", "全部客资"],
                 ["COMPANY", "公司资源"],
-                ["SELF", "自拓资源"]
+                ["SELF", "其他来源"]
               ] as const
             ).map(([k, lbl]) => (
               <Button
                 key={k}
                 className={`mpill${sourceFilter === k ? " on" : ""}`}
-                onClick={() => setSourceFilter(k)}
+                onClick={() => {setSourceFilter(k); setBucketFilter("ALL");}}
               >
                 {lbl}
               </Button>
@@ -104,25 +106,25 @@ export function ReMobileConversionRadar() {
           {radar && (
             <>
               <View className="mconv-diag">
-                <Text className="mconv-badge">✨ AI 渠道促转化诊断</Text>
+                <Text className="mconv-badge">客户进展</Text>
                 <Text className="mconv-head">{radar.aiHeadline}</Text>
                 <Text className="mconv-sub">{radar.aiSummary}</Text>
               </View>
 
               <View className="mconv-card">
-                <Text className="mconv-card-title">北京新房渠道 6 阶转化漏斗</Text>
+                <Text className="mconv-card-title">已分配客户进展</Text>
                 {(radar.funnel || []).map((st: any) => (
                   <View key={st.stageKey} className="mf-row">
                     <View className="mf-top">
                       <Text className="mf-lbl">{st.stageLabel}</Text>
-                      <Text className={`mf-val${st.bottleneck ? " bad" : ""}`}>
-                        {st.count}组 {st.stageKey !== "TOTAL" ? `· 环节 ${st.rateFromPrev}%` : ""}
+                      <Text className="mf-val">
+                        {st.count}组 {st.stageKey !== "TOTAL" && radar.funnel[0]?.count > 0 ? `· 占比 ${st.rateFromTop}%` : ""}
                       </Text>
                     </View>
                     <View className="mf-track">
                       <View
-                        className={`mf-fill${st.bottleneck ? " bad" : ""}`}
-                        style={{ width: `${Math.max(8, st.rateFromTop)}%` }}
+                        className="mf-fill"
+                        style={{ width: `${st.rateFromTop}%` }}
                       />
                     </View>
                   </View>
@@ -130,13 +132,14 @@ export function ReMobileConversionRadar() {
               </View>
 
               <View className="mconv-card">
-                <Text className="mconv-card-title">🎯 AI 待促单卡点客户（{filteredLeads.length} 组）</Text>
+                <Text className="mconv-card-title">待核实客户（{filteredLeads.length} 组）</Text>
                 <View className="mconv-buckets">
                   {[
                     ["ALL", "全部"],
-                    ["GOLDEN_24H_UNTOUCHED", "待首联/报备"],
+                    ["GOLDEN_24H_UNTOUCHED", "待首联"],
                     ["FILED_NOT_VISITED", "报备未到访"],
-                    ["VISITED_NO_QUOTE", "带看未算价"]
+                    ["VISITED_NO_QUOTE", "带看未获批报价"],
+                    ["HIGH_INTENT_DORMANT","高意向待复核"]
                   ].map(([k, lbl]) => (
                     <Button
                       key={k}
@@ -160,7 +163,7 @@ export function ReMobileConversionRadar() {
                       <Text className="mlead-name" onClick={() => openOpp(row.opportunityId)}>
                         {row.title}
                       </Text>
-                      <Text className="mlead-score">潜力 {row.winScore}分</Text>
+                      <Text className="mlead-score">{row.nudgePending ? "已督办" : ""}</Text>
                     </View>
                     <View className="mlead-tags">
                       <Text className="mtag">{row.originBadge}</Text>
@@ -168,7 +171,8 @@ export function ReMobileConversionRadar() {
                       <Text className="mtag danger">{row.bottleneckLabel}</Text>
                       <Text className="mlead-owner">负责：{row.ownerUserName}</Text>
                     </View>
-                    <Text className="mlead-diag">{row.diagnosis}</Text>
+                    <Text className="mlead-diag">{row.diagnosis} · {row.suggestedAction}</Text>
+                    {!!row.previousAgreement && <Text className="mlead-diag">原回访安排　{row.previousAgreement}</Text>}
                     <View className="mlead-script">{row.wechatBoostScript}</View>
                     <View className="mlead-acts">
                       <Button className="mact primary" onClick={() => copyScript(row.wechatBoostScript)}>
@@ -176,10 +180,10 @@ export function ReMobileConversionRadar() {
                       </Button>
                       <Button
                         className="mact warn"
-                        disabled={nudgingId === row.opportunityId}
+                        disabled={!row.canNudge || row.nudgePending || !!nudgingId}
                         onClick={() => void handleNudge(row)}
                       >
-                        派促单军令
+                        {row.nudgePending ? "已督办" : "内部督办"}
                       </Button>
                       <Button className="mact" onClick={() => openOpp(row.opportunityId)}>
                         客户档案

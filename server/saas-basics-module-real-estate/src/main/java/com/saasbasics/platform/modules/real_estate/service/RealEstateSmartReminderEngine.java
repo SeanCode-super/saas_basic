@@ -34,6 +34,7 @@ public class RealEstateSmartReminderEngine {
     private static final Logger log = LoggerFactory.getLogger(RealEstateSmartReminderEngine.class);
     private static final DateTimeFormatter DAY_VER_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
+    private final com.saasbasics.platform.common.auth.WorkspacePublisherGuard workspaceAccess;
     private final ReSmartReminderMapper reminderMapper;
     private final ReNotificationRouteMapper notificationMapper;
     private final ReSubtreeGovernanceMapper subtreeMapper;
@@ -48,7 +49,9 @@ public class RealEstateSmartReminderEngine {
             ReSubtreeGovernanceMapper subtreeMapper,
             RealEstateOperationsService operations,
             ObjectProvider<RealEstatePoolAndTransferService> poolServiceProvider,
-            ObjectProvider<RealEstateAiConversionService> aiConversionProvider) {
+            ObjectProvider<RealEstateAiConversionService> aiConversionProvider,
+            com.saasbasics.platform.common.auth.WorkspacePublisherGuard workspaceAccess) {
+        this.workspaceAccess = workspaceAccess;
         this.reminderMapper = reminderMapper;
         this.notificationMapper = notificationMapper;
         this.subtreeMapper = subtreeMapper;
@@ -62,13 +65,14 @@ public class RealEstateSmartReminderEngine {
             ReNotificationRouteMapper notificationMapper,
             ReSubtreeGovernanceMapper subtreeMapper,
             RealEstateOperationsService operations) {
-        this(reminderMapper, notificationMapper, subtreeMapper, operations, null, null);
+        this(reminderMapper, notificationMapper, subtreeMapper, operations, null, null, null);
     }
 
     public record ActionCenterResponse(
             List<Map<String, Object>> overduePlans,
             List<Map<String, Object>> overdueOpportunities,
             List<Map<String, Object>> upcomingVisits,
+            List<Map<String, Object>> followQueue,
             int newlyGeneratedReminders
     ) {}
 
@@ -109,7 +113,7 @@ public class RealEstateSmartReminderEngine {
         }
     }
 
-    public ActionCenterResponse getActionCenter() {
+    public ActionCenterResponse getActionCenter(boolean team) {
         AuthPrincipal a = AuthContext.get();
         if (a == null || a.tenantId() == null) {
             throw new BizException("UNAUTHENTICATED", "请先登录");
@@ -118,7 +122,12 @@ public class RealEstateSmartReminderEngine {
         List<Map<String, Object>> overduePlans = reminderMapper.listUserOverduePlans(a.tenantId(), a.userId());
         List<Map<String, Object>> overdueOpps = reminderMapper.listUserOverdueOpportunities(a.tenantId(), a.userId());
         List<Map<String, Object>> upcomingVisits = reminderMapper.listUserUpcomingVisits(a.tenantId(), a.userId());
-        return new ActionCenterResponse(overduePlans, overdueOpps, upcomingVisits, created);
+        boolean teamView = team && RealEstateRoleAccess.managesOpportunities(a)
+                && (RealEstateRoleAccess.has(a, "manage") || RealEstateRoleAccess.has(a, "assign"));
+        var scope = teamView ? operations.scope(a) : null;
+        var calls = reminderMapper.listFollowQueue(a.tenantId(), a.userId(), teamView,
+                teamView && scope.all(), teamView ? scope.departments() : List.of());
+        return new ActionCenterResponse(overduePlans, overdueOpps, upcomingVisits, calls, created);
     }
 
     public MenuBadgesResponse getMenuBadgesAndReminders() {
@@ -152,7 +161,10 @@ public class RealEstateSmartReminderEngine {
                 : 0L;
 
         Map<String, Integer> badges = new LinkedHashMap<>();
-        int todayCount = overduePlans.size() + overdueOpps.size() + upcomingVisits.size() + (int) pendingAssignments;
+        List<Map<String,Object>> duePromises = RealEstateRoleAccess.has(a,"query")
+                ? reminderMapper.listDueCustomerPromises(a.tenantId(),a.userId()) : List.of();
+        int todayCount = overduePlans.size() + overdueOpps.size() + upcomingVisits.size()
+                + duePromises.size() + (int) pendingAssignments;
         if (todayCount > 0) badges.put("/apps/real_estate/work/today", todayCount);
         if (!overdueOpps.isEmpty()) badges.put("/apps/real_estate/customers/opportunities", overdueOpps.size());
         if (!upcomingVisits.isEmpty()) badges.put("/apps/real_estate/visits/schedule", upcomingVisits.size());
@@ -163,6 +175,14 @@ public class RealEstateSmartReminderEngine {
         if (overdueReceivables > 0) badges.put("/apps/real_estate/funds/receipts", (int) overdueReceivables);
 
         List<BusinessReminderItem> items = new ArrayList<>();
+        for (var promise : duePromises) {
+            Long oppId = asLong(promise.get("opportunityId"));
+            boolean overdue = asLongVal(promise.get("overdue")) == 1;
+            items.add(new BusinessReminderItem("PROMISE-" + promise.get("id"), "FOLLOWUP",
+                    (overdue ? "承诺已到期 · " : "承诺即将到期 · ") + str(promise.get("customerName")),
+                    str(promise.get("title")), str(promise.get("dueAt")),
+                    "/apps/real_estate/customers/opportunities/" + oppId, overdue, oppId));
+        }
         for (Map<String, Object> v : upcomingVisits) {
             items.add(new BusinessReminderItem(
                     "VISIT-" + v.get("id"),
@@ -317,7 +337,13 @@ public class RealEstateSmartReminderEngine {
         return new MenuBadgesResponse(badges, items, totalCount);
     }
 
+    private boolean recipientActive(long tenant, long user, Map<Long, Boolean> scoped) {
+        if (!scoped.computeIfAbsent(tenant, notificationMapper::requiresWorkspaceCheck)) return true;
+        return workspaceAccess != null && workspaceAccess.activePublisher(tenant, user);
+    }
+
     private int scanAndDispatch(Long tenantId, Long userId) {
+        Map<Long, Boolean> scoped = new java.util.HashMap<>();
         int dayVersion = Integer.parseInt(LocalDate.now().format(DAY_VER_FMT));
         LocalDateTime now = LocalDateTime.now();
         int inserted = 0;
@@ -326,7 +352,7 @@ public class RealEstateSmartReminderEngine {
             Long tid = asLong(v.get("tenantId"));
             Long uid = asLong(v.get("targetUserId"));
             Long oppId = asLong(v.get("opportunityId"));
-            if (tid == null || uid == null) continue;
+            if (tid == null || uid == null || !recipientActive(tid,uid,scoped)) continue;
             ReNotificationRouteEntity n = new ReNotificationRouteEntity();
             n.setTenantId(tid);
             n.setEventType("VISIT_UPCOMING");
@@ -346,7 +372,7 @@ public class RealEstateSmartReminderEngine {
             Long tid = asLong(p.get("tenantId"));
             Long uid = asLong(p.get("targetUserId"));
             Long oppId = asLong(p.get("opportunityId"));
-            if (tid == null || uid == null) continue;
+            if (tid == null || uid == null || !recipientActive(tid,uid,scoped)) continue;
             boolean overdue = asLongVal(p.get("isOverdue")) == 1;
             ReNotificationRouteEntity n = new ReNotificationRouteEntity();
             n.setTenantId(tid);
@@ -367,7 +393,7 @@ public class RealEstateSmartReminderEngine {
             Long tid = asLong(o.get("tenantId"));
             Long uid = asLong(o.get("targetUserId"));
             Long oppId = asLong(o.get("id"));
-            if (tid == null || uid == null || oppId == null) continue;
+            if (tid == null || uid == null || oppId == null || !recipientActive(tid,uid,scoped)) continue;
             ReNotificationRouteEntity n = new ReNotificationRouteEntity();
             n.setTenantId(tid);
             n.setEventType("FOLLOWUP_OVERDUE");

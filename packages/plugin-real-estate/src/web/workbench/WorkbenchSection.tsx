@@ -1,3 +1,7 @@
+import { AdvisorMemoPanel } from "./AdvisorMemoPanel";
+import { advisorMemoApi } from "./advisorMemoApi";
+import VisitRecapFields from "./VisitRecapFields";
+import { emptyRecap, recapPayload } from "../../../../../shared/real-estate/visit-recap";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -61,7 +65,11 @@ import {
 } from "./_workbenchHelpers";
 import { ReReminderInbox } from "./ReReminderInbox";
 import { ReVisitorRadarCard } from "./ReVisitorRadarCard";
+import { TodaySelection } from "../selection/Conversion";
+import { call as selectionCall } from "../selection/DesktopSelection";
+import { DesktopStudio } from "../acquisition/DesktopStudio";
 import { ReAdvisorAiWorkbenchCard } from "./ReAdvisorAiWorkbenchCard";
+import { QuickStartOnboardingCard } from "./QuickStartOnboardingCard";
 import "./workbench.css";
 
 export interface WorkbenchSectionProps {
@@ -79,14 +87,6 @@ const TIME_SLOTS = Array.from({ length: 27 }, (_, i) => {
   const m = String(mins % 60).padStart(2, "0");
   return `${h}:${m}`;
 });
-
-const PASS_REASON_OPTIONS = [
-  { value: "PRICE", label: "价格" },
-  { value: "LAYOUT", label: "户型" },
-  { value: "SURROUNDINGS", label: "周边环境" },
-  { value: "OTHER", label: "其他" },
-  { value: "UNKNOWN", label: "原因待核" }
-];
 
 const LEAVE_STATUS_MAP: Record<string, string> = {
   EXPIRED: "已结束",
@@ -116,7 +116,15 @@ function visitStatusTone(status?: string): "success" | "danger" | "warning" | "p
 
 export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSectionProps) {
   const navigate = useNavigate();
-  const { currentUser, hasPermission } = useWorkbenchAuth();
+  const { currentUser, hasPermission, enabledRealEstatePaths, workspaceKind } = useWorkbenchAuth();
+  const pilot = workspaceKind === "PERSONAL" || workspaceKind === "TEAM";
+  const canReceiveAssignments = workspaceKind !== "PERSONAL" && enabledRealEstatePaths.has("customers/pool");
+  const canSchedule = enabledRealEstatePaths.has("visits/schedule");
+  const canFollowUp = hasPermission("biz_real_estate:followup");
+  const canReport = workspaceKind === "TEAM" && canFollowUp && enabledRealEstatePaths.has("matching/selection")
+    && hasPermission("biz_real_estate:pool") && hasPermission("biz_real_estate:query") && hasPermission("biz_real_estate:ai");
+  const openTeamReport = (id: number) => navigate("/apps/real_estate/matching/selection?panel=practice&opportunityId=" + id);
+  const projectPage = enabledRealEstatePaths.has("projects/inventory") ? "projects/inventory" : "projects/list";
   const { page, pageLabel, handle, recordId, searchParams } = useReWorkPage();
   const {
     opportunities,
@@ -142,17 +150,14 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
     [navigate, onOpenCustomer]
   );
 
-  // Reserved for parity with Vue emits (`goMatch`)
-  void onGoMatch;
-
   const showAgenda = !handle || ["today", "calendar", "schedule", "tasks"].includes(page);
   const showReminders = !handle || ["today", "notifications"].includes(page);
-  const showLeave = !handle || page === "leave";
+  const showLeave = !pilot && (!handle || page === "leave");
 
-  const hasManagementCapability =
+  const hasManagementCapability = !pilot && (
     hasPermission("biz_real_estate:manage") ||
     hasPermission("biz_real_estate:analytics") ||
-    hasPermission("biz_real_estate:governance");
+    hasPermission("biz_real_estate:governance"));
   const canOpenScreen = hasPermission("biz_real_estate:analytics");
   const canViewTeam =
     hasPermission("biz_real_estate:manage") || hasPermission("biz_real_estate:assign");
@@ -186,6 +191,10 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
   const [visitDialogVisible, setVisitDialogVisible] = useState(false);
   const [rescheduleDialogVisible, setRescheduleDialogVisible] = useState(false);
   const [completeVisitDialogVisible, setCompleteVisitDialogVisible] = useState(false);
+  const [memoOpen, setMemoOpen] = useState(false);
+  const [memoCustomer, setMemoCustomer] = useState<number>();
+  const canUseMemo = canFollowUp && hasPermission("biz_real_estate:query");
+  const memoOptions = opportunities.filter((o) => o.ownerUserId === currentUser?.userId && !o.summaryRestricted);
   const [followUpDialogVisible, setFollowUpDialogVisible] = useState(false);
   const [planDialogVisible, setPlanDialogVisible] = useState(false);
   const [leaveDialogVisible, setLeaveDialogVisible] = useState(false);
@@ -216,21 +225,14 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
     conflictHint: ""
   });
 
-  const [roomsReviewed, setRoomsReviewed] = useState<
-    Array<{ unitLabel: string; decision: string; reason: string }>
-  >([]);
+  const [recap, setRecap] = useState(() => emptyRecap([]));
   const [completeVisitForm, setCompleteVisitForm] = useState({
     visitId: 0,
     opportunityTitle: "",
     outcome: "COMPLETED" as "COMPLETED" | "NO_SHOW" | "CANCELLED" | "CLIENT_CANCELLED",
-    actualAttendeeCount: 2,
-    feedbackText: "",
-    nextPromise: "",
+    actualAttendeeCount: 1,
+    canPlan: false,
     cancelOrNoShowReason: ""
-  });
-  const [visitAutoPlan, setVisitAutoPlan] = useState({
-    enabled: true,
-    planDate: localDay(new Date(Date.now() + 2 * 86400_000))
   });
 
   const [followUpForm, setFollowUpForm] = useState({
@@ -239,7 +241,6 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
     quoteOrSummary: "",
     nextAction: "",
     nextDueDate: "",
-    intentLevel: 3,
     stageAfter: "",
     deferred: false,
     deferReason: "",
@@ -363,9 +364,12 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
         const [visits, plans, assigns, leaves, ac] = await Promise.all([
           listReVisitRange(win.start, win.end, scope),
           listReWorkPlans(win.start, win.end),
-          listRePendingAssignments(),
-          listReLeaveDelegations(),
-          getReWorkbenchActionCenter().catch(() => null)
+          canReceiveAssignments ? listRePendingAssignments() : [],
+          showLeave ? listReLeaveDelegations() : [],
+          getReWorkbenchActionCenter(scope === "TEAM").catch(() => {
+            setScheduleError("回访和提醒加载失败，请刷新重试");
+            return null;
+          })
         ]);
         setVisitRows(visits);
         setPlanRows(plans);
@@ -382,7 +386,7 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
         setLoading(false);
       }
     },
-    [canViewTeam, rangeWindow, workbenchFilter.viewScope]
+    [canReceiveAssignments, canViewTeam, showLeave, rangeWindow, workbenchFilter.viewScope]
   );
 
   const loadRemindersAndConflicts = useCallback(async () => {
@@ -434,7 +438,7 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
       ]);
       if (!active) return;
 
-      if (page === "leave") {
+      if (showLeave && page === "leave") {
         await Promise.all([
           ensureTeamUsers().catch(() => undefined),
           listReLeaveDelegations()
@@ -456,7 +460,7 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
       const intent = consumeIntent("SCHEDULE_VISIT");
       const shareId = Number(searchParams.get("shareId"));
       const oppId = intent?.opportunityId || Number(searchParams.get("opportunityId"));
-      if (intent || (page === "schedule" && shareId > 0 && oppId > 0)) {
+      if (canSchedule && (intent || (page === "schedule" && shareId > 0 && oppId > 0))) {
         openVisitModal(oppId, intent?.projectCode, intent?.unitLabel);
         if (shareId > 0) {
           try {
@@ -488,6 +492,13 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
       void loadAgenda();
     }
   }, [showAgenda, loadAgenda]);
+
+  useEffect(() => {
+    if (!showAgenda || !canReport) return;
+    const changed = () => void loadAgenda();
+    window.addEventListener("real-estate:team-report", changed);
+    return () => window.removeEventListener("real-estate:team-report", changed);
+  }, [showAgenda, canReport, loadAgenda]);
 
   // Handlers
   const openExecutiveScreen = () => window.open("/real-estate-screen", "_blank");
@@ -615,14 +626,13 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
   };
 
   const openCompleteVisitModal = (visit: ReVisitRow) => {
-    setRoomsReviewed((visit.unitLabels || []).map((unitLabel) => ({ unitLabel, decision: "", reason: "UNKNOWN" })));
+    setRecap(emptyRecap(visit.unitLabels || []));
     setCompleteVisitForm({
       visitId: visit.id,
       opportunityTitle: visit.opportunityTitle,
       outcome: "COMPLETED",
-      actualAttendeeCount: 2,
-      feedbackText: "",
-      nextPromise: "",
+      actualAttendeeCount: 1,
+      canPlan: !!visit.ownerUserId && visit.ownerUserId === currentUser?.userId && hasPermission("biz_real_estate:followup"),
       cancelOrNoShowReason: ""
     });
     setCompleteVisitDialogVisible(true);
@@ -631,29 +641,19 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
   const submitCompleteVisit = async () => {
     setSaving(true);
     try {
+      const attended = completeVisitForm.outcome === "COMPLETED";
+      const detail = attended ? recapPayload(recap) : undefined;
+      if (attended && (!Number.isInteger(completeVisitForm.actualAttendeeCount) || completeVisitForm.actualAttendeeCount < 1)) {
+        toast.warning("请填写实际到场人数");
+        return;
+      }
       await completeReVisit(completeVisitForm.visitId, {
         outcome: completeVisitForm.outcome,
-        actualAttendeeCount: completeVisitForm.outcome === "COMPLETED" ? completeVisitForm.actualAttendeeCount : 0,
-        unitFeedbacks: completeVisitForm.feedbackText.trim() ? [completeVisitForm.feedbackText.trim()] : [],
-        nextPromise: completeVisitForm.nextPromise.trim() || undefined,
-        roomDecisions:
-          completeVisitForm.outcome === "COMPLETED" ? roomsReviewed.filter((p) => p.decision) : [],
-        cancelOrNoShowReason: completeVisitForm.cancelOrNoShowReason.trim() || undefined
+        actualAttendeeCount: attended ? completeVisitForm.actualAttendeeCount : 0,
+        ...detail,
+        cancelOrNoShowReason: attended ? undefined : completeVisitForm.cancelOrNoShowReason.trim() || undefined
       });
-      if (completeVisitForm.outcome === "COMPLETED" && visitAutoPlan.enabled) {
-        const nextTitle =
-          completeVisitForm.nextPromise.trim() || `带看后回访跟进 · ${completeVisitForm.opportunityTitle}`;
-        await createReWorkPlan({
-          planDate: visitAutoPlan.planDate || localDay(new Date(Date.now() + 2 * 86400_000)),
-          title: nextTitle,
-          taskType: "FOLLOW_UP"
-        }).catch(() => undefined);
-      }
-      toast.success(
-        completeVisitForm.outcome === "COMPLETED" && visitAutoPlan.enabled
-          ? "带看结果已登记，并自动生成下次跟进计划与提醒"
-          : "带看结果已登记"
-      );
+      toast.success(detail?.followUpAt ? "已保存复盘并安排回访" : "带看结果已登记");
       setCompleteVisitDialogVisible(false);
       await loadAgenda();
       await notifyBadgesRefresh();
@@ -671,7 +671,6 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
       quoteOrSummary: "",
       nextAction: "",
       nextDueDate: "",
-      intentLevel: 3,
       stageAfter: "",
       deferred: false,
       deferReason: "",
@@ -685,16 +684,19 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
       toast.warning("请选择客户并填写沟通结果");
       return;
     }
+    if (followUpForm.nextDueDate && !(Date.parse(followUpForm.nextDueDate) > Date.now())) {
+      toast.warning("下次联系时间需要晚于现在");
+      return;
+    }
     setSaving(true);
     try {
       await addReFollowUp({
         opportunityId: followUpForm.opportunityId,
         channel: followUpForm.channel,
         quoteOrSummary: followUpForm.quoteOrSummary.trim(),
-        nextAction: followUpForm.nextAction.trim() || undefined,
-        nextDueAt: followUpForm.nextDueDate ? `${followUpForm.nextDueDate}T10:00:00` : undefined,
+        nextAction: followUpForm.nextAction.trim() || (followUpForm.nextDueDate ? "回访客户" : undefined),
+        nextDueAt: followUpForm.nextDueDate ? `${followUpForm.nextDueDate}:00` : undefined,
         stageAfter: followUpForm.stageAfter || undefined,
-        intentLevel: followUpForm.intentLevel,
         effectiveComm: !followUpForm.deferred,
         deferred: followUpForm.deferred,
         deferReason: followUpForm.deferReason.trim() || undefined
@@ -850,7 +852,10 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
     : 0;
 
   const isTodayMode = !handle || page === "today";
+  const teamView = canViewTeam && workbenchFilter.viewScope === "TEAM";
   const isTwoColumn = showAgenda && (showReminders || showLeave);
+  const canReadTeamDetails = hasPermission("biz_real_estate:manage") || hasPermission("biz_real_estate:team");
+
   const totalUrgentCount = actionCenter
     ? actionCenter.upcomingVisits.length +
       actionCenter.overduePlans.length +
@@ -875,6 +880,15 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
   return (
     <div className="re-wb-root">
       {handle && pageLabel && <h2 className="mb-3 text-lg font-bold text-fg">{pageLabel}</h2>}
+
+      {isTodayMode && (
+        <QuickStartOnboardingCard
+          tenantId={currentUser?.tenantId}
+          userId={currentUser?.userId}
+          canEditUnit={hasPermission("biz_real_estate:unit")}
+          onRefreshWorkbench={() => void loadAgenda()}
+        />
+      )}
 
       {/* 能力驱动的管理者经营简报条 */}
       {hasManagementCapability && cockpitBrief && isTodayMode && (
@@ -985,31 +999,38 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
           <div className="re-wb-toolbar">
             {isTodayMode && (
               <>
-                <Button
+                {enabledRealEstatePaths.has("customers/opportunities") && hasPermission("biz_real_estate:create") && <Button
                   variant="primary"
                   size="sm"
                   onClick={() => navigate("/apps/real_estate/customers/opportunities")}
                 >
                   + 极速录客
-                </Button>
-                <Button variant="soft" size="sm" onClick={() => openFollowUpModal()}>
+                </Button>}
+                {canUseMemo && <Button variant="outline" size="sm" onClick={() => {
+                  setMemoCustomer(memoOptions.find((o) => o.id === selectedOpportunityId)?.id);
+                  setMemoOpen(true);
+                  void ensureOpportunities(true).catch(() => undefined);
+                }}>
+                  两分钟复盘
+                </Button>}
+                {canFollowUp && <Button variant="soft" size="sm" onClick={() => openFollowUpModal()}>
                   记跟进
-                </Button>
-                <Button
+                </Button>}
+                {enabledRealEstatePaths.has(projectPage) && <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => navigate("/apps/real_estate/projects/inventory")}
+                  onClick={() => navigate("/apps/real_estate/" + projectPage)}
                 >
-                  查销控算价
-                </Button>
+                  {projectPage === "projects/list" ? "查楼盘房源" : "查销控算价"}
+                </Button>}
               </>
             )}
-            {showAgenda && page !== "tasks" && (
+            {showAgenda && canSchedule && page !== "tasks" && (
               <Button variant="outline" size="sm" onClick={() => openVisitModal()}>
                 约带看
               </Button>
             )}
-            {showAgenda && page !== "schedule" && (
+            {showAgenda && canFollowUp && page !== "schedule" && (
               <Button variant="outline" size="sm" onClick={openPlanModal}>
                 加计划
               </Button>
@@ -1106,12 +1127,18 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
                             <span className="text-fg-muted">原定 {op.planDate}</span>
                           </div>
                           <div className="re-wb-toolbar shrink-0">
-                            <Button size="xs" variant="link" onClick={() => void handleCompleteOverduePlan(op.id)}>
-                              完成
-                            </Button>
-                            <Button size="xs" variant="link" onClick={() => void handleCarryOverToTomorrow(op.id)}>
-                              顺延明日
-                            </Button>
+                            {op.planType === "PRIVATE_REVIEW" ? (
+                              canReport && <Button size="xs" variant="primary" onClick={() => void handleCompleteOverduePlan(op.id)}>已核对安排</Button>
+                            ) : op.planType === "TEAM_REPORT" ? (
+                              canReport && op.opportunityId && <Button size="xs" variant="primary" onClick={() => openTeamReport(op.opportunityId!)}>回报进展</Button>
+                            ) : <>
+                              <Button size="xs" variant="link" onClick={() => void handleCompleteOverduePlan(op.id)}>
+                                完成
+                              </Button>
+                              <Button size="xs" variant="link" onClick={() => void handleCarryOverToTomorrow(op.id)}>
+                                顺延明日
+                              </Button>
+                            </>}
                           </div>
                         </div>
                       );
@@ -1127,6 +1154,8 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
                           </span>
                         </div>
                         <div className="re-wb-toolbar shrink-0">
+                          {onGoMatch && hasPermission("biz_real_estate:query") && <Button size="xs" variant="link" onClick={() => onGoMatch(oo.id)}>选房测算</Button>}
+                          {hasPermission("biz_real_estate:visit") && <Button size="xs" variant="link" onClick={() => openVisitModal(oo.id)}>约看</Button>}
                           <Button size="xs" variant="link" onClick={() => openFollowUpModal(oo.id)}>
                             记跟进
                           </Button>
@@ -1141,8 +1170,24 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
               </SurfaceCard>
             )}
 
+            {isTodayMode && !teamView && hasPermission("biz_real_estate:query") && hasPermission("biz_real_estate:ai") && (
+              <TodaySelection call={selectionCall} open={panel=>navigate("/apps/real_estate/matching/selection"+(panel?"?panel="+(panel===true?"opportunities":panel):""))}/>
+            )}
+            {isTodayMode && !teamView && hasPermission("biz_real_estate:query") && hasPermission("biz_real_estate:create") && (
+              <DesktopStudio canAi={hasPermission("biz_real_estate:ai")} canPublish={hasPermission("biz_real_estate:share") || hasPermission("biz_real_estate:trade")}
+                canClaim={hasPermission("biz_real_estate:followup")} openCustomer={handleOpenCustomer} />
+            )}
+
+            {isTodayMode && hasPermission("biz_real_estate:query") && (!teamView || canReadTeamDetails) && (
+              <ReAdvisorAiWorkbenchCard personal={workspaceKind === "PERSONAL"} key={teamView ? "team" : "mine"} team={teamView}
+                refreshKey={actionCenter} onOpenCustomer={handleOpenCustomer}
+                onVisit={hasPermission("biz_real_estate:visit") ? openVisitModal : undefined}
+                onFollow={hasPermission("biz_real_estate:followup") ? openFollowUpModal : undefined}
+                onMatch={hasPermission("biz_real_estate:ai") ? onGoMatch : undefined} />
+            )}
+
             {/* 2. 待接收派单客户提示 */}
-            {isTodayMode && (displayedAssignments.length > 0 || requestedAssignment) && (
+            {isTodayMode && canReceiveAssignments && (displayedAssignments.length > 0 || requestedAssignment) && (
               <InlineAlert
                 tone="info"
                 title={
@@ -1222,13 +1267,13 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
                           : "当天暂无排期"}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {page !== "tasks" && (
+                    {canSchedule && page !== "tasks" && (
                       <Button size="xs" variant="soft" onClick={() => openVisitModal()}>
                         <Plus className="h-3 w-3" />
                         约带看
                       </Button>
                     )}
-                    {page !== "schedule" && (
+                    {canFollowUp && page !== "schedule" && (
                       <Button size="xs" variant="outline" onClick={openPlanModal}>
                         <Plus className="h-3 w-3" />
                         加计划
@@ -1338,7 +1383,17 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
                           </StatusBadge>
                         </div>
                         <div className="re-wb-agenda-actions">
-                          {item.plan.status === "TODO" && (
+                          {item.plan.taskType?.startsWith("PROMISE_") && item.plan.opportunityId && (
+                            <Button size="xs" variant="soft" onClick={() => handleOpenCustomer(item.plan.opportunityId!)}>查看承诺</Button>
+                          )}
+                          {item.plan.taskType === "TEAM_REPORT" && canReport && item.plan.opportunityId &&
+                            (item.plan.status === "TODO" || item.plan.status === "IN_PROGRESS") && (
+                              <Button size="xs" variant="primary" onClick={() => openTeamReport(item.plan.opportunityId!)}>回报进展</Button>
+                            )}
+                          {item.plan.taskType === "PRIVATE_REVIEW" && canReport && item.plan.status === "TODO" && (
+                            <Button size="xs" variant="primary" onClick={() => void handleCompletePlan(item.plan.id)}>已核对安排</Button>
+                          )}
+                          {item.plan.taskType !== "TEAM_REPORT" && item.plan.taskType !== "PRIVATE_REVIEW" && !item.plan.taskType?.startsWith("PROMISE_") && item.plan.status === "TODO" && (
                             <>
                               <Button
                                 size="xs"
@@ -1356,7 +1411,7 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
                               </Button>
                             </>
                           )}
-                          {item.plan.status === "DONE" && !item.plan.relatedAppointmentId && (
+                          {item.plan.status === "DONE" && item.plan.taskType !== "TEAM_REPORT" && !item.plan.taskType?.startsWith("PROMISE_") && !item.plan.relatedAppointmentId && (
                             <Button
                               size="xs"
                               variant="link"
@@ -1374,10 +1429,6 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
             )}
             </SurfaceCard>
 
-            {/* 4. 销售顾问 AI 重点客户行动清单（融入主工作流，与右栏高度均衡） */}
-            {isTodayMode && (
-              <ReAdvisorAiWorkbenchCard onOpenCustomer={handleOpenCustomer} />
-            )}
           </div>
         )}
 
@@ -1758,100 +1809,48 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
             </div>
           </div>
 
-          {completeVisitForm.outcome === "COMPLETED" && roomsReviewed.length > 0 && (
-            <div className="space-y-2">
-              {roomsReviewed.map((item, idx) => (
-                <div key={item.unitLabel} className="flex flex-wrap items-center gap-2">
-                  <span className="w-24 text-xs font-medium text-fg">{item.unitLabel}</span>
-                  <div style={{ width: 140 }}>
-                    <Select
-                      size="sm"
-                      value={item.decision || "__NONE__"}
-                      onValueChange={(v) =>
-                        setRoomsReviewed((prev) =>
-                          prev.map((row, i) =>
-                            i === idx ? { ...row, decision: v === "__NONE__" ? "" : v } : row
-                          )
-                        )
-                      }
-                      options={[
-                        { value: "__NONE__", label: "本套房反馈" },
-                        { value: "INTERESTED", label: "感兴趣" },
-                        { value: "CONSIDERING", label: "考虑中" },
-                        { value: "PASS", label: "改选其他房号" }
-                      ]}
-                    />
-                  </div>
-                  {item.decision === "PASS" && (
-                    <div style={{ width: 125 }}>
-                      <Select
-                        size="sm"
-                        value={item.reason}
-                        onValueChange={(v) =>
-                          setRoomsReviewed((prev) =>
-                            prev.map((row, i) => (i === idx ? { ...row, reason: v } : row))
-                          )
-                        }
-                        options={PASS_REASON_OPTIONS}
-                      />
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-
           {completeVisitForm.outcome === "COMPLETED" ? (
-            <div>
-              <label className="mb-1 block text-xs font-medium text-fg-secondary">成员反馈</label>
-              <Textarea
-                rows={2}
-                placeholder="记下客户或家人反馈"
-                value={completeVisitForm.feedbackText}
-                onChange={(e) => setCompleteVisitForm((f) => ({ ...f, feedbackText: e.target.value }))}
-              />
-            </div>
+            <>
+              <label className="flex items-center gap-2 text-xs text-fg-secondary">实际到场人数
+                <Input type="number" min={1} className="h-8 w-20" value={completeVisitForm.actualAttendeeCount || ""}
+                  onChange={e => setCompleteVisitForm(f => ({ ...f, actualAttendeeCount: Number(e.target.value) }))} />
+              </label>
+              <VisitRecapFields value={recap} onChange={setRecap} canPlan={completeVisitForm.canPlan} />
+            </>
           ) : (
-            <div>
-              <label className="mb-1 block text-xs font-medium text-fg-secondary">原因说明</label>
-              <Input
-                placeholder="说明原因，后续可点再约一次"
-                value={completeVisitForm.cancelOrNoShowReason}
-                onChange={(e) =>
-                  setCompleteVisitForm((f) => ({ ...f, cancelOrNoShowReason: e.target.value }))
-                }
-              />
-            </div>
-          )}
-
-          <div>
-            <label className="mb-1 block text-xs font-medium text-fg-secondary">下一步承诺</label>
-            <Input
-              placeholder="如：周三前发对比清单与算价"
-              value={completeVisitForm.nextPromise}
-              onChange={(e) => setCompleteVisitForm((f) => ({ ...f, nextPromise: e.target.value }))}
-            />
-          </div>
-
-          {completeVisitForm.outcome === "COMPLETED" && (
-            <div className="re-wb-toolbar">
-              <Switch
-                checked={visitAutoPlan.enabled}
-                onCheckedChange={(v) => setVisitAutoPlan((p) => ({ ...p, enabled: v }))}
-                label="自动生成下次跟进计划与提醒"
-              />
-              {visitAutoPlan.enabled && (
-                <Input
-                  type="date"
-                  className="h-8 w-36 text-xs"
-                  value={visitAutoPlan.planDate}
-                  onChange={(e) => setVisitAutoPlan((p) => ({ ...p, planDate: e.target.value }))}
-                />
-              )}
-            </div>
+            <label className="block text-xs text-fg-secondary">原因说明
+              <Input placeholder="说明原因，后续可重新约看" value={completeVisitForm.cancelOrNoShowReason}
+                onChange={e => setCompleteVisitForm(f => ({ ...f, cancelOrNoShowReason: e.target.value }))} />
+            </label>
           )}
         </div>
       </ModalDialog>
+
+      {canUseMemo && <ModalDialog open={memoOpen} onOpenChange={setMemoOpen} title="带看后复盘" maxWidth="600px">
+        <div className="space-y-3">
+          <Select
+            value={memoCustomer ? String(memoCustomer) : undefined}
+            onValueChange={(v) => setMemoCustomer(Number(v))}
+            placeholder="选择本人负责的客户"
+            options={memoOptions.map((o) => ({ value: String(o.id), label: o.opportunityCode + " · " + o.title }))}
+          />
+          {memoOpen && memoCustomer && memoOptions.some((o) => o.id === memoCustomer) ? (
+            <AdvisorMemoPanel
+              key={[currentUser?.tenantId, currentUser?.userId, memoCustomer].join("-")}
+              opportunity={memoCustomer}
+              call={advisorMemoApi}
+              onSaved={() => {
+                void ensureOpportunities(true).catch(() => undefined);
+                void loadAgenda();
+              }}
+            />
+          ) : (
+            <p className="text-xs text-fg-secondary">
+              {memoOptions.length ? "选择客户后，查看复盘草稿或添加跟进。" : "暂无本人负责的客户，请先录客或认领客户。"}
+            </p>
+          )}
+        </div>
+      </ModalDialog>}
 
       {/* 4. 记跟进 */}
       <ModalDialog
@@ -1924,8 +1923,9 @@ export function WorkbenchSection({ onOpenCustomer, onGoMatch }: WorkbenchSection
                 onChange={(e) => setFollowUpForm((f) => ({ ...f, nextAction: e.target.value }))}
               />
               <Input
-                type="date"
-                className="w-36"
+                type="datetime-local"
+                aria-label="下次联系日期和时间"
+                className="w-52"
                 value={followUpForm.nextDueDate}
                 onChange={(e) => setFollowUpForm((f) => ({ ...f, nextDueDate: e.target.value }))}
               />

@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { ReAdvisorAiWorkbenchCard } from "../workbench/ReAdvisorAiWorkbenchCard";
+import FunnelPanel from "./FunnelPanel";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { RefreshCw } from "lucide-react";
@@ -96,7 +98,9 @@ export function TeamCommandCenter() {
 
   // Coaching modal
   const [coachOpen, setCoachOpen] = useState(false);
-  const [coachForm, setCoachForm] = useState({
+  const [coachForm, setCoachForm] = useState<{
+    ownerUserId: number; userName: string; title: string; dueDate: string; opportunityId?: number;
+  }>({
     ownerUserId: 0,
     userName: "",
     title: "",
@@ -109,8 +113,11 @@ export function TeamCommandCenter() {
   const [manageTargetId, setManageTargetId] = useState<number | undefined>(undefined);
   const [manageTargetName, setManageTargetName] = useState("");
 
+  const overviewRequest = useRef(0);
   const loadTreeAndOverview = useCallback(
     async (deptOverride?: number | null) => {
+      const request = ++overviewRequest.current;
+      setOverview(null);
       const targetDept = deptOverride === undefined ? selectedDeptId : deptOverride ?? undefined;
       setLoading(true);
       try {
@@ -132,13 +139,14 @@ export function TeamCommandCenter() {
           getReCockpitOverview(targetDept, periodMonth),
           getReSubtreeDossier(dossierParams)
         ]);
+        if (request !== overviewRequest.current) return;
         setOrgTree(tree);
         setOverview(ov);
         setPeriodDossier(ds);
       } catch (e) {
-        toast.error(errMsg(e, "加载组织指挥台失败"));
+        if (request === overviewRequest.current) toast.error(errMsg(e, "加载组织指挥台失败"));
       } finally {
-        setLoading(false);
+        if (request === overviewRequest.current) setLoading(false);
       }
     },
     [selectedDeptId, periodMonth, periodType, customStart, customEnd]
@@ -291,6 +299,7 @@ export function TeamCommandCenter() {
     try {
       await createReTeamCoaching({
         ownerUserId: coachForm.ownerUserId,
+        opportunityId: coachForm.opportunityId,
         title: coachForm.title.trim(),
         dueDate: coachForm.dueDate
       });
@@ -414,6 +423,16 @@ export function TeamCommandCenter() {
           </Button>
         </div>
       </div>
+
+      {hasPermission("biz_real_estate:query") && (canTeam || hasPermission("biz_real_estate:manage")) && (
+        <ReAdvisorAiWorkbenchCard key={selectedDeptId || "all"} team deptId={selectedDeptId} refreshKey={overview}
+          onOpenCustomer={id => jumpPage("customers/opportunities/" + id)}
+          onCoach={canTeam ? item => {
+            setCoachForm({ opportunityId: item.opportunityId, ownerUserId: item.ownerUserId, userName: item.ownerUserName || "顾问",
+              title: "跟进辅导 · " + item.whyNow, dueDate: localDay(new Date(Date.now() + 86400_000)) });
+            setCoachOpen(true);
+          } : undefined} />
+      )}
 
       {/* 管理侧 AI 经营参谋 */}
       {canAnalytics && <ReManagementAiBriefingPanel deptId={selectedDeptId} month={periodMonth} />}
@@ -611,22 +630,10 @@ export function TeamCommandCenter() {
         </SurfaceCard>
       )}
 
-      {/* 6 阶段转化漏斗 */}
-      {overview && (
+      {overview && overview.periodMonth === periodMonth && (
         <SurfaceCard className="p-4">
-          <div className="mb-3 text-sm font-semibold text-fg">全链路销售转化漏斗（{periodMonth}）</div>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-            {(overview.funnel || []).map((stage) => (
-              <div
-                key={stage.stageKey}
-                className="rounded-lg border border-line bg-surface-subtle px-3 py-2.5 text-center"
-              >
-                <div className="text-xs text-fg-muted">{stage.stageLabel}</div>
-                <div className="my-1 text-[22px] font-bold text-fg tabular-nums">{stage.count}</div>
-                <div className="text-xs font-medium text-brand">转化 {stage.conversionPct}%</div>
-              </div>
-            ))}
-          </div>
+          <FunnelPanel key={periodMonth + "/" + selectedDeptId} stages={overview.funnel}
+            month={periodMonth} deptId={selectedDeptId} onOpen={id => jumpPage("customers/opportunities/" + id)} />
         </SurfaceCard>
       )}
 

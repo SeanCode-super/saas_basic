@@ -94,6 +94,29 @@ public class PlatformOutboxService {
         }
     }
 
+    /**
+     * Post just the event inserted by this transaction. A business failure must
+     * abort the caller's write. Only a lost acknowledgement may be retried.
+     */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public void dispatchEnqueuedEvent(String eventId) {
+        OutboxEventMapper mapper = mapperProvider.getObject();
+        var row = mapper.findEnqueued(eventId, TenantAccessContextHolder.requiredTenantId());
+        if (row == null) throw new IllegalStateException("本次交易的发件箱记录不存在");
+        try {
+            deliver(row, handlersProvider.getIfAvailable(List::of));
+        } catch (RuntimeException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new IllegalStateException("发件箱业务处理失败", ex);
+        }
+        try {
+            mapper.markSent(row.id());
+        } catch (org.springframework.dao.DataAccessException ex) {
+            recordFailure(mapper, row, "业务已处理，投递确认待重试");
+        }
+    }
+
     public int dispatchPendingEvents() {
         OutboxEventMapper mapper = mapperProvider.getIfAvailable();
         if (mapper == null) {
@@ -102,36 +125,43 @@ public class PlatformOutboxService {
         List<OutboxEventHandler> handlers = handlersProvider.getIfAvailable(List::of);
         int dispatched = 0;
         for (OutboxEventRecordView row : mapper.findPending()) {
-            Long tenantId = row.tenantId();
-            var evt = new OutboxEventPayload(row.eventId(), row.eventType(), row.aggregateType(),
-                    row.aggregateId(), tenantId, row.payloadJson());
-            List<OutboxEventHandler> matched = handlers.stream()
-                    .filter(h -> row.eventType().equalsIgnoreCase(h.supportedEventType()))
-                    .toList();
-            try (TenantAccessContextHolder.Scope ignored = tenantId != null && tenantId > 0
-                    ? TenantAccessContextHolder.openTenant(tenantId, "tenant-" + tenantId, 0L)
-                    : TenantAccessContextHolder.openSystemBypass(
-                            TenantAccessContext.BypassOperation.SYSTEM_TASK_OR_ANNOTATION_IGNORE,
-                            "Platform Outbox worker dispatch")) {
-                if (matched.isEmpty()) throw new IllegalStateException("未注册该事件的处理器: " + row.eventType());
-                for (OutboxEventHandler h : matched) {
-                    h.handle(evt);
-                }
+            try {
+                deliver(row, handlers);
                 mapper.markSent(row.id());
                 dispatched++;
             } catch (Exception ex) {
-                int nextRetry = row.retryCount() + 1;
-                String nextStatus = nextRetry >= row.maxRetries() ? "DEAD_LETTER" : "FAILED";
-                long backoffSec = Math.min(300L, (long) Math.pow(2, nextRetry) * 5L);
-                String err = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
-                if (err.length() > 480) {
-                    err = err.substring(0, 480);
-                }
-                mapper.markFailure(row.id(), nextStatus, nextRetry, LocalDateTime.now().plusSeconds(backoffSec), err);
-                log.warn("[Outbox] 事件 {} 投递失败 (retry={}/{} -> {}): {}", row.eventId(), nextRetry, row.maxRetries(), nextStatus, err);
+                String error = "PAY_ORDER".equals(row.aggregateType()) ? "交易入账失败，请核对原单及账本"
+                        : ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+                recordFailure(mapper, row, error);
             }
         }
         return dispatched;
+    }
+
+    private void deliver(OutboxEventRecordView row, List<OutboxEventHandler> handlers) throws Exception {
+        Long tenantId = row.tenantId();
+        var evt = new OutboxEventPayload(row.eventId(), row.eventType(), row.aggregateType(),
+                row.aggregateId(), tenantId, row.payloadJson());
+        List<OutboxEventHandler> matched = handlers.stream()
+                .filter(h -> row.eventType().equalsIgnoreCase(h.supportedEventType()))
+                .toList();
+        try (TenantAccessContextHolder.Scope ignored = tenantId != null && tenantId > 0
+                ? TenantAccessContextHolder.openTenant(tenantId, "tenant-" + tenantId, 0L)
+                : TenantAccessContextHolder.openSystemBypass(
+                        TenantAccessContext.BypassOperation.SYSTEM_TASK_OR_ANNOTATION_IGNORE,
+                        "Platform Outbox worker dispatch")) {
+            if (matched.isEmpty()) throw new IllegalStateException("未注册该事件的处理器: " + row.eventType());
+            for (OutboxEventHandler h : matched) h.handle(evt);
+        }
+    }
+
+    private void recordFailure(OutboxEventMapper mapper, OutboxEventRecordView row, String error) {
+        int nextRetry = row.retryCount() + 1;
+        String nextStatus = nextRetry >= row.maxRetries() ? "DEAD_LETTER" : "FAILED";
+        long backoffSec = Math.min(300L, (long) Math.pow(2, nextRetry) * 5L);
+        String err = error.length() > 480 ? error.substring(0, 480) : error;
+        mapper.markFailure(row.id(), nextStatus, nextRetry, LocalDateTime.now().plusSeconds(backoffSec), err);
+        log.warn("[Outbox] 事件 {} 投递失败 (retry={}/{} -> {}): {}", row.eventId(), nextRetry, row.maxRetries(), nextStatus, err);
     }
 
     public List<OutboxEventRecordView> listRecentEvents(int limit) {

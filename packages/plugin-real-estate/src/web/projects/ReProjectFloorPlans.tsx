@@ -15,6 +15,7 @@ import {
   aiParseFloorPlanImage,
   createProjectFloorPlan,
   deleteProjectFloorPlan,
+  issueFloorPlanPoster,
   listProjectFloorPlans,
   updateProjectFloorPlan,
   uploadFloorPlanImage,
@@ -36,15 +37,15 @@ export interface ReProjectFloorPlansProps {
 const DEFAULT_FORM = {
   layoutCode: "",
   layoutName: "",
-  roomStructure: "3室2厅2卫",
-  bedrooms: 3,
-  areaSqm: 118,
-  orientation: "南北通透",
-  efficiencyRate: 82.5,
-  balconyCount: 1,
+  roomStructure: "",
+  bedrooms: undefined as number | undefined,
+  areaSqm: 0,
+  orientation: "",
+  efficiencyRate: 0,
+  balconyCount: undefined as number | undefined,
   priceMinWan: 0,
   priceMaxWan: 0,
-  highlightsText: "南向三面宽, 主卧独立套房, LDKB大方厅",
+  highlightsText: "",
   imageUrl: "",
   aiPitchScript: "",
   isMainLayout: true,
@@ -66,14 +67,20 @@ function formatWanRange(min?: number, max?: number) {
   return `约 ${f(min || max || 0)}`;
 }
 
-export function ReProjectFloorPlans({
+export function ReProjectFloorPlans(props: ReProjectFloorPlansProps) {
+  return <FloorPlanWorkspace key={props.projectId} {...props} />;
+}
+
+function FloorPlanWorkspace({
   projectId,
   projectName = "",
   canEdit = false,
   compact = false,
   onViewUnits
 }: ReProjectFloorPlansProps) {
-  const { currentUser } = useProjectsAuth();
+  const { hasPermission } = useProjectsAuth();
+  const canShare = ["query", "create", "followup"].every((action) => hasPermission(`biz_real_estate:${action}`));
+  const canParse = hasPermission("biz_real_estate:unit") && hasPermission("biz_real_estate:ai");
 
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<ProjectFloorPlanItem[]>([]);
@@ -99,6 +106,12 @@ export function ReProjectFloorPlans({
   const pendingBlobUrlRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState({ ...DEFAULT_FORM });
+  const parseVersion = useRef(0);
+
+  const invalidateParse = useCallback(() => {
+    parseVersion.current += 1;
+    setAiParsing(false);
+  }, []);
 
   const revokePendingBlobUrl = useCallback(() => {
     if (pendingBlobUrlRef.current) {
@@ -109,15 +122,15 @@ export function ReProjectFloorPlans({
 
   useEffect(() => {
     return () => {
+      parseVersion.current += 1;
       revokePendingBlobUrl();
     };
   }, [revokePendingBlobUrl]);
 
   useEffect(() => {
-    if (!editorVisible) {
-      revokePendingBlobUrl();
-    }
-  }, [editorVisible, revokePendingBlobUrl]);
+    if (!editorVisible || !canParse) invalidateParse();
+    if (!editorVisible) revokePendingBlobUrl();
+  }, [editorVisible, canParse, invalidateParse, revokePendingBlobUrl]);
 
   // Delete confirm state
   const [deletingPlan, setDeletingPlan] = useState<ProjectFloorPlanItem | null>(null);
@@ -192,12 +205,34 @@ export function ReProjectFloorPlans({
     }
   };
 
-  const openPublicPage = (plan: ProjectFloorPlanItem) => {
-    const qs = currentUser?.userId ? `?advisor=${currentUser.userId}` : "";
-    window.open(`/public/re-floor-plan/${plan.id}${qs}`, "_blank", "noopener,noreferrer");
+  const posterUrl = async (plan: ProjectFloorPlanItem) => {
+    const { posterToken } = await issueFloorPlanPoster(projectId, plan.id);
+    return `${window.location.origin}/public/re-floor-plan/${plan.id}?posterToken=${encodeURIComponent(posterToken)}`;
   };
 
-  const openPoster = (plan: ProjectFloorPlanItem) => {
+  const openPublicPage = async (plan: ProjectFloorPlanItem) => {
+    const page = window.open("about:blank", "_blank");
+    if (!page) {
+      toast.error("浏览器已拦截新窗口，请允许打开品鉴页");
+      return;
+    }
+    page.opener = null;
+    try {
+      page.location.replace(canShare ? await posterUrl(plan) : `/public/re-floor-plan/${plan.id}`);
+    } catch (error) {
+      page.close();
+      toast.error(extractErrorMessage(error, "生成预约链接失败，请重试"));
+    }
+  };
+
+  const openPoster = async (plan: ProjectFloorPlanItem) => {
+    let shareUrl: string;
+    try {
+      shareUrl = await posterUrl(plan);
+    } catch (error) {
+      toast.error(extractErrorMessage(error, "生成预约链接失败，请重试"));
+      return;
+    }
     setPosterPayload({
       kind: "FLOOR_PLAN",
       projectName: projectName || plan.projectName || "精选在售楼盘",
@@ -207,30 +242,31 @@ export function ReProjectFloorPlans({
       metrics: [
         { label: "标准居室", value: plan.roomStructure },
         { label: "参考建面", value: plan.areaSqm ? `${plan.areaSqm}㎡` : "待核实" },
-        { label: "采光朝向", value: (plan.orientation || "南北通透").split("·")[0].trim() },
-        { label: "得房率", value: plan.efficiencyRate ? `${plan.efficiencyRate}%` : "高得房" }
+        { label: "采光朝向", value: (plan.orientation || "待核实").split("·")[0].trim() },
+        { label: "得房率", value: plan.efficiencyRate ? `${plan.efficiencyRate}%` : "待核实" }
       ],
       highlights: plan.highlights || [],
-      pitchSummary: plan.aiPitchScript || "户型方正通透，动静分离合理，采光与居住舒适度兼备。",
-      shareUrl: `${window.location.origin}/public/re-floor-plan/${plan.id}${currentUser?.userId ? `?advisor=${currentUser.userId}` : ""}`
+      pitchSummary: plan.aiPitchScript || "",
+      shareUrl
     });
     setPosterVisible(true);
   };
 
   const openCreateEditor = () => {
+    invalidateParse();
     revokePendingBlobUrl();
     setEditingId(null);
     setPendingFile(null);
     setPendingPreviewUrl("");
     setForm({
       ...DEFAULT_FORM,
-      layoutCode: "B2",
       sortOrder: (items.length + 1) * 10
     });
     setEditorVisible(true);
   };
 
   const openEditEditor = (plan: ProjectFloorPlanItem) => {
+    invalidateParse();
     revokePendingBlobUrl();
     setEditingId(plan.id);
     setPendingFile(null);
@@ -241,9 +277,9 @@ export function ReProjectFloorPlans({
       roomStructure: plan.roomStructure,
       bedrooms: plan.bedrooms,
       areaSqm: plan.areaSqm || 0,
-      orientation: plan.orientation || "南北通透",
-      efficiencyRate: plan.efficiencyRate || 82,
-      balconyCount: plan.balconyCount || 1,
+      orientation: plan.orientation || "",
+      efficiencyRate: plan.efficiencyRate || 0,
+      balconyCount: plan.balconyCount,
       priceMinWan: plan.priceMin ? Number((plan.priceMin / 10000).toFixed(2)) : 0,
       priceMaxWan: plan.priceMax ? Number((plan.priceMax / 10000).toFixed(2)) : 0,
       highlightsText: (plan.highlights || []).join(", "),
@@ -258,6 +294,7 @@ export function ReProjectFloorPlans({
   const onFileChange = (evt: ChangeEvent<HTMLInputElement>) => {
     const file = evt.target.files?.[0];
     if (!file) return;
+    invalidateParse();
     revokePendingBlobUrl();
     const blobUrl = URL.createObjectURL(file);
     pendingBlobUrlRef.current = blobUrl;
@@ -270,33 +307,47 @@ export function ReProjectFloorPlans({
       toast.warning("请先选择一张户型图片，再点击 AI 识图提取");
       return;
     }
+    if (!canParse || aiParsing || saving) return;
+    const version = ++parseVersion.current;
     setAiParsing(true);
     try {
       const res = await aiParseFloorPlanImage(projectId, pendingFile);
-      setForm((prev) => ({
-        ...prev,
-        layoutCode: res.layoutCode || prev.layoutCode,
-        layoutName: res.layoutName || prev.layoutName,
-        roomStructure: res.roomStructure || prev.roomStructure,
-        bedrooms: res.bedrooms || prev.bedrooms,
-        areaSqm: res.areaSqm ? Number(res.areaSqm) : prev.areaSqm,
-        orientation: res.orientation || prev.orientation,
-        efficiencyRate: res.efficiencyRate ? Number(res.efficiencyRate) : prev.efficiencyRate,
-        balconyCount: res.balconyCount || 1,
-        highlightsText: (res.highlights || []).join(", "),
-        aiPitchScript: res.aiPitchScript || prev.aiPitchScript
-      }));
-      toast.success(`AI 识图完成（${res.modelUsed}），已自动回填户型参数与30秒讲盘话术`);
+      if (parseVersion.current !== version) return;
+      setForm((prev) => {
+        const draft = {
+          layoutCode: res.layoutCode || prev.layoutCode,
+          layoutName: res.layoutName || prev.layoutName,
+          roomStructure: res.roomStructure || prev.roomStructure,
+          bedrooms: res.bedrooms ?? prev.bedrooms,
+          areaSqm: res.areaSqm ? Number(res.areaSqm) : prev.areaSqm,
+          orientation: res.orientation || prev.orientation,
+          efficiencyRate: res.efficiencyRate ? Number(res.efficiencyRate) : prev.efficiencyRate,
+          balconyCount: res.balconyCount ?? prev.balconyCount,
+          highlightsText: res.highlights?.length ? res.highlights.join(", ") : prev.highlightsText,
+          aiPitchScript: res.aiPitchScript || prev.aiPitchScript
+        };
+        const updates = Object.entries(draft).filter(([key]) => {
+          const field = key as keyof typeof draft;
+          return prev[field] === form[field];
+        });
+        return { ...prev, ...Object.fromEntries(updates) };
+      });
+      toast.info("已保留手动修改的内容，请对照原图核实识别结果后再保存。");
     } catch (e) {
-      toast.error(extractErrorMessage(e, "AI 户型识图失败"));
+      if (parseVersion.current === version) toast.error(extractErrorMessage(e, "AI 户型识图失败"));
     } finally {
-      setAiParsing(false);
+      if (parseVersion.current === version) setAiParsing(false);
     }
   };
 
   const saveFloorPlan = async () => {
     if (!form.layoutCode.trim() || !form.layoutName.trim() || !form.roomStructure.trim()) {
       toast.warning("请填写户型编号、营销名称与居室结构");
+      return;
+    }
+    if (form.bedrooms == null || form.balconyCount == null ||
+        ![form.bedrooms, form.balconyCount].every((n) => Number.isInteger(n) && n >= 0)) {
+      toast.warning("请核对原图并填写卧室数和阳台数，无阳台请填写 0");
       return;
     }
     setSaving(true);
@@ -307,7 +358,7 @@ export function ReProjectFloorPlans({
         roomStructure: form.roomStructure.trim(),
         bedrooms: form.bedrooms,
         areaSqm: form.areaSqm || undefined,
-        orientation: form.orientation.trim() || "南北通透",
+        orientation: form.orientation.trim(),
         efficiencyRate: form.efficiencyRate || undefined,
         balconyCount: form.balconyCount,
         priceMin: form.priceMinWan > 0 ? Math.round(form.priceMinWan * 10000) : undefined,
@@ -371,11 +422,11 @@ export function ReProjectFloorPlans({
               <PenTool className="h-3.5 w-3.5" />
               立即画笔讲盘
             </Button>
-            <Button variant="soft" size="xs" onClick={() => openPoster(primaryItem)}>
+            {canShare && <Button variant="soft" size="xs" onClick={() => void openPoster(primaryItem)}>
               <Film className="h-3.5 w-3.5" />
               生成动态 GIF 卡
-            </Button>
-            <Button variant="outline" size="xs" onClick={() => openPublicPage(primaryItem)}>
+            </Button>}
+            <Button variant="outline" size="xs" onClick={() => void openPublicPage(primaryItem)}>
               <ExternalLink className="h-3.5 w-3.5" />
               C端品鉴页
             </Button>
@@ -439,12 +490,12 @@ export function ReProjectFloorPlans({
                 className="group relative flex h-[196px] cursor-pointer items-center justify-center bg-surface-subtle p-3"
                 onClick={() => openViewer(plan)}
               >
-                <img
-                  src={plan.imageUrl || "/floor-plans/layout-3r2h2b.svg"}
+                {plan.imageUrl ? <img
+                  src={plan.imageUrl}
                   alt={plan.layoutName}
                   className="max-h-full max-w-full object-contain"
                   loading="lazy"
-                />
+                /> : <span className="text-xs text-fg-muted">户型图待补录</span>}
                 <div className="absolute left-2.5 top-2.5 flex items-center gap-1.5">
                   <span className="rounded bg-slate-900/80 px-2 py-0.5 text-[11px] font-bold text-white">
                     {plan.layoutCode}
@@ -518,10 +569,10 @@ export function ReProjectFloorPlans({
                   >
                     看同户型房源 ({plan.availableUnitCount})
                   </Button>
-                  <Button variant="link" size="xs" onClick={() => openPoster(plan)}>
+                  {canShare && <Button variant="link" size="xs" onClick={() => void openPoster(plan)}>
                     <Film className="h-3 w-3" />
                     海报 / 动态GIF
-                  </Button>
+                  </Button>}
                   {canEdit && (
                     <>
                       <Button variant="link" size="xs" onClick={() => openEditEditor(plan)}>
@@ -602,10 +653,12 @@ export function ReProjectFloorPlans({
                 </div>
               </div>
 
-              {viewerMode === "view" ? (
+              {!activePlan.imageUrl ? (
+                <div className="flex h-[460px] items-center justify-center text-sm text-fg-muted">户型图待补录</div>
+              ) : viewerMode === "view" ? (
                 <div className="flex h-[460px] items-center justify-center overflow-auto p-4">
                   <img
-                    src={activePlan.imageUrl || "/floor-plans/layout-3r2h2b.svg"}
+                    src={activePlan.imageUrl}
                     alt={activePlan.layoutName}
                     className="max-h-full max-w-full object-contain transition-transform duration-150"
                     style={{ transform: `scale(${zoomScale})` }}
@@ -614,7 +667,7 @@ export function ReProjectFloorPlans({
               ) : (
                 <div className="p-2">
                   <ReFloorPlanAnnotator
-                    imageUrl={activePlan.imageUrl || "/floor-plans/layout-3r2h2b.svg"}
+                    imageUrl={activePlan.imageUrl}
                     title={`${projectName || "精选项目"}_${activePlan.layoutName}`}
                     highlights={activePlan.highlights}
                   />
@@ -643,7 +696,7 @@ export function ReProjectFloorPlans({
                 </div>
                 <div className="rounded-lg border border-line bg-surface-subtle px-2.5 py-2">
                   <div className="text-[11.5px] text-fg-muted">采光朝向</div>
-                  <b className="text-[13.5px] text-fg">{activePlan.orientation || "南北通透"}</b>
+                  <b className="text-[13.5px] text-fg">{activePlan.orientation || "待核实"}</b>
                 </div>
                 <div className="rounded-lg border border-line bg-surface-subtle px-2.5 py-2">
                   <div className="text-[11.5px] text-fg-muted">参考得房率</div>
@@ -722,9 +775,9 @@ export function ReProjectFloorPlans({
                 </div>
               )}
 
-              <Button variant="primary" className="w-full" onClick={() => openPoster(activePlan)}>
+              {canShare && <Button variant="primary" className="w-full" onClick={() => void openPoster(activePlan)}>
                 生成带顾问名片的微信户型海报
-              </Button>
+              </Button>}
             </div>
           </div>
         )}
@@ -741,7 +794,7 @@ export function ReProjectFloorPlans({
             <Button variant="outline" onClick={() => setEditorVisible(false)}>
               取消
             </Button>
-            <Button variant="primary" loading={saving} onClick={() => void saveFloorPlan()}>
+            <Button variant="primary" loading={saving} disabled={aiParsing} onClick={() => void saveFloorPlan()}>
               保存户型图
             </Button>
           </>
@@ -753,7 +806,7 @@ export function ReProjectFloorPlans({
             <Button variant="outline" size="xs" onClick={() => fileInputRef.current?.click()}>
               选择高清户型图 (JPG/PNG/SVG)
             </Button>
-            <Button
+            {canParse && <Button
               variant="soft"
               size="xs"
               loading={aiParsing}
@@ -761,7 +814,7 @@ export function ReProjectFloorPlans({
               onClick={() => void runAiParse()}
             >
               AI 视觉识图自动提取参数与话术
-            </Button>
+            </Button>}
           </div>
           {pendingPreviewUrl && (
             <img
@@ -814,11 +867,11 @@ export function ReProjectFloorPlans({
               <span>卧室数</span>
               <Input
                 type="number"
-                min={1}
+                min={0}
                 max={8}
                 className="h-8 text-xs"
-                value={form.bedrooms}
-                onChange={(e) => setForm({ ...form, bedrooms: Number(e.target.value) || 1 })}
+                value={form.bedrooms ?? ""}
+                onChange={(e) => setForm({ ...form, bedrooms: e.target.value === "" ? undefined : Number(e.target.value) })}
               />
             </label>
             <label className="flex flex-col gap-1 sm:col-span-3 text-fg-secondary">
@@ -829,20 +882,30 @@ export function ReProjectFloorPlans({
                 max={999}
                 step="0.1"
                 className="h-8 text-xs"
-                value={form.areaSqm}
+                value={form.areaSqm || ""}
                 onChange={(e) => setForm({ ...form, areaSqm: Number(e.target.value) || 0 })}
               />
             </label>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-            <label className="flex flex-col gap-1 sm:col-span-6 text-fg-secondary">
+            <label className="flex flex-col gap-1 sm:col-span-3 text-fg-secondary">
               <span>采光朝向</span>
               <Input
                 className="h-8 text-xs"
                 value={form.orientation}
                 placeholder="如 南北通透 · 三面朝南"
                 onChange={(e) => setForm({ ...form, orientation: e.target.value })}
+              />
+            </label>
+            <label className="flex flex-col gap-1 sm:col-span-3 text-fg-secondary">
+              <span>阳台数</span>
+              <Input
+                type="number"
+                min={0}
+                className="h-8 text-xs"
+                value={form.balconyCount ?? ""}
+                onChange={(e) => setForm({ ...form, balconyCount: e.target.value === "" ? undefined : Number(e.target.value) })}
               />
             </label>
             <label className="flex flex-col gap-1 sm:col-span-3 text-fg-secondary">
@@ -853,7 +916,7 @@ export function ReProjectFloorPlans({
                 max={120}
                 step="0.1"
                 className="h-8 text-xs"
-                value={form.efficiencyRate}
+                value={form.efficiencyRate || ""}
                 onChange={(e) => setForm({ ...form, efficiencyRate: Number(e.target.value) || 0 })}
               />
             </label>

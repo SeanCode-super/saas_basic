@@ -14,8 +14,13 @@ public interface AiGatewayFacade {
             String modelId,
             String promptCode,
             List<ChatMessage> messages,
-            Double temperature
-    ) {}
+            Double temperature,
+            String requestId
+    ) {
+        public ChatCompletionCommand(String modelId,String promptCode,List<ChatMessage> messages,Double temperature) {
+            this(modelId,promptCode,messages,temperature,null);
+        }
+    }
 
     record ChatCompletionOutput(
             String runNo,
@@ -42,8 +47,13 @@ public interface AiGatewayFacade {
     record VisionExtractionCommand(
             byte[] imageBytes,
             String mimeType,
-            String prompt
-    ) {}
+            String prompt,
+            String usageJobId
+    ) {
+        public VisionExtractionCommand(byte[] imageBytes, String mimeType, String prompt) {
+            this(imageBytes, mimeType, prompt, null);
+        }
+    }
 
     record VisionExtractionOutput(
             boolean success,

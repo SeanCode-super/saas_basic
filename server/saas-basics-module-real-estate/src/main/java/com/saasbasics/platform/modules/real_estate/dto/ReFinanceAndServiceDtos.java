@@ -223,6 +223,7 @@ public final class ReFinanceAndServiceDtos {
             Integer serverVersion,
             String localPayloadJson,
             String conflictReason,
+            String serverPayloadJson,
             String resolutionStatus
     ) {
     }

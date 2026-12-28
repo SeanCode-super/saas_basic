@@ -4,7 +4,7 @@
 
     <select id="findOpportunityDetail" resultType="java.util.LinkedHashMap">
         SELECT o.id, o.opportunity_code, o.title, o.family_id, o.owner_user_id, o.owner_user_name, o.dept_id,
-               o.stage, o.intent_level, o.intent_basis, o.purpose, o.payment_method,
+               o.visibility_scope, o.stage, o.intent_level, o.intent_basis, o.purpose, o.payment_method,
                o.budget_min, o.budget_max, o.down_payment_min, o.down_payment_max,
                o.monthly_pay_min, o.monthly_pay_max, o.competing_projects_json,
                o.blockers_text, o.next_action, o.next_action_due_at, o.protection_until,
@@ -14,7 +14,7 @@
         LEFT JOIN biz_re_family_member fm
                ON fm.family_id = o.family_id AND fm.tenant_id = o.tenant_id
               AND fm.is_primary_contact = 1 AND fm.deleted = 0
-        WHERE o.tenant_id = #{tenantId} AND o.id = #{opportunityId} AND o.deleted = 0
+        WHERE o.tenant_id = #{tenantId} AND o.id = #{opportunityId} AND o.deleted = 0 AND o.in_pool=0
         LIMIT 1
     </select>
 
@@ -162,8 +162,8 @@
              deferred, is_backfill, renews_protection, deleted)
         VALUES
             (#{tenantId}, #{opportunityId}, NOW(), NOW(), #{operatorUserId}, COALESCE(#{operatorUserName}, ''),
-             'AI_SYNC', 1, COALESCE(#{quoteOrSummary}, ''), COALESCE(#{interestsAndObjections}, ''),
-             COALESCE(#{nextAction}, ''), #{nextDueAt}, 0, 0, 1, 0)
+             'NOTE_ONLY', 0, COALESCE(#{quoteOrSummary}, ''), COALESCE(#{interestsAndObjections}, ''),
+             COALESCE(#{nextAction}, ''), #{nextDueAt}, 0, 0, 0, 0)
     </insert>
 
     <insert id="insertCrmSyncLog">

@@ -28,13 +28,17 @@ public interface ReCockpitMapper {
             @Param("actor") Long actor,
             @Param("month") String month);
 
-    @InterceptorIgnore(tenantLine = "true")
-    Map<String, Object> queryFunnelCounts(
-            @Param("tenant") Long tenant,
-            @Param("all") boolean all,
-            @Param("depts") List<Long> depts,
-            @Param("actor") Long actor,
-            @Param("month") String month);
+    class CohortRow {
+        public Long id, ownerId;
+        public String title, ownerName, stage;
+        public int followed, invited, visits, quoted, orderStep, paused, scheduled;
+        public java.time.LocalDateTime dueAt;
+    }
+
+    List<CohortRow> cohort(@Param("tenant") Long tenant, @Param("all") boolean all,
+            @Param("depts") List<Long> depts, @Param("actor") Long actor, @Param("manager") boolean manager,
+            @Param("selected") boolean selected, @Param("start") java.time.LocalDateTime start,
+            @Param("end") java.time.LocalDateTime end, @Param("details") boolean details);
 
     @InterceptorIgnore(tenantLine = "true")
     Map<String, Object> queryOrgTargetSum(

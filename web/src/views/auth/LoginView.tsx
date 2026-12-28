@@ -6,6 +6,7 @@ import { fetchPortalEntry, type PortalEntry } from "@saas-basics/core-sdk/api/po
 import {
   acceptTenantInvite,
   confirmPasswordReset,
+  fetchSsoAuthorizeUrl,
   fetchTenantInvitePreview,
   sendPasswordResetCode,
   type TenantInviteResponse
@@ -16,6 +17,7 @@ import {
   resolvePortalContext
 } from "@saas-basics/core-sdk";
 import { Button, InlineAlert, Input, ModalDialog } from "@saas-basics/ui";
+import { ActivateWorkspaceDialog } from "@/components/workspaces/WorkspaceForms";
 import { TianshuLogo } from "@/components/brand/TianshuLogo";
 import {
   SmartShieldCaptcha,
@@ -121,10 +123,13 @@ export default function LoginView() {
   const svgUid = rawUid.replace(/:/g, "");
 
   const [tenantCode, setTenantCode] = useState("");
+  const [explicitTenantCode, setExplicitTenantCode] = useState("");
   const [clientId, setClientId] = useState("");
   const [terminalCode, setTerminalCode] = useState("web");
-  const [username, setUsername] = useState("admin");
-  const [password, setPassword] = useState("Admin@123456");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [activateOpen, setActivateOpen] = useState(false);
+  const [activated, setActivated] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [totpCode, setTotpCode] = useState("");
   const [loading, setLoading] = useState(false);
@@ -349,47 +354,94 @@ export default function LoginView() {
     void checkInviteToken();
   }, [searchParams, setSearchParams]);
 
+  useEffect(() => {
+    if (searchParams.get("ssoCallback") !== "true") return;
+    const code = (searchParams.get("code") || "").trim();
+    const state = (searchParams.get("state") || "").trim();
+    const channel = (searchParams.get("channel") || "OIDC").trim().toUpperCase();
+    const cbTenant = (searchParams.get("tenantCode") || tenantCode || "platform").trim();
+    if (!code || !state) return;
+    let active = true;
+    setLoading(true);
+    setLoginError("");
+    void loginWithSso({ channel, authCode: code, state, tenantCode: cbTenant })
+      .then(async () => {
+        if (!active) return;
+        await bootstrapMenus(true);
+        const rawRedirect = searchParams.get("redirect") || "";
+        const safeRedirect =
+          rawRedirect.startsWith("/") && !rawRedirect.startsWith("//") && !rawRedirect.includes("\\")
+            ? rawRedirect
+            : "/dashboard";
+        navigate(safeRedirect, { replace: true });
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        const msg = getAxiosErrorMessage(err, "企业单点登录校验失败，请重试或改用账号密码登录");
+        setLoginError(msg);
+        toast.error(msg);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [searchParams, tenantCode, loginWithSso, bootstrapMenus, navigate]);
+
   const handleLogin = async (e?: FormEvent) => {
     e?.preventDefault();
     setLoginError("");
     if (!username.trim()) {
       setLoginError("请输入用户名");
-      toast.error("请输入用户名");
       return;
     }
     if (!password.trim()) {
       setLoginError("请输入密码");
-      toast.error("请输入密码");
       return;
     }
     if (mfaRequired && !totpCode.trim()) {
       setLoginError("请输入 6 位 MFA 动态验证码或恢复码");
-      toast.error("请输入 6 位 MFA 动态验证码或恢复码");
       return;
-    }
-
-    let activeTicket = captchaTicket;
-    if (captchaEnabled && !activeTicket) {
-      activeTicket = (await shieldRef.current?.ensureVerified()) ?? null;
-      if (!activeTicket) return;
-      setCaptchaTicket(activeTicket);
     }
 
     setLoading(true);
     try {
+      const chosenTenant = explicitTenantCode.trim() || (tenantCode.trim().toLowerCase() !== "platform" ? tenantCode.trim() : "");
+      let entry = portal;
+      if (chosenTenant && chosenTenant !== portal?.tenantCode) {
+        entry = await fetchPortalEntry({ tenantCode: chosenTenant, terminalCode });
+        if (entry.tenantCode !== chosenTenant) throw new Error("请核对登录空间。");
+        setPortal(entry);
+        setClientId(entry.clientId);
+        setTerminalCode(entry.terminal.terminalCode);
+        if (entry.captcha.mode !== "NONE" && entry.captcha.mode !== portal?.captcha.mode) {
+          setCaptchaTicket(null);
+          shieldRef.current?.resetShield();
+          setLoginError("该空间需要安全验证，请完成验证后登录。");
+          return;
+        }
+      }
+      const needsCaptcha = Boolean(entry && entry.captcha.mode !== "NONE");
+      let activeTicket = captchaTicket;
+      if (needsCaptcha && !activeTicket) {
+        activeTicket = (await shieldRef.current?.ensureVerified()) ?? null;
+        if (!activeTicket) return;
+        setCaptchaTicket(activeTicket);
+      }
+      const loginClient = entry?.clientId || clientId;
+      const loginTerminal = entry?.terminal.terminalCode || terminalCode;
       await login({
-        tenantCode: tenantCode.trim() || undefined,
-        clientId: clientId || undefined,
-        terminalCode,
-        captchaId: captchaEnabled && activeTicket ? activeTicket.captchaId : undefined,
-        captchaCode: captchaEnabled && activeTicket ? activeTicket.passToken : undefined,
+        tenantCode: chosenTenant || undefined,
+        clientId: loginClient || undefined,
+        terminalCode: loginTerminal,
+        captchaId: needsCaptcha && activeTicket ? activeTicket.captchaId : undefined,
+        captchaCode: needsCaptcha && activeTicket ? activeTicket.passToken : undefined,
         totpCode: mfaRequired ? totpCode.trim() : undefined,
         username: username.trim(),
-        password: password.trim()
+        password
       });
-      await bootstrapMenus(true);
-      const redirect = searchParams.get("redirect");
-      navigate(redirect && redirect.startsWith("/") ? redirect : "/dashboard", { replace: true });
+      rememberPortalContext({ tenantCode: chosenTenant || entry?.tenantCode || "", clientId: loginClient, terminalCode: loginTerminal });
     } catch (error: unknown) {
       const errCode = getAxiosErrorCode(error);
       const errMsg = getAxiosErrorMessage(error, "登录失败，请检查账号或密码");
@@ -422,18 +474,16 @@ export default function LoginView() {
             : channel === "FEISHU"
               ? "飞书"
               : "SAML/OIDC 身份联合";
-      toast.info(`正在通过【${channelName}】进行企业 SSO 单点登录...`);
-      await loginWithSso({
-        channel,
-        authCode: `sso_${channel.toLowerCase()}_mock_${Date.now()}`,
-        tenantCode: tenantCode.trim() || "platform"
-      });
-      await bootstrapMenus(true);
-      toast.success(`${channelName} SSO 鉴权成功，正在进入工作台...`);
-      const redirect = searchParams.get("redirect");
-      navigate(redirect && redirect.startsWith("/") ? redirect : "/dashboard", { replace: true });
+      const chosenTenant = tenantCode.trim() || "platform";
+      const callbackUrl = `${window.location.origin}/login?ssoCallback=true&channel=${encodeURIComponent(channel)}&tenantCode=${encodeURIComponent(chosenTenant)}`;
+      const res = await fetchSsoAuthorizeUrl(channel, callbackUrl, chosenTenant);
+      if (!res?.authorizeUrl || !/^https?:\/\//i.test(res.authorizeUrl)) {
+        throw new Error(`${channelName}单点登录尚未完成配置，请使用账号密码登录`);
+      }
+      toast.info(`正在跳转至【${channelName}】身份认证页...`);
+      window.location.assign(res.authorizeUrl);
     } catch (err: unknown) {
-      const msg = getAxiosErrorMessage(err, "SSO 登录失败");
+      const msg = getAxiosErrorMessage(err, "当前空间暂未配置该企业单点登录，请使用账号密码登录");
       setLoginError(msg);
       toast.error(msg);
     } finally {
@@ -757,6 +807,13 @@ export default function LoginView() {
                   </div>
                 )}
 
+                {portal?.deployment?.mode === "PRIVATE" && portal.deployment.licenseValid === false && (
+                  <div className="auth-error-alert" role="alert">
+                    企业私有化商业授权已失效或到期（{portal.deployment.licenseStatus}），请联系天枢交付团队续签授权文件。
+                  </div>
+                )}
+
+                {activated && <InlineAlert tone="success">工作区已开通，请输入刚设置的密码直接登录。</InlineAlert>}
                 <div className="prism-input-wrap">
                   <span className="prism-input-icon" aria-hidden="true">
                     <User className="h-4 w-4" />
@@ -819,6 +876,11 @@ export default function LoginView() {
                 )}
 
                 <div className="auth-meta-row">
+                  {portal?.deployment?.mode !== "PRIVATE" && portal?.deployment?.selfServiceActivationEnabled !== false && (
+                    <button type="button" className="meta-link-btn mr-auto" disabled={loading} onClick={() => setActivateOpen(true)}>
+                      用邀请码开通工作区
+                    </button>
+                  )}
                   <button type="button" className="meta-link-btn" onClick={openResetDialog}>
                     忘记密码？
                   </button>
@@ -838,6 +900,7 @@ export default function LoginView() {
                     className="sso-icon-btn"
                     title="企业微信"
                     aria-label="企业微信登录"
+                    disabled={loading}
                     onClick={() => void handleSsoLogin("WECOM")}
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
@@ -849,6 +912,7 @@ export default function LoginView() {
                     className="sso-icon-btn"
                     title="钉钉"
                     aria-label="钉钉登录"
+                    disabled={loading}
                     onClick={() => void handleSsoLogin("DINGTALK")}
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
@@ -860,6 +924,7 @@ export default function LoginView() {
                     className="sso-icon-btn"
                     title="飞书"
                     aria-label="飞书登录"
+                    disabled={loading}
                     onClick={() => void handleSsoLogin("FEISHU")}
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
@@ -871,6 +936,7 @@ export default function LoginView() {
                     className="sso-icon-btn"
                     title="OIDC / SAML"
                     aria-label="OIDC / SAML 登录"
+                    disabled={loading}
                     onClick={() => void handleSsoLogin("SAML_OIDC")}
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
@@ -884,6 +950,27 @@ export default function LoginView() {
           )}
         </section>
       </main>
+
+      {activateOpen && <ActivateWorkspaceDialog passwordPolicy={portal?.passwordPolicy} onClose={() => setActivateOpen(false)} onActivated={(receipt) => {
+        setActivateOpen(false);
+        setActivated(true);
+        setLoginError("");
+        setTenantCode(receipt.tenantCode);
+        setExplicitTenantCode(receipt.tenantCode);
+        setUsername(receipt.username);
+        setPassword("");
+        setShowPassword(false);
+        setMfaRequired(false);
+        setTotpCode("");
+        setCaptchaTicket(null);
+        shieldRef.current?.resetShield();
+        const next = new URLSearchParams(searchParams);
+        next.set("tenantCode", receipt.tenantCode);
+        next.delete("redirect");
+        next.delete("tenant");
+        next.delete("inviteToken");
+        setSearchParams(next, { replace: true });
+      }} />}
 
       {/* 自助找回密码对话框 */}
       <ModalDialog

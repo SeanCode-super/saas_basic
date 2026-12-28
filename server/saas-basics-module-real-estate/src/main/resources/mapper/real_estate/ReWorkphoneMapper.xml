@@ -247,6 +247,15 @@
         LIMIT 1
     </select>
 
+    <select id="findCallByIdAndTenant" resultType="map">
+        SELECT *
+        FROM biz_re_call_record
+        WHERE tenant_id = #{tenantId}
+          AND id = #{id}
+          AND deleted = 0
+        LIMIT 1
+    </select>
+
     <select id="findCallByIdGlobal" resultType="map">
         SELECT *
         FROM biz_re_call_record

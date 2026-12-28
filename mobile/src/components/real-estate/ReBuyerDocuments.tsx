@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Image, Input, Picker, Text, View } from "@tarojs/components";
 import Taro from "@tarojs/taro";
-import { getMobileTenantCode, getMobileTenantId, getMobileToken, request, resolveMobileFileUrl, uploadFile } from "@/services/request";
+import { requestFence, getMobileToken, request, resolveMobileFileUrl, uploadFile } from "@/services/request";
 import { hasReAction } from "@/utils/re-navigation";
 import {
   buyerKinds,
@@ -179,16 +179,16 @@ export function ReBuyerDocuments({ orderId }: ReBuyerDocumentsProps) {
   const viewDoc = async (d: BuyerDocumentItem, use: string) => {
     if (!path) return;
     dispose();
+    const check = requestFence();
     const url = resolveMobileFileUrl(`${path}/${d.id}/content?purpose=${encodeURIComponent(use)}`);
     if (process.env.TARO_ENV !== "weapp" && typeof fetch === "function") {
       const headers: Record<string, string> = {
         Authorization: `Bearer ${getMobileToken()}`,
-        "X-Tenant-Id": getMobileTenantId(),
-        "X-Tenant-Code": getMobileTenantCode()
       };
       const res = await fetch(url, { headers, cache: "no-store" });
       if (!res.ok) throw new Error("此材料的调阅授权已经结束");
       const blob = await res.blob();
+      check();
       setPreview(URL.createObjectURL(blob));
       setPreviewMime(d.mediaType);
     } else {
@@ -196,10 +196,9 @@ export function ReBuyerDocuments({ orderId }: ReBuyerDocumentsProps) {
         url,
         header: {
           Authorization: `Bearer ${getMobileToken()}`,
-          "X-Tenant-Id": getMobileTenantId(),
-          "X-Tenant-Code": getMobileTenantCode()
         }
       });
+      check();
       if (dl.statusCode !== 200) throw new Error("此材料的调阅授权已结束");
       setPreview(dl.tempFilePath);
       setPreviewMime(d.mediaType);

@@ -1,3 +1,4 @@
+import ReMobileDailyActionsCard from "@/components/real-estate/ReMobileDailyActionsCard";
 import { useCallback, useMemo, useRef, useState } from "react";
 import Taro, { useLoad } from "@tarojs/taro";
 import { Button, Text, View } from "@tarojs/components";
@@ -448,6 +449,10 @@ export default function RealEstateTeamPage() {
 
       {tab === "overview" && (
         <View>
+          {hasReAction("query") && (canTeam || hasReAction("manage")) && (
+            <ReMobileDailyActionsCard key={String(selectedDeptId) + "-" + selectedUserId}
+              team deptId={selectedDeptId} userId={selectedUserId} />
+          )}
           {Boolean(overview?.childNodes?.length) && (
             <View className="re-card">
               <Text className="re-sec-title">下级组织（点击穿透查看）</Text>

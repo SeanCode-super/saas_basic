@@ -14,6 +14,7 @@ public interface ReNotificationRouteMapper extends BaseMapper<ReNotificationRout
     List<Target> targets(@Param("tenant")long tenant,@Param("actor")long actor,@Param("ids")List<Long> ids,
                          @Param("all")boolean all,@Param("depts")List<Long> departments,
                          @Param("manager")boolean manager,@Param("dispatch")boolean dispatch);
+    boolean requiresWorkspaceCheck(@Param("tenant")long tenant);
     int insertOnce(ReNotificationRouteEntity item);
     ReNotificationRouteEntity readIdentity(ReNotificationRouteEntity item);
     List<ReNotificationRouteEntity> due(LocalDateTime now);

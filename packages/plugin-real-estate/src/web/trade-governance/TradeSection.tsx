@@ -424,7 +424,7 @@ export function TradeSection({
     setHoldUnitId(undefined);
     void loadTradeData(selectedProjectId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedProjectId]);
+  }, [selectedProjectId, recordId, opportunityId]);
 
   // --- 1. Order workflow actions ---
   const [activeOrder, setActiveOrder] = useState<ReOrderRow | null>(null);
@@ -491,15 +491,33 @@ export function TradeSection({
     }
   };
 
-  const confirmSignOrder = async () => {
-    if (!signConfirmOrder) return;
+  const [missingDocs, setMissingDocs] = useState<string[]>([]);
+  const [verifiedDocs, setVerifiedDocs] = useState<number[]>([]);
+  const [signing, setSigning] = useState(false);
+  const reviewSigning = (row: ReOrderRow) => {
     try {
-      await confirmReSigning(signConfirmOrder.id);
+      const pending = JSON.parse(row.complianceMissingJson || "[]");
+      if (!Array.isArray(pending) || pending.some((d) => typeof d !== "string")) throw new Error();
+      setMissingDocs(pending);
+      setVerifiedDocs([]);
+      setSignConfirmOrder(row);
+    } catch {
+      toast.error("材料清单格式有误，请先核对买受人资料");
+    }
+  };
+
+  const confirmSignOrder = async () => {
+    if (!signConfirmOrder || signing || verifiedDocs.length !== missingDocs.length) return;
+    setSigning(true);
+    try {
+      await confirmReSigning(signConfirmOrder.id, missingDocs);
       toast.success("成交单已确认正式签约");
       setSignConfirmOrder(null);
       await loadTradeData();
     } catch (e) {
       toast.error(errMsg(e, "确认签约失败"));
+    } finally {
+      setSigning(false);
     }
   };
 
@@ -817,6 +835,7 @@ export function TradeSection({
       toast.success("报价单已生成");
       setQuoteDialogVisible(false);
       if (handle === "contracts/quotes") {
+        setQuotes([saved]);
         savedRecord(saved.id, saved.projectId, saved.opportunityId);
         return;
       }
@@ -940,11 +959,13 @@ export function TradeSection({
     setExpandedOrderIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
+  const isPersonalLightMode = !canManage && !hasPermission("biz_real_estate:pool");
+
   const tabOptions = [
-    ...(showTab("orders") ? [{ value: "orders" as const, label: "成交单进度", badge: orders.length }] : []),
-    ...(showTab("filings") ? [{ value: "filings" as const, label: "报备与撞单", badge: filings.length }] : []),
-    ...(showTab("holds") ? [{ value: "holds" as const, label: "锁房与代理回执", badge: holds.length }] : []),
-    ...(showTab("quotes") ? [{ value: "quotes" as const, label: "报价与双方案比价", badge: quotes.length }] : [])
+    ...(showTab("orders") ? [{ value: "orders" as const, label: isPersonalLightMode ? "我的认购与签约" : "成交单进度", badge: orders.length }] : []),
+    ...(showTab("filings") ? [{ value: "filings" as const, label: isPersonalLightMode ? "项目报备记录" : "报备与撞单", badge: filings.length }] : []),
+    ...(!isPersonalLightMode && showTab("holds") ? [{ value: "holds" as const, label: "锁房与代理回执", badge: holds.length }] : []),
+    ...(!isPersonalLightMode && showTab("quotes") ? [{ value: "quotes" as const, label: "报价与双方案比价", badge: quotes.length }] : [])
   ];
 
   return (
@@ -961,7 +982,7 @@ export function TradeSection({
               placeholder="全部在售项目"
             />
           </div>
-          {!handle && onGoOpening && (
+          {!isPersonalLightMode && !handle && onGoOpening && (
             <Button variant="outline" size="sm" onClick={onGoOpening}>
               开盘认筹与无主认领
             </Button>
@@ -971,6 +992,12 @@ export function TradeSection({
           </Button>
         </div>
       </div>
+
+      {isPersonalLightMode && (
+        <InlineAlert tone="info" title="个人版极简成交模式">
+          免去大公司多层折扣与撞单审批：可直接登记项目报备与认购签约，成交记录将自动同步至「我的业绩与佣金」。
+        </InlineAlert>
+      )}
 
       {origin && (
         <div>
@@ -1154,7 +1181,7 @@ export function TradeSection({
                                 {showPage("orders") &&
                                   canTrade &&
                                   (row.orderStatus === "SUBSCRIBED" || row.orderStatus === "SIGN_PENDING") && (
-                                    <Button size="xs" variant="soft" onClick={() => setSignConfirmOrder(row)}>
+                                    <Button size="xs" variant="soft" onClick={() => reviewSigning(row)}>
                                       确认签约
                                     </Button>
                                   )}
@@ -1703,20 +1730,26 @@ export function TradeSection({
 
       <ReQuoteSheetDialog open={quoteSheetVisible} onOpenChange={setQuoteSheetVisible} project={currentTradeProject} />
 
-      <ConfirmDialog
+      <ModalDialog
         open={Boolean(signConfirmOrder)}
-        onOpenChange={(o) => {
-          if (!o) setSignConfirmOrder(null);
-        }}
-        title="确认签约"
-        description={
-          signConfirmOrder
-            ? `确认成交单 ${signConfirmOrder.orderNo} 已正式网签完成？签约后可立即前往财务核销实收或开立办证工单。`
-            : ""
-        }
-        confirmLabel="确认签约"
-        onConfirm={confirmSignOrder}
-      />
+        onOpenChange={(o) => { if (!o && !signing) setSignConfirmOrder(null); }}
+        title="签约前核对"
+        maxWidth="480px"
+        footer={<>
+          <Button variant="outline" disabled={signing} onClick={() => setSignConfirmOrder(null)}>稍后处理</Button>
+          <Button variant="primary" loading={signing} disabled={verifiedDocs.length !== missingDocs.length}
+            onClick={() => void confirmSignOrder()}>确认已完成网签</Button>
+        </>}
+      >
+        <p className="mb-3 text-sm">成交单 {signConfirmOrder?.orderNo}</p>
+        {missingDocs.length > 0 && <p className="mb-2 text-sm text-fg-secondary">认购时还有以下材料待补，请核验原件后逐项勾选。</p>}
+        {missingDocs.map((doc, i) => <label key={i} className="flex items-center gap-2 py-2 text-sm">
+          <input type="checkbox" checked={verifiedDocs.includes(i)}
+            onChange={() => setVerifiedDocs((ids) => ids.includes(i) ? ids.filter((v) => v !== i) : [...ids, i])} />
+          {doc}
+        </label>)}
+        <p className="mt-3 text-sm text-fg-secondary">确认后计入签约业绩，到账金额由财务另行登记。</p>
+      </ModalDialog>
 
       <ModalDialog
         open={bundleModalText !== null}

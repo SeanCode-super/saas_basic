@@ -203,7 +203,7 @@ class RealEstateTradeAdjustmentsMySqlTest {
             }
             assertThat(id("SELECT COUNT(*) FROM biz_re_commission_ledger WHERE tenant_id=? AND ledger_type='TIER_BONUS'",t)).isZero();
             thirdOrder=trade.subscribeOrder(subscribe(t,third)).id();
-            trade.confirmSigning(thirdOrder);
+            trade.confirmSigning(thirdOrder, List.of());
             var receipt3=finance.recordReceipt(new ReceiptRecordRequest(thirdOrder,null,"HOUSING_CASH","BANK_TRANSFER",money("10000"),"三套房实收",null),"第三套到账");
             partial=work.financeDocument(new FinanceDocument(thirdOrder,"REFUND","第三套部分退款","原付款方",money("2000"),LocalDate.now(),receipt3.id(),"原付款方核对退款"));
             assertThat(id("SELECT SUM(commission_amount) FROM biz_re_commission_ledger WHERE tenant_id=? AND ledger_type='TIER_BONUS'",t)).isEqualTo(600);
@@ -254,7 +254,7 @@ class RealEstateTradeAdjustmentsMySqlTest {
             finance.saveScheme(new CommissionSchemeCreateRequest(t,"车位价款",money("5"),BigDecimal.ZERO,BigDecimal.ZERO,money("100"),null,null,"CASH_ONLY","PARKING"));
             var amounts=List.of("2500000","100000","120000");int index=0;
             for(long order:List.of(linked.mainOrderId(),linked.parkingOrderId(),single.id())) {
-                var signed=trade.confirmSigning(order);assertThat(signed.agreedTotalPrice()).isEqualByComparingTo(amounts.get(index));
+                var signed=trade.confirmSigning(order, List.of());assertThat(signed.agreedTotalPrice()).isEqualByComparingTo(amounts.get(index));
                 BigDecimal payment=money(amounts.get(index++));
                 if(order==linked.mainOrderId()) payment=payment.divide(BigDecimal.valueOf(2));
                 finance.recordReceipt(new ReceiptRecordRequest(order,null,"HOUSING_CASH","BANK_TRANSFER",payment,"独立实收"+order,null),"实收"+order);
@@ -507,7 +507,7 @@ class RealEstateTradeAdjustmentsMySqlTest {
             var event=new ExternalConflictSyncRequest("EXTERNAL_SOLD","同房号外部台账已售");
             var frozen=inventory.reportExternalConflict(t,event);inventory.reportExternalConflict(t,event);
             assertThat(frozen.externalConflictFlag()).isTrue();assertThat(frozen.unitStatus()).isEqualTo("SUBSCRIBED");
-            assertThatThrownBy(()->trade.confirmSigning(t)).isInstanceOf(BizException.class).extracting(e->((BizException)e).getCode()).isEqualTo("SIGNING_BLOCKED_CONFLICT");
+            assertThatThrownBy(()->trade.confirmSigning(t, List.of())).isInstanceOf(BizException.class).extracting(e->((BizException)e).getCode()).isEqualTo("SIGNING_BLOCKED_CONFLICT");
             assertThat(id("SELECT COUNT(*) FROM biz_re_work_plan WHERE tenant_id=? AND task_type='ORDER_CONFLICT' AND priority='HIGH'",t)).isEqualTo(1);
             assertThatThrownBy(()->inventory.resolveConflict(t,new ConflictResolution(frozen.version(),"AVAILABLE","未解约"))).isInstanceOf(BizException.class);
             var resolved=inventory.resolveConflict(t,new ConflictResolution(frozen.version(),"SUBSCRIBED","开发商盖章核销旧回执"));

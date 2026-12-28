@@ -1,3 +1,5 @@
+import { activeTowers, displacement, xy, type XY, type TourProfile } from "./tour";
+import type { Itinerary } from "./tour-route";
 import type { BuildingProfile, Sandtable } from "./project";
 
 export interface Amap3DPoiItem {
@@ -79,6 +81,7 @@ export interface Amap3DBuildingFootprint {
   polygon: Array<[number, number]>;
 }
 
+export type TourMark = { point:XY; label:string; tone?:"danger"|"brand"|"success" };
 export interface Amap3DSandtableOptions {
   container: HTMLElement;
   jsKey: string;
@@ -115,7 +118,11 @@ export interface SolarTelemetry {
 }
 
 export interface Amap3DSandtableController {
+  showTour: (marks:TourMark[], route?:Itinerary, fit?:boolean) => void;
+  pickPoint: (listener?: (point: XY)=>void) => void;
   updateData: (params: {
+    profile?: TourProfile;
+    recommended?: string[];
     sandtable?: Sandtable | null;
     buildings?: BuildingProfile[];
     pois?: Amap3DPoiItem[];
@@ -255,18 +262,19 @@ function rectPolygon(
 }
 
 /**
- * 将小区沙盘节点或楼栋档案映射为高德地图上的真实地理多边形（原地覆盖在楼盘坐标处）。
- * 若楼盘尚未手工上传沙盘节点，也会根据已登记的楼栋档案（或默认社区排布）自动生成可交互 3D 楼栋体块。
+ * 优先使用已标定的 GCJ-02 地块和楼栋，未标定时按原始节点或项目楼栋档案示意排布。
+ * 未知层数置零，只显示示意基座，不计算该楼栋的阴影。
  */
 export function buildEstateGeoFootprints(
   center: [number, number],
   sandtable?: Sandtable | null,
-  buildings: BuildingProfile[] = []
+  buildings: BuildingProfile[] = [],
+  profile?:TourProfile
 ): { plotPolygon: Array<[number, number]>; towers: Amap3DBuildingFootprint[] } {
   // Calibrated to realistic urban residential plot dimensions (~148m x 112m) matching satellite imagery scale
   const plotWidth = 148;
   const plotDepth = 112;
-  const plotPolygon = rectPolygon(center, 0, 0, plotWidth, plotDepth, 0);
+  const plotPolygon = profile && profile.outline.length>=3 ? profile.outline.map(xy) : rectPolygon(center, 0, 0, plotWidth, plotDepth, 0);
 
   const floorByCode = new Map<string, number>();
   for (const b of buildings) {
@@ -276,7 +284,7 @@ export function buildEstateGeoFootprints(
   }
 
   const towers: Amap3DBuildingFootprint[] = [];
-  if (sandtable && sandtable.nodes && sandtable.nodes.length > 0) {
+  if (sandtable?.nodes?.some(n=>n.buildingCode?.trim())) {
     const spanX = plotWidth * 0.78;
     const spanY = plotDepth * 0.76;
     sandtable.nodes.forEach((n, idx) => {
@@ -284,8 +292,9 @@ export function buildEstateGeoFootprints(
       const cy = (0.5 - n.z) * spanY;
       const w = Math.max(14, Math.min(38, n.width * spanX));
       const d = Math.max(10, Math.min(20, n.depth * spanY));
-      const code = (n.buildingCode || `${idx + 1}#`).trim();
-      const floors = (n.verified && floorByCode.get(code)) || n.floors || 14;
+      const code = n.buildingCode?.trim();
+      if (!code) return;
+      const floors = floorByCode.get(code) || n.floors || 0;
       const poly = rectPolygon(center, cx, cy, w, d, n.angle || 0);
       towers.push({
         key: n.key || `node-${idx}`,
@@ -298,19 +307,9 @@ export function buildEstateGeoFootprints(
       });
     });
   } else {
-    const sourceBuildings: Array<{ code: string; floors: number; verified: boolean }> =
-      buildings.length > 0
-        ? buildings.map((b, i) => ({
-            code: (b.code || `${i + 1}#`).trim(),
-            floors: b.floors && b.floors > 0 ? b.floors : 15 + (i % 3) * 3,
-            verified: true
-          }))
-        : [
-            { code: "1#", floors: 18, verified: true },
-            { code: "2#", floors: 15, verified: true },
-            { code: "3#", floors: 22, verified: true },
-            { code: "5#", floors: 11, verified: true }
-          ];
+    const sourceBuildings = buildings.filter(b=>b.code?.trim()).map(b=>({
+      code:b.code.trim(),floors:b.floors || 0,verified:false
+    }));
 
     const count = sourceBuildings.length;
     const cols = count <= 2 ? count : count <= 6 ? Math.min(3, count) : Math.ceil(Math.sqrt(count));
@@ -335,6 +334,18 @@ export function buildEstateGeoFootprints(
     });
   }
 
+  for (const t of towers) {
+    const floorHeight = buildings.find(b=>b.code===t.code)?.floorHeight;
+    if(t.floors && floorHeight && floorHeight>0)t.heightMeters=t.floors*floorHeight;
+    t.verified=false;
+  }
+  if (profile) for (const t of activeTowers(profile,buildings)) {
+    const position=xy(t.center), [east,north]=displacement(center,position);
+    const feature={code:t.code,key:"site-"+t.code, floors:t.floors,verified:true,heightMeters:t.storey*t.floors,
+      center:position, polygon:rectPolygon(center,east,north,t.width,t.depth,t.angle)};
+    const idx=towers.findIndex(b=>b.code===t.code);
+    if(idx<0)towers.push(feature);else towers[idx]=feature;
+  }
   return { plotPolygon, towers };
 }
 
@@ -438,6 +449,8 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
   let sunOverlays: any[] = [];
   let poiMarkers: any[] = [];
   let poiLines: any[] = [];
+  const tourOverlays: any[]=[];
+  let pointListener: ((point:XY)=>void)|undefined;
   let pitched = true;
 
   let currentSun: SolarSimulationState = {
@@ -447,6 +460,8 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
   };
 
   let currentState = {
+    profile:undefined as TourProfile|undefined,
+    recommended:[] as string[],
     sandtable: options.sandtable,
     buildings: options.buildings || [],
     pois: options.pois || [],
@@ -469,12 +484,27 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
     list.length = 0;
   };
 
+  // While a route or comparison is in focus, avoid stacking unrelated labels on the start marker.
+  let tourFocus=false;
+  function focusTour(active:boolean){
+    if(active===tourFocus)return;
+    tourFocus=active;
+    const overlays=[projectBadge,...buildingMarkers,...sunOverlays,...shadowOverlays,...poiMarkers,...poiLines];
+    for(const layer of overlays) {
+      if(active)layer?.hide?.();else layer?.show?.();
+    }
+  }
+  function dismissTour(){
+    clearOverlayList(tourOverlays);
+    focusTour(false);
+  }
   const renderBuildings = (AMap: any, Loca: any) => {
     if (!map || destroyed) return;
     const { plotPolygon, towers } = buildEstateGeoFootprints(
       options.center,
       currentState.sandtable,
-      currentState.buildings
+      currentState.buildings,
+      currentState.profile
     );
     currentTowers = towers;
 
@@ -511,11 +541,17 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
       </div>`
     });
     map.add(projectBadge);
+    if(tourFocus)projectBadge.hide?.();
 
     // 3. 3D Extruded Building Towers via Loca.PolygonLayer
     // Compensate Web Mercator latitude scale factor (cos(lat)) so 3D extrusion matches real-world meters on satellite imagery
     const mercatorHeightScale = Math.max(0.55, Math.cos((options.center[1] * Math.PI) / 180));
-    if (Loca && loca) {
+    if (!towers.length && polygonLayer) {
+      loca.remove(polygonLayer);
+      polygonLayer.destroy?.();
+      polygonLayer=null;
+    }
+    if (Loca && loca && towers.length) {
       const geojson = {
         type: "FeatureCollection",
         features: towers.map((t) => ({
@@ -525,7 +561,7 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
             code: t.code,
             floors: t.floors,
             verified: t.verified ? 1 : 0,
-            selected: currentState.selectedBuildingCode === t.code ? 1 : 0,
+            selected: currentState.selectedBuildingCode === t.code || currentState.recommended.includes(t.code) ? 1 : 0,
             height: Math.round(t.heightMeters * mercatorHeightScale * 10) / 10
           },
           geometry: {
@@ -564,18 +600,19 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
     clearOverlayList(buildingMarkers);
     for (const t of towers) {
       const active = currentState.selectedBuildingCode === t.code;
+      const recommended = currentState.recommended.includes(t.code);
       const marker = new AMap.Marker({
         position: t.center,
         anchor: "bottom-center",
         offset: new AMap.Pixel(0, -10),
         zIndex: active ? 185 : 150,
         content: `<div style="display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:7px;background:${
-          active ? "#1d4ed8" : "rgba(255,255,255,0.95)"
-        };color:${active ? "#ffffff" : "#1f2329"};border:1.5px solid ${
+          active ? "#1d4ed8" : recommended ? "#047857" : "rgba(255,255,255,0.95)"
+        };color:${active || recommended ? "#ffffff" : "#1f2329"};border:1.5px solid ${
           active ? "#93c5fd" : "#3370ff"
         };font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 3px 10px rgba(15,23,42,0.18);cursor:pointer;">
-          <span>${escapeHtml(t.code)}</span>
-          <span style="font-size:9.5px;font-weight:600;opacity:0.78;">${t.floors}F</span>
+          <span>${recommended?"推荐 · ":""}${escapeHtml(t.code)}</span>
+          <span style="font-size:9.5px;font-weight:600;opacity:0.78;">${t.floors?t.floors+"F":"待核"}</span>
         </div>`
       });
       marker.on("click", () => {
@@ -587,6 +624,7 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
     }
     if (buildingMarkers.length > 0) {
       map.add(buildingMarkers);
+      if(tourFocus)buildingMarkers.forEach(m=>m.hide?.());
     }
 
     renderShadowsAndSun(AMap);
@@ -627,6 +665,7 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
         (lat - options.center[1]) * mPerDegLat
       ]);
       // Cap projected shadow length at 155m so visual stays readable inside neighborhood
+      if (!t.floors) continue;
       const shadowLen = Math.min(155, t.heightMeters * phys.shadowRatio);
       const shiftE = phys.shadowUnitE * shadowLen;
       const shiftN = phys.shadowUnitN * shadowLen;
@@ -692,6 +731,7 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
 
     sunOverlays.push(sunRay, sunMarker);
     map.add(sunOverlays);
+    if(tourFocus)[...sunOverlays,...shadowOverlays].forEach(m=>m.hide?.());
   };
 
   const renderPois = (AMap: any) => {
@@ -783,6 +823,7 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
 
     if (poiLines.length > 0) map.add(poiLines);
     if (poiMarkers.length > 0) map.add(poiMarkers);
+    if(tourFocus)[...poiMarkers,...poiLines].forEach(m=>m.hide?.());
   };
 
   const applyLayerMode = (AMap: any, mode: "3d" | "satellite") => {
@@ -865,6 +906,10 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
 
       // Clicking 3D building prism selects it
       map.on("click", (ev: any) => {
+        if(pointListener && ev.lnglat){
+          pointListener([Number(ev.lnglat.lng),Number(ev.lnglat.lat)]);
+          return;
+        }
         if (!polygonLayer || !ev?.pixel) return;
         const feat = polygonLayer.queryFeature([ev.pixel.x, ev.pixel.y]);
         const code = feat?.properties?.code;
@@ -887,12 +932,49 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
     });
 
   return {
+    pickPoint(listener) {
+      pointListener=listener;
+      map?.setDefaultCursor?.(listener?"crosshair":"grab");
+      if(listener)map?.setPitch?.(0,false,200);
+    },
+    showTour(marks,route,fit=true) {
+      if(!map || !amapRef || destroyed)return;
+      clearOverlayList(tourOverlays);
+      focusTour(Boolean(route || (fit && marks.length)));
+      const AMap=amapRef;
+      const labels=route?[...marks,{point:route.start,label:"起点"},{point:route.end,label:"终点"}]:marks;
+      // Anchor the project below its pin so nearby competitors cannot cover the project label.
+      for (const mark of labels) {
+        const home = mark.tone === "success";
+        const color = mark.tone === "danger" ? "#b91c1c" : home ? "#047857" : "#1d4ed8";
+        const dot = `<div style="margin:0 auto;width:8px;height:8px;background:${color};border-radius:50%;border:1px solid white"></div>`;
+        const label = `<div style="font:600 12px/1.6 system-ui;color:white;background:${color};border:1px solid white;border-radius:6px;padding:2px 8px;white-space:nowrap;box-shadow:0 2px 5px #10204030">${escapeHtml(mark.label)}</div>`;
+        tourOverlays.push(new AMap.Marker({
+          position: mark.point, anchor: home ? "top-center" : "bottom-center", zIndex: home ? 225 : 220,
+          offset: new AMap.Pixel(0, home ? -4 : 4),
+          content: `<div>${home ? dot+label : label+dot}</div>`
+        }));
+      }
+      for(const path of route?.segments??[]){
+        tourOverlays.push(new AMap.Polyline({path,strokeColor:"#1764f9",strokeWeight:6,showDir:true,isOutline:true,outlineColor:"#fff",zIndex:201}));
+      }
+      if(!tourOverlays.length)return;
+      map.add(tourOverlays);
+      if(fit){
+        pitched=false;
+        map.setPitch(0,true);
+        const margin=options.container.clientWidth < 500 ? [50,36,54,36] : [70,90,70,90];
+        map.setFitView(tourOverlays,true,margin,18);
+      }
+    },
     updateData(params) {
+      if(params.profile)currentState.profile=params.profile;
+      if(params.recommended)currentState.recommended=params.recommended;
       if (params.sandtable !== undefined) currentState.sandtable = params.sandtable;
       if (params.buildings !== undefined) currentState.buildings = params.buildings;
       if (params.pois !== undefined) currentState.pois = params.pois;
       if (params.selectedBuildingCode !== undefined) currentState.selectedBuildingCode = params.selectedBuildingCode;
-      if (params.selectedPoiId !== undefined) currentState.selectedPoiId = params.selectedPoiId;
+      if ("selectedPoiId" in params) currentState.selectedPoiId = params.selectedPoiId;
       if (params.poiCategory !== undefined) currentState.poiCategory = params.poiCategory;
       if (params.showPois !== undefined) currentState.showPois = params.showPois;
       if (amapRef && map && !destroyed) {
@@ -938,17 +1020,22 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
     },
     focusEstate() {
       if (!map || destroyed) return;
+      dismissTour();
       pitched = true;
       map.setZoomAndCenter(17.4, options.center, false, 450);
       map.setPitch(56, false, 450);
     },
     focusSurroundings() {
       if (!map || destroyed) return;
+      dismissTour();
+      pitched=true;
       map.setZoomAndCenter(14.8, options.center, false, 450);
       map.setPitch(44, false, 450);
     },
     focusPoi(poi) {
       if (!map || destroyed || poi.gcj02Lng == null || poi.gcj02Lat == null) return;
+      dismissTour();
+      pitched=true;
       const midLng = (options.center[0] + Number(poi.gcj02Lng)) / 2;
       const midLat = (options.center[1] + Number(poi.gcj02Lat)) / 2;
       map.setZoomAndCenter(15.2, [midLng, midLat], false, 450);
@@ -974,6 +1061,8 @@ export function createAmap3DSandtable(options: Amap3DSandtableOptions): Amap3DSa
     },
     destroy() {
       destroyed = true;
+      pointListener=undefined;
+      clearOverlayList(tourOverlays);
       clearOverlayList(buildingMarkers);
       clearOverlayList(shadowOverlays);
       clearOverlayList(sunOverlays);

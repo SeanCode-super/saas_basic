@@ -1,3 +1,6 @@
+import type { FunnelStage, FunnelQuery, FunnelPage } from "../../../../shared/real-estate/funnel";
+import type { ShareIssued, ShareIssueRequest } from "../../../../shared/real-estate/public-share";
+import { comparisonRequest, type Choice, type ComparisonGrant, type SalesBrief } from "../../../../shared/real-estate/sales-brief";
 import type {WorkPlanTiming} from "../../../../shared/real-estate/calendar";
 import { readCityDirectory, type ProjectCity, type ProjectDirectoryPage } from "../../../../shared/real-estate/project-directory";
 import type { ProjectInventoryPage, ProjectInventoryQuery } from "../../../../shared/real-estate/project-inventory";
@@ -264,6 +267,7 @@ export interface RePoolCard {
 }
 
 export interface ReVisitRow {
+  ownerUserId?: number;
   id: number;
   chainId: number;
   opportunityId: number;
@@ -365,6 +369,7 @@ export async function generateReAiRecapDraft(payload: {
   opportunityId: number;
   transcript: string;
   inputMode?: string;
+  requestId?: string;
 }): Promise<ReAiRecapDraft> {
   const res = await http.post<ApiResponse<ReAiRecapDraft>>("/real-estate/ai/recaps/drafts", payload);
   return res.data.data;
@@ -1094,6 +1099,7 @@ export async function completeReVisit(
     unitFeedbacks?: string[];
     pendingQuestions?: string[];
     nextPromise?: string;
+    followUpAt?: string;
     cancelOrNoShowReason?: string;
   roomDecisions?: {unitLabel:string;decision:string;reason:string}[];
   }
@@ -1267,8 +1273,8 @@ export async function listReTierRules(projectId:number) {
 export async function createReTierRule(payload:ReTierRule) {
   await http.post("/real-estate/commission/tiers",payload);
 }
-export async function confirmReSigning(orderId: number): Promise<ReOrderRow> {
-  const res = await http.post<ApiResponse<ReOrderRow>>(`/real-estate/orders/${orderId}/sign`);
+export async function confirmReSigning(orderId: number, verifiedMaterials: string[] = []): Promise<ReOrderRow> {
+  const res = await http.post<ApiResponse<ReOrderRow>>(`/real-estate/orders/${orderId}/sign`, { verifiedMaterials });
   return res.data.data;
 }
 
@@ -1480,6 +1486,10 @@ export interface RePurchaseSituation {
 }
 
 export interface RePublicShareGuestView {
+  channel?: "WECHAT" | "WECOM";
+  allowChannelFeedback?: boolean;
+  notices?: Array<{ kind:string;detail:string;status?:string;time?:string;address?:string;room?:string }>;
+  tours?: import("../../../../shared/real-estate/tour").GuestScene[];
   shareToken: string;
   watermarkText: string;
   disclaimerText: string;
@@ -1492,6 +1502,7 @@ export interface RePublicShareGuestView {
     layoutText?: string;
     areaSqm?: number;
     totalPrice: number;
+    currency: string;
     approvedBenefits?: string[];
     floorPlanImageUrl?: string;
     floorPlanName?: string;
@@ -1537,13 +1548,8 @@ export async function listReAutoRecommendations(opportunityId: number): Promise<
   return res.data.data ?? [];
 }
 
-export async function createPublicReShare(payload: {
-  opportunityId: number;
-  unitIds: number[];
-  recipientPhoneLast4: string;
-  expiresAt?: string;
-}): Promise<any> {
-  const res = await http.post<ApiResponse<any>>("/real-estate/public-shares", payload);
+export async function createPublicReShare(payload: ShareIssueRequest): Promise<ShareIssued> {
+  const res = await http.post<ApiResponse<ShareIssued>>("/real-estate/public-shares", payload);
   return res.data.data;
 }
 
@@ -1554,9 +1560,17 @@ export async function viewPublicReShare(token: string, phoneLast4: string): Prom
   return res.data.data;
 }
 
+export async function revokePublicReChannelConsent(token: string, phoneLast4: string): Promise<{ revoked: boolean }> {
+  const res = await http.post<ApiResponse<{ revoked: boolean }>>(
+    `/public/real-estate/shares/${encodeURIComponent(token)}/channel-consent/revoke`,
+    { phoneLast4 }
+  );
+  return res.data.data;
+}
+
 export async function submitPublicReShareFeedback(
   token: string,
-  payload: { phoneLast4: string; feedbackScope: string; memberFeedbackJson: string }
+  payload: { phoneLast4: string; feedbackScope: string; memberFeedbackJson: string; allowChannelFeedback?: boolean }
 ): Promise<RePublicShareGuestView> {
   const res = await http.post<ApiResponse<RePublicShareGuestView>>(`/public/real-estate/shares/${token}/feedback`, payload);
   return res.data.data;
@@ -1829,8 +1843,8 @@ export async function listReShareGrants(opportunityId?: number): Promise<any[]> 
   return res.data.data ?? [];
 }
 
-export async function revokeReShareGrant(shareId: number): Promise<any> {
-  const res = await http.post<ApiResponse<any>>(`/real-estate/shares/${shareId}/revoke`);
+export async function revokeReShareGrant(shareId: number): Promise<{ revoked: boolean }> {
+  const res = await http.post<ApiResponse<{ revoked: boolean }>>(`/real-estate/shares/${shareId}/revoke`);
   return res.data.data;
 }
 
@@ -1917,7 +1931,7 @@ export interface ReCockpitOverview {
     targetSignedUnits: number;
     achievementPct: number;
   };
-  funnel: Array<{ stageKey: string; stageLabel: string; count: number; conversionPct: number }>;
+  funnel: FunnelStage[];
   childNodes: Array<{
     deptId: number;
     deptName: string;
@@ -2025,6 +2039,11 @@ export interface ReScopeGovernanceRow {
 
 export async function getReCockpitOrgTree(): Promise<ReOrgTreeResponse> {
   const res = await http.get<ApiResponse<ReOrgTreeResponse>>("/real-estate/cockpit/org-tree");
+  return res.data.data;
+}
+
+export async function getFunnelPage(params: FunnelQuery) {
+  const res = await http.get<ApiResponse<FunnelPage>>("/real-estate/cockpit/funnel", { params });
   return res.data.data;
 }
 
@@ -2294,7 +2313,7 @@ export interface ReAiAskDataResult {
   generatedAt: string;
 }
 
-export interface ReAiPublicAdvisorResult {
+export interface RePublicShareFaqResult {
   answer: string;
   citedFacts: string[];
   suggestedQuestions: string[];
@@ -2347,8 +2366,8 @@ export async function askReBusinessData(payload: { question: string; deptId?: nu
   return res.data.data;
 }
 
-export async function askPublicReAdvisor(token: string, phoneLast4: string, question: string): Promise<ReAiPublicAdvisorResult> {
-  const res = await http.post<ApiResponse<ReAiPublicAdvisorResult>>(`/public/real-estate/shares/${token}/ai-advisor`, {
+export async function getPublicReShareFaq(token: string, phoneLast4: string, question: string): Promise<RePublicShareFaqResult> {
+  const res = await http.post<ApiResponse<RePublicShareFaqResult>>(`/public/real-estate/shares/${encodeURIComponent(token)}/faq`, {
     phoneLast4,
     question
   });
@@ -2780,14 +2799,15 @@ export interface ReUpcomingVisitItem {
 }
 
 export interface ReWorkbenchActionCenter {
+  followQueue: Array<Pick<ReOpportunitySummary, "id" | "title" | "ownerUserId" | "ownerUserName" | "intentLevel" | "nextAction" | "nextActionDueAt">>;
   overduePlans: ReOverduePlanItem[];
   overdueOpportunities: ReOverdueOppItem[];
   upcomingVisits: ReUpcomingVisitItem[];
   newlyGeneratedReminders: number;
 }
 
-export async function getReWorkbenchActionCenter(): Promise<ReWorkbenchActionCenter> {
-  const res = await http.get<ApiResponse<ReWorkbenchActionCenter>>("/real-estate/workbench/action-center");
+export async function getReWorkbenchActionCenter(team = false): Promise<ReWorkbenchActionCenter> {
+  const res = await http.get<ApiResponse<ReWorkbenchActionCenter>>("/real-estate/workbench/action-center", { params: { team } });
   return res.data.data;
 }
 
@@ -3046,9 +3066,6 @@ export interface ReFunnelStageItem {
   stageLabel: string;
   count: number;
   rateFromTop: number;
-  rateFromPrev: number;
-  benchmarkFromPrev: number;
-  bottleneck: boolean;
   hint: string;
 }
 
@@ -3075,7 +3092,9 @@ export interface ReStalledLeadItem {
   acquisitionTag?: string;
   stage: string;
   intentLevel: number;
-  winScore: number;
+  canNudge: boolean;
+  nudgePending: boolean;
+  previousAgreement?: string;
   bottleneckType: string;
   bottleneckLabel: string;
   stalledHours: number;
@@ -3193,4 +3212,34 @@ export async function getReLeadDispatchLedgerPaged(params: {
 }): Promise<ReLeadDispatchPagedResponse> {
   const res = await http.get<ApiResponse<ReLeadDispatchPagedResponse>>("/real-estate/opportunities/dispatch-ledger/paged", { params });
   return res.data.data;
+}
+
+export async function createReComparison(id: number, rooms: Choice[], phone: string) {
+  const res = await http.post<ApiResponse<ComparisonGrant>>(
+    `/real-estate/opportunities/${id}/sales-brief/comparison`, comparisonRequest(rooms, phone));
+  return res.data.data;
+}
+
+export async function saveSalesSignal(path: string, payload: object) {
+  const res = await http.post<ApiResponse<SalesBrief>>("/real-estate/" + path, payload);
+  return res.data.data;
+}
+
+export async function saveCustomerPromise(id: number, payload: object) {
+  const res = await http.post<ApiResponse<import("../../../../shared/real-estate/customer-promises").PromiseBook>>(
+    "/real-estate/opportunities/" + id + "/sales-brief/promises", payload);
+  return res.data.data;
+}
+
+export async function saveReviewedNote(id: number, payload: object) {
+  const res = await http.post<ApiResponse<boolean>>("/real-estate/opportunities/" + id + "/sales-brief/reviewed-note", payload);
+  return res.data.data;
+}
+
+export async function loadSalesBrief(id: number, question = false): Promise<SalesBrief> {
+  const url = `/real-estate/opportunities/${id}/sales-brief`;
+  const response = question
+    ? await http.post<ApiResponse<SalesBrief>>(url + "/question", {}, { timeout: 90000 })
+    : await http.get<ApiResponse<SalesBrief>>(url);
+  return response.data.data;
 }

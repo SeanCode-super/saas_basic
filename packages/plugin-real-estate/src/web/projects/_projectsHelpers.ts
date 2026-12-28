@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
-import { queryKeys } from "@saas-basics/core-sdk";
+import { getAuthBridge, queryKeys } from "@saas-basics/core-sdk";
 import { fetchCurrentUser, type AuthCurrentUser } from "@saas-basics/core-sdk/api/auth";
 import { isSuperAdminSubject } from "@saas-basics/shared-domain";
 import { listReOpportunities, type ReOpportunitySummary, type ReProjectRow } from "../../api/real-estate";
@@ -17,6 +17,12 @@ export function maskPhone(value?: string | null): string {
 export function extractErrorMessage(err: unknown, fallback: string): string {
   const e = err as { response?: { data?: { message?: string } }; message?: string };
   return e?.response?.data?.message || e?.message || fallback;
+}
+
+// Pilot workspaces use the authorized project detail inside the list, including its room and model tabs.
+export function projectDetailPage(target: "inventory" | "materials") {
+  const kind = getAuthBridge().getWorkspaceContext?.()?.kind;
+  return kind === "PERSONAL" || kind === "TEAM" ? "list" : target;
 }
 
 export function useProjectsAuth() {

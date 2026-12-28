@@ -62,6 +62,15 @@ services:
       SAAS_VAULT_MASTER_KEY: ${SAAS_VAULT_MASTER_KEY:?SAAS_VAULT_MASTER_KEY environment variable is required}
       SAAS_PAY_WEBHOOK_SECRET: ${SAAS_PAY_WEBHOOK_SECRET:-}
       SAAS_CORS_ORIGIN: ${SAAS_CORS_ORIGIN:-https://console.tianshu.example}
+      SAAS_DEPLOYMENT_MODE: ${SAAS_DEPLOYMENT_MODE:-SAAS}
+      SAAS_PRIVATE_TENANT_CODE: ${SAAS_PRIVATE_TENANT_CODE:-}
+      SAAS_AIR_GAPPED: ${SAAS_AIR_GAPPED:-false}
+      SAAS_LICENSE_ENFORCED: ${SAAS_LICENSE_ENFORCED:-false}
+      SAAS_LICENSE_FILE: ${SAAS_LICENSE_FILE:-}
+      SAAS_LICENSE_PUBLIC_KEY: ${SAAS_LICENSE_PUBLIC_KEY:-}
+    volumes:
+      - saas-storage-data:/var/lib/saas-basics/storage
+      - ${SAAS_LICENSE_HOST_DIR:-./deploy/licenses}:/etc/saas-basics/licenses:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health/readiness | grep -q '\"status\":\"UP\"' || exit 1"]
       interval: 15s
@@ -74,14 +83,27 @@ services:
 
   saas-frontend:
     build:
-      context: ./web
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: web/Dockerfile
     container_name: saas-frontend
     restart: always
     depends_on:
       - saas-backend
     ports:
       - "${SAAS_FRONTEND_PORT:-80}:80"
+    networks:
+      - saas-network
+
+  saas-h5:
+    build:
+      context: .
+      dockerfile: mobile/Dockerfile
+    container_name: saas-h5
+    restart: always
+    depends_on:
+      - saas-backend
+    ports:
+      - "${SAAS_H5_PORT:-5174}:80"
     networks:
       - saas-network
 
@@ -92,3 +114,4 @@ networks:
 volumes:
   saas-mysql-data:
   saas-redis-data:
+  saas-storage-data:

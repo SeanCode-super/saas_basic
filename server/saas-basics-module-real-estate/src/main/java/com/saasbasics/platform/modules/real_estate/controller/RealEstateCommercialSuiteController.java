@@ -31,6 +31,12 @@ public class RealEstateCommercialSuiteController {
         return ApiResponse.success(service.listProjectFloorPlans(projectId));
     }
 
+    @PostMapping("/projects/{projectId}/floor-plans/{id}/poster")
+    @RequirePermission("biz_real_estate:create")
+    public ApiResponse<FloorPlanPoster> issueFloorPlanPoster(@PathVariable Long projectId, @PathVariable Long id) {
+        return ApiResponse.success(service.issueFloorPlanPoster(projectId, id));
+    }
+
     @PostMapping("/projects/{projectId}/floor-plans")
     @RequirePermission("biz_real_estate:unit")
     public ApiResponse<FloorPlanResponse> createFloorPlan(
@@ -84,7 +90,9 @@ public class RealEstateCommercialSuiteController {
 
     @GetMapping("/opportunities/{opportunityId}/latest-share")
     @RequirePermission("biz_real_estate:query")
-    public ApiResponse<LatestShareLinkResponse> getLatestShare(@PathVariable Long opportunityId) {
+    public ApiResponse<LatestShareLinkResponse> getLatestShare(@PathVariable Long opportunityId,
+            jakarta.servlet.http.HttpServletResponse response) {
+        response.setHeader(org.springframework.http.HttpHeaders.CACHE_CONTROL, "no-store");
         return ApiResponse.success(service.getLatestActiveShare(opportunityId));
     }
 

@@ -13,6 +13,22 @@ public record TenantSaveRequest(
         String contactName,
         String contactMobile,
         String contactEmail,
-        String remark
+        String remark,
+        Boolean enableRealEstate
 ) {
+    public TenantSaveRequest(
+            String tenantCode,
+            String tenantName,
+            Long packageId,
+            String status,
+            String isolationMode,
+            String expireAt,
+            String contactName,
+            String contactMobile,
+            String contactEmail,
+            String remark
+    ) {
+        this(tenantCode, tenantName, packageId, status, isolationMode, expireAt,
+                contactName, contactMobile, contactEmail, remark, Boolean.FALSE);
+    }
 }

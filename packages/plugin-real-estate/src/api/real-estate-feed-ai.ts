@@ -25,14 +25,13 @@ export interface ChannelRoiRow {
 
 export interface FeedRoiDashboardResponse {
   budgetMonth: string;
+  showCosts: boolean;
   totalMonthlySpend: number;
   totalLeads: number;
   avgCostPerLead: number;
   totalDeals: number;
   avgCostPerDeal: number;
   overallConversionPct: number;
-  targetConversionPct: number;
-  projectedExtraDeals: number;
   aiExecutiveSummary: string;
   channels: ChannelRoiRow[];
 }
@@ -121,7 +120,7 @@ export interface DormantWakeupItem {
   ownerUserName: string;
   stage: string;
   dormantDays: number;
-  matchScore: number;
+  canDispatch: boolean;
   memoryAnchor: string;
   wakeupHookReason: string;
   aiWakeupWechatScript: string;

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReChannelFeedbackMapper">
+    <select id="eligible" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReChannelFeedbackMapper$Eligible"
+            useCache="false" flushCache="true">
+        SELECT g.id,o.budget_max AS ceiling FROM biz_re_share_grant g
+          JOIN biz_re_opportunity o ON o.tenant_id=g.tenant_id AND o.id=g.opportunity_id AND o.owner_user_id=g.creator_user_id
+              AND o.deleted=0 AND o.in_pool=0 AND o.visibility_scope!='SUMMARY_ONLY'
+          JOIN biz_re_selection_plan p ON p.tenant_id=g.tenant_id AND p.opportunity_id=g.opportunity_id
+              AND p.revision=g.selection_revision AND p.edited_by=g.creator_user_id
+          JOIN plat_tenant t ON t.id=g.tenant_id AND t.deleted=0 AND t.status IN ('ACTIVE','ENABLED','TRIAL')
+              AND (t.expire_at IS NULL OR t.expire_at&gt;NOW())
+         WHERE g.tenant_id=#{tenant} AND g.creator_user_id=#{advisor} AND g.revoked=0 AND g.expires_at&gt;NOW()
+           AND g.selection_channel IN ('WECHAT','WECOM')
+           AND g.id IN <foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach>
+           <if test="consent">
+             AND g.channel_granted_at IS NOT NULL AND g.channel_member_digest IS NOT NULL AND g.channel_revoked_at IS NULL
+           </if>
+           <include refid="com.saasbasics.platform.modules.real_estate.mapper.ReSmartReminderMapper.activeFollowTarget"/>
+    </select>
+
+    <!-- One bounded read for the advisor's whole list; writes also lock and verify the selected rooms. -->
+    <select id="liveStock" resultType="com.saasbasics.platform.modules.real_estate.entity.ReUnitEntity"
+            useCache="false" flushCache="true">
+        SELECT u.id,u.total_price,u.currency,u.price_version,u.version
+        FROM biz_re_unit u JOIN biz_re_project p ON p.tenant_id=u.tenant_id AND p.id=u.project_id
+        WHERE u.tenant_id=#{tenant} AND u.deleted=0
+          AND u.id IN <foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach>
+          AND <include refid="com.saasbasics.platform.modules.real_estate.mapper.ReSelectionMapper.liveStatus"/>
+    </select>
+
+    <sql id="stored">
+        SELECT task_id,grant_id,channel,message_id,feedback_type AS type,content_cipher AS cipher,reviewed_at AS created_at
+          FROM biz_re_channel_feedback
+    </sql>
+    <select id="original" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReChannelFeedbackMapper$Stored"
+            useCache="false" flushCache="true">
+        <include refid="stored"/> WHERE tenant_id=#{tenant}
+           AND ((channel=#{channel} AND message_id=#{messageId}) OR request_id=#{requestId})
+    </select>
+    <insert id="save">
+        INSERT INTO biz_re_channel_feedback(tenant_id,grant_id,opportunity_id,selection_revision,channel,message_id,
+                 request_id,feedback_type,content_cipher,advisor_id,consent_at,reviewed_at,task_id)
+        VALUES(#{tenant},#{grantId},#{opportunity},#{revision},#{channel},#{messageId},#{requestId},#{type},
+               #{cipher},#{advisor},#{authorizedAt},UTC_TIMESTAMP(6),#{taskId})
+    </insert>
+    <select id="history" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReChannelFeedbackMapper$Stored"
+            useCache="false">
+        <include refid="stored"/> WHERE tenant_id=#{tenant} AND grant_id=#{grantId} AND advisor_id=#{advisor}
+        ORDER BY id DESC LIMIT 100
+    </select>
+    <update id="cancelPending">
+        UPDATE biz_re_work_plan SET status='CANCELLED',updated_at=NOW()
+         WHERE tenant_id=#{tenant} AND task_type='CHANNEL_FEEDBACK' AND status IN ('TODO','IN_PROGRESS') AND deleted=0
+           AND id IN (SELECT task_id FROM biz_re_channel_feedback WHERE tenant_id=#{tenant} AND grant_id=#{grantId})
+    </update>
+</mapper>

@@ -5,6 +5,7 @@ import {
   type DimensionAxisConfig,
   type SavedDimensionView
 } from "@saas-basics/core-sdk/utils";
+import { useAuthStore } from "@/stores/auth";
 import { Button, cn } from "@saas-basics/ui";
 
 export interface DimensionSliceBarProps {
@@ -40,7 +41,8 @@ export function DimensionSliceBar({
   storageKey,
   className
 }: DimensionSliceBarProps) {
-  const storageFullKey = storageKey ? `sb_dim_views_${storageKey}` : "";
+  const user = useAuthStore((state) => state.currentUser);
+  const storageFullKey = storageKey && user ? `sb_dim_views_${user.tenantCode}:${user.userId}:${storageKey}` : "";
   const [savedViews, setSavedViews] = useState<SavedDimensionView[]>(() => loadSavedViews(storageFullKey));
   const [savingView, setSavingView] = useState(false);
   const [draftName, setDraftName] = useState("");

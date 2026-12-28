@@ -45,6 +45,24 @@ public class AiChatGatewayService implements AiGatewayFacade {
     private static final Logger log = LoggerFactory.getLogger(AiChatGatewayService.class);
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.saasbasics.platform.modules.ai.api.WorkspaceAiRoute workspaceRoute;
+
+    private boolean managedWorkspace() {
+        return workspaceRoute!=null && workspaceRoute.applies();
+    }
+    private void requireBusinessIdentity(ChatCompletionCommand command) {
+        if (command!=null && command.promptCode()!=null && command.promptCode().startsWith("RE_")
+                || command!=null && "REAL_ESTATE_RECAP".equals(command.promptCode())) {
+            AuthContext.requirePrincipal();
+        }
+    }
+    private void requireStandardRoute() {
+        if (managedWorkspace()) {
+            throw new BizException("AI_SCENE_REQUIRED","请从已授权的房产业务场景使用 AI");
+        }
+    }
+
     private final AiProviderMapper providerMapper;
     private final AiModelConfigMapper modelConfigMapper;
     private final List<ChatModelProvider> chatProviders;
@@ -136,6 +154,8 @@ public class AiChatGatewayService implements AiGatewayFacade {
 
     @Override
     public ChatCompletionOutput complete(ChatCompletionCommand command) {
+        requireBusinessIdentity(command);
+        if (managedWorkspace()) return workspaceRoute.text(command);
         AiChatRequest req = new AiChatRequest();
         String requested = command.modelId();
         if (requested == null || requested.isBlank() || "AUTO_PLATFORM_LLM".equalsIgnoreCase(requested)) {
@@ -160,6 +180,7 @@ public class AiChatGatewayService implements AiGatewayFacade {
 
     @Override
     public boolean hasUsableModel() {
+        if (managedWorkspace()) return workspaceRoute.ready();
         try {
             List<AiModelConfigEntity> configs = modelConfigMapper.selectList(
                     new LambdaQueryWrapper<AiModelConfigEntity>()
@@ -186,6 +207,19 @@ public class AiChatGatewayService implements AiGatewayFacade {
             Runnable onComplete,
             Consumer<Throwable> onError
     ) {
+        requireBusinessIdentity(command);
+        if (managedWorkspace()) {
+            // Hold partial text until upstream usage and the returning grant have been checked.
+            try {
+                var out=workspaceRoute.text(command);
+                if (onDelta!=null) onDelta.accept(out.reply());
+                if (onComplete!=null) onComplete.run();
+            } catch (RuntimeException ex) {
+                if (onError==null) throw ex;
+                onError.accept(ex);
+            }
+            return;
+        }
         AuthPrincipal principal = AuthContext.get();
         Long tenantId = principal != null && principal.tenantId() != null ? principal.tenantId() : 1L;
         Long userId = principal != null && principal.userId() != null ? principal.userId() : 1L;
@@ -294,6 +328,7 @@ public class AiChatGatewayService implements AiGatewayFacade {
 
     @Override
     public AudioTranscriptionOutput transcribeAudio(AudioTranscriptionCommand command) {
+        requireStandardRoute();
         if (command == null || command.audioBytes() == null || command.audioBytes().length == 0) {
             return new AudioTranscriptionOutput(false, "", "", "音频数据为空");
         }
@@ -376,6 +411,8 @@ public class AiChatGatewayService implements AiGatewayFacade {
 
     @Override
     public VisionExtractionOutput extractFromImage(VisionExtractionCommand command) {
+        if (command!=null && command.usageJobId()!=null) AuthContext.requirePrincipal();
+        if (managedWorkspace()) return workspaceRoute.vision(command);
         if (command == null || command.imageBytes() == null || command.imageBytes().length == 0) {
             return new VisionExtractionOutput(false, "", "", "图片数据为空");
         }
@@ -451,6 +488,7 @@ public class AiChatGatewayService implements AiGatewayFacade {
     }
 
     public AiChatResponse chat(AiChatRequest request) {
+        requireStandardRoute();
         AuthPrincipal principal = AuthContext.get();
         Long tenantId = principal != null && principal.tenantId() != null ? principal.tenantId() : 1L;
         Long userId = principal != null && principal.userId() != null ? principal.userId() : 1L;
@@ -521,6 +559,7 @@ public class AiChatGatewayService implements AiGatewayFacade {
             List<ChatMessage> messages,
             Double temperature
     ) {
+        requireStandardRoute();
         List<String> candidates = (modelChain == null ? List.<String>of() : modelChain).stream()
                 .filter(id -> id != null && !id.isBlank())
                 .map(String::trim)
@@ -548,6 +587,7 @@ public class AiChatGatewayService implements AiGatewayFacade {
     }
 
     public SseEmitter chatStream(AiChatRequest request) {
+        requireStandardRoute();
         AuthPrincipal principal = AuthContext.get();
         Long tenantId = principal != null && principal.tenantId() != null ? principal.tenantId() : 1L;
         Long userId = principal != null && principal.userId() != null ? principal.userId() : 1L;

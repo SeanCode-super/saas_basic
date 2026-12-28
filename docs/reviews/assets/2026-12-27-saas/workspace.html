@@ -1,0 +1,2508 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline' 'self' file:; script-src 'unsafe-inline' 'self' file:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>今日工作 · 天枢协同云平台</title>
+<style>
+:root{--canvas:#f6f8fb;--paper:#fff;--subtle:#f8fafc;--line:#e2e8f0;--soft:#eef2f6;--ink:#0f172a;--text:#334155;--muted:#536881;--brand:#1677ff;--active:#1d4ed8;--pale:#eef5ff;--ok:#087451;--amber:#9c5008;--danger:#be2d35}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body,h1,h2,h3,p,dl,dd{margin:0}
+body{background:var(--canvas);color:var(--ink);font:13px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;padding:6px 12px;border-radius:7px;border:1px solid var(--line);background:var(--paper);font-weight:500;transition:background .13s,color .13s;line-height:1.45}
+button:hover{color:var(--active);background:var(--pale);border-color:#bcd6ff}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+button.primary{background:#1266dc;color:#fff;border-color:#1266dc}
+button.primary:hover{background:#0958d9}
+button.link{padding:6px 5px;border-color:transparent;background:transparent;color:var(--active)}
+button.link:hover{background:var(--pale)}
+button.danger{color:var(--danger)}
+button:disabled{opacity:.55;cursor:not-allowed}
+svg.ico{width:16px;height:16px;flex:none;vertical-align:middle;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linejoin:round;stroke-linecap:round}
+
+:root{--gutter:20px;--gap:16px;--blue:#1266dc;--light:#eaf3ff}
+body{font-family:-apple-system,BlinkMacSystemFont,Inter,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",Arial,sans-serif}
+h1,h2,h3,b,strong{font-weight:600}h1{font-size:20px;line-height:1.4}h2{font-size:15px}h3{font-size:13px}
+small,.small,.muted{font-weight:400;color:var(--muted)}small,.small{font-size:12px}
+input,select,textarea{caret-color:var(--brand);accent-color:var(--active)}
+::selection{background:#cee4ff;color:var(--ink)}
+button{white-space:nowrap;min-height:32px}
+button:active:not(:disabled){background:var(--light);color:var(--active)}
+button.plain{background:transparent;border-color:transparent;padding:5px 8px;color:var(--text)}
+button.plain:hover{background:var(--pale);color:var(--active)}
+button.link{color:#125fce}
+button :is(svg.ico){height:15px;width:15px}
+button[aria-current=true]{background:var(--pale);color:var(--active)}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+button .ico.down{width:13px;color:var(--muted)}
+.row,.actions,.tools,.brand,.tools .id,.tag,.sub,.sectionHead,.heading,.labels,.status,.listrow,.brandbar,.brandbar>div,.headingTitle{display:flex;align-items:center;gap:8px}
+.row,.brandbar,.heading,.sectionHead,.listrow{justify-content:space-between}
+.actions,.heading,.sectionHead,.headingTitle{flex-wrap:wrap}
+header{background:white;border-bottom:1px solid var(--line)}
+.brandbar{height:54px;max-width:1680px;margin:auto;padding:0 22px}
+.brand{font-weight:650;font-size:15px;letter-spacing:.3px;white-space:nowrap}
+.brand svg{width:26px;height:26px}
+#crumb{color:var(--muted);font-size:12px;border-left:1px solid var(--line);padding-left:18px;margin-left:12px;display:flex;align-items:center;gap:8px}
+#crumb .ico{width:13px}#crumb b{font-weight:500;color:var(--text)}
+.tools{font-size:12px}
+.tools .id{line-height:1.3;margin-left:6px;font-size:13px}
+.id small{display:block;font-size:11px}
+.avatar{width:29px;height:29px;background:#e9f1fc;color:#1958be;display:grid;place-items:center;border-radius:50%;font-weight:600}
+#reset{font-size:12px;color:var(--muted);padding:4px}
+#reset:hover{color:var(--active)}
+#reset span{border-bottom:1px dashed #b9c7d8}
+#reset .ico{height:13px;width:13px}
+#switcher{background:var(--subtle);font-weight:550;min-width:120px}
+#switcher .ico:first-child,#credit .ico{color:var(--blue)}
+#credit{margin-right:3px}
+#credit span{color:var(--muted)}
+main{max-width:1560px;padding:20px 24px 36px;margin:auto;min-width:0;display:grid;gap:var(--gap);grid-template-columns:minmax(0,1fr)}
+.heading{min-height:36px;gap:10px}
+.headingTitle{gap:6px 14px}
+.selectPeriod{position:relative;display:inline-flex;align-items:center}
+.selectPeriod svg{position:absolute;pointer-events:none;width:15px;color:var(--muted)}
+.selectPeriod svg:first-child{left:10px}
+.selectPeriod svg:last-child{right:9px;width:13px}
+.selectPeriod select{appearance:none;padding:5px 30px 5px 32px;height:33px;background:#fff;border:1px solid var(--line);border-radius:7px;cursor:pointer}
+.selectPeriod select:hover{border-color:#a4bde2}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:0}
+article.panel{display:flex;flex-direction:column}
+.sectionHead{padding:12px var(--gutter);min-height:54px}
+.sectionHead .link{margin:-4px -4px -4px 0}
+.sectionHead .labels{gap:12px}
+.sectionHead .labels h2{white-space:nowrap}
+.note{padding:12px var(--gutter);color:var(--muted);background:var(--subtle);border-top:1px solid var(--soft);font-size:12px}
+.metrics{display:grid;grid-template-columns:repeat(var(--count),minmax(0,1fr));padding:18px 0}
+.metric{padding:0 clamp(16px,2.5vw,40px);border-left:1px solid var(--line)}
+.metric:first-child{border:none}
+.metric dt{color:var(--text);font-size:13px}
+.metric dd{display:flex;align-items:baseline;gap:5px;font-size:12px;color:var(--muted);margin:4px 0}
+.metric b{font-size:26px;letter-spacing:-.02em;line-height:1.27;color:var(--ink);font-weight:650}
+.metric:first-child b{color:var(--blue)}
+.metric dd:last-child{margin-bottom:0}
+.metric .link{font-size:12px;min-height:0;padding:0;border:0;gap:1px}
+.metric .link svg{width:13px}
+.pos{color:var(--ok)}.neg{color:var(--danger)}.warm{color:var(--amber)}
+.split{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(338px,1fr);gap:var(--gap)}
+.trend{padding:4px var(--gutter) 14px}
+.plot{position:relative;height:clamp(190px,15.5vw,246px);touch-action:pan-y;cursor:crosshair;border-radius:4px}
+.plot svg{width:100%;height:100%;display:block;overflow:visible}
+.plot text{fill:var(--muted);font:11px -apple-system,BlinkMacSystemFont,"PingFang SC",Arial,sans-serif}
+.plot .end{paint-order:stroke;stroke:#edf5ff;stroke-width:3px;stroke-linejoin:round;font-size:13px;font-weight:600;fill:var(--blue)}
+.tooltip{position:absolute;top:8px;padding:8px 10px;background:#fff;border-radius:7px;box-shadow:0 3px 18px #12121226;font-size:12px;pointer-events:none;min-width:120px}
+.tooltip div{margin-top:3px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.key{display:inline-block;width:19px;border-top:2px solid var(--brand);vertical-align:3px;margin-right:5px}
+.key.dashed{border-top:2px dashed #8595aa}
+.planSummary{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;line-height:1.6;color:var(--text);font-size:12px;margin-top:8px}
+.planSummary b{font-size:14px;margin-left:4px}
+.planSummary .deviation{margin-left:auto}
+.trendBox .sectionHead{padding-bottom:6px}
+.priority .sectionHead{border-bottom:1px solid var(--soft)}
+.priority .case{flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:14px var(--gutter);border-bottom:1px solid var(--soft)}
+.priority .case:last-child{border:none}
+.priority .case h3{font-size:14px}
+.case p{color:var(--text);line-height:1.65}
+.case .row:last-child{margin-top:2px}
+.case button{font-size:12px;min-height:28px;padding:4px 9px}
+.case .soft{background:var(--pale);color:var(--active);border-color:#c5dcff}
+.case .soft:hover{background:var(--light);border-color:#91bbfd}
+.segment{display:inline-flex;gap:2px;background:var(--subtle);border:1px solid var(--line);border-radius:8px;padding:2px}
+.segment button{background:transparent;min-height:26px;color:var(--muted);padding:3px 9px;border:1px solid transparent;border-radius:6px;font-size:12px}
+.segment button[aria-pressed=true]{background:var(--paper);border-color:var(--line);color:var(--blue);font-weight:600}
+.segment button:hover{color:var(--active)}
+table{border-collapse:collapse;width:100%;font-size:13px;line-height:1.45;color:var(--text)}
+th,td{padding:10px 12px;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:var(--gutter)}
+th:last-child,td:last-child{padding-right:var(--gutter)}
+th{font-weight:500;font-size:12px;color:var(--muted);background:var(--subtle);border-block:1px solid var(--soft);padding-block:9px}
+th button.sort{font-size:inherit;min-height:18px;color:inherit;padding:0;background:none;border:0;gap:3px}
+th button.sort:hover,th[aria-sort]:not([aria-sort=none]){color:var(--active)}
+th button.sort .ico{width:12px;height:12px}
+td:first-child, .num{font-weight:550;color:var(--ink)}
+td .link{padding:3px 0;min-height:24px}
+td small{display:block;font-size:12px}
+tbody tr+tr{border-top:1px solid var(--soft)}
+tbody tr:hover{background:#f8fbff}
+tfoot{background:var(--subtle);border-top:1px solid var(--line);font-weight:600}
+td.left,th.left{text-align:left}
+.nameCell{display:flex;gap:8px;align-items:center}
+.nameCell .ico{color:var(--muted)}
+.rate{display:flex;align-items:center;justify-content:flex-end;gap:10px}
+.rate span:last-child{min-width:45px}
+.track{display:block;position:relative;background:#e8eef7;border-radius:2px;height:6px;width:clamp(50px,6vw,105px);overflow:hidden}
+.track i{display:block;height:100%;background:#418dff;border-radius:inherit}
+.track i.full{background:#13996e}
+.tag{display:inline-flex;white-space:nowrap;gap:5px;color:var(--active);font-size:12px}
+.tag:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
+.green{color:var(--ok)}.yellow{color:var(--amber)}.gray{color:var(--muted)}
+.entry{display:grid;grid-template-columns:minmax(145px,1fr) minmax(135px,2.4fr) minmax(85px,.7fr) auto;gap:16px;align-items:center;padding:15px var(--gutter);border-top:1px solid var(--soft)}
+.entry small{display:block;margin-top:3px}
+.entry .info{color:var(--text)}
+.entry .align{text-align:right}
+.entry .align button{font-size:13px}
+.entry:hover{background:var(--subtle)}
+.entry h3{font-size:14px}
+.empty{text-align:center;padding:32px 16px;color:var(--muted)}
+.listrow{padding:13px var(--gutter);border-top:1px solid var(--soft);display:grid;grid-template-columns:1fr 1fr 1.3fr 1fr}
+.listrow span:last-child{text-align:right}
+.planSummary span{white-space:nowrap}
+.planAmt{margin-right:4px}
+.priority .case p{text-wrap:pretty}
+#units:focus-visible{outline-offset:-2px}
+.listrow small{display:block;margin-top:3px}
+.space{display:flex;justify-content:flex-start;text-align:left;width:100%;border:1px solid transparent;gap:10px;min-height:61px;padding:9px;margin:1px 0}
+.space strong{font-size:13px;font-weight:550;display:block}
+.small,small{font-size:12px;color:var(--muted);font-weight:400}
+.space .ico:last-child:not(:first-child){margin-left:auto}
+.space[aria-current=true]{background:var(--pale);color:var(--active)}
+.space[aria-current=true] small{color:var(--active)}
+.space .glyph{display:grid;place-items:center;width:30px;height:30px;background:var(--canvas);color:var(--muted);border:1px solid var(--line);border-radius:7px;flex:none}
+.space[aria-current=true] .glyph{background:var(--paper);border-color:#cfe1ff;color:var(--brand)}
+.navBottom{margin:10px 6px 2px;padding-top:10px;border-top:1px solid var(--soft)}
+.navBottom button{width:100%}
+
+.space .glyph{display:grid;place-items:center}
+.space{white-space:normal}
+.navBottom{margin:10px 0 0}
+.navBottom button{color:var(--blue)}
+dialog{padding:0;border:1px solid var(--line);border-radius:13px;color:var(--ink);width:min(462px,calc(100vw - 32px));max-height:90vh;box-shadow:0 16px 48px #15171c25}
+dialog::backdrop{background:rgba(17,35,63,.32)}
+dialog .sectionHead{padding:11px 18px}
+dialog .sectionHead button{padding:5px 7px;color:var(--muted);font-size:18px;border:none}
+.dialogBody{padding:18px 20px;display:grid;gap:14px}
+.dialogBody p{color:var(--text);line-height:1.75}
+.dialogBody dl{background:var(--subtle);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px}
+.dialogBody dt{color:var(--muted)}
+.dialogBody dd{overflow-wrap:anywhere}
+.dialogBody label{display:block;color:var(--text)}
+.dialogBody select{display:block;margin-top:7px;border:1px solid var(--line);border-radius:7px;background:var(--paper);width:100%;padding:9px 10px}
+.dialogBody input{margin:0 6px 0 0;vertical-align:-2px;accent-color:var(--brand)}
+.dialogBody .warning{background:#fff8e9;color:var(--amber);padding:10px 13px;border-radius:7px}
+.dialogActions{padding:13px 18px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#142744;color:white;border-radius:8px;padding:10px 17px;max-width:90vw;pointer-events:none;width:max-content;z-index:4;box-shadow:0 4px 16px #10101022}
+
+dialog{border:none;border-radius:12px;width:min(482px,calc(100vw - 32px));max-width:none;padding:0}
+dialog .sectionHead{border-bottom:1px solid var(--line);padding-block:10px}
+dialog .sectionHead button{min-width:32px}
+dialog .sectionHead button svg.ico{width:18px;height:18px}
+.dialogActions{border-color:var(--soft)}
+.dialogBody dl{grid-template-columns:88px minmax(0,1fr)}
+.dialogBody input[type=checkbox]{height:16px;width:16px;vertical-align:-3px}
+.dialogBody input[type=text],textarea{display:block;width:100%;border:1px solid var(--line);border-radius:7px;padding:9px 10px;margin:6px 0 0;resize:vertical;font:inherit;color:var(--ink)}
+.dialogBody .link{justify-self:start}
+.dialogBody .notice{margin:0;line-height:1.7;color:var(--muted);font-size:12px}
+.dialogBody .detail{font-size:14px;font-weight:600}
+dialog.drawer{position:fixed;inset:0 0 0 auto;border-radius:0;width:min(490px,100%);height:100dvh;max-height:100dvh;margin:0}
+dialog.drawer[open]{display:flex;flex-direction:column}
+dialog.drawer .dialogBody{overflow-y:auto;align-content:start;flex:1}
+dialog.drawer .sectionHead{padding:14px 20px}
+dialog.drawer[open]{animation:slideIn .2s cubic-bezier(.18,.87,.26,1) both}
+@keyframes slideIn{from{transform:translateX(28px);opacity:.78}to{transform:translateX(0);opacity:1}}
+body:has(dialog[open]){overflow:hidden}
+dialog.chooser{width:min(366px,calc(100vw - 24px));margin:0;position:fixed;top:50px;left:auto;right:clamp(12px,6vw,120px);box-shadow:0 6px 32px #12121229;max-height:calc(100dvh - 68px)}
+dialog.chooser .dialogBody{padding:8px 10px}
+dialog.chooser::backdrop{background:#1b335308}
+.mobileOnly{display:none}
+@media(prefers-reduced-motion:reduce){*,*::after,*::before{animation:none!important;transition:none!important}}
+
+@media(max-width:1120px){
+ :root{--gutter:16px;--gap:12px}
+ main{padding:16px}
+ .brandbar{padding:0 16px}
+ .split{grid-template-columns:minmax(0,1.6fr) minmax(315px,1fr)}
+ th,td{padding-inline:8px}
+ .tools{gap:5px}
+ #credit span,#crumb b,#crumb .ico{display:none}
+ .case p{font-size:12px}
+ .planSummary{gap:4px 12px}
+ .entry{grid-template-columns:minmax(112px,.9fr) minmax(176px,2fr) minmax(72px,.55fr) auto;gap:10px}
+}
+@media(max-width:895px){
+ .planAmt{display:none}
+ #crumb,.id small,.track{display:none}
+ .split{grid-template-columns:minmax(0,1.5fr) minmax(294px,1fr)}
+ .headingTitle{gap:8px}
+ .sectionHead .labels{gap:6px}
+ .planSummary .deviation{margin-left:0}
+ .metric{padding:0 15px}
+ .metric b{font-size:23px}
+ .selectPeriod select{padding-right:25px}
+}
+@media(max-width:800px){
+ :root{--gutter:14px}
+ .split{grid-template-columns:minmax(0,1fr)}
+ main{padding:14px 12px 24px}
+ .brandbar{padding:0 12px}
+ .brand{font-size:14px}
+ #reset{margin-left:auto}
+ .tools .id{display:none}
+ .planSummary .deviation{margin-left:auto}
+ .priority .case{gap:5px}
+ .entry{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}
+ .entry .info{grid-column:1;grid-row:2}
+ .entry .badge{grid-area:1/2;justify-self:end}
+ .entry .align{grid-area:2/2}
+ .headingTitle small{flex-basis:100%}
+ .headingTitle{gap:3px}
+ td,th{padding-inline:6px}
+ .sectionHead h2{font-size:14px}
+}
+@media(max-width:740px){
+ .listrow{grid-template-columns:1fr 1.25fr;gap:3px}
+ .listrow span:nth-child(even){text-align:right}
+ .listrow span:nth-child(n+3){color:var(--muted);font-size:12px}
+ .priority .sectionHead{gap:3px}
+ .priority .sectionHead .labels{gap:6px}
+ main{gap:12px}
+ .heading{gap:12px}
+ .metric{padding:0 12px}
+ .metrics.four{grid-template-columns:1fr 1fr;row-gap:16px}
+ .four .metric:nth-child(odd){border:none}
+ .metrics{padding:14px 0}
+ .metric dd{margin:4px 0}
+ .metric dt{font-size:12px}
+ .metric b{font-size:22px}
+ .brand span{display:none}
+ .brand svg{width:24px;height:24px}
+ .brandbar{gap:7px}
+ .tools{flex:1;justify-content:flex-end}
+ .brandbar .tools{gap:6px}
+ #switcher{order:-1;margin-right:auto;border-color:transparent;padding:5px 2px;background:white;color:var(--ink);font-size:14px;min-width:0}
+ #switcher .ico:first-child{display:none}
+ #credit{margin:0;padding:4px}
+ #reset{margin-left:0}
+ #reset .ico{display:none}
+ button{min-height:40px}
+ .metric .link{min-height:24px;line-height:1.5}
+ .sectionHead{gap:6px;min-height:48px;padding-block:12px}
+ .sectionHead .labels{flex-wrap:wrap}
+ h1{font-size:18px}
+ .selectPeriod select{height:40px}
+ .case button,.segment button{min-height:34px}
+ .case p{font-size:13px}
+ .planSummary{gap:5px 12px}
+ .planSummary .deviation{margin-left:0}
+ .entry .align button,.entry .align{padding-inline:0}
+ .entry small{margin-top:1px}
+ .entry{padding:12px var(--gutter)}
+ .desktopOnly{display:none!important}.mobileOnly{display:inline}
+ table,tbody,td,tr{display:block}
+ thead,tfoot{display:none}
+ tr{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:12px var(--gutter);align-items:center}
+ tbody tr:first-child{border-top:1px solid var(--soft)}
+ td,td:first-child,td:last-child{text-align:left;padding:0;min-width:0}
+ td::before{content:attr(data-label);display:block;font-size:11px;font-weight:400;color:var(--muted);margin-bottom:2px}
+ td:first-child{grid-column:span 2;font-size:14px}
+ td:last-child{grid-column:3;grid-row:1;text-align:right}
+ td .link{min-height:34px;padding-inline:5px}
+ td .tag{font-size:12px}
+ .stores td:nth-child(2){display:none}
+ .stores td:nth-child(5){grid-column:2;grid-row:2}
+ .stores td:nth-child(6){grid-area:3/2}
+ .stores td:nth-child(7){grid-area:2/3}
+ .stores td:nth-child(8){grid-area:3/3}
+ .rate{justify-content:flex-start}
+ .track{display:block;width:38px}
+ .units td:nth-child(2){grid-area:3/1/4/-1}
+ .units td:nth-child(2):before{display:none}
+ .units td:first-child small{display:inline;margin-left:8px}
+ .units .nameCell .ico{display:none}
+ .dialogBody dl{grid-template-columns:70px minmax(0,1fr)}
+ dialog.chooser{inset:auto 0 0;width:100%;border-radius:15px 15px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+ .dialogActions{padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+ .dialogBody{padding:16px}
+ dialog:not(.drawer,.chooser){width:calc(100vw - 24px)}
+ .dialogBody select,textarea,.dialogBody input[type=text]{font-size:16px}
+}
+@media(max-width:600px){
+ .headingTitle{flex-basis:100%;display:flex;justify-content:space-between;align-items:baseline}
+ .headingTitle small{flex-basis:auto}
+ .heading .actions{flex:1;gap:6px}
+ .heading .actions>*{flex:auto}
+ .heading .actions .selectPeriod select{width:100%}
+ .heading .actions button{padding-inline:8px;font-size:12px}
+ .heading .actions .ico{width:14px}
+ .groupHeader .actions button:not(.primary) svg{display:none}
+ .priority .case{padding:12px var(--gutter)}
+ .plot{height:170px}
+ .sectionHead .segment button{padding-inline:6px}
+ .sectionHead .labels.joined{flex-basis:100%}
+}
+@media(max-width:395px){
+ :root{--gutter:12px}
+ .metric{padding:0 10px}
+ .metric b{font-size:21px}
+ .heading .actions .primary .ico{display:none}
+ .headingTitle small{font-size:11px}
+ .selectPeriod select{padding-inline:9px 22px;font-size:12px}
+ .selectPeriod .ico:first-child{display:none}
+ .entry .info,.entry .align button{font-size:12px}
+ #credit{gap:3px}
+ .rate{gap:4px}
+ .track{width:24px}
+ .planSummary{gap:4px 9px}
+ .planSummary b{margin-left:3px;font-size:13px}
+ .sectionHead .labels{gap:5px}
+ .sectionHead .labels small{font-size:11px}
+}
+@media(max-width:360px){
+ main{padding:12px 8px 28px}
+ .planSummary{gap:4px 8px;font-size:11px}
+ .planSummary b{font-size:12px}
+ .priority .sectionHead .link{font-size:12px;gap:1px;padding-inline:1px}
+ #credit{font-size:11px}
+ #credit .ico{display:none}
+ .tools #switcher{font-size:13px}
+ .tools .brand{gap:2px}
+ .heading .actions button{padding:5px}
+ .headingTitle small{font-size:11px}
+ .metric{padding:0 8px}
+ .metric b{font-size:19px}
+ .metric small{font-size:11px}
+ .entry{gap:4px 6px}
+ .segment button{font-size:11px}
+ .trendBox small{font-size:11px}
+}
+
+/* 菜单跟随当前岗位，窄屏把原型工作台的导航移到顶部。 */
+header{position:sticky;top:0;z-index:3}
+#workspace{display:grid;grid-template-columns:206px minmax(0,1fr);align-items:start;max-width:1680px;margin:auto}
+#workspace main{width:100%;margin:0 auto}
+#workspace.indexOpen{display:block}
+#rail{background:white;border-right:1px solid var(--line);height:calc(100dvh - 55px);position:sticky;top:55px;display:flex;flex-direction:column}
+#mobileNav{display:none}
+.navMenuTools{padding:10px 9px 7px}
+#rail button{display:flex;justify-content:flex-start;text-align:left;width:100%;gap:9px;background:transparent;border:0;padding:6px 10px;min-height:32px;color:var(--text);line-height:1.5}
+#rail button svg{color:var(--muted)}
+#rail button.navIndex{font-weight:600;color:var(--active);font-size:14px}
+#rail button.navIndex svg{color:var(--blue)}
+#rail button.compareLink{font-size:13px;font-weight:500;color:var(--text)}
+.navSearch{display:flex;align-items:center;gap:7px;padding:0 9px;background:var(--subtle);border-radius:7px;border:1px solid var(--line)}
+.navSearch:focus-within{background:white;border-color:var(--brand);box-shadow:0 0 0 2px var(--light)}
+.navSearch svg.ico{height:14px;width:14px;color:var(--muted)}
+.navSearch input{min-width:0;background:none;outline:none;line-height:1.6;padding:6px 0;font-size:12px;border:none;width:100%}
+.navSearch input::placeholder{color:var(--muted)}
+#rail .navSearch{margin:0 10px 10px;flex-shrink:0}
+#navBody{padding:8px 9px 26px;border-top:1px solid var(--soft);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#d3ddea transparent}
+.navBlock+.navBlock{margin-top:5px}
+#rail button.navGroup,#rail button.navHome{font-weight:600;color:var(--ink);min-height:35px}
+#rail button.navItem:not(.navHome){padding-left:34px;font-weight:400}
+#rail .ico.down,#rail .ico.right,#rail .ico.jump{width:13px;height:13px;margin-left:auto}
+#rail .ico.jump{width:12px;visibility:hidden}
+#rail button:is(:hover,:focus-visible) .ico.jump{visibility:visible}
+#rail button:hover{background:var(--subtle);color:var(--active)}
+#rail button[aria-current=page]{background:var(--pale);color:var(--active);font-weight:600}
+#rail button[aria-current=page] svg{color:var(--brand)}
+#rail .navEmpty{padding:12px 4px;text-align:center;font-size:12px;color:var(--muted)}
+#rail .navEmpty button{justify-content:center;color:var(--active)}
+.reached{outline:2px solid #6a9fee;outline-offset:1px}
+#menuPageTitle:focus{outline:none}
+.returnHome{color:var(--active)}
+.indexTools,.directoryRow,.explain{padding:14px var(--gutter);border-bottom:1px solid var(--soft)}
+.directoryRow:last-child{border:none}
+.indexTools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.indexTools .segment button{font-size:13px;min-height:28px;padding-inline:14px}
+.indexTools .navSearch{width:245px}
+.explain{color:var(--muted);font-size:12px;background:var(--subtle);padding-block:10px}
+.directoryRow{display:grid;grid-template-columns:130px minmax(0,1fr);gap:10px 16px}
+.directoryRow h2,.areaName{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink);font-weight:600}
+.directoryRow h2{align-self:start;line-height:32px}
+.directoryRow h2 .ico,.areaName .ico{color:var(--muted)}
+.menuList,.folder{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap}
+.folder+.folder{margin-top:4px}
+.folder>small{min-width:64px}
+.directoryLink{font-size:13px;padding:4px 10px;border:0;color:var(--text);background:transparent}
+.directoryLink small{font-size:11px;color:var(--muted)}
+.directoryLink small.demoCaption,.directoryLink:hover{color:var(--active)}
+.directoryLink .ico{height:12px;width:12px;color:var(--muted)}
+.compareRow{display:grid;grid-template-columns:128px repeat(4,minmax(0,1fr));color:var(--text);line-height:1.85}
+.compareRow+.compareRow{border-top:1px solid var(--soft)}
+.compareRow>div{padding:10px 16px;min-width:0;overflow-wrap:anywhere}
+.compareRow>div+div{border-left:1px solid var(--soft)}
+.compareRow>div>span{display:inline-block;white-space:nowrap}
+.compareRow:hover{background:#f7fbff}
+.compareRow .areaName{font-size:13px;align-items:baseline;line-height:1.85}
+.areaName .ico{align-self:flex-start;margin-top:4px}
+.compareHeader,.compareHeader:hover{background:var(--subtle);font-size:14px;font-weight:600}
+.compareHeader small{margin-left:8px;display:inline-block}
+.compareRow b{display:none}
+.noMenu{color:var(--muted)}
+.localPreview{width:fit-content;display:inline-flex;align-items:center;font-weight:500;color:var(--active);text-decoration:none;gap:6px;padding-block:6px}
+.localPreview:hover{text-decoration:underline;text-underline-offset:4px}
+@media(min-width:861px) and (max-width:1260px){
+ #workspace{grid-template-columns:184px minmax(0,1fr)}
+ #workspace main{padding:16px;gap:12px}
+ #workspace .split{grid-template-columns:minmax(0,1.52fr) minmax(282px,1fr)}
+ .case p{font-size:12px}
+ .case .row:last-child small{font-size:11px}
+ .planSummary .planAmt{display:none}
+ .priority .sectionHead{gap:4px}
+ .priority .sectionHead .labels{gap:6px}
+ .priority .sectionHead button{font-size:12px;gap:2px}
+ .priority .sectionHead .labels h2{font-size:14px}
+ #rail button.navItem:not(.navHome){padding-left:32px}
+}
+@media(min-width:861px) and (max-width:1070px){
+ #workspace{grid-template-columns:172px minmax(0,1fr)}
+ #workspace main{padding:14px;--gutter:13px}
+ .metric{padding-inline:15px}.metric b{font-size:23px}
+ .track{width:45px}.rate{gap:6px}
+ th,td{padding-inline:6px}
+ .entry{grid-template-columns:minmax(99px,1fr) minmax(146px,2fr) auto auto;gap:8px}
+ .headingTitle{gap:7px}
+ .heading .actions{gap:6px}
+ .sectionHead .labels{gap:8px}
+ .planSummary{gap:6px 8px}
+ #rail button.navItem{font-size:12.5px;gap:5px}
+ .priority .case p{text-wrap:balance}
+}
+@media(min-width:861px) and (max-width:930px){
+ .rate .track{display:none}
+ .trendBox .sectionHead small{font-size:11px}
+ .headingTitle{flex-wrap:nowrap}
+}
+@media(max-width:1060px){
+ .compareRow{grid-template-columns:112px repeat(4,minmax(0,1fr));font-size:12px}
+ .compareRow>div{padding:10px}
+ .compareHeader small{display:block;margin:1px 0 0;font-size:11px}
+ .compareHeader{font-size:14px}
+}
+@media(max-width:860px){
+ #rail{display:none}
+ #workspace{display:block}
+ #mobileNav{background:white;display:flex;padding:3px 10px;align-items:center;gap:5px;border-bottom:1px solid var(--line);position:sticky;top:55px;z-index:2}
+ #mobileNav .quick{font-size:13px;min-height:38px;flex:auto;border:none;background:transparent;color:var(--text);padding:6px 8px}
+ #mobileNav .quick[aria-current=page]{color:var(--active);background:var(--pale)}
+ #mobileNav .showAll{color:var(--blue);font-weight:600}
+ #mobileNav .showAll .ico{color:inherit}
+ .directoryRow{grid-template-columns:104px minmax(0,1fr);gap:4px}
+ .indexTools .navSearch{width:190px}
+ .compareRow>div{padding-inline:8px}
+}
+@media(max-width:740px){
+ .indexOpen .headingTitle{display:block;flex-basis:auto;flex:1;min-width:0}
+ .indexOpen .headingTitle small{display:block;margin-top:3px}
+ .indexTools{padding:11px 12px;gap:9px}
+ .indexTools .segment{width:100%}
+ .indexTools .segment button{flex:1;min-height:36px;font-size:12px;padding-inline:5px}
+ .indexTools .navSearch{width:100%}
+ .indexTools .navSearch input{padding-block:8px;font-size:14px}
+ .directoryRow{display:block;padding:12px}
+ .directoryRow h2{line-height:1.5;margin-bottom:6px}
+ .menuList{gap:0 10px}
+ .directoryLink{min-height:40px;padding-inline:3px}
+ .folder{gap:2px 12px}
+ .folder+.folder{margin-top:10px}
+ .folder>small{flex-basis:100%}
+ .compareRow{display:block;padding:12px}
+ .compareRow .areaName{padding:0;margin-bottom:5px;font-size:14px}
+ .compareRow>div+div{border:none;display:block;padding:4px 0 4px 46px;position:relative;font-size:13px}
+ .compareRow b{display:inline;position:absolute;left:0;color:var(--muted);font-weight:500}
+ .compareHeader,.compareRow>div.noMenu{display:none}
+ .returnHome{padding-inline:8px;font-size:12px}
+ .indexOpen .heading{gap:8px}
+ #mobileNav{gap:3px;padding-inline:6px}
+ #mobileNav .quick{padding-inline:4px;gap:4px}
+}
+
+/* 1440 px = 206 侧栏 + 24 × 2 留白 + 2 描边 + 364 客户队列 + 820 跟进面板 */
+:root{--gap:16px;--text:#2d3d53;--muted:#566983;--active:#1856c9;--blue:#115fce;--brand:#1868dc;--canvas:#f5f7fa}
+.brandbar{height:50px;padding-inline:20px}
+#role{font-size:13px;font-weight:550}
+#profile{gap:7px;white-space:nowrap}
+#scopeTabs{max-width:1680px;margin:auto;height:43px;display:flex;align-items:stretch;gap:16px;padding:0 20px;border-top:1px solid var(--soft)}
+#scopeTabs button{font-size:13px;border:0;border-radius:0;gap:7px;border-bottom:2px solid transparent;color:var(--text);padding:0 9px}
+#scopeTabs .ico{color:var(--muted)}
+#scopeTabs button[aria-current=true]{border-bottom-color:var(--brand);color:var(--active);background:transparent}
+#scopeTabs .scopeCompare{margin-left:auto;color:var(--active)}
+#scopeTabs .scopeCompare .ico,#scopeTabs button[aria-current=true] .ico{color:var(--active)}
+.scopeChoice span{font-size:12px;color:var(--muted)}
+#rail{top:94px;height:calc(100dvh - 94px)}
+.panel{border-radius:8px}
+button,.navSearch,.dialogBody select{border-radius:6px}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+button.primary:hover{background:#0c4fb5}
+button:disabled{opacity:1;background:#f1f4f8!important;color:#5a687b!important;border-color:#dbe2eb!important}
+.navIndex small{margin-left:auto}
+#rail button.navIndex{font-size:13px}
+#rail button.navIndex small{font-size:11px}
+#rail button.navIndex .ico.right{margin-left:auto}
+#rail .navGroup{font-size:13px}
+#rail .navItem .navCount{margin-left:auto;color:var(--amber);font-size:12px;font-weight:550}
+#rail button.navItem:has(.navCount) .jump{display:none}
+.scopeChip{padding:3px 8px;color:var(--muted);background:var(--subtle);font-size:12px}
+.desk{overflow:clip;display:grid;grid-template-columns:clamp(310px,26vw,364px) minmax(0,1fr)}
+.caseList{border-right:1px solid var(--line);min-width:0;max-height:max(610px,calc(100dvh - 208px));overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.queueTabs,.caseTitle{display:flex;align-items:center;min-height:54px;border-bottom:1px solid var(--line)}
+.queueTabs{justify-content:space-around;gap:4px;padding:0 12px;position:sticky;top:0;background:white;z-index:1}
+.queueTabs button{border:0;min-height:53px;border-bottom:2px solid transparent;padding:0 6px;color:var(--muted);border-radius:0}
+.queueTabs button[aria-pressed=true]{color:var(--active);border-color:var(--brand);font-weight:600}
+.caseRow{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;justify-content:stretch;text-align:left;padding:14px 18px;width:100%;border:0;border-bottom:1px solid var(--soft);border-radius:0;min-height:103px;gap:5px;line-height:1.52;font-weight:400}
+.caseRow:hover{background:var(--subtle);color:var(--ink)}
+.caseRow[aria-pressed=true]{background:var(--pale)}
+.qMain{display:flex;align-items:center;gap:10px}
+.qMain b{font-size:15px}
+.qMain time{margin-left:auto;font-size:12px;color:var(--muted)}
+.qFlag{color:var(--muted);font-size:12px}
+.qFlag.urgent{color:var(--amber)}
+.qNext,.qLine{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.qNext{color:var(--muted);font-size:12px}
+.qLine{color:var(--text)}
+.casePane{display:flex;flex-direction:column;min-width:0}
+.caseTitle{justify-content:space-between;gap:6px;padding:8px 22px;flex-wrap:wrap}
+.caseTitle>div{display:flex;align-items:center;gap:12px}
+.caseTitle h2{font-size:17px}
+.backCases{display:none}
+.caseBody{padding:0 22px 14px;flex:1;overflow-wrap:anywhere}
+.route{display:flex;align-items:center;justify-content:space-between;padding:18px 0;font-size:13px;color:var(--muted)}
+.route span{display:flex;align-items:center;gap:7px;white-space:nowrap}
+.route span:not(:last-child){flex:1}
+.route span:not(:last-child):after{content:"";height:1px;background:var(--line);flex:1;margin:0 12px 0 5px}
+.route span.passed:after{background:#77a6ef}
+.route i{width:8px;height:8px;display:inline-block;border-radius:50%;background:#ccd6e4}
+.route .at{color:var(--active);font-weight:600}
+.route .at i{background:var(--brand);outline:4px solid var(--pale)}
+.route .ico{width:14px;color:var(--blue)}
+.voice{padding:13px 16px;background:var(--subtle);border-radius:6px}
+.voice p{font-size:14px;line-height:1.7;color:var(--ink);margin-top:4px}
+.demand,.choiceHead,.auditLine,.caseFoot,.response,.jobOffer,.shareFoot{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+.demand{color:var(--text);margin:6px 0 5px;min-height:34px}
+.choiceHead{margin-top:9px;padding:8px 0 10px;border-bottom:1px solid var(--line)}
+.choiceHead h3{font-size:14px}
+.choice{display:grid;align-items:center;grid-template-columns:minmax(92px,1fr) minmax(78px,.8fr) minmax(130px,1.7fr) auto;padding:10px 0;gap:12px;color:var(--text);border-bottom:1px solid var(--soft);font-size:13px}
+.choice b{color:var(--ink)}
+.choice small,.choiceSingle small,.jobOffer small{display:block;margin-top:2px}
+.choice>span:nth-child(2){text-align:right;padding-right:clamp(6px,1.6vw,24px)}
+.choice small.neg{color:var(--danger)}
+.choice.outside b{font-weight:400;color:var(--muted)}
+.tradeOff{font-size:13px;color:var(--text);line-height:1.6;padding-top:10px}
+.familyInfo{margin-top:12px;border-block:1px solid var(--line);padding:8px 0 10px;line-height:1.68}
+.familyInfo .row{margin-bottom:2px}
+.opinion{display:flex;align-items:baseline;gap:12px;padding:5px 0;line-height:1.6}
+.opinion>span:first-child{color:var(--muted);flex-shrink:0}
+.opinion b{font-weight:500}
+.familyInfo p{color:var(--active);margin-top:4px}
+.optionPreview{border-bottom:1px solid var(--line);padding-bottom:12px}
+.optionPreview h3{font-size:15px}
+.optionPreview b{color:var(--blue)}
+.feedbackHeading{margin-top:6px}
+.choiceSingle{padding:14px 0}
+.response{font-size:13px;line-height:1.6;padding:10px 0;justify-content:flex-start;border-top:1px solid var(--soft);color:var(--text)}
+.response span{flex:1}
+.response b{font-weight:550;color:var(--active)}
+.auditLine{margin:8px 0 0}
+.trailLine{font-size:13px;color:var(--muted);padding:3px 0;display:flex;align-items:baseline;gap:9px}
+.trailLine:before{content:"";border-radius:50%;width:6px;height:6px;flex-shrink:0;background:#b2c3db}
+.caseFoot{border-top:1px solid var(--line);justify-content:flex-end;padding:12px 22px;gap:10px}
+.caseFoot button{min-height:34px}
+@media(min-width:741px){.caseFoot{position:sticky;bottom:0;background:white;z-index:1}}
+@media(min-width:741px) and (max-width:860px){#mobileNav .quick:last-child{display:none}}
+.caseFoot button.plain{order:-1;margin-right:auto;color:var(--blue)}
+.compactEmpty{padding:12px 0;color:var(--muted)}
+.nav .space:has(small){justify-content:space-between}
+.nav .space small{display:block;margin-top:3px}
+.jobOffer{min-height:56px;border-top:1px solid var(--soft);padding:9px 0;overflow-wrap:anywhere}
+.jobOffer>span:first-child{flex:1}
+.dialogBody{overflow-wrap:anywhere}
+.dialogBody input[type=number]{font:inherit;display:block;width:100%;margin:6px 0 0;border:1px solid var(--line);padding:9px 10px;border-radius:6px}
+.dialogBody label:has(input[type=checkbox]){line-height:1.8}
+.dialogBody .formError{color:var(--danger);font-size:12px}
+.dialogBody .summary{background:var(--subtle);padding:12px;border-radius:6px}
+.replacement{padding:10px 12px;color:var(--amber);background:#fff8ea;line-height:1.65;border-radius:6px}.replacement b{margin-right:8px}
+.meter,.budgetBar{display:block;height:6px;background:#e6ecf3;border-radius:3px;overflow:hidden;margin:8px 0}
+.meter i,.budgetBar i{display:block;height:100%;background:var(--brand)}
+.dialogBody p{margin:0}
+.dialogBody .actions{gap:6px}
+.dialogBody select{min-width:0;max-width:100%}
+.dialogBody>*,.dialogBody,.jobOffer>*,.casePane>*{min-width:0}
+.brandbar .tools button{flex-shrink:0}
+.brandbar .tools #switcher{flex-shrink:1}
+.dialogBody .notice{line-height:1.65}
+#scopeTabs{overflow-x:auto;scrollbar-width:thin}
+.railCount{margin-left:auto;color:var(--muted)}
+.navMenuTools .navIndex svg.right{margin-left:auto}
+.dialogBody .unitsUsed{display:flex;justify-content:space-between;font-size:13px}
+.compareFilters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:12px var(--gutter)}
+.compareFilters label{display:flex;align-items:center;gap:10px;font-weight:600}
+.compareFilters select{flex:1;min-width:0;border:1px solid #cfd9e6;border-radius:6px;background:white;padding:6px;font:inherit;font-weight:400}
+.compareRow .lookup{display:inline-block;min-height:27px;font-weight:400;background:transparent;color:var(--text);padding:2px 5px;border:0;white-space:normal;text-align:left}
+.compareRow .lookup:hover{color:var(--active);background:var(--pale)}
+.directoryPanel{overflow:visible}
+.compareHeader{position:sticky;top:94px;z-index:1;border-bottom:1px solid var(--line)}
+.barRow{display:grid;grid-template-columns:minmax(125px,1fr) 2fr auto;align-items:center;gap:18px;padding:13px var(--gutter);border-top:1px solid var(--soft)}
+.barRow small{display:block}
+.spaceName{color:var(--muted)}
+.todoActions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+dialog.chooser{top:52px}
+@media(max-width:1200px){
+ #scopeTabs{gap:8px;padding:0 12px}
+ #crumb{display:none}
+ .caseBody,.caseTitle,.caseFoot{padding-inline:16px}
+ .caseFoot{gap:6px}
+ .desk{grid-template-columns:286px minmax(0,1fr)}
+ .caseRow{padding:12px 14px}
+ .choice{gap:8px}
+ .choice>span:nth-child(2){padding-right:6px}
+ .queueTabs{padding:0 6px}
+ .queueTabs button{font-size:12px}
+}
+@media(max-width:1050px){
+ #scopeTabs button{padding:0 6px;gap:4px}
+ .scopeChoice span{display:none}
+ #profile{display:none}
+ .caseFoot button{font-size:12px;padding-inline:7px}
+ .choice{grid-template-columns:1fr auto auto}
+ .choice>span:nth-child(3){grid-area:2/1/3/-1;display:flex;gap:10px;font-size:12px}
+ .choice small{margin:0}
+ .caseTitle>div{gap:8px}
+ .entry{grid-template-columns:minmax(96px,1fr) minmax(122px,2.1fr) auto auto}
+}
+@media(max-width:860px){
+ .brandbar{padding-inline:16px}
+ #mobileNav{top:94px}
+ #mobileNav .quick{min-height:44px}
+ main{padding-inline:16px}
+ .desk{grid-template-columns:255px minmax(0,1fr)}
+ .compareFilters label{display:grid;gap:4px}
+ .brand span{font-size:13px}
+ .caseFoot button{min-height:40px}
+ .entry{grid-template-columns:minmax(0,1fr) auto}
+ .choice{gap:4px}
+ #rail{display:none}
+}
+@media(max-width:740px){
+ #scopeTabs{display:none}
+ #mobileNav{top:51px;padding:1px 10px;gap:0}
+ #mobileNav .quick{font-size:13px;gap:4px;padding-inline:6px}
+ .brandbar{padding:0 12px}
+ .brandbar .brand span,#credit span,#reset span,#role .ico{display:none}
+ #reset .ico{display:block;width:16px;height:16px}
+ .tools{flex:1;justify-content:flex-end;gap:3px!important;min-width:0}
+ #switcher{margin-right:auto;order:-1;min-width:0;max-width:136px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-inline:2px;border:0;background:white}
+ #switcher .ico:first-child{display:none}
+ #role{font-size:12px;padding:5px 7px;min-height:36px}
+ #credit{font-size:12px;gap:3px;min-height:40px;margin:0}
+ main{padding:14px 16px 26px}
+ .indexTools .segment button,.directoryLink,.compareRow .lookup,.queueTabs button,.dialogActions button,.caseFoot button{min-height:44px}
+ .desk{display:block}
+ main:has(.desk.showDetail)>.heading .actions{display:none}
+ body:has(.desk.showDetail) #toast{bottom:calc(80px + env(safe-area-inset-bottom));padding:8px 12px}
+ .desk.showDetail .caseFoot{padding:8px 10px calc(8px + env(safe-area-inset-bottom));z-index:1}
+ .opinion{font-size:13px}
+ #reset::after{content:"示例";font-size:11px;color:var(--muted)}
+ #reset .ico{display:none}
+ .brandbar .tools #role .ico{display:inline;width:11px}
+ #scopeTabs{display:none}
+ .desk.showDetail .caseList,.desk:not(.showDetail) .casePane{display:none}
+ .caseList{max-height:none;border:0;overflow:visible}
+ .queueTabs{position:static;min-height:45px}
+ .queueTabs button{font-size:13px}
+ .caseRow{min-height:91px;padding:12px 14px;gap:3px}
+ .caseRow:last-child{border-bottom:0}
+ .caseBody,.caseTitle,.caseFoot{padding-inline:14px}
+ .caseTitle small{font-size:12px}
+ .caseTitle .backCases{display:inline-flex;padding:0 5px 0 0}
+ .caseFoot{position:sticky;bottom:0;background:white;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+ .caseFoot button.plain{margin-right:0;padding:0}
+ .caseFoot button{font-size:13px}
+ .route{font-size:12px}
+ .route span{gap:5px}
+ .route span:not(:last-child):after{margin:0 7px 0 2px}
+ .compareFilters{grid-template-columns:1fr 1fr;gap:8px}
+ .compareFilters select{width:100%;min-height:40px}
+ .lookup{font-size:13px}
+ .directoryPanel .compareRow>div+div{padding-block:0}
+ .compareHeader{display:none}
+ .compareRow b{top:10px}
+ .compareRow .noMenu{display:none}
+ .dialogBody select,.dialogBody textarea,.dialogBody input[type=number]{font-size:16px}
+ .barRow{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
+ .barRow .meter{grid-row:2;grid-column:1/-1}
+ .stores td:not(:first-child),.units td:nth-child(n+3){text-align:right}
+ .stores .rate{justify-content:flex-end}
+ dialog.chooser{top:auto}
+ .entry .align .todoActions{flex-direction:column;gap:2px}
+ .heading{gap:8px}
+ .heading .actions{flex:initial;gap:8px}
+ .headingTitle small{font-size:12px}
+ .headingTitle{gap:4px 8px}
+ .choice>span:nth-child(3){flex-wrap:wrap;gap:0 8px}
+}
+@media(max-width:500px){
+ .brand span{display:none}
+ .headingTitle{flex-basis:100%}
+ .heading:has(.actions:empty){gap:0}
+ .caseFoot button .ico{display:none}
+ #credit .ico{display:none}
+ #switcher{font-size:13px}
+ .scopeChip{font-size:11px}
+}
+@media(max-width:370px){
+ #role{padding-inline:3px}
+ #switcher{font-size:12px;max-width:105px}
+ #switcher .ico.down{display:none}
+ #profile,.brandbar .brand{display:none}
+ #credit{font-size:11px}
+ #mobileNav .quick{padding-inline:4px;font-size:12px}
+ #mobileNav .quick .ico{display:none}
+ .brandbar .tools #role .ico{display:none}
+ .route span{font-size:11px}
+ .caseFoot{gap:4px}
+ .caseFoot button{font-size:12px;padding-inline:6px}
+ .caseFoot button.plain{display:none}
+ .caseBody{padding-inline:12px}
+ .headingTitle small{font-size:11px}
+ .queueTabs button{padding-inline:3px}
+}
+
+
+
+</style>
+<link rel="stylesheet" href="pilot-flows.css">
+</head>
+<body>
+<header>
+ <div class="brandbar">
+  <div><div class="brand"><svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="ts-bg" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#060918" />
+      <stop offset="55%" stop-color="#131B3A" />
+      <stop offset="100%" stop-color="#1E1B4B" />
+    </linearGradient>
+    <radialGradient id="ts-glow" cx="32%" cy="24%" r="72%" gradientUnits="objectBoundingBox">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.34" />
+      <stop offset="48%" stop-color="#6366F1" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#060918" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="ts-rim" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.38" />
+      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0.18" />
+    </linearGradient>
+    <linearGradient id="ts-orbit" x1="8" y1="34" x2="40" y2="14" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#818CF8" stop-opacity="0.12" />
+      <stop offset="45%" stop-color="#818CF8" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="ts-star-a" x1="12" y1="10" x2="36" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE" />
+      <stop offset="46%" stop-color="#60A5FA" />
+      <stop offset="100%" stop-color="#6366F1" />
+    </linearGradient>
+    <linearGradient id="ts-star-b" x1="9" y1="9" x2="27" y2="27" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="52%" stop-color="#BAE6FD" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="42" height="42" rx="11.5" fill="url(#ts-bg)" />
+  <rect x="3" y="3" width="42" height="42" rx="11.5" fill="url(#ts-glow)" />
+  <rect x="3.5" y="3.5" width="41" height="41" rx="11" stroke="url(#ts-rim)" stroke-width="1" />
+  <ellipse cx="24" cy="24" rx="13.5" ry="4.8" transform="rotate(56 24 24)" stroke="url(#ts-orbit)" stroke-width="1" stroke-opacity="0.34" />
+  <ellipse cx="24" cy="24" rx="16.2" ry="6.8" transform="rotate(-34 24 24)" stroke="url(#ts-orbit)" stroke-width="1.75" />
+  <path d="M24 8.5L27.5 20.5L39.5 24L27.5 27.5L24 39.5L20.5 27.5L8.5 24L20.5 20.5Z" fill="url(#ts-star-a)" />
+  <path d="M24 8.5L27.5 20.5L24 24L8.5 24L20.5 20.5Z" fill="url(#ts-star-b)" fill-opacity="0.92" />
+  <path d="M24 18.2L29.8 24L24 29.8L18.2 24Z" fill="#0F172A" fill-opacity="0.55" />
+  <circle cx="24" cy="24" r="3.8" fill="#38BDF8" fill-opacity="0.26" />
+  <circle cx="24" cy="24" r="2.3" fill="#FFFFFF" />
+  <circle cx="35.2" cy="16.4" r="3.4" fill="#38BDF8" fill-opacity="0.24" />
+  <circle cx="35.2" cy="16.4" r="1.9" fill="#38BDF8" />
+</svg><span>天枢协同云平台</span></div><div id="crumb"></div></div>
+  <div class="tools">
+    <button id="reset" class="plain" data-act="reset" aria-label="重置示例数据" title="仅本页模拟，点此重置"><span>示例数据</span></button>
+    <button id="credit" class="plain" data-act="ai"></button>
+    <button id="switcher" data-act="chooser" aria-haspopup="dialog"></button>
+    <button id="role" data-act="jobs" aria-haspopup="dialog"></button><div id="profile" class="id"></div>
+  </div>
+ </div>
+<nav id="scopeTabs" aria-label="空间与版本"></nav>
+</header>
+<div id="workspace">
+  <nav id="rail" aria-label="业务菜单"></nav>
+  <nav id="mobileNav" aria-label="工作台导航"></nav>
+  <main id="main"></main>
+</div>
+<dialog aria-labelledby="dialogTitle" id="dlg"></dialog>
+<div role="status" id="toast" hidden></div>
+<script src="pilot-policy.js"></script>
+<script src="pilot-admin.js"></script>
+<script src="pilot-flows.js"></script>
+<script>
+'use strict'
+const symbols={
+ person:'M20 21v-2a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v2 M16 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0',
+ team:'M14 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M12 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0 M16 4a4 4 0 0 1 0 7 M17 14a5 5 0 0 1 5 5v1',
+ company:'M4 21V5a2 2 0 0 1 2-2h9v18M15 9h5v12M2 21h20M8 7h3M8 11h3M8 15h3',
+ group:'M9 3h6v5H9zM12 8v5M5 16v-3h14v3M2 16h6v5H2zM16 16h6v5h-6z',
+ check:'m5 12 5 5L20 6',down:'m6 9 6 6 6-6',add:'M12 5v14M5 12h14',
+ clock:'M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M12 7v5l3 2',
+ lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v2',
+ ai:'M11 2l2.2 7.8L21 12l-7.8 2.2L11 22l-2.2-7.8L1 12l7.8-2.2zM19 2v5M16.5 4.5h5',
+ arrow:'M3 12h17M13 5l7 7-7 7'
+}
+Object.assign(symbols,{
+ right:'m9 6 6 6-6 6', close:'M6 6l12 12M6 18 18 6',
+ calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M3 10h18M8 3v4m8-4v4',
+ refresh:'M3 11a9 9 0 1 1 3 7M3 4v7h7',sort:'M8 4v16m-4-4 4 4 4-4M16 20V4l-4 4m4-4 4 4',
+ info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5M12 7.5v.3',
+ download:'M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
+ up:'M12 20V4M6 10l6-6 6 6',desc:'M12 4v16M6 14l6 6 6-6'
+})
+const icon=name=>'<svg aria-hidden="true" class="ico '+name+'" viewBox="0 0 24 24"><path d="'+symbols[name]+'"/></svg>'
+const el=id=>document.getElementById(id)
+const dlg=el('dlg')
+const types={person:'个人',team:'团队',company:'公司',group:'集团'}
+const money=n=>'¥'+n.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})
+function btn(action,label,style='',args=''){return '<button type="button" class="'+style+'" data-act="'+action+'" '+args+'>'+label+'</button>'}
+const badge=(text,tone='')=>'<span class="tag '+tone+'">'+text+'</span>'
+let month,onlyBehind,sortBy,ascending,tasks,rosterId
+let spaces,key,grant,joined,handed,seq,toastTimer,confirmAction,invitation
+const active=()=>spaces.find(s=>s.id===key)
+const company=()=>spaces.find(s=>s.id==='b')
+function reset(){
+ resetNavigation()
+ spaces=[
+  {id:'p',name:'我的个人空间',kind:'person',role:'独立顾问',cap:20,used:7,bills:[]},
+  {id:'t',name:'朝阳选房小组',kind:'team',role:'团队负责人',cap:100,used:23,leads:2,members:3,bills:[]},
+  {id:'b',name:'京和置业',kind:'company',role:'公司负责人',cap:300,used:89,bills:[]},
+  {id:'g',name:'北辰房产集团',kind:'group',role:'总部运营经理',cap:500,used:165,bills:[]}
+ ]
+ month=12;onlyBehind=false;sortBy='diff';ascending=true;tasks={};rosterId=0;spaces.forEach(seedDesk);resetOperations();Object.keys(openStates).forEach(k=>openStates[k]='')
+ key='b';grant=null;joined=false;handed=false;seq=0;invitation=true
+}
+function message(t){clearTimeout(toastTimer);el('toast').textContent=t;el('toast').hidden=false;toastTimer=setTimeout(()=>el('toast').hidden=true,2600)}
+function modal(title,body,ok,cb,destructive=false,style=""){
+ dlg.className=style
+ el('toast').hidden=true
+ confirmAction=cb
+ dlg.innerHTML='<div class="sectionHead"><h2 id="dialogTitle">'+title+'</h2>'+btn('close',icon('close'),'','aria-label="关闭"')+'</div><div class="dialogBody">'+body+'</div>'+(ok?'<div class="dialogActions">'+btn('close','取消')+btn('confirm',ok,destructive?'danger':'primary')+'</div>':'')
+ if(!dlg.open)dlg.showModal()
+ dlg.querySelector('[data-act=close]').focus({preventScroll:true})
+}
+function facts(rows){return '<dl>'+rows.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+'</dl>'}
+function nav(){
+ return spaces.map(x=>btn('switch','<span class="glyph">'+icon(x.kind)+'</span><span><strong>'+x.name+'</strong><small>'+types[x.kind]+' · '+role(x)+'</small></span>'+(key===x.id?icon('check'):''),'space','data-id="'+x.id+'" aria-current="'+(x.id===key)+'"')).join('')+'<div class="navBottom">'+btn('create',icon('add')+'创建独立团队','link')+'</div>'
+}
+
+function section(title,caption,content,foot=''){
+ return '<section class="panel"><div class="sectionHead"><h2>'+title+'</h2><small>'+caption+'</small></div>'+content+(foot?'<div class="note">'+foot+'</div>':'')+'</section>'
+}
+function entry(name,detail,what,next,stage,action){
+ return '<div class="entry"><div><h3>'+name+'</h3><small>'+detail+'</small></div><div class="info">'+what+'<small>'+next+'</small></div><div class="badge">'+stage+'</div><div class="align">'+action+'</div></div>'
+}
+
+function destination(){return grant&&spaces.find(o=>o.id===grant.target)}
+
+
+const fmt=n=>n.toLocaleString('zh-CN')
+const pct=n=>Number(n).toFixed(1)+'%'
+const escapeHtml=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
+const sign=n=>(n>0?'+':'')+fmt(n)
+const tint=n=>n<0?'neg':n>0?'pos':''
+const dateLabel=()=>month===12?'12 月 27 日 09:30':'11 月 30 日 24:00'
+const published=()=>month===12&&joined
+const metric=(name,n,unit,desc)=>`<div class="metric"><dt>${name}</dt><dd><b>${n}</b>${unit}</dd>${desc?`<small>${desc}</small>`:''}</div>`
+function stats(items){
+  return `<dl class="panel metrics ${items.length===4?'four':''}" style="--count:${items.length}">${items.map(m=>metric(...m)).join('')}</dl>`
+}
+function heading(title,actions,desc=''){
+  return `<div class="heading"><div class="headingTitle"><h1>${title}</h1><small>${desc}</small></div><div class="actions">${actions}</div></div>`
+}
+// 门店数据依次是门店、店长、月目标、截至报告日计划、净回款、签约、已发佣金净额。
+const ledger={
+  12:[
+    ['滨海新区店','周祺',400,350,220,4,6,'按揭放款延迟 90 万元，首付尾款待收 40 万元。','核对两笔贷款的放款日，列明尾款到账安排。','银行预计 12 月 29 日放款 90 万元，40 万元尾款已约定 28 日支付。'],
+    ['西青中北店','何明',280,245,195,4,5,'首付款分期延后 50 万元，需确认补款日。','确认分期补款日，并提交书面回款安排。','已核对补款协议，50 万元预计 12 月 30 日到账。'],
+    ['南开鼓楼店','孙然',360,315,322,6,8],
+    ['和平五大道店','吴桐',320,280,294,5,7],
+    ['河西梅江店','唐悦',240,210,249,5,6]
+  ],
+  11:[
+    ['滨海新区店','周祺',360,360,346,6,8],
+    ['西青中北店','何明',260,260,230,4,5],
+    ['南开鼓楼店','孙然',340,340,365,6,9],
+    ['和平五大道店','吴桐',300,300,310,5,7],
+    ['河西梅江店','唐悦',240,240,259,5,6]
+  ]
+}
+const ky={name:'京和置业',orders:18,cash:936,paid:21}
+const series={
+  12:[36,58,106,126,209,235,245,297,392,403,463,566,611,652,693,703,721,830,885,889,932,958,1077,1098,1185,1234,1280],
+  11:[44,63,102,112,178,244,296,325,355,392,436,451,482,551,628,632,677,691,772,793,866,936,969,995,1050,1112,1135,1289,1357,1510]
+}
+function book(){
+  const branches=ledger[month].map(([name,owner,target,plan,cash,orders,paid,reason,request,answer],id)=>(
+    {name,owner,target,plan,cash,orders,paid,reason,request,answer,id,diff:cash-plan,rate:100*cash/target}
+  ))
+  const totals=Object.fromEntries(['orders','cash','paid','plan','diff','target'].map(k=>[k,branches.reduce((n,row)=>n+row[k],0)]))
+  const group={...totals}
+  if(published())for(const field of ['orders','cash','paid'])group[field]+=ky[field]
+  return {branches,totals,group,late:branches.filter(b=>b.diff<0)}
+}
+function group(){
+  const {totals:t,group:g,late}=book()
+  const live=month===12
+  const period=`<label class="selectPeriod">${icon('calendar')}<select id="month" aria-label="报告月份"><option value="12" ${live?'selected':''}>2026 年 12 月</option><option value="11" ${live?'':'selected'}>2026 年 11 月</option></select>${icon('down')}</label>`
+  const scope=btn('scope',icon('info')+'汇总口径')+btn('export',icon('download')+'导出汇总','primary')
+  const contributions=field=>`直营 ${fmt(t[field])} · 独立 ${fmt(ky[field])}`
+  const managed=published()
+  const footer=live?'截至 '+dateLabel():'11 月已结账'
+  return `<div class="groupHeader">${heading('集团经营总览',period+scope,footer)}</div>`+
+    stats([
+      ['净回款',fmt(g.cash),'万元',managed?contributions('cash'):live?`较上月同期 <bdi class="pos">+${pct((t.cash/series[11][26]-1)*100)}</bdi>`:'已扣除本期退款'],
+      ['签约成交',g.orders,'单',managed?contributions('orders'):live?'较上月同期 <bdi class="pos">+3 单</bdi>':'跨店合作已去重'],
+      ['已发佣金净额',g.paid,'万元',managed?contributions('paid'):live?'较上月同期 <bdi class="pos">+4 万元</bdi>':'已扣除本期退佣'],
+      ['纳入汇总',managed?2:1,'/ 2 家单位',btn('units',managed?'两家均已纳入'+icon('right'):live?'京和置业未授权'+icon('right'):'查看报送范围'+icon('right'),'link')]
+    ])+
+    `<div class="split"><article class="panel trendBox">
+      <div class="sectionHead"><div class="labels"><h2>直营回款进度</h2><small>万元</small></div><div class="labels"><small><i class="key"></i>累计净回款</small><small><i class="key dashed"></i>计划</small></div></div>
+      <div class="trend"><div id="plot" class="plot" role="slider" aria-label="逐日查看回款和计划" tabindex="0"></div>
+      <div class="planSummary"><span>月目标<b>${fmt(t.target)}</b> 万</span><span>完成率<b>${pct(t.cash*100/t.target)}</b></span>
+      <span class="deviation">比计划<span class="planAmt"> ${fmt(t.plan)} 万</span>${t.diff<0?'少':'多'}<b class="${tint(t.diff)}">${Math.abs(t.diff)}</b> 万</span></div></div>
+    </article>${priorities(late)}</div>`+
+    `<section class="panel" id="storeTable">${storeTable()}</section>`+unitTable()
+}
+function priorities(late){
+  const live=month===12
+  const shortfall=late.reduce((n,b)=>n-b.diff,0)
+  return `<article class="panel priority"><div class="sectionHead"><div class="labels"><h2>${live?'回款督办':'月末未达标门店'}</h2><small>${late.length} 家共差 ${shortfall} 万</small></div>${live?btn('records','督办记录'+icon('right'),'link'):badge('已结账','gray')}</div>`+
+  late.map(b=>{
+    const state=live&&tasks[b.id]
+    return `<div class="case">
+      <div class="row"><h3>${b.name}</h3><strong class="neg">落后 ${-b.diff} 万元</strong></div>
+      <p>${live?b.reason:`月目标 ${b.target} 万元，实际净回款 ${b.cash} 万元。`}</p>
+      <div class="row"><small>店长 ${b.owner}${state&&!state.closed&&!state.replied?' · '+state.due+' 前反馈':''}</small>
+      ${btn('branch',live?(state?(state.closed?'已办结 · 查看':state.replied?'待核对':'待反馈'):'发起督办'):'查看明细',state?'link':'soft',`data-id="${b.id}" aria-label="${b.name}${live?(state?'督办详情':'发起督办'):'回款明细'}"`)}</div>
+    </div>`
+  }).join('')+'</article>'
+}
+function storeTable(){
+  const {branches,late}=book()
+  const data=(onlyBehind?late:branches).sort((a,b)=>(a[sortBy]-b[sortBy])*(ascending?1:-1))
+  const sum=k=>data.reduce((n,b)=>n+b[k],0)
+  const total=`<tfoot><tr><td>${onlyBehind?'低于计划':'合计'}</td><td class="left">${data.length} 家</td><td>${sum('orders')}</td><td>${fmt(sum('target'))}</td><td>${fmt(sum('cash'))}</td><td>${pct(100*sum('cash')/sum('target'))}</td><td class="${tint(sum('diff'))}">${sign(sum('diff'))}</td><td>${sum('paid')}</td><td></td></tr></tfoot>`
+  const sort=(f,name)=>{
+    const selected=f===sortBy
+    return `<th aria-sort="${selected?(ascending?'ascending':'descending'):'none'}">${btn('sort',name+icon(selected?(ascending?'up':'desc'):'sort'),'sort',`data-by="${f}"`)}</th>`
+  }
+  return `<div class="sectionHead"><div class="labels"><h2>直营门店表现</h2><small class="desktopOnly">天津直营公司 · 金额单位为万元</small><small class="mobileOnly">万元</small></div>
+    <div class="segment">${btn('all','全部 '+branches.length,'',`aria-pressed="${!onlyBehind}"`)}${btn('behind','低于计划 '+late.length,'',`aria-pressed="${onlyBehind}"`)}</div></div>
+    <table class="stores" aria-label="天津直营门店表现，金额单位万元"><thead><tr><th>门店</th><th class="left">店长</th><th>签约单数</th><th>月目标</th>${sort('cash','净回款')}${sort('rate','完成率')}${sort('diff','较计划')}<th>已发佣金</th><th>操作</th></tr></thead><tbody>`+
+    data.map(b=>`<tr>
+        <td>${b.name} <small class="mobileOnly"> · ${b.owner}</small></td><td class="left">${b.owner}</td>
+        <td data-label="签约单数">${b.orders}</td><td data-label="月目标">${b.target}</td>
+        <td data-label="净回款" class="num">${b.cash}</td><td data-label="完成率"><div class="rate"><span class="track"><i class="${b.rate>=100?'full':''}" style="width:${Math.min(100,b.rate)}%"></i></span><span>${pct(b.rate)}</span></div></td>
+        <td data-label="较计划" class="${tint(b.diff)}">${sign(b.diff)}</td><td data-label="已发佣金">${b.paid}</td>
+        <td>${btn('branch','查看详情','link',`data-id="${b.id}" aria-label="${b.name}查看详情"`)}</td>
+      </tr>`).join('')+'</tbody>'+total+'</table>'
+}
+function unitTable(){
+  const {totals:t}=book()
+  const share=published(),live=month===12
+  function unit(name,kind,state,d,action){
+    return `<tr><td><div class="nameCell">${icon('company')}<div>${name}<small>${kind}</small></div></div></td><td class="left">${state}</td>`+
+      ['签约单数','净回款','已发佣金'].map((k,i)=>`<td data-label="${k}">${d?fmt(d[['orders','cash','paid'][i]]):'—'}</td>`).join('')+
+      `<td>${action}</td></tr>`
+  }
+  return `<section class="panel" id="units" tabindex="-1"><div class="sectionHead"><div class="labels"><h2>成员单位报送</h2><small>金额单位为万元</small></div><small class="desktopOnly">2026 年 ${month} 月</small></div>
+  <table class="units" aria-label="成员单位报送"><thead><tr><th>成员单位</th><th class="left">报送状态</th><th>签约单数</th><th>净回款</th><th>已发佣金</th><th>操作</th></tr></thead><tbody>
+  ${unit('天津直营公司','5 家直营门店',badge(live?'已纳入':'已结账','green'),t,btn('scope','查看口径','link'))}
+  ${unit(ky.name,'独立公司',share?badge('已授权','green'):badge(live?'未授权':'本期未报送','gray'),share?ky:null,btn('relation','关系详情','link'))}
+  </tbody></table></section>`
+}
+
+
+// 日计划取自两段月度计划，独立公司只报月汇总，永不混入直营曲线。
+function mountChart(){
+  const plot=el('plot')
+  if(!plot)return
+  const {totals:t}=book()
+  const points=series[month],last=points.length,days=month===12?31:30
+  const plan=d=>d<=last?Math.round(d*t.plan/last):Math.round(t.plan+(d-last)*(t.target-t.plan)/(days-last))
+  const line=(values,x,y)=>values.map((v,i)=>`${i?'L':'M'}${x(i+1)},${y(v)}`).join(' ')
+  const range=Array.from({length:days},(_,i)=>i+1)
+  const w=plot.clientWidth,h=plot.clientHeight,l=40,r=w<375?14:19,top=18,bottom=h-26
+  const x=d=>l+(w-l-r)*(d-1)/(days-1)
+  const y=n=>bottom-(bottom-top)*n/1600
+  const actual=line(points,x,y)
+  const grid=[0,400,800,1200,1600].map(n=>`<path d="M${l} ${y(n)}H${w-r}" stroke="#e4ebf4" ${n?'stroke-dasharray="3 4"':''}/><text text-anchor="end" y="${y(n)+4}" x="${l-8}">${fmt(n)}</text>`).join('')
+  const ticks=(w<405?[1,8,15,22,days]:[1,5,10,15,20,25,days]).map(d=>`<text text-anchor="middle" x="${x(d)}" y="${h-5}">${d}日</text>`).join('')
+  const bx=x(last),by=y(points.at(-1))
+  plot.innerHTML=`<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">
+    ${grid}${ticks}
+    <path d="${actual} L${bx} ${bottom} H${l}Z" fill="#1677ff" fill-opacity=".075"/>
+    <path d="${line(range.map(plan),x,y)}" fill="none" stroke="#879ab2" stroke-width="1.6" stroke-dasharray="6 5"/>
+    <path d="${actual}" stroke="#1677ff" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="${bx}" y1="${by}" x2="${bx}" y2="${bottom}" stroke="#b2d2ff" stroke-dasharray="3 3"/>
+    <circle cx="${bx}" cy="${by}" r="4.8" fill="#1677ff" stroke="white" stroke-width="2"/>
+    <text class="end" x="${bx+5}" y="${by+(w<420?36:29)}" text-anchor="end">${fmt(t.cash)}</text>
+    <g id="marker" visibility="hidden"><line y1="${top}" y2="${bottom}" stroke="#92a8c4" stroke-dasharray="3 3"/><circle r="4.5" stroke="#fff" stroke-width="2" fill="#1677ff"/></g>
+  </svg><div class="tooltip" hidden></div>`
+  const tip=plot.querySelector('.tooltip'),marker=el('marker')
+  let day=last
+  const show=(d,visible=true)=>{
+    day=Math.max(1,Math.min(d,last))
+    const n=points[day-1],px=x(day)
+    plot.setAttribute('aria-valuenow',day)
+    plot.setAttribute('aria-valuetext',`${month} 月 ${day} 日，累计净回款 ${n} 万元，计划 ${plan(day)} 万元`)
+    marker.setAttribute('visibility',visible?'visible':'hidden')
+    tip.hidden=!visible
+    if(!visible)return
+    marker.setAttribute('transform',`translate(${px} 0)`)
+    marker.querySelector('circle').setAttribute('cy',y(n))
+    tip.style.left=Math.max(0,Math.min(w-132,px>w/2?px-134:px+12))+'px'
+    tip.innerHTML=`<b>${month} 月 ${day} 日</b><div>净回款 <b>${fmt(n)} 万</b></div><div>计划 <b>${fmt(plan(day))} 万</b></div><div>差额 <b class="${tint(n-plan(day))}">${sign(n-plan(day))} 万</b></div>`
+  }
+  plot.setAttribute('aria-valuemin','1')
+  plot.setAttribute('aria-valuemax',last)
+  show(last,false)
+  plot.onpointerdown=plot.onpointermove=e=>show(1+Math.round((e.clientX-plot.getBoundingClientRect().left-l)*(days-1)/(w-l-r)))
+  plot.onfocus=()=>show(day)
+  plot.onblur=plot.onpointerleave=()=>show(day,false)
+  plot.onkeydown=e=>{
+    if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','Escape'].includes(e.key))return
+    e.preventDefault()
+    show(({ArrowRight:day+1,ArrowUp:day+1,ArrowLeft:day-1,ArrowDown:day-1,Home:1,End:last,Escape:day})[e.key],e.key!=='Escape')
+  }
+}
+window.addEventListener('resize',mountChart)
+const drawer=(title,body,ok,fn)=>modal(title,body,ok,fn,false,'drawer')
+function branch(id){
+  const b=book().branches[id]
+  if(!b)return
+  const task=month===12?tasks[id]:null
+  const info=facts([['统计期间',`2026 年 ${month} 月`],['门店负责人',b.owner],['签约与佣金',`${b.orders} 单，已发佣金净额 ${b.paid} 万元`],['月度目标',`${b.target} 万元，已完成 ${pct(b.rate)}`],['净回款',`<b>${b.cash} 万元</b>，同期计划 ${b.plan} 万元`],['较计划',`<strong class="${tint(b.diff)}">${sign(b.diff)} 万元</strong>`]])
+  if(!b.reason)return drawer(b.name+' · 经营明细',info+'<p>'+(month===11?'本期已结账。':'当前回款进度符合计划。')+'</p>')
+  const issue=`<h3 class="detail">回款差异</h3><p>${b.reason}</p>`
+  if(!task){
+    drawer(b.name+' · 发起督办',info+issue+
+    `<label>办理要求<textarea id="request" maxlength="140" rows="3">${b.request}</textarea></label>
+     <label>反馈期限<select id="due"><option>今天 17:00</option><option>12 月 28 日 12:00</option><option>12 月 28 日 18:00</option></select></label>
+     <p class="notice">交给 ${b.owner} 跟进，仅保存在本页，不会向门店发送消息。</p>`,'确认发起',()=>{
+      tasks[id]={due:el('due').value,request:escapeHtml(el('request').value.trim()),replied:false,closed:false}
+      done('已登记督办，等待'+b.owner+'反馈')
+    })
+    el('request').oninput=e=>dlg.querySelector('[data-act=confirm]').disabled=!e.target.value.trim()
+    return
+  }
+  const progress=facts([['经办人',b.owner],['反馈期限',task.due],['办理要求',task.request],['办理状态',task.closed?'已核对安排，督办办结':task.replied?'已反馈，待总部核对':'待门店反馈']])
+  const reply=task.replied?`<h3 class="detail">门店反馈</h3><p>${b.answer}</p><p class="notice">确认的是回款安排。款项实际到账并核销后才计入净回款。</p>`:'<p class="notice">可以模拟门店提交回款安排，查看总部收到的反馈。</p>'
+  drawer(b.name+' · 督办详情',info+issue+progress+reply,task.closed?'':task.replied?'确认安排并办结':'模拟门店反馈',()=>{
+    if(!task.replied)task.replied=true
+    else task.closed=true
+    render()
+    branch(id)
+  })
+}
+function records(){
+  const rows=book().late.filter(b=>tasks[b.id]).map(b=>{
+    const task=tasks[b.id]
+    return `<div class="row"><div><h3>${b.name} · ${b.owner}</h3><small>${task.closed?'已办结':task.replied?'待总部核对':'反馈期限 '+task.due}</small></div>${btn('branch','查看记录','link',`data-id="${b.id}" aria-label="${b.name}查看记录"`)}</div>`
+  })
+  drawer('12 月督办记录',rows.join('')||'<p>本月还没有督办记录。可在低于计划的直营门店发起督办。</p>')
+}
+function explainScope(){
+  const {totals:t,group:g}=book()
+  modal('集团汇总口径',facts([
+    ['报表期间','2026 年 '+month+' 月，人民币万元'],
+    ['纳入单位',published()?'天津直营公司、京和置业':'天津直营公司'],
+    ['净回款',`${published()?fmt(t.cash)+' + '+ky.cash+' = ':''}${fmt(g.cash)} 万元，已扣退款`],
+    ['签约单数',`${g.orders} 单，按主责方去重`],
+    ['已发佣金',`${g.paid} 万元，已扣退佣`],
+    ['直营范围',`天津直营公司 5 家门店，截至报告日计划回款 ${fmt(t.plan)} 万元，月目标 ${fmt(t.target)} 万元。`]
+  ])+`<p>独立公司仅提供获准的三项月度汇总，不提供客户、门店、放款进度或财务凭证。未报送的金额不计为零。</p>`+
+  (month===12?'<p class="notice">上月同期为 11 月 27 日，直营净回款 1,135 万元、签约 21 单、已发佣金 28 万元。范围变化后不显示环比。</p>':''))
+}
+function exportSummary(){
+  const {totals:t,group:g}=book()
+  const row=(name,data)=>[name,data.orders,data.cash,data.paid].join(',')
+  const csv=[`北辰房产集团 ${month} 月经营汇总（示例数据）`,`截至 2026 年 ${dateLabel()}`,'纳入单位,签约单数,净回款（万元）,已发佣金净额（万元）',row('天津直营公司',t)]
+  if(published())csv.push(row(ky.name,ky))
+  csv.push(row('合计',g))
+  const file=URL.createObjectURL(new Blob(['\uFEFF'+csv.join('\r\n')],{type:'text/csv;charset=utf-8;'}))
+  const link=document.createElement('a')
+  link.href=file
+  link.download=`北辰房产集团-2026年${month}月经营汇总-示例.csv`
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(file),1000)
+}
+
+
+
+function take(){
+  const x=grant
+  const info=facts([['需求范围','望京、三居、600–650 万元'],['有效期','7 天，可提前撤销'],['仅可用于','协助选房，不得导出或转交'],['联系方式','未提供']])
+  if(!x.accepted)return modal('协作需求 '+x.no,info,'接手需求',()=>{x.accepted=true;done('已接手选房协作，客户数不变')})
+  if(x.result)return modal('已回传房源建议',info+facts([['回传内容',x.result]]))
+  drawer('回传选房建议',info+`<label>可对外推荐的房源<select id="suggest"><option>望京澜庭 · 南向三居 108㎡，638 万元</option><option>东湖雅苑 · 南向三居 103㎡，625 万元</option></select></label>
+  <p class="notice">建议只回给发起顾问，由对方核实后联系客户。</p>`,'回传建议',()=>{
+    x.result=el('suggest').value
+    done('发起顾问可查看房源建议')
+  })
+}
+
+const stores=[['望京店',8,415,9],['朝阳公园店',6,327,7],['东坝店',4,194,5]]
+function corporate(){
+  const cmd=jumpJob('sales','切到顾问岗位','')+btn('authorize',joined?'管理集团授权':'授权集团汇总','primary')
+  return heading('公司经营',cmd,'12 月 · 3 家门店')+
+    stats([['净回款',ky.cash,'万元','到账 950 万元，退款 14 万元'],['签约成交',ky.orders,'单','门店合作已去重'],['已发佣金净额',ky.paid,'万元','扣回 1 万元']])+
+    section('经营待办','京和置业',
+      entry('望京店','人员与客户','陈晨离职交接',handed?'方清接手 7 位客户及 2 个预约':'7 位客户、2 个预约待交接',badge(handed?'已交接':'待办理',handed?'green':'yellow'),btn('handover',handed?'交接回执':'办理交接','link'))+
+      entry('公司财务','交易与结算','月末对账','核对退款和退佣后的净额',badge('已核对','green'),btn('ledger','查看构成','link'))+
+      entry('北辰房产集团','独立公司','向总部提供经营汇总',joined?'总部仅可见 3 项经营指标':'未对外提供本公司数据',badge(joined?'已授权':'未授权',joined?'green':'gray'),btn('authorize',joined?'查看授权':'授权范围','link')))+
+    section('门店经营明细','仅公司可见',stores.map(([name,n,c,p])=>`<div class="listrow"><b>${name}</b><span>签约 ${n} 单</span><span>净回款 ${c} 万元</span><span>已发佣金 ${p} 万元</span></div>`).join(''))
+}
+
+// 本地 V174 的 PC 房产菜单快照，仅包含 enabled + visible 页面。岗位方案单独维护。
+const platformPages=[
+  ["业绩排行","经营决策","","/apps/real_estate/analytics/rankings"],
+  ["经营大屏","经营决策","","/real-estate-screen"],
+  ["项目去化","经营决策","","/apps/real_estate/analytics/inventory"],
+  ["AI转化与ROI","经营决策","","/apps/real_estate/analytics/conversion"],
+  ["组织指挥台","团队管理","团队管理","/apps/real_estate/team/roster"],
+  ["跨店联卖","团队管理","团队管理","/apps/real_estate/team/cooperation"],
+  ["审批中心","团队管理","门店 OA","/apps/real_estate/oa/approvals"],
+  ["请假外勤","团队管理","门店 OA","/apps/real_estate/oa/leave"],
+  ["报销用印","团队管理","门店 OA","/apps/real_estate/oa/expenses"],
+  ["公告签收","团队管理","门店 OA","/apps/real_estate/oa/notices"],
+  ["EC与工作机接入","团队管理","系统治理","/apps/real_estate/settings/integrations"],
+  ["政策规则","团队管理","系统治理","/apps/real_estate/settings/policies"],
+  ["安全审计","团队管理","系统治理","/apps/real_estate/settings/privacy"],
+  ["存量导入","团队管理","系统治理","/apps/real_estate/settings/imports"],
+  ["今日工作","客户跟进","我的工作","/apps/real_estate/work/today"],
+  ["日历计划","客户跟进","我的工作","/apps/real_estate/work/calendar"],
+  ["我的客户","客户跟进","客户资源","/apps/real_estate/customers/opportunities"],
+  ["公海客户","客户跟进","客户资源","/apps/real_estate/customers/pool"],
+  ["客资管理","客户跟进","客户资源","/apps/real_estate/customers/dispatch"],
+  ["带看管理","客户跟进","跟进带看","/apps/real_estate/visits/schedule"],
+  ["跟进与录音","客户跟进","跟进带看","/apps/real_estate/visits/followups"],
+  ["通话与微信留痕","客户跟进","跟进带看","/apps/real_estate/visits/recordings"],
+  ["在售项目","项目房源","在售房源","/apps/real_estate/projects/list"],
+  ["楼栋销控表","项目房源","在售房源","/apps/real_estate/projects/inventory"],
+  ["智能选盘","项目房源","智能选房","/apps/real_estate/matching/selection"],
+  ["AI好房推荐","项目房源","智能选房","/apps/real_estate/matching/recommendations"],
+  ["对比测算","项目房源","智能选房","/apps/real_estate/matching/compare"],
+  ["家庭选房单","项目房源","智能选房","/apps/real_estate/matching/shares"],
+  ["项目报备","案场交易","案场开盘","/apps/real_estate/onsite/filings"],
+  ["锁房回执","案场交易","案场开盘","/apps/real_estate/onsite/holds"],
+  ["报价审批","案场交易","交易合同","/apps/real_estate/contracts/quotes"],
+  ["认购签约","案场交易","交易合同","/apps/real_estate/contracts/orders"],
+  ["换退违约","案场交易","交易合同","/apps/real_estate/contracts/changes"],
+  ["成交认领","案场交易","交易合同","/apps/real_estate/contracts/claims"],
+  ["按揭办证","案场交易","售后服务","/apps/real_estate/aftersales/mortgages"],
+  ["客诉回访","案场交易","售后服务","/apps/real_estate/aftersales/tickets"],
+  ["收付核销","资金佣金","资金结算","/apps/real_estate/funds/receipts"],
+  ["费用预算","资金佣金","资金结算","/apps/real_estate/funds/expenses"],
+  ["多法人对账","资金佣金","资金结算","/apps/real_estate/funds/reconciliation"],
+  ["我的佣金","资金佣金","业绩佣金","/apps/real_estate/commissions/mine"],
+  ["分佣方案","资金佣金","业绩佣金","/apps/real_estate/commissions/schemes"],
+  ["退佣调账","资金佣金","业绩佣金","/apps/real_estate/commissions/adjustments"],
+  ["佣金异议","资金佣金","业绩佣金","/apps/real_estate/commissions/disputes"]
+]
+
+const pageMap=new Map(platformPages.map(([name,domain,folder,path])=>[name,{domain,folder,path}]))
+const inside={
+  '顾问获客':['今日工作','顾问获客','个人店铺 分享 内容创作 咨询 线索'],
+  '销售副驾':['智能选盘','关联一位客户，打开「销售副驾」','推荐 跟进 AI'],
+  '项目 3D 沙盘':['在售项目','选择项目，再点「项目 3D 沙盘」','高德 地图 周边 楼盘'],
+  '成交作战':['我的客户','打开客户详情，选择「成交作战」','家庭 决策 跟进']
+}
+Object.assign(symbols,{
+  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  chart:'M3 3v18h18M7 16l5-6 3 3 6-8M16 5h5v5',
+  compare:'M4 4h16v16H4zM4 10h16M12 4v16',
+  search:'M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5',
+  wallet:'M20 9V6H5a2 2 0 1 1 0-4h12v4M3 4v14a2 2 0 0 0 2 2h15v-5M21 10h-5a2.5 2.5 0 0 0 0 5h5z',
+  doc:'M6 2h8l5 5v15H5V2zM13 2v6h6M8 12h8M8 16h6',
+  send:'M21 3L3 10l8 3 3 8 7-18zM11 13L21 3',
+  jump:'M10 5H4v15h15v-6M14 3h7v7M21 3l-11 11',
+  back:'M20 12H4m7-7-7 7 7 7'
+})
+const categoryIcons={'工作台':'grid','我的工作':'calendar','经营决策':'chart','回款管理':'wallet','成员单位':'company','客户跟进':'person','顾问获客':'send','项目房源':'company','选房协作':'team','团队管理':'team','案场交易':'doc','资金佣金':'wallet','空间管理':'group','日常业务':'calendar','智能选房':'search','系统治理':'lock'}
+const customers=['我的客户','日历计划','带看管理','跟进与录音','成交作战']
+const selection=['智能选盘','销售副驾','AI好房推荐','对比测算','家庭选房单']
+const projects=['在售项目','楼栋销控表','项目 3D 沙盘']
+const decisions=['业绩排行','经营大屏','项目去化','AI转化与ROI']
+const contract=['项目报备','锁房回执','报价审批','认购签约']
+const daily=['审批中心','公告签收']
+
+// 模式定义展示范围，岗位决定当前工作台。这里只做本地交互，实际权限须由服务端校验。
+const jobs={
+ personal:['独立顾问','林岚','经营个人房源、客户和收入'],
+ team:['团队负责人','林岚','本人接待、选盘跟进、公海与团队分派'],
+ member:['团队顾问','方清','接单、跟进、安排带看'],
+ company:['公司负责人','顾帆','跟进门店业绩、交接和集团报送'],
+ sales:['销售顾问','林岚','接待咨询、选盘、预约、报备'],
+ store:['门店店长','许宁','处理顾问求助、跟进到访'],
+ site:['案场专员','郑凯','核对渠道报备和有效到访'],
+ finance:['佣金财务','孙晓','对照分佣规则复核异议与退佣'],
+ cashier:['出纳','安然','认领流水并提交复核'],
+ review:['资金复核员','韩远','核对收款、审批或退回'],
+ after:['售后客服','陈露','跟进办证、客诉和回访承诺'],
+ admin:['房产应用管理员','刘伟','配置接入、数据、政策和审计'],
+ seal:['印章保管员','张珺','仅按已批文件用印并登记回执'],
+ group:['总部运营经理','林岚','看已授权汇总、跟进直营回款'],
+ analyst:['集团经营分析','沈文','只读查看报送和汇总口径'],
+ budget:['集团预算负责人','宋岩','管理总部和直营单位的 AI 预算']
+}
+const editions={
+ person:['personal'],team:['team','member'],
+ company:['company','sales','store','site','finance','cashier','review','after','admin','seal'],
+ group:['group','analyst','budget']
+}
+const baseKeys={person:'p',team:'t',company:'b',group:'g'}
+const work=['顾问获客','咨询接待','今日跟进','复看安排','两分钟复盘','微信与企微卡片']
+const fees=['套餐与席位','AI 额度']
+const personalProjects=['在售项目','项目 3D 沙盘']
+const officeMenus=[...daily,'请假外勤']
+const templates={
+ personal:{工作台:['今日工作'],我的工作:work,客户跟进:customers,项目房源:['个人房源库','资料建盘','报价与发布管理',...personalProjects],智能选房:selection,选房协作:['协作授权'],资金佣金:['个人收入'],空间管理:['团队邀请','创建团队',...fees]},
+ team:{工作台:['团队工作台','今日工作'],我的工作:['待接手',...work],团队管理:['客户分派','成员安排','成员与席位','协作分工'],选房协作:['外部选房协作'],客户跟进:[...customers,'公海客户','客资管理'],项目房源:['资料建盘','报价与发布管理','团队可用楼盘','项目资料权限',...personalProjects],智能选房:selection,经营决策:['业绩排行','项目去化','AI转化与ROI'],空间管理:['升级为公司',...fees]},
+ member:{工作台:['今日工作'],我的工作:['待接手',...work],客户跟进:[...customers,'公海客户'],项目房源:['资料建盘','团队可用楼盘','项目资料权限',...personalProjects],智能选房:selection,空间管理:['退出团队','AI 额度']},
+ company:{工作台:['公司经营'],经营决策:['门店经营明细',...decisions],团队管理:['组织指挥台','离职交接','跨店联卖'],客户跟进:['客资管理','公海客户','带看管理'],项目房源:projects,智能选房:['智能选盘','对比测算','家庭选房单'],案场交易:[...contract,'换退违约','成交认领','按揭办证','客诉回访'],资金佣金:['回款与佣金','费用预算','多法人对账','分佣方案'],日常业务:[...daily,'报销用印'],空间管理:['集团汇总授权',...fees]},
+ sales:{工作台:['今日工作'],我的工作:work,客户跟进:[...customers,'公海客户','通话与微信留痕'],项目房源:projects,智能选房:selection,案场交易:contract,团队管理:['跨店联卖'],资金佣金:['我的佣金'],日常业务:[...officeMenus,'报销用印'],空间管理:['客户归属','AI 额度']},
+ store:{工作台:['门店工作台'],团队管理:['经理协助','组织指挥台','跨店联卖'],客户跟进:[...customers,'客资管理','公海客户','通话与微信留痕'],项目房源:projects,智能选房:selection,案场交易:[...contract,'换退违约','成交认领'],经营决策:decisions,资金佣金:['我的佣金'],日常业务:[...officeMenus,'报销用印'],空间管理:['AI 额度']},
+ site:{工作台:['案场接待'],案场交易:contract,项目房源:projects,客户跟进:['客资管理','带看管理','公海客户','日历计划'],日常业务:officeMenus,空间管理:['AI 额度']},
+ finance:{工作台:['佣金复核'],资金佣金:['分佣方案','佣金异议','退佣调账','我的佣金'],日常业务:officeMenus,空间管理:['AI 额度']},
+ cashier:{工作台:['收款登记'],资金佣金:['收付核销'],日常业务:[...officeMenus,'报销用印'],空间管理:['AI 额度']},
+ review:{工作台:['资金复核'],资金佣金:['收付核销','多法人对账','费用预算'],日常业务:['报销用印',...officeMenus],空间管理:['AI 额度']},
+ after:{工作台:['售后跟进'],案场交易:['按揭办证','客诉回访'],项目房源:['在售项目'],客户跟进:['日历计划'],日常业务:officeMenus,空间管理:['AI 额度']},
+ admin:{工作台:['应用管理'],系统治理:['存量导入','EC与工作机接入','政策规则','安全审计'],团队管理:['组织指挥台'],日常业务:officeMenus,空间管理:['AI 额度']},
+ seal:{工作台:['用印登记'],日常业务:['报销用印'],空间管理:['AI 额度']},
+ group:{工作台:['集团经营总览'],回款管理:['直营门店表现','回款督办','督办记录'],成员单位:['成员单位报送','汇总口径'],经营决策:decisions,团队管理:['组织指挥台'],项目房源:projects,日常业务:daily,空间管理:['AI 额度']},
+ analyst:{工作台:['经营汇总'],成员单位:['成员单位报送','汇总口径'],经营决策:decisions,空间管理:['AI 额度']},
+ budget:{工作台:['总部预算'],资金佣金:['直营预算分配'],空间管理:fees}
+}
+Object.assign(inside,{
+ '咨询接待':['今日工作','顾问获客 → 咨询接待','我的店铺 内容创作 作品效果 新咨询'],
+ '家庭问答与复看':['智能选盘','销售副驾 → 家庭问答与复看','家庭提问 复看时间'],
+ '购房测算':['智能选盘','销售副驾 → 购房测算','卖旧买新 资金推演 现金'],
+ '经理协助':['智能选盘','销售副驾 → 经理协助','求助 店长'],
+ '谈判与竞品':['智能选盘','销售副驾 → 谈判与竞品','价格对比'],
+ '反向找客户':['智能选盘','反向找客户','以房找客'],
+ '客户自选':['智能选盘','客户自选','分享'],
+ '家庭生活地图':['智能选盘','家庭生活地图','通勤']
+})
+// 显式授予页内动作，父页面可见不产生额外授权。团队只在内部认领和交接。
+const pageGrants={
+ '家庭问答与复看':['personal','team','member','sales','store'],
+ '购房测算':['personal','team','member','sales','store'],
+ '经理协助':['sales','store'],
+ '谈判与竞品':['personal','team','member','sales','store'],
+ '反向找客户':['personal','team','member','sales','store'],
+ '客户自选':['personal','team','member','sales','store'],
+ '家庭生活地图':['personal','team','member','sales','store']
+}
+function entryAccess(id,name){
+ const menu=Object.values(templates[id]||{}).flat()
+ if(menu.includes(name))return '直达'
+ return pageGrants[name]?.includes(id)&&menu.includes(inside[name]?.[0])?'页内':'—'
+}
+categoryIcons.系统治理='lock' 
+const job=(x=active())=>x.job||editions[x.kind][0]
+const role=x=>jobs[job(x)][0]
+const person=(x=active())=>(job(x)==='member'||job(x)==='sales'&&x.id!=='b')?(x.current||'林岚'):jobs[job(x)][1]
+const ids=x=>x.id==='i'?['member']:x.kind==='company'&&x.id!=='b'?['company','sales']:editions[x.kind]
+function mySections(){
+ const x=active(), j=job(x)
+ const out={...templates[j]}
+ if(j==='personal'&&!invitation)out.空间管理=out.空间管理.filter(n=>n!=='团队邀请')
+ if(j==='company'&&key!=='b'){
+   out.团队管理=out.团队管理.filter(n=>n!=='离职交接')
+   out.日常业务=out.日常业务.filter(n=>n!=='报销用印')
+   out.空间管理=fees
+   out.经营决策=decisions
+   out.资金佣金=['费用预算','多法人对账','分佣方案']
+ }
+ if(j==='sales'&&key!=='b')out.空间管理=['AI 额度']
+ if(j==='member'&&key!=='i')out.空间管理=['AI 额度']
+ return out
+}
+function union(kind,post){
+ const groups={}
+ for(const id of post?[post]:editions[kind]){
+  for(const [g,items] of Object.entries(templates[id]))groups[g]=[...new Set([...(groups[g]||[]),...items])]
+ }
+ return groups
+}
+const namesIn=template=>Object.values(template).flat()
+const homePages=[...new Set(Object.values(templates).map(t=>t.工作台[0]))]
+const openStates={person:'',team:'',company:'',group:''}
+const exampleKeys=['p','t','b','g']
+function scopeBar(){
+ const x=active()
+ el('role').innerHTML=role(x)+icon('down')
+ el('role').setAttribute('aria-label','切换岗位，当前为'+role(x))
+ el('profile').innerHTML=`<div class="avatar">${person()[0]}</div><span>${person()}</span>`
+ el('scopeTabs').innerHTML=spaces.filter(o=>exampleKeys.includes(o.id)||o===x).map(o=>
+   btn('switch',icon(o.kind)+`<b>${types[o.kind]}</b><span>${o.name}</span>`,'scopeChoice',`data-id="${o.id}" aria-current="${key===o.id}"`)
+ ).join('')+directoryButton('四种模式对比','compare','compare','scopeCompare')
+}
+function gotoJob(id,space=key,as=''){
+ const x=spaces.find(o=>o.id===space)
+ if(!x||!ids(x).includes(id))return
+ if(dlg.open)dlg.close()
+ resetNavigation()
+ x.job=id
+ x.filter='全部';x.detail=false
+ if(as)x.current=as
+ if(id==='member'&&x.id!=='i'&&!x.people.includes(x.current))x.current=x.people[1]||x.people[0]
+ if(id==='sales'&&x.id!=='b')x.current=x.people.includes(x.current)?x.current:x.people[1]||x.people[0]
+ change(space)
+ window.scrollTo(0,0)
+}
+const jumpJob=(id,label=jobs[id][0],style='link',space=key,as='')=>btn('job',label+icon('right'),style,`data-job="${id}" data-space="${space}" data-as="${as}"`)
+function roleDialog(){
+ const x=active()
+ const choices=ids(x).map(id=>{
+  const [title,user,description]=jobs[id]
+  const who=id==='sales'&&key!=='b'?x.current||x.people[0]:id==='member'?(x.id==='i'?'林岚':x.current||x.people[1]||x.people[0]):user
+  return btn('job',`<span><strong>${title} · ${who}</strong><small>${description}</small></span>${icon(job()===id?'check':'right')}`,'space',`data-space="${key}" data-job="${id}" aria-current="${job()===id}"`)
+ }).join('')
+ modal('切换岗位 · '+x.name,'<p class="notice">预览各岗位的示例账号。正式使用时只能切换本人获授权的岗位。</p><div class="nav">'+choices+'</div>'+directoryButton('查看各版本全部菜单','compare','compare','link'),null,null,false,'chooser')
+}
+function compareHTML(q){
+ const kinds=Object.keys(editions)
+ const columns=kinds.map(k=>union(k,openStates[k]))
+ const labels=['工作台','我的工作','客户跟进','项目房源','智能选房','选房协作','团队管理','经营决策','回款管理','成员单位','案场交易','资金佣金','日常业务','系统治理','空间管理']
+ const selectors=kinds.map((k,i)=>`<label>${types[k]}<select data-filter="${k}" aria-label="${types[k]}岗位"><option value="">全部岗位</option>`+editions[k].map(id=>`<option value="${id}" ${openStates[k]===id?'selected':''}>${jobs[id][0]}</option>`).join('')+`</select></label>`).join('')
+ const same=Object.values(openStates).some(Boolean)
+ const top=`<div class="compareFilters">${selectors}</div><div class="explain">点功能名称查看适用岗位与入口。${same?btn('allJobs','恢复全部岗位','link'):'每列合并本模式所有示例岗位，按功能分组。'}</div>`
+ const rows=labels.map(g=>[g,...columns.map(col=>(col[g]||[]).filter(n=>matches(n,g,q)))])
+   .filter(([, ...cols])=>cols.some(items=>items.length))
+ if(!rows.length)return top+'<div class="empty">这些岗位没有匹配入口。'+btn('clearMenu','清除搜索','link')+'</div>'
+ const cols=kinds.map((k,i)=>`<div role="columnheader">${types[k]}<small>${openStates[k]?jobs[openStates[k]][0]:editions[k].length+' 个岗位'}</small></div>`).join('')
+ const lines=rows.map(([g,...cells])=>`<div class="compareRow" role="row"><div class="areaName" role="rowheader">${icon(categoryIcons[g])}${g}</div>`+
+ cells.map((items,i)=>`<div role="cell" class="${items.length?'':'noMenu'}"><b>${types[kinds[i]]}</b>${items.length?items.map(name=>btn('lookup',name,'lookup',`data-name="${name}" data-kind="${kinds[i]}"`)).join(''):'—'}</div>`).join('')+'</div>').join('')
+ return top+`<div class="compareTable" role="table" aria-label="各模式和岗位菜单"><div class="compareRow compareHeader" role="row"><div role="columnheader">功能分组</div>${cols}</div>${lines}</div>`
+}
+function lookup(name,k){
+ const roles=editions[k].filter(id=>namesIn(templates[id]).includes(name))
+ const x=spaces.find(s=>s.id===baseKeys[k]&&s.kind===k)
+ const links=roles.map(id=>{
+   const t=templates[id],g=Object.keys(t).find(g=>t[g].includes(name))
+   return `<div class="jobOffer"><span>${jobs[id][0]}<small>${g} / ${name}</small></span>${x&&ids(x).includes(id)?jumpJob(id,'进入工作台','link',x.id):''}</div>`
+ }).join('')
+ modal(types[k]+' · '+name,`<p class="notice">此模式内有 ${roles.length} 个示例岗位可见。实际办理、审批和导出分别授权。</p><div>${links}</div>`+
+ (x?'':'<p>示例团队已升级，重置示例后可再次查看原团队。</p>')+
+ (pageMap.has(name)||inside[name]?btn('source','查看平台入口','link',`data-name="${name}"`):''))
+}
+
+
+
+const phonePaths={
+ "按揭办证": "/pages/real-estate/queue?domain=aftersales&page=mortgages",
+ "客诉回访": "/pages/real-estate/queue?domain=aftersales&page=tickets",
+ "AI转化与ROI": "/pages/real-estate/queue?domain=analytics&page=conversion",
+ "项目去化": "/pages/real-estate/queue?domain=analytics&page=inventory",
+ "业绩排行": "/pages/real-estate/team?domain=analytics&page=rankings",
+ "退佣调账": "/pages/real-estate/queue?domain=commissions&page=adjustments",
+ "佣金异议": "/pages/real-estate/finance?domain=commissions&page=disputes&tab=disputes",
+ "我的佣金": "/pages/real-estate/finance?domain=commissions&page=mine&tab=ledgers",
+ "分佣方案": "/pages/real-estate/queue?domain=commissions&page=schemes",
+ "换退违约": "/pages/real-estate/queue?domain=contracts&page=changes",
+ "成交认领": "/pages/real-estate/trade?domain=contracts&page=claims&tab=orphan",
+ "认购签约": "/pages/real-estate/trade?domain=contracts&page=orders&tab=orders",
+ "报价审批": "/pages/real-estate/trade?domain=contracts&page=quotes&tab=quotes",
+ "客资管理": "/pages/real-estate/dispatch?domain=customers&page=dispatch",
+ "我的客户": "/pages/real-estate/opportunities?domain=customers&page=opportunities",
+ "公海客户": "/pages/real-estate/workbench?domain=customers&page=pool&tab=pool",
+ "费用预算": "/pages/real-estate/finance?domain=funds&page=expenses&tab=expenses",
+ "收付核销": "/pages/real-estate/queue?domain=funds&page=receipts",
+ "多法人对账": "/pages/real-estate/queue?domain=funds&page=reconciliation",
+ "对比测算": "/pages/real-estate/queue?domain=matching&page=compare",
+ "AI好房推荐": "/pages/real-estate/projects?domain=matching&page=recommendations",
+ "智能选盘": "/pages/real-estate/projects?domain=matching&page=selection",
+ "家庭选房单": "/pages/real-estate/projects?domain=matching&page=shares",
+ "审批中心": "/pages/real-estate/queue?domain=oa&page=approvals",
+ "报销用印": "/pages/real-estate/queue?domain=oa&page=expenses",
+ "请假外勤": "/pages/real-estate/workbench?domain=oa&page=leave&tab=leave",
+ "公告签收": "/pages/real-estate/queue?domain=oa&page=notices",
+ "项目报备": "/pages/real-estate/queue?domain=onsite&page=filings",
+ "锁房回执": "/pages/real-estate/trade?domain=onsite&page=holds&tab=holds",
+ "楼栋销控表": "/pages/real-estate/projects?domain=projects&page=inventory",
+ "在售项目": "/pages/real-estate/projects?domain=projects&page=list",
+ "存量导入": "/pages/real-estate/queue?domain=settings&page=imports",
+ "EC与工作机接入": "/pages/real-estate/queue?domain=settings&page=integrations",
+ "政策规则": "/pages/real-estate/queue?domain=settings&page=policies",
+ "安全审计": "/pages/real-estate/queue?domain=settings&page=privacy",
+ "跨店联卖": "/pages/real-estate/queue?domain=team&page=cooperation",
+ "组织指挥台": "/pages/real-estate/team?domain=team&page=roster",
+ "跟进与录音": "/pages/real-estate/queue?domain=visits&page=followups",
+ "通话与微信留痕": "/pages/real-estate/queue?domain=visits&page=recordings",
+ "带看管理": "/pages/real-estate/workbench?domain=visits&page=schedule&tab=today",
+ "日历计划": "/pages/real-estate/workbench?domain=work&page=calendar&tab=today",
+ "今日工作": "/pages/real-estate/workbench?domain=work&page=today&tab=today"
+}
+
+const jumps={'直营门店表现':'#storeTable','回款督办':'.priority','成员单位报送':'#units'}
+const localCommands={
+  '汇总口径':'scope','督办记录':'records','协作授权':'share','团队邀请':'invite',
+  '创建团队':'create','AI 额度':'ai','成员与席位':'members','升级为公司':'upgrade',
+  '离职交接':'handover','回款与佣金':'ledger','集团汇总授权':'authorize',
+  '客户归属':'corpOwner'
+}
+const shortcuts={'个人':'今日跟进','团队':'客户分派','公司':'门店经营明细','集团':'回款督办'}
+const sideSectionTitles={'今日跟进':'今日跟进','客户分派':'客户分派','成员安排':'成员安排','外部选房协作':'外部选房协作','门店经营明细':'门店经营明细','团队可用楼盘':'团队可用楼盘'}
+const origin=name=>simulated(name)?'原型':inside[name]?'页内':pageMap.has(name)&&!(name==='今日工作'&&key==='p')?'平台':'原型'
+const matches=(name,group,query)=>{
+  const meta=pageMap.get(name)
+  const norm=str=>str.toLowerCase().replace(/\s+/g,'')
+  return norm([group,name,meta?.folder,...(inside[name]||[]),...(name==='销售副驾'?Object.keys(pageGrants).filter(item=>entryAccess(job(),item)!=='—').flatMap(item=>[item,inside[item][2]]):[])].join(' ')).includes(norm(query))
+}
+let leadReception=false
+let directory='',selected='',folded=new Set(),sideQuery='',menuQuery=''
+function resetNavigation(){
+  leadReception=false
+  directory='';selected='';folded.clear();sideQuery='';menuQuery=''
+}
+const menuButton=(name,style,content,scope='mine')=>btn('menuLink',content,style,
+  `data-name="${name}" data-scope="${scope}" aria-label="菜单 · ${name}"`+
+  ((style.includes('navItem')||style==='quick')&&name===selected?' aria-current="page"':''))
+const directoryButton=(label,mode,glyph,style='')=>btn('directory',icon(glyph)+label,style,`data-mode="${mode}"`)
+function searchField(id,hint,value){
+  return `<label class="navSearch">${icon('search')}<input type="search" id="${id}" aria-label="${hint}" placeholder="${hint}" autocomplete="off" value="${escapeHtml(value)}"></label>`
+}
+function sideItems(){
+  const sections=mySections(),q=sideQuery.trim()
+  const out=Object.entries(sections).map(([group,names])=>{
+    const entries=names.filter(n=>matches(n,group,q))
+    if(!entries.length)return ''
+    const open=q||!folded.has(group)
+    const home=group==='工作台'
+    const head=home?'':btn('fold',icon(categoryIcons[group])+group+icon(open?'down':'right'),'navGroup',`data-group="${group}" aria-expanded="${!!open}"`)
+    const leaves=entries.map(n=>menuButton(n,'navItem'+(home?' navHome':''),(home?icon('grid'):'')+n+countBadge(n)+(origin(n)==='平台'||origin(n)==='页内'?icon('jump'):''))).join('')
+    return `<div class="navBlock">${head}${home||open?leaves:''}</div>`
+  }).join('')
+  el('navBody').innerHTML=out||`<div class="navEmpty">当前岗位未找到菜单${btn('searchAll','查平台菜单','link')}</div>`
+}
+function navigation(){
+  const sections=mySections(),home=sections.工作台[0],listed=Object.values(sections).flat()
+  if(!listed.includes(selected))selected=home
+  const prev=el('rail').dataset.context===key+role(active())?(el('navBody')?.scrollTop||0):0
+  el('rail').dataset.context=key+role(active())
+  el('rail').innerHTML=`<div class="navMenuTools">${directoryButton('全部菜单'+icon('right'),'mine','grid','navIndex')}</div>
+    ${searchField('sideSearch','搜索当前菜单',sideQuery)}
+    <div id="navBody"></div>`
+  sideItems()
+  el('navBody').scrollTop=prev
+  const common=shortcuts[types[active().kind]]
+  const lead=job()==='team'&&!leadReception?'今日工作':isSales()?'我的客户':listed.includes(common)?common:listed[1]
+  el('mobileNav').innerHTML=menuButton(home,'quick',icon('grid')+'工作台')+
+    menuButton(lead,'quick',lead==='门店经营明细'?'门店经营':lead==='团队可用楼盘'?'团队楼盘':lead)+directoryButton('全部菜单','mine','down','quick showAll')+directoryButton('模式对比','compare','compare','quick')
+}
+
+const modes={mine:'当前岗位',compare:'四种模式对比',catalog:'平台原菜单'}
+const fragments={mine:'menus',compare:'compare',catalog:'catalog'}
+const hashMode=()=>Object.keys(fragments).find(m=>fragments[m]===location.hash.slice(1))||''
+function writeView(){
+  const hash=directory?'#'+fragments[directory]:key===baseKeys[active().kind]?'#'+job():''
+  if(location.hash!==hash){
+    try{history.replaceState(null,'',location.href.split('#')[0]+hash)}
+    catch{location.hash=hash}
+  }
+}
+function openDirectory(mode,query=''){
+  directory=mode
+  menuQuery=query
+  render()
+  window.scrollTo(0,0)
+  if(mode)el('menuPageTitle').focus({preventScroll:true})
+}
+window.addEventListener('hashchange',()=>{
+  if(dlg.open)dlg.close()
+  if(Object.hasOwn(jobs,location.hash.slice(1))){resetNavigation();initialView();window.scrollTo(0,0)}
+  else openDirectory(hashMode())
+})
+function directoryHTML(){
+  const tabs=Object.entries(modes).map(([id,label])=>btn('directory',label,'',`data-mode="${id}" aria-pressed="${directory===id}"`)).join('')
+  const subtitle=directory==='compare'?'对照四版岗位。<a href="engineering.html#s5">验收标准</a> · P0 首轮 5 位顾问与 2 支团队，P1 放量前压测。隔离、撤权与账务全程必过。':
+    directory==='catalog'?'本地 V174 · 电脑端 43 个页面，手机端 42 个。目录包含其他岗位。':active().name+' · '+role(active())
+  return `<div class="heading"><div class="headingTitle"><h1 id="menuPageTitle" tabindex="-1">全部菜单</h1><small>${subtitle}</small></div>${btn('directory',icon('back')+'返回工作台','returnHome','data-mode=""')}</div>
+    <section class="panel directoryPanel">
+      <div class="indexTools"><div class="segment">${tabs}</div>${searchField('indexSearch','搜索菜单或功能',menuQuery)}</div>
+      <div id="menuContent"></div>
+    </section>`
+}
+
+function directoryResults(){
+  const q=menuQuery.trim()
+  let html=''
+  if(directory==='compare')html=compareHTML(q)
+  else if(directory==='catalog'){
+    const areas=[...new Set(platformPages.map(row=>row[1]))]
+    const filtered=platformPages.filter(([n,d])=>matches(n,d,q))
+    const rows=areas.map(area=>{
+      const entries=filtered.filter(([,d])=>d===area)
+      if(!entries.length)return ''
+      const folders=[...new Set(entries.map(row=>row[2]))]
+      return `<div class="directoryRow"><h2>${icon(categoryIcons[area])}${area}</h2><div>`+
+        folders.map(folder=>`<div class="folder">${folder?`<small>${folder}</small>`:''}<div class="menuList">`+
+          entries.filter(row=>row[2]===folder).map(([n])=>menuButton(n,'directoryLink',n+icon('jump'),'catalog')).join('')+'</div></div>').join('')+'</div></div>'
+    }).join('')
+    const extras=Object.keys(inside).filter(n=>matches(n,'页内功能',q))
+    const more=extras.length?`<div class="directoryRow"><h2>${icon('search')}页内功能</h2><div class="menuList">`+
+      extras.map(n=>menuButton(n,'directoryLink',n+'<small>在「'+inside[n][0]+'」</small>','catalog')).join('')+'</div></div>':''
+    if(rows||more)html=`<div class="explain">${q?'匹配 '+filtered.length+' 个页面':'6 个一级目录 · '+platformPages.length+' 个页面'}，另列 ${extras.length} 个页内功能。选中后可查看原路径。</div>`+rows+more
+  }else{
+    const visible=Object.entries(mySections()).map(([group,names])=>[group,names.filter(n=>matches(n,group,q))]).filter(([,list])=>list.length)
+    const count=visible.reduce((total,[,list])=>total+list.length,0)
+    if(count)html=`<div class="explain">${count} 个入口 · 标注「原型」的可在本页操作，其余可查看平台路径。</div>`+
+      visible.map(([group,list])=>`<div class="directoryRow"><h2>${icon(categoryIcons[group])}${group}</h2><div class="menuList">`+
+      list.map(n=>menuButton(n,'directoryLink',n+`<small class="${origin(n)==='原型'?'demoCaption':''}">${origin(n)}</small>`)).join('')+'</div></div>').join('')
+  }
+  el('menuContent').innerHTML=html||`<div class="empty">未找到匹配的菜单。${btn('clearMenu','清除搜索','link')}</div>`
+}
+function platformInfo(name){
+  const [parent,step]=inside[name]||[name,'']
+  const {domain,folder,path}=pageMap.get(parent)
+  const trail=[domain,folder,parent].filter(Boolean).join(' / ')
+  const available=Object.keys(templates).filter(id=>entryAccess(id,name)!=='—')
+  const link=`<a class="localPreview" target="_blank" rel="noopener noreferrer" href="http://127.0.0.1:9528${path}">打开本地后台 · ${parent}${icon('jump')}</a>`
+  modal(name,facts([['入口类型',step?'页面内功能':'电脑端菜单'],['原菜单路径',trail],['手机端',phonePaths[parent]?'有对应页面':'仅电脑端'],['示例岗位',available.map(id=>jobs[id][0]).join('、')||'按所属页面授权'],...(step?[['进入后',step]]:[])])+
+    `<p>本地后台使用它自己的登录账号和权限，原型中的空间和数据不会带过去。</p>${link}${phonePaths[parent]?'<a class="localPreview" target="_blank" rel="noopener noreferrer" href="http://127.0.0.1:5174/#'+phonePaths[parent]+'">打开本地手机端 · '+parent+icon('jump')+'</a>':''}`)
+}
+function navigateItem(button){
+  const name=button.dataset.name
+  if(button.dataset.scope==='catalog')return platformInfo(name)
+  const sections=mySections()
+  const area=Object.keys(sections).find(g=>sections[g].includes(name))
+  if(!area||entryAccess(job(),name)==='—')return
+  if(productMenu(name,area))return
+  if(origin(name)!=='原型')return platformInfo(name)
+  if(name==='督办记录'&&month!==12)return modal('督办记录','<p>11 月已结账。切换至 12 月可查看当前督办记录。</p>')
+  if(localCommands[name]){
+    if(directory){directory='';render();window.scrollTo(0,0)}
+    // 复用工作台本身的授权、交接、升级与退出确认流程。
+    performAction(localCommands[name],button)
+    return
+  }
+  if(name==='外部选房协作'&&grant?.target!==key){
+    return modal('外部选房协作','<p>当前没有收到有效的选房需求。可在个人空间选中一条需求，征得客户同意后发给本团队。</p>'+btn('switch','切到个人空间','link','data-id="p"'))
+  }
+  selected=name
+  folded.delete(area)
+  sideQuery=''
+  directory=''
+  render()
+
+  const node=jumps[name]?document.querySelector(jumps[name]):
+    [...el('main').querySelectorAll('section')].find(s=>s.querySelector('h2')?.textContent===sideSectionTitles[name])
+  if(!node)return
+  node.tabIndex=-1
+  node.focus({preventScroll:true})
+  node.scrollIntoView({block:'center'})
+  node.classList.add('reached')
+  setTimeout(()=>node.classList.remove('reached'),1400)
+}
+function menuAction(op,button){
+  if(op==='menuLink')navigateItem(button)
+  if(op==='directory'){if(dlg.open)dlg.close();openDirectory(button.dataset.mode,directory?menuQuery:'')}
+  if(op==='searchAll')openDirectory('catalog',sideQuery)
+  if(op==='clearMenu'){el('indexSearch').value=menuQuery='';directoryResults();el('indexSearch').focus()}
+  if(op==='fold'){
+    const g=button.dataset.group
+    if(sideQuery){el('sideSearch').value=sideQuery='';folded.add(g)}
+    else if(folded.has(g))folded.delete(g)
+    else folded.add(g)
+    sideItems()
+    el('navBody').querySelector(`[data-group="${g}"]`).focus({preventScroll:true})
+  }
+}
+document.addEventListener('input',e=>{
+  if(e.target.id==='sideSearch'){sideQuery=e.target.value;sideItems();el('navBody').scrollTop=0}
+  if(e.target.id==='indexSearch'){menuQuery=e.target.value;directoryResults()}
+})
+document.addEventListener('keydown',e=>{
+  if(dlg.open)return
+  if(e.key==='Escape'&&directory&&!menuQuery)openDirectory('')
+  if(e.key!=='Enter'||e.isComposing)return
+  if(e.target.id==='sideSearch')el('navBody').querySelector('[data-act=menuLink], [data-act=searchAll]')?.click()
+  if(e.target.id==='indexSearch')el('menuContent').querySelector('button[data-act=menuLink],button.lookup')?.click()
+})
+
+function render(){
+  const x=active()
+  scopeBar()
+  el('switcher').innerHTML=icon(x.kind)+x.name+icon('down')
+  el('switcher').setAttribute('aria-label','切换空间，当前为'+x.name)
+  el('credit').innerHTML=icon('ai')+'AI 额度 <span>'+money(availableAI(x))+'</span>'
+  el('credit').setAttribute('aria-label','我的 AI 额度 '+money(availableAI(x)))
+  el('reset').innerHTML='<span>示例数据</span>'+icon('refresh')
+  writeView()
+  el('workspace').classList.toggle('indexOpen',!!directory)
+  el('rail').hidden=el('mobileNav').hidden=!!directory
+  if(directory){
+    el('main').innerHTML=directoryHTML()
+    directoryResults()
+    el('crumb').innerHTML='全部菜单'+icon('right')+'<b>'+modes[directory]+'</b>'
+    document.title=modes[directory]+' · 天枢协同云平台'
+    return
+  }
+  navigation()
+  el('main').innerHTML=workspaceBody()
+  const title=document.querySelector('h1').textContent
+  el('crumb').innerHTML=(isSales()?'客户跟进':['company','group','analyst'].includes(job())?'经营决策':role(x))+icon('right')+'<b>'+title+'</b>'
+  document.title=title+' · '+x.name+' · 天枢协同云平台'
+  mountChart()
+}
+function change(id){
+  if(key!==id){resetNavigation();window.scrollTo(0,0);month=12;onlyBehind=false;sortBy='diff';ascending=true}
+  key=id;render()
+}
+function done(text,id=key){change(id);message(text)}
+document.addEventListener('change',event=>{
+  if(event.target.id!=='month')return
+  month=Number(event.target.value)
+  onlyBehind=false
+  render()
+  el('month').focus({preventScroll:true})
+})
+dlg.addEventListener('click',e=>{
+  if(e.target!==dlg||!dlg.classList.contains('chooser'))return
+  const r=dlg.getBoundingClientRect()
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close()
+})
+function action(op,button){
+ 
+ if(op==='take'&&grant?.target===key&&entryAccess(job(),'外部选房协作')==='直达')take()
+  if(op==='chooser')modal('切换空间','<div class="nav">'+nav()+'</div>',null,null,false,'chooser')
+  if(key!=='g'||!['group','analyst'].includes(job()))return
+ if(job()==='analyst'&&!['scope','relation'].includes(op))return
+  if(op==='scope')explainScope()
+  if(op==='units'){
+    selected='成员单位报送';navigation()
+    el('units').focus({preventScroll:true})
+    el('units').scrollIntoView({block:'center'})
+  }
+  if(op==='branch')branch(Number(button.dataset.id))
+  if(op==='export')exportSummary()
+  if(op==='records')records()
+  if(['all','behind','sort'].includes(op)){
+    if(op==='sort'){
+      ascending=button.dataset.by===sortBy?!ascending:false
+      sortBy=button.dataset.by
+    }else onlyBehind=op==='behind'
+    el('storeTable').innerHTML=storeTable()
+    el('storeTable').querySelector(op==='sort'?`[data-by="${sortBy}"]`:`[data-act="${op}"]`).focus({preventScroll:true})
+  }
+  if(op==='relation'){
+    modal('京和置业',facts([['关系','独立公司'],['报告期',`2026 年 ${month} 月`],['当前状态',published()?'汇总有效':month===12?'尚未授权':'本期未报送'],['总部权限',published()?'仅限本月 3 项指标':'看不到经营数据']])+'<p>仅京和置业的负责人可管理该公司的 12 月授权。此处可预览其工作台。</p>'+jumpJob('company','查看京和置业负责人视角','link','b'))
+  }
+}
+
+function share(){
+ if(grant){
+  const dest=destination()
+  modal('协作授权',facts([['原客户','周女士 · 我的个人空间'],['接收方',dest.name],['共享内容','望京、三居、600–650 万元'],['状态',grant.result?'已回传':grant.accepted?'已接手':'待接手'],['期限','本次授权起 7 天']])+
+  '<p>撤回后，对方不能再查看需求摘要。授权记录仍保留。</p>'+btn('switch','切到'+dest.name+'查看','link','data-id="'+dest.id+'"'),'撤回授权',()=>{grant=null;done('已撤回授权，个人客户仍保留')},true)
+  return
+ }
+ const options=spaces.filter(x=>x.id==='t'||x.id.startsWith('new')).map(x=>'<option value="'+x.id+'">'+x.name+'</option>').join('')
+ modal('发起选房协作','<label>协作方<select id="target">'+options+'</select></label>'+
+ facts([['原客户','周女士 · 留在个人空间'],['对方能看','望京、三居、600–650 万元'],['不共享','姓名、电话、录音与跟进记录'],['有效期','7 天，可提前撤回']])+
+ '<label><input type="checkbox" id="permission">已确认客户同意在此范围内协作</label>','仅共享需求',()=>{
+  const who=el('target').value
+  grant={target:who,accepted:false,no:++seq}
+  done('已授权给'+destination().name+'，可切换空间查看')
+ })
+ const ok=dlg.querySelector('[data-act="confirm"]')
+ ok.disabled=true
+ el('permission').onchange=e=>ok.disabled=!e.target.checked
+}
+function startTeam(){
+ modal('创建独立团队',facts([['新空间','我的新团队 '+(rosterId+1)],['初始成员','林岚 · 团队负责人'],['客户与房源','从空白开始'],['账单','新团队独立结算']])+
+ '<p>原空间的客户、跟进、分享链接和 AI 余额全部保留。演示不会产生订单。</p>','创建并切换',()=>{
+  const x={id:'new'+(++rosterId),name:'我的新团队 '+rosterId,kind:'team',role:'团队负责人',leads:0,members:1,cap:20,used:0,bills:[]}
+  seedDesk(x);spaces.push(x);done('已创建空白团队，原空间保持不变',x.id)
+ })
+}
+function authorize(){
+ modal(joined?'管理集团授权':'授权集团汇总',facts([['发起方',company().name],['接收方','北辰房产集团'],['范围','本月签约单数、净回款、已发佣金'],['有效期','12 月末前，可撤销'],['排除','客户、员工、通话、明细与凭证']])+
+ '<p>演示已完成集团邀请，公司确认后总部可查看汇总。撤销后本期实时看板重新计算。</p>'+btn('switch','切到总部查看','link','data-id="g"'),joined?'撤销汇总授权':'确认授权',()=>{
+  joined=!joined;done(joined?'京和置业已授权，切到集团可查看汇总':'已撤销，集团看板已排除该公司')
+ },joined)
+}
+
+document.addEventListener('click',event=>{
+ const button=event.target.closest('button[data-act]')
+ if(!button||button.disabled)return
+ const op=button.dataset.act
+ if(op==='confirm'){
+  const f=confirmAction
+  confirmAction=null;dlg.close()
+  if(f)f()
+  return
+ }
+ if(op==='close'){dlg.close();return}
+ if(op==='switch'){
+  resetNavigation()
+  dlg.close();el('toast').hidden=true
+  change(button.dataset.id);window.scrollTo(0,0);return
+ }
+ if(['menuLink','directory','searchAll','clearMenu','fold'].includes(op))return menuAction(op,button)
+ performAction(op,button)
+})
+function performAction(op,button){
+ const x=active()
+ if(productAction(op,button))return
+ action(op,button)
+ if(op==='create')startTeam()
+ if(op==='invite'&&invitation)modal('加入崇文新房组',facts([['受邀账号','林岚'],['岗位','团队顾问'],['可用资源','获准楼盘、本人负责的团队客户'],['团队付费','使用 1 个席位，AI 费用由团队承担']])+'<p>接受后增加一个独立的团队入口。你的个人客户、获客链接、录音和余额都保留在原空间。</p>','接受邀请',()=>{
+  invitation=false
+  spaces.push({id:'i',kind:'team',name:'崇文新房组',role:'团队顾问',cap:10,used:0,bills:[]})
+  seedDesk(spaces.at(-1));done('已加入崇文新房组，个人资料未迁入','i')
+ })
+
+ if(op==='reset')modal('重置示例','<p>清除本页的演示操作，恢复初始四个空间。</p>','确认重置',()=>{reset();render();window.scrollTo(0,0);message('已恢复演示初始状态')})
+ if(op==='share')share()
+
+ if(op==='authorize'&&key==='b'&&job()==='company')authorize()
+
+ if(op==='corpOwner')modal('归属与权限',facts([['归属','京和置业 · 望京店'],['负责人','林岚'],['离职交接','由京和置业指定接手人'],['个人空间','不可见']]))
+ if(op==='handover'&&job()==='company'&&key==='b')modal(handed?'交接回执':'离职交接',facts([['公司','京和置业'],['移交','陈晨　转交给　方清'],['范围','7 位客户、2 个预约'],['不变','原成交贡献与已核定佣金']])+'<p>仅处理公司业务。陈晨个人空间不在交接范围。</p>',handed?'':'模拟确认交接',()=>{handed=true;done('公司客户与预约已交接，原成员权限已收回')})
+ if(op==='ledger')modal('12 月回款及佣金',facts([['到账','950 万元'],['已退款','14 万元'],['净回款','936 万元'],['发放后扣回','22 万元发放，1 万元扣回'],['已发佣金净额','21 万元']]))
+}
+dlg.addEventListener('close',()=>{if(!dlg.open){dlg.replaceChildren();confirmAction=null}})
+
+// 客户的需求、房源、带看和回传记录留在同一空间内。金额单位为万元。
+function opportunity(name,channel,clock,area,cap,rooms,quote,phase=0,owner='林岚'){
+ return {name,channel,clock,area,cap,rooms,quote,phase,owner,history:[],help:'',reply:'',visit:'',filing:'',plan:'',pick:null}
+}
+function listing(name,area,rooms,size,amount,trip,note,source='项目资料 · 12 月 27 日核验'){
+ return {name,area,rooms,size,amount,trip,note,source}
+}
+function seedDesk(x){
+ const caseOf=opportunity
+ x.people=x.people||['林岚']
+ x.cases=[];x.invitations=[];x.stock=[];x.income=[];x.queue=0;x.filter='全部';x.detail=false
+ x.cap0=x.cap;x.used0=x.used;x.limit=x.cap;x.extra=0;x.roleLimits={};x.deptLimits={}
+ if(x.id==='b'){
+  x.job='sales'
+  x.cases=[
+   caseOf('顾女士','顾问店铺 · 望京三居实看','09:27','望京',650,3,'两个人都在望京上班。总价别过 650 万，想让老人来住，走到地铁要多久？'),
+   caseOf('唐先生','家庭选房单 · 家人留言','10:30','望京',540,2,'爱人喜欢客厅朝南的那套，周六能再带孩子看一下吗？',2),
+   caseOf('杜女士','渠道报备 · 已确认','15:00','东坝',610,3,'今天我和父母一起到，麻烦确认东门能不能推轮椅。',3),
+   caseOf('杨先生','项目来电 · 预算变化','16:30','望京',620,3,'之前看过的超预算了，首付要留一部分给老房子周转。',1),
+   caseOf('罗女士','顾问店铺 · 东坝户型对比','17:00','东坝',495,2,'先发两居的户型和总价吧。西晒比较严重的先不考虑。',1)
+  ]
+  x.cases[2].visit='12 月 27 日 15:00';x.cases[2].filing='已通过'
+  x.cases[3].help='首付款到账晚两周，能否请项目确认是否接受分期？'
+ }
+ if(x.id==='p'){
+  x.cases=[
+   caseOf('周女士','个人店铺 · 回访','10:00','望京',650,3,'总价 650 万以内，希望客厅朝南，也得考虑孩子上学和父母的通勤。',1),
+   caseOf('马先生','家庭选房单 · 复看','14:30','东坝',510,2,'我爸妈也来，麻烦确认电梯位置，尽量少走路。',3),
+   caseOf('刘女士','电话回访 · 预算调整','17:00','望京',490,2,'手头最多有 150 万首付，想先弄清楚还要留多少周转。',1)
+  ]
+  x.cases[1].visit='12 月 27 日 14:30'
+ }
+ if(x.id==='t'){
+  x.people=['林岚','方清','唐婧'];x.current='方清'
+  x.cases=[
+    caseOf('郭女士','店铺咨询 · 团队分派','09:24','望京',640,3,'周六想看三居，想先了解两套的差别。',0,'方清'),
+    caseOf('何先生','团队客户 · 已看两套','11:30','望京',530,2,'客厅采光要好一点，不想临主路。',1,'林岚')
+  ]
+ }
+ if(x.id==='i')x.job='member'
+ if(x.id==='i')x.cases=[caseOf('韩女士','崇文新房组 · 分派','09:26','东城',610,2,'想看东城两居，周六上午有时间。')]
+ if(!['p','b','t','i'].includes(x.id))return
+ x.stock=x.id==='i'?[
+   listing('朝园里','东城',2,82,595,8,'现场核验朝向','团队授权 · 仅内部'),
+   listing('锦城花园','朝阳',3,110,679,12,'需核实付款条件','团队授权 · 仅内部')
+ ]:[
+   listing('望京澜庭','望京',3,108,638,7,'南向客厅，临街一侧需听噪声'),
+   listing('东湖雅苑','望京',3,103,625,13,'南向，地铁步行较远'),
+   listing('望京映月','望京',3,115,678,5,'双卫，项目报价未含车位'),
+   listing('望京和庭','望京',2,85,525,9,'客厅朝南，需核对儿童活动区'),
+   listing('东坝悦府','东坝',2,86,486,11,'东门有坡道，需确认电梯位置'),
+   listing('东坝晴园','东坝',3,103,592,9,'请案场确认无障碍路线')
+ ]
+ for(const c of x.cases){
+  c.history.push(c.channel+' · '+(c.phase?'已联系':'待接手'))
+  if(c.phase>=2)c.pick=candidates(c,x).find(r=>r.amount<=c.cap)
+  if(c.visit)c.history.push(c.visit+' 预约到访 · '+c.pick.name)
+ }
+}
+const candidates=(c,x=active())=>x.stock.filter(r=>r.area===c.area&&r.rooms===c.rooms&&!r.expired).sort((a,b)=>Number(a.amount>c.cap)-Number(b.amount>c.cap)||(a.trip||100)-(b.trip||100)||a.amount-b.amount)
+const mine=(x=active())=>x.cases.filter(c=>c.owner===person(x))
+const focused=()=>active().cases[active().queue]
+const isSales=()=>['personal','member','sales'].includes(job())||(job()==='team'&&leadReception)
+const stages=['待接手','待选盘','待约看','已预约','待回访','已跟进']
+const stage=c=>c.replaceNeeded?'待换房':c.newOpinion?'家人留言':c.filing==='待核验'?'待核验':c.filing==='退回'?'待补报':c.reply&&!c.seen?'店长已回':c.plan?'已安排':stages[c.phase]
+const note=c=>c.newOpinion?'确认家庭看房偏好':c.plan||(!c.seen&&c.reply?'查看店长回复':c.filing==='待核验'?'等待案场回执':c.filing==='退回'?'补充报备资料':c.visit&&c.phase===3?c.visit:c.phase===2?'确认家庭看房时间':c.phase===0?'回复新咨询':c.phase===4?'记录到访意向':c.help?'等待店长回复':'核实预算与选房条件')
+function subset(){
+ const mode=active().filter
+ return mine().filter(c=>mode==='全部'||(mode==='待接手'&&c.phase===0)||(mode==='待推进'&&c.phase>0&&(c.newOpinion||c.replaceNeeded||c.reply&&!c.seen||c.phase!==3&&!c.plan))||(mode==='带看'&&c.phase===3))
+}
+function setCase(c,detail=true){
+ active().queue=active().cases.indexOf(c)
+ active().detail=detail
+}
+function saveCase(c,event){
+ c.history.push(event);active().filter='全部';setCase(c)
+ done(event)
+}
+const at=(act,title,cl='',idx=active().queue)=>btn(act,title,cl,`data-index="${idx}"`)
+function caseRow(c,x){
+ const ix=x.cases.indexOf(c)
+ return btn('focusCase',`<span class="qMain"><b>${c.name}</b><span class="qFlag ${!c.phase?'urgent':''}">${stage(c)}</span><time>${c.clock}</time></span><span class="qLine">${c.area} · ${c.rooms} 居 · ${c.cap} 万内</span><span class="qNext">${note(c)}</span>`,'caseRow',`aria-pressed="${ix===x.queue}" data-index="${ix}"`)
+}
+function desk(){
+ const x=active(), all=mine(), rows=subset()
+ if(!rows.includes(focused()))setCase(rows[0],false)
+ const c=focused(), customerCount=all.filter(t=>!t.phase).length
+ const tabs=['全部','待接手','待推进','带看'].map(t=>btn('queueFilter',t+(t==='全部'?' '+all.length:t==='待接手'&&customerCount?' '+customerCount:''),'',`aria-pressed="${t===x.filter}" data-filter="${t}"`)).join('')
+ const cmd=key==='p'?(invitation?btn('invite','团队邀请 (1)'):'')+btn('stock','个人房源库'):key==='b'?btn('mineMoney','我的佣金'):''
+ const list=`<section class="caseList"><div class="queueTabs">${tabs}</div>${rows.map(r=>caseRow(r,x)).join('')||`<div class="empty">这里暂无客户。${x.filter!=='全部'?btn('queueFilter','看全部','link','data-filter="全部"'):''}</div>`}</section>`
+ const extra=key==='p'?personalExtra():key==='i'?teamProjects():''
+ return heading('今日工作',(job()==='team'?btn('leadOverview','返回团队管理'):'' )+cmd+btn('addCase',icon('add')+'新增客户'),`12 月 27 日 · ${key==='b'?'望京店':x.name} · ${person()}`)+
+  `<div class="panel desk ${x.detail&&c?'showDetail':''}">${list}<section class="casePane">${c?caseDetail(c):`<div class="empty">暂无要处理的${x.filter==='全部'?'客户':x.filter+'事项'}。${!all.length?'可先录入客户，或等候负责人分派。':''}</div>`}</section></div>`+
+  (key==='b'?section('门店协作','望京店',all.filter(r=>r.help||r.filing).map(r=>entry(r.name,r.help?'店长协助':'案场报备',r.help||r.pick.name,r.reply||r.visit||'待店长确认',badge(r.help?(r.reply?'已回复':'待回复'):r.filing,'gray'),at('focusCase','查看客户','link',x.cases.indexOf(r)))).join('')):'')+extra
+}
+function caseDetail(c){
+ const list=candidates(c), allowed=list.filter(r=>r.amount<=c.cap)
+ const hasVisit=c.phase>=3
+ const needsFile=key==='b'&&c.phase===3&&c.filing!=='已通过'
+ const mainAction=!c.phase?at('acceptCase','接手咨询','primary'):
+   c.phase===1?allowed.length?at('selectHome',key==='i'?'选定意向房源':'制作选房单','primary'):at('editNeed','调整需求','primary'):
+   c.phase===2?at('bookVisit','预约带看','primary'):
+   c.phase===3?(needsFile?c.filing==='待核验'?jumpJob('site','切到案场核验'):at('fileVisit',c.filing?'重新报备':'提交报备','primary'):at('arrive','确认到访','primary')):at('logCase','记录反馈','primary')
+ const flow=['接待','选盘','约看','到访','回访'].map((s,i)=>`<span class="${i<c.phase?'passed':i===c.phase?'at':''}">${i<c.phase?icon('check'):'<i></i>'}${s}</span>`).join('')
+ const box=list.map(r=>{
+  const diff=c.cap-r.amount
+  return `<div class="choice ${diff<0?'outside':''}"><span><b>${r.name}</b><small>${r.size}㎡ · ${r.rooms} 居</small></span><span><b>${r.amount} 万</b><small class="${diff<0?'neg':''}">${diff<0?'超预算 '+Math.abs(diff):'余 '+diff} 万</small></span><span>${r.trip?'步行到地铁约 '+r.trip+' 分钟':'步行时间待核'}<small>${r.note}</small></span><span>${r===c.pick?badge('已选','green'):diff<0?badge('排除','gray'):badge('可选')}</span></div>`
+ }).join('')
+ const trail=c.history.slice(-2).reverse().map(s=>`<div class="trailLine">${s}</div>`).join('')
+ const more=c.help?`<div class="response"><b>${c.reply?'店长回复':'已请店长协助'}</b><span>${c.reply||c.help}</span>${c.reply&&!c.seen?btn('seenReply','确认收到','link'):''}</div>`:''
+ return `<div class="caseTitle"><div>${btn('backCases',icon('back')+'客户','link backCases')}<h2>${c.name}</h2>${badge(stage(c),c.phase===0?'yellow':'gray')}</div><small>${c.channel}</small></div>
+ <div class="caseBody"><div class="route">${flow}</div>
+ <div class="voice"><small>客户原话</small><p>${c.quote}</p></div>
+ <div class="demand"><span>${c.area} · ${c.rooms} 居 · 总价 ≤ ${c.cap} 万</span>${c.phase>0&&c.phase<=2?at('editNeed','修改条件','link'):''}</div>
+ ${hasVisit?`<div class="response"><b>${c.phase===3?'带看预约':'到访记录'}</b>${c.visit} · ${c.pick.name}${c.filing?' · 报备'+c.filing:''}${c.phase===3?at('bookVisit','调整预约','link'):''}</div>`:''}
+ ${c.filing==='退回'?'<div class="warning">案场要求补充同行人数，请重新报备。</div>':''}
+ ${more}
+ ${c.replaceNeeded?'<div class="replacement" role="status"><b>房源已停用</b>请联系客户更换房源，再确认带看时间。</div>':c.plan?`<div class="response"><b>下一步</b>${c.plan}</div>`:''}
+ <div class="choiceHead"><h3>${hasVisit?'意向楼盘':'智能选盘'}</h3><small>${hasVisit?'到访前核实最新房源':allowed.length+' 套符合预算 · '+(list.length-allowed.length)+' 套超预算'}</small></div>
+ ${hasVisit?`<div class="choiceSingle">${c.pick.name} · ${c.pick.size}㎡ · ${c.pick.amount} 万元<small>${c.pick.note}</small></div>`:box||'<div class="compactEmpty">无符合区域及户型的房源。可修改条件或补充项目。</div>'}
+ ${!hasVisit&&allowed.length>=2&&allowed[0].trip&&allowed[1].trip&&allowed[0].trip<allowed[1].trip&&allowed[0].amount>allowed[1].amount?`<div class="tradeOff">${allowed[0].name}比${allowed[1].name}多 ${allowed[0].amount-allowed[1].amount} 万，到地铁少走约 ${allowed[1].trip-allowed[0].trip} 分钟。</div>`:''}
+ ${window.pilotFlows.status(c)}
+ <div class="actions pilot-actions">${btn('pilotRecap','两分钟复盘')}${key==='i'?'':btn('pilotShare','微信与企微卡片')}</div>
+ ${familySummary(c)}
+ <div class="auditLine"><b>最近动态</b>${btn('allHistory','全部记录 '+c.history.length,'link')}</div>${trail}</div>
+ <div class="caseFoot">${c.phase>0&&c.phase<4?at('logCase','记跟进'):''}${key==='b'&&entryAccess(job(),'经理协助')!=='—'&&!c.help&&c.phase>0?at('askHelp','请店长协助'):''}${btn('ai',icon('ai')+'跟进建议','plain')}${mainAction}</div>`
+}
+function validate(fields,test){
+ const ok=dlg.querySelector('[data-act=confirm]')
+ const check=()=>{ok.disabled=!test()}
+ for(const id of fields)el(id).addEventListener('input',check)
+ check()
+}
+const clean=id=>escapeHtml(el(id).value.trim())
+const field=(label,id,value='',type='text',attrs='')=>`<label>${label}<input type="${type}" id="${id}" value="${value}" ${attrs}></label>`
+function caseAction(op,b){
+ const x=active(), c=focused()
+ if(op==='addCase'||op==='editNeed'){
+  const fresh=op==='addCase'
+  drawer(fresh?'新增客户':'更新购房条件',facts([['保存到',x.name],['负责人',person()],['资料可见',key==='p'?'仅本人':'本岗位和获授权的负责人']])+
+   (fresh?field('客户称呼','newName','','text','maxlength="12"'):'')+
+   field('区域','area',fresh?'望京':c.area,'text','maxlength="12"')+
+   field('居室数','rooms',fresh?3:c.rooms,'number','min="1" max="9" step="1"')+
+   field('总价上限（万元）','budget',fresh?650:c.cap,'number','min="1" max="99999" step="1"')+
+   (fresh?'<label>客户原话<textarea rows="3" maxlength="160" id="remark"></textarea></label>':'<p class="notice">修改后重新选盘，原选房草稿保留在历史记录中。</p>'),
+   fresh?'保存客户':'保存条件',()=>{
+    const vals=[clean('area'),+el('budget').value,+el('rooms').value]
+    const item=fresh?opportunity(clean('newName'),'手工建档','刚刚',...vals,clean('remark'),1,person()):c
+    if(fresh)x.cases.unshift(item)
+    else Object.assign(item,{area:vals[0],cap:vals[1],rooms:vals[2],pick:null,alt:null,phase:1,plan:'',votes:[],newOpinion:false})
+    saveCase(item,fresh?'已建档 · '+item.owner:`条件更新 · ${item.area} ${item.rooms} 居 / ${item.cap} 万内`)
+   })
+  const fields=['area','rooms','budget',...(fresh?['newName','remark']:[])]
+  validate(fields,()=>fields.every(id=>clean(id)&&el(id).checkValidity()))
+  return
+ }
+ if(op==='queueFilter'){x.filter=b.dataset.filter;x.detail=false;render();return}
+ if(op==='focusCase'){x.previousY=window.scrollY;setCase(x.cases[+b.dataset.index]);if(!subset().includes(focused()))x.filter='全部';render();window.scrollTo(0,0);return}
+ if(op==='backCases'){x.detail=false;render();window.scrollTo(0,x.previousY||0);return}
+ if(!c||!mine().includes(c))return
+ if(op==='acceptCase')modal('接手咨询 · '+c.name,facts([['归属空间',x.name],['接待人',person()],['来源',c.channel],['客户原话',c.quote]])+
+ '<p class="notice">仅在本空间登记接待，不会自动向客户发送消息。</p>','确认接手',()=>{c.phase=1;saveCase(c,person()+' 已接手，下一步核对房源')})
+ if(op==='familyView')return familyView(c)
+ if(op==='selectHome'){
+  const items=candidates(c).filter(r=>r.amount<=c.cap)
+  if(!items.length)return
+  drawer('选定房源 · '+c.name,`<label>首选房源<select id="whichHome">${items.map((r,i)=>`<option value="${i}">${r.name} · ${r.amount} 万 · ${r.size}㎡</option>`).join('')}</select></label><div id="homePreview"></div><div id="also"></div>`+
+   '<p class="notice">'+(key==='i'?'团队仅授权看户型，不生成外发链接。':'仅保存一份预览草稿，客户联系方式和内部跟进记录不进入选房单。')+'</p>',key==='i'?'选为意向':'保存选房单',()=>{
+    c.pick=items[+el('whichHome').value];c.alt=el('includeAlt')?.checked?items.find(r=>r!==c.pick):null;c.phase=2;c.replaceNeeded=false;c.plan='';saveCase(c,(key==='i'?'内部意向':'选房单草稿')+' · '+c.pick.name+' '+c.pick.amount+' 万')
+   })
+  const sync=()=>{
+    const r=items[+el('whichHome').value],alt=items.find(v=>v!==r)
+    el('also').innerHTML=alt&&key!=='i'?'<label><input type="checkbox" id="includeAlt" checked>同时列出 '+alt.name+' · '+alt.amount+' 万，供家人比较</label>':''
+    el('homePreview').innerHTML=facts([['总价余量',c.cap-r.amount+' 万元'],['看房提醒',r.note],['资料来源',r.source]])}
+  el('whichHome').onchange=sync;sync()
+ }
+ if(op==='bookVisit'){
+  const slots=['12 月 27 日 14:30','12 月 27 日 15:00','12 月 28 日 10:30','1 月 2 日 10:30','1 月 2 日 14:00']
+  const busy=s=>mine().some(r=>r!==c&&r.phase===3&&r.visit===s)
+  drawer((c.visit?'调整预约 · ':'预约带看 · ')+c.name,facts([['楼盘',c.pick.name],['陪同顾问',person()],['现场核对','<span id="visitNote">'+c.pick.note+'</span>']])+
+   `<label>本次带看楼盘<select id="visitPlace">${familyHomes(c).map((r,i)=>'<option value="'+i+'">'+r.name+'</option>').join('')}</select></label><label>到访时间<select id="slot">${slots.map(s=>`<option value="${s}" ${busy(s)?'disabled':s===c.visit?'selected':''}>${s}${busy(s)?' · 已占用':''}</option>`).join('')}</select></label>`+
+   (c.visit?'<p class="notice">调整后原时段会被释放。已有报备需重新提交核验。</p>':'')+'<label><input type="checkbox" id="agreed">已与客户确认时间并同意登记</label><p class="notice">仅记录顾问日程。项目报备和案场确认单独处理。</p>','保存预约',()=>{
+      if(c.visit){c.history.push('改期前 · '+c.visit+' · '+c.pick.name+(c.filing?' · 报备'+c.filing:''));c.filing=''}
+      if(+el('visitPlace').value===1)[c.pick,c.alt]=[c.alt,c.pick]
+      c.visit=el('slot').value;c.clock=c.visit.split(' ').pop();c.phase=3;c.newOpinion=false;c.plan='';saveCase(c,'带看已预约 · '+c.visit+' · '+c.pick.name)
+   })
+  el('visitPlace').onchange=()=>el('visitNote').innerHTML=familyHomes(c)[+el('visitPlace').value].note
+  validate(['agreed','slot','visitPlace'],()=>el('agreed').checked&&!!el('slot').value&&(el('slot').value!==c.visit||el('visitPlace').value==='1'))
+ }
+ if(op==='askHelp'){
+  drawer('请店长协助',facts([['发给','许宁 · 望京店'],['关联客户',c.name],['本人继续负责','林岚']])+'<label>需要店长确认什么<textarea id="ask" rows="4" maxlength="180"></textarea></label>','提交给店长',()=>{
+   c.help=clean('ask');saveCase(c,'已请许宁协助 · '+c.help)
+  })
+  validate(['ask'],()=>clean('ask'))
+ }
+ if(op==='seenReply'){c.seen=true;saveCase(c,'已确认店长回复')}
+ if(op==='fileVisit'){
+  drawer('案场报备 · '+c.name,facts([['项目',c.pick.name],['预约时间',c.visit],['渠道',x.name+' · 望京店']])+
+   '<label>到访人数<select id="visitors"><option>1 人</option><option>2 人</option><option>3 人</option></select></label><label><input type="checkbox" id="filingOK">已获客户授权，确认提交给本项目案场</label>','提交核验',()=>{
+    c.visitors=el('visitors').value;c.filing='待核验';saveCase(c,'报备待案场核验 · '+c.visitors)
+   })
+  validate(['filingOK'],()=>el('filingOK').checked)
+ }
+ if(op==='arrive'){
+  modal('确认实际到访',facts([['项目',c.pick.name],['预约时间',c.visit],['带看顾问',person()]])+'<p>这是到访后的演示步骤。预约、报备通过均不会自动算作到访。</p>','模拟已到访',()=>{c.phase=4;c.plan='';saveCase(c,'已模拟实际到访 · '+c.pick.name)})
+ }
+ if(op==='logCase'){
+  drawer('记录跟进 · '+c.name,facts([['保存空间',x.name],['客户需求',c.area+' · '+c.cap+' 万内']])+
+   '<label>沟通结果<textarea id="contactNote" rows="4" maxlength="300"></textarea></label><label>下一步<select id="next"><option>今天 18:00 回电</option><option>明天 10:00 跟进</option><option>周三 14:30 确认复看</option><option>等候家庭反馈</option></select></label>','保存跟进',()=>{
+    c.plan=el('next').value;c.newOpinion=false;if(c.phase===4)c.phase=5
+    saveCase(c,clean('contactNote')+' · '+c.plan)
+   })
+  validate(['contactNote'],()=>clean('contactNote'))
+ }
+ if(op==='allHistory')drawer(c.name+' · 全部记录',facts([['当前归属',x.name],['当前顾问',c.owner]])+c.history.slice().reverse().map(s=>`<div class="trailLine">${s}</div>`).join(''))
+}
+
+
+
+
+
+// 只在当前空间模拟展示与反馈，家庭只能看到顾问选定的公开资料。
+const familyHomes=c=>[c.pick,c.alt].filter(r=>r&&!r.expired)
+function familySummary(c){
+ if(!c.pick||key==='i'||c.phase<2)return ''
+ const votes=(c.votes||[]).filter(v=>familyHomes(c).includes(v.house))
+ const diff=votes.length===2&&votes[0].house!==votes[1].house
+ const headline=diff?'家人选择不同':votes.length?'家庭反馈':'家庭选房单'
+ const choice=votes.map(v=>`<div class="opinion"><span>${v.who}</span><div><b>${v.house.name}</b> · ${v.reason}</div></div>`).join('')
+ return `<div class="familyInfo"><div class="row"><b>${headline}</b>${btn('familyView','预览与反馈','link')}</div>${choice||'<span>已选 '+familyHomes(c).length+' 套 · 仅在本页预览</span>'}${diff?'<p>建议两套一起看。请家人分别体验步行路线，再核实各自最担心的问题。</p>':''}</div>`
+}
+function familyView(c){
+ const homes=familyHomes(c)
+ if(!homes.length||key==='i')return
+ const cards=homes.map((r,i)=>`<div class="optionPreview"><div class="row"><h3>${r.name}</h3><b>${r.amount} 万</b></div><p>${r.area} · ${r.rooms} 居 · ${r.size}㎡</p><small>${r.trip?'步行到地铁约 '+r.trip+' 分钟':'距地铁时间待核验'} · ${r.note}</small></div>`).join('')
+ const votes=c.votes||[]
+ const opts=homes.map((r,i)=>`<option value="${i}">${r.name}</option>`).join('')
+ drawer('家庭选房单 · 预览',`<div><h3>${c.area} · ${c.rooms} 居备选</h3><small>${key==='p'?'独立顾问':active().name} · ${person()} 整理</small></div>${cards}
+  <p class="notice">演示报价与步行时间供比较，实际情况需到场核验。本页不发送消息或生成公开链接。</p>
+  <div class="feedbackHeading"><h3>模拟家庭反馈</h3><small>同一人修改意向后只保留最新选择</small></div>
+  <label>反馈人<select id="speaker"><option>本人</option><option ${votes.some(v=>v.who==='本人')?'selected':''}>家人</option></select></label>
+  <label>更想看哪一套<select id="prefer">${opts}</select></label>
+  <label>到场想先确认什么<textarea rows="2" maxlength="100" id="concern" placeholder="例如，想和父母一起走一遍地铁到小区的路"></textarea></label>`,
+  '回传给顾问',()=>{
+   const who=el('speaker').value,house=homes[+el('prefer').value],reason=clean('concern')
+   c.votes=[...votes.filter(v=>v.who!==who),{who,house,reason}]
+   c.newOpinion=true
+   saveCase(c,`${who}倾向${house.name} · ${reason}`)
+  })
+ const sync=()=>{
+  const prev=votes.find(v=>v.who===el('speaker').value)
+  el('prefer').value=String(Math.max(0,homes.indexOf(prev?.house)))
+  const box=el('concern')
+  if(prev){const t=document.createElement('textarea');t.innerHTML=prev.reason;box.value=t.value}
+  else box.value=''
+  box.dispatchEvent(new Event('input'))
+ }
+ el('speaker').onchange=sync
+ validate(['concern'],()=>clean('concern'))
+ sync()
+}
+
+
+
+function personalExtra(){
+ const g=destination()
+ return section('个人业务','仅本人可见',
+ entry('周女士','望京三居',grant?.result||'寻求南向三居房源建议',g?g.name+' · 仅限选房，7 天内有效':'取得同意后只分享购房条件',badge(!g?'未共享':grant.result?'已回复':grant.accepted?'已接手':'待接手',g?'green':'gray'),btn('share',g?'管理授权':'找人协作','link'))+
+ entry('个人房源库','可用 '+active().stock.filter(r=>!r.expired).length+' 套','记录资料来源和核验情况','支持手工录入和按模板粘贴','',btn('stock','管理房源','link'))+
+ entry('个人收入','本月自记',money(totalIncome()),'只在个人空间记账','',btn('income','收入明细','link')))
+}
+const totalIncome=()=>active().income.reduce((a,b)=>a+b.n,0)/100
+function teamProjects(){
+ return section('团队可用楼盘','崇文新房组',active().stock.map(r=>entry(r.name,r.area,r.rooms+' 居 · '+r.size+'㎡','仅限团队内部查看',badge('内部资料','gray'),btn('resource','查看权限','link'))).join(''))
+}
+const rosterCount=x=>x.people.length
+const memberJob=x=>x.kind==='company'?'sales':'member'
+function team(x){
+ const up=x.kind==='company',g=grant?.target===key
+ const people=x.people.map((p,i)=>{
+  const n=x.cases.filter(c=>c.owner===p)
+  return entry(p,i?'销售顾问':up?'公司负责人':'团队负责人',`跟进 ${n.length} 位 · ${n.filter(r=>r.phase===3).length} 组带看`,!i&&!up?'保留负责人岗位，进入本人接待':'仅查看本人名下客户','',i||up?jumpJob(memberJob(x),'查看工作台','link',x.id,p):btn('leadReception','本人接待','link'))
+ }).join('')
+ const assigned=x.cases.map((c,i)=>entry(c.name,c.channel,c.area+' · '+c.rooms+' 居 · '+c.cap+' 万内',c.owner+' · '+note(c),badge(stage(c),'gray'),at('assign','调整负责人','link',i))).join('')
+ const incoming=g?entry('协作需求 '+grant.no,'外部顾问 · 7 天内有效','望京三居 · 600–650 万元',grant.result||'限定选房用途，未提供联系方式',badge(grant.result?'已回传':grant.accepted?'已接手':'待接手',grant.accepted?'green':'yellow'),btn('take',grant.result?'查看回执':grant.accepted?'回传建议':'接手协作','link')):''
+ const prompt=up?section('公司启用进度','原团队已设为首个部门',
+  entry('门店管理',x.name,x.branch||'待设置首家门店','原有客户、成员和历史账单保留',badge(x.branch?'已设置':'待处理','gray'),btn('branchSetup',x.branch?'修改门店':'设置门店','link'))+
+  entry('审批与结算','审批中心 · 收付核销','需核验主体并单独指定审批人和财务人员','原团队成员不自动获得付款、复核或导出权限',badge('待授权','yellow'),btn('config','查看条件','link'))):''
+ if(up)return heading('公司经营',btn('branchSetup','管理门店'),x.name)+prompt+
+  section('原团队交接','历史数据保留，原团队分派和外部协作权限停止。请先完成岗位授权。',
+    facts([['原团队成员',x.people.length+' 人'],['客户',x.cases.length+' 位'],['原授权','暂停使用，需重新确认']]))
+ return heading('团队工作台',(up?'':btn('leadReception','接待与选房'))+btn('members','成员与席位')+(up?btn('branchSetup','管理门店'):btn('upgrade','升级为公司'))+btn('newLead','分配新咨询','primary'),x.name)+
+  stats([['待接手',x.cases.filter(c=>!c.phase).length,'条','名下客户 '+x.cases.length+' 位'],['在岗成员',rosterCount(x),'人','待接受邀请 '+x.invitations.length+' 人'],['已约带看',x.cases.filter(c=>c.phase===3).length,'组','外部协作 '+(g?1:0)+' 项']])+
+  prompt+(!x.stock.length?section('团队房源','按空间单独授权',btn('pilotImport','资料建盘')+entry('待添加','独立房源库','申请望京三居的演示资料','只供本团队推荐，不复制个人房源',badge('待确认','yellow'),btn('grantStock','申请授权','link'))):'')+section('客户分派','按本空间归属',assigned||'<div class="empty">从第一位顾问开始。'+btn('members','邀请成员','link')+btn('newLead','分配首条咨询','link')+'</div>')+
+  section('成员安排',x.people.length+' 人',people)+
+  (incoming?section('外部选房协作','不计入本组客户数',incoming):'')
+}
+function optionPeople(x,omit=''){
+ return x.people.filter(n=>n!==omit).map(n=>`<option>${n}</option>`).join('')
+}
+function teamAction(op,b){
+ const x=active()
+ if(['assign','members','inviteUser','acceptUser','division','removeUser','upgrade','newLead','grantStock'].includes(op)&&job()!=='team')return
+ if(op==='branchSetup'&&(job()!=='company'||key==='b'))return
+ if(op==='resource')modal('项目资料权限',facts([['授权方',x.name],['允许',key==='i'?'在本团队查看户型和预约':'在本团队选盘、制作授权范围内的草稿'],['限制','不可复制到个人空间或直接发布'],['结束','退出团队或项目授权到期']]))
+ if(op==='teamStock')drawer('团队可用楼盘',x.stock.map(r=>`<div class="jobOffer"><span>${r.name}<small>${r.area} · ${r.rooms} 居 · ${r.size}㎡</small></span>${r.amount} 万元</div>`).join('')||'<p>负责人暂未提供房源。</p>')
+ if(op==='exitTeam'&&key==='i'){
+  modal('退出崇文新房组',facts([['待交接',x.cases.length+' 位客户、'+x.cases.filter(c=>c.phase===3).length+' 个预约'],['接收方','团队负责人 · 陈晨'],['退出后','仅收回本团队访问权。未结佣金和历史贡献保留在原团队']])+'<p>演示负责人确认接收后退出。重新加入需要新邀请。</p>','模拟交接并退出',()=>{
+   retired.push({space:x.name,cases:x.cases.map(c=>({...c,owner:'陈晨'})),bills:x.bills})
+   spaces=spaces.filter(s=>s.id!=='i');done('已模拟交接，个人空间不变','p')
+  },true)
+ }
+ if(op==='stock'&&key==='p'){
+  drawer('个人房源库','<div class="actions">'+btn('pilotImport','资料建盘')+btn('pilotStock','报价与发布管理')+btn('newHome','手工录入')+btn('importHomes','模板导入')+btn('authorizeHome','机构授权')+'</div>'+
+  x.stock.map((r,i)=>`<div class="jobOffer"><span><b>${r.name}</b> · ${r.amount} 万<small>${r.area} · ${r.rooms} 居 · ${r.size}㎡</small><small>${r.source}</small></span>${r.expired?badge('已停用','gray'):at('expireHome','停用','link',i)}</div>`).join('')+
+  '<p class="notice">只有已核验且未停用的房源进入本地选盘。示例报价不代表真实房源。</p>')
+ }
+ if((op==='newHome'||op==='importHomes')&&key==='p'){
+  const batch=op==='importHomes'
+  const fields=batch?'<label>按「楼盘，区域，居室数，面积㎡，总价万元」粘贴，每行一条<textarea rows="5" id="rows" maxlength="1200" placeholder="湖畔新苑，望京，3，104，630"></textarea></label>':
+   field('楼盘','newHouse','','text','maxlength="20"')+field('区域','zone','望京','text','maxlength="12"')+field('居室数','rooms',3,'number')+field('建筑面积（㎡）','size',105,'number')+field('总价（万元）','price',630,'number')
+  const parse=()=>batch?el('rows').value.trim().split('\n').map(line=>line.split(/[,，\t]/).map(t=>escapeHtml(t.trim()))):[['newHouse','zone','rooms','size','price'].map(clean)]
+  drawer(batch?'模板导入':'手工录入房源',fields+field('资料来源','origin','','text','maxlength="40"')+'<label><input type="checkbox" id="right">已核验资料来源和可推荐期限</label><small>示例有效至 12 月 31 日，可提前停用。步行时间需现场核实。</small><div id="validation" class="formError" role="alert"></div>','保存到个人房源库',()=>{
+    parse().forEach(([n,a,k,s,p])=>x.stock.unshift(listing(n,a,+k,+s,+p,null,'以现场核验为准',clean('origin')+' · 至 12 月 31 日')))
+    done('房源已保存并进入个人选盘')
+  })
+  validate([...(batch?['rows']:['newHouse','zone','rooms','size','price']),'right','origin'],()=>{
+   const rows=parse(),types=new Set(x.stock.filter(r=>!r.expired).map(r=>r.name+r.area+r.size))
+   let error=''
+   for(const [i,r] of rows.entries()){
+    const [n,a,k,s,p]=r
+    if(r.length!==5||!n||n.length>35||!a||a.length>20||![k,s,p].every(t=>+t>0&&+t<1e5)||!Number.isInteger(+k)||+k>9){error='第 '+(i+1)+' 行信息不全或数值无效';break}
+    if(types.has(n+a+(+s))){error='第 '+(i+1)+' 行与库中或本批房源重复';break}
+    types.add(n+a+(+s))
+   }
+   el('validation').textContent=error
+   return !error&&clean('origin')&&el('right').checked
+  })
+ }
+ if(op==='expireHome'&&key==='p'){
+  const r=x.stock[+b.dataset.index]
+  modal('停用 '+r.name,'<p>从选盘结果撤下，未使用的选房单草稿作废。已约带看的客户需另行确认替代方案，保留历史记录。</p>','确认停用',()=>{
+   r.expired=true
+   for(const c of x.cases.filter(c=>c.pick===r&&c.phase<=3)){
+    c.history.push(r.name+' 已停用 · 原安排 '+(c.visit||'选房草稿'));c.pick=null;c.alt=null;c.votes=[];c.newOpinion=false;c.phase=1;c.replaceNeeded=true;c.plan='联系客户更换房源';c.visit=''
+   }
+   done('已停用，相关意向已标记')
+  },true)
+ }
+ if(op==='authorizeHome'&&key==='p'){
+  modal('申请机构房源',facts([['授权单位','东城项目组'],['房源','朝园里 · 82㎡ 两居 · 595 万'],['可用范围','个人选盘和预览，不得再次转授权'],['有效期','演示至 12 月 31 日']])+'<p>仅模拟资料授权，无需加入对方空间。</p>',x.stock.some(r=>r.name==='朝园里'&&!r.expired)?'':'模拟申请获准',()=>{
+   x.stock.push(listing('朝园里','东城',2,82,595,8,'仅限预览','东城项目组授权 · 至 12 月 31 日'));done('授权房源可用于个人选盘')
+  })
+ }
+ if(op==='income'&&key==='p')drawer('个人收入',facts([['本月自记',money(totalIncome())],['查看范围','仅本人，不进入机构结算']])+x.income.map(v=>`<div class="jobOffer"><span>${v.memo}</span>${money(v.n/100)}</div>`).join('')+btn('addIncome','记一笔','link'))
+ if(op==='addIncome'&&key==='p'){
+  modal('记一笔收入',field('事项','memo','','text','maxlength="30"')+field('收入金额（元）','amount','','number','min="0.01" max="99999999" step=".01"'),'保存记录',()=>{
+   x.income.push({memo:clean('memo'),n:Math.round(+el('amount').value*100)});done('仅保存在个人空间')
+  })
+  validate(['memo','amount'],()=>clean('memo')&&clean('amount')&&el('amount').checkValidity())
+ }
+ if(!['team','company'].includes(job())||key==='b')return
+ if(op==='grantStock')modal('为本空间申请房源',facts([['申请方',x.name],['提供方','望京项目组'],['范围','望京澜庭、东湖雅苑 · 按项目公开资料推荐'],['有效期','示例至 12 月 31 日']]),'模拟授权通过',()=>{
+  if(!x.stock.length)x.stock.push(listing('望京澜庭','望京',3,108,638,7,'南向客厅，临街一侧需听噪声','望京项目组 · 至 12 月 31 日'),listing('东湖雅苑','望京',3,103,625,13,'南向，地铁步行较远','望京项目组 · 至 12 月 31 日'))
+  done('本空间已获准使用两套房源')
+ })
+ if(op==='members'){
+  const free=seatPlan(x).count-x.people.length-x.invitations.length
+  drawer('成员与席位',facts([['所属空间',x.name],['已用席位',x.people.length+' / '+seatPlan(x).count+' 人'],['待接受',x.invitations.length+' 人']])+
+   x.people.map((p,i)=>`<div class="jobOffer"><span>${p}<small>${i?'销售顾问':'负责人'}</small></span>${i?at('removeUser','移交与移除','link',i):''}</div>`).join('')+
+   x.invitations.map((n,i)=>`<div class="jobOffer"><span>${n.uid} · 待接受</span>${at('acceptUser','模拟接受','link',i)}</div>`).join('')+
+   (free>0?btn('inviteUser','邀请成员','link'):'<p>暂无可邀请席位。</p>')+'<small>邀请只在当前页面流转。成员接受后占用席位，不迁入任何个人客户。</small>')
+ }
+ if(op==='inviteUser'){
+  const user=['苏晴','颜立','高扬','许言','周舒','赵晨','齐静','高平','陈曦','陆羽'].find(n=>!x.people.includes(n)&&!x.invitations.some(i=>i.uid===n))
+  if(!user)return
+  modal('邀请顾问',facts([['示例受邀人',user],['加入空间',x.name],['可见范围','本人客户与获准使用的项目'],['席位承担',x.name]]),'生成模拟邀请',()=>{
+   x.invitations.push({uid:user});teamAction('members')
+  })
+ }
+ if(op==='acceptUser'){
+  const i=+b.dataset.index,n=x.invitations[i].uid
+  modal(n+' · 接受邀请',facts([['加入空间',x.name],['占用席位','1 席'],['原个人业务','仍在个人空间']]),'接受并加入',()=>{
+   x.people.push(n);x.invitations.splice(i,1);x.current=n;done(n+' 已加入，可分配客户')
+  })
+ }
+ if(op==='newLead'||op==='assign'){
+  const fresh=op==='newLead',c=fresh?null:x.cases[+b.dataset.index]
+  const choices=optionPeople(x,c?.owner)
+  if(!choices){teamAction('members');return}
+  drawer(fresh?'分配新咨询':c.name+' · 调整负责人',facts([['所属空间',x.name],['来源',fresh?'团队店铺 · 望京三居':c.channel],['当前负责人',c?.owner||'未分配']])+
+   (fresh?field('客户称呼','client','江女士','text','maxlength="12"'):'')+
+   '<label>接手人<select id="owner">'+choices+'</select></label><p>转交客户档案、预约与跟进记录，在同一空间内保留转交历史。</p>','确认分派',()=>{
+     const owner=el('owner').value
+     const item=c||opportunity(clean('client'),'团队店铺 · 望京三居','刚刚','望京',650,3,'周末想带家人看一套南向三居。',0,owner)
+     if(fresh)x.cases.unshift(item)
+     item.owner=owner;item.history.push('负责人已调整为 '+owner)
+     x.current=owner;x.queue=x.cases.indexOf(item);x.filter='全部';x.detail=false
+     done(owner+' 已收到分派，进入对应工作台可接手')
+   })
+   if(!c&&x.people.length>1)el('owner').value=x.people.includes(x.current)?x.current:x.people[1]
+   if(fresh)validate(['client'],()=>clean('client'))
+ }
+ if(op==='removeUser'){
+  const n=x.people[+b.dataset.index],cases=x.cases.filter(t=>t.owner===n)
+  modal('交接并移除 '+n,facts([['待移交',cases.length+' 位客户、'+cases.filter(c=>c.phase===3).length+' 个预约'],['接收人','林岚 · 负责人'],['保留','历史贡献和已核定佣金']]),'确认模拟交接',()=>{
+   cases.forEach(c=>{c.owner='林岚';c.history.push(n+' 离队，已交给林岚')})
+   x.people=x.people.filter(t=>t!==n);x.current=x.people[1]||'林岚';done('交接完成，已释放 1 席')
+  },true)
+ }
+ if(op==='division')modal('协作分工',facts([['主责顾问','按当前客户负责人记录'],['选房协作','只回传房源建议，不转让客户'],['佣金依据','协作记录不直接生成分佣，须经各方确认']]))
+ if(op==='upgrade'&&x.kind==='team'){
+  const preview=upgradePrice(x)
+  drawer('团队升级为公司',facts([['确认主体',x.name+' · 同一经营主体'],['原组织','原团队保留为首个部门'],['原业务',x.people.length+' 位成员、'+x.cases.length+' 位客户、'+(grant?.target===key?1:0)+' 项协作'],['升级后','公司经营、门店、审批中心和结算配置'],['本期补差',money(preview)+' · 按剩余 5 天试算'],['历史账单','原样保留，AI 余额不变']])+
+   '<p class="notice">使用演示价。升级后仍需另行授予审批和财务权限。不会合并其他公司数据。</p>','模拟升级',()=>{
+    x.kind='company';x.job='company';x.role='公司负责人';x.upgrade=preview;if(grant?.target===key)grant=null;resetNavigation();done('已升级 · 请设置首家门店')
+   })
+ }
+ if(op==='branchSetup'){
+  modal('首家门店',field('门店名称','branch',x.branch||'朝阳一店','text','maxlength="18"')+'<p>原团队现有成员保留，财务仍需单独授权。</p>','保存门店',()=>{x.branch=clean('branch');done('首家门店已保存')})
+  validate(['branch'],()=>clean('branch'))
+ }
+ if(op==='config')modal('启用条件',facts([['审批','核定组织范围、审批人和生效时间'],['收付','单独授权出纳与资金复核员'],['结算','确定佣金制度版本及结算账户']]))
+}
+
+
+
+// 京和各岗位共享同一份办理记录。经营报表是 09:30 快照，演示单不计入快照。
+let cashState,commission,serviceLog,retired,allocation
+function resetOperations(){
+ cashState='待认领';commission={appeal:'',resolved:false,adjusted:false};serviceLog={};retired=[]
+ allocation=[{name:'总部',cap:180,spent:65},{name:'天津直营公司',cap:320,spent:100}]
+ console.assert(['orders','cash','paid'].every((k,i)=>stores.reduce((s,r)=>s+r[i+1],0)===ky[k]),'公司汇总与门店不一致')
+ console.assert(platformPages.every(([n])=>Object.values(templates).some(t=>namesIn(t).includes(n))),'有未分配菜单')
+ console.assert(!['收付核销','多法人对账'].some(n=>namesIn(union('group')).includes(n)),'分析岗不能处理公司流水')
+}
+const afterCases=[
+ ['赵先生','按揭办证','贷款审批补件','16:00 前确认新版收入证明是否齐全'],
+ ['韩女士','客诉回访','车位交付时间','17:30 前回访，保留书面回复']
+]
+const settings=[
+ ['存量导入','客户与项目','校验归属、去重和导入失败明细'],
+ ['EC与工作机接入','渠道接入','按员工和设备授权，离职时停用'],
+ ['政策规则','业务规范','报备保护期、审批范围和生效版本'],
+ ['安全审计','敏感操作','追溯客户导出、访问范围与负责人变更']
+]
+const cashAmount=180000
+const cashRows=[['收款流水','JH-1227-018 · 望京店'],['应收单','YS-5308 · 首付款尾款'],['应收金额',money(cashAmount)],['到账金额',money(cashAmount)],['申请人','安然 · 出纳'],['资金复核','韩远 · 复核员']]
+const gapAmount=()=>commission.resolved?0:600
+function office(){
+ const x=active(),j=job(),home=templates[j].工作台[0]
+ const headline=hint=>heading(home,'',hint+' · '+person())
+ const rowAct=(op,label,i)=>at(op,label,'link',i)
+ const by=(s,cl='gray')=>badge(s,cl)
+ if(j==='seal')return headline('已授权印章保管员')+section('待用印文件','仅可核对已批准版本',btn('pilotOffice','查看用印任务'))
+ if(j==='store'){
+  const asks=x.cases.filter(c=>c.help),visits=x.cases.filter(c=>c.visit),pending=asks.filter(c=>!c.reply)
+  return heading(home,jumpJob('sales','切到顾问查看',''),'望京店 · 许宁')+
+   stats([['待我协助',pending.length,'项'],['待接手',x.cases.filter(c=>!c.phase).length,'条'],['已约待到访',visits.filter(c=>c.phase===3).length,'组']])+
+   section('经理协助','答复回到顾问的客户记录',asks.map(c=>entry(c.name,c.owner+' · '+c.area,c.help,c.reply||'等待店长回复',by(c.reply?'已回复':'待协助',c.reply?'green':'yellow'),rowAct('reply',c.reply?'查看回复':'答复顾问',x.cases.indexOf(c)))).join('')||'<div class="empty">本店顾问暂无求助。</div>')+
+   section('带看进度','本店已登记',visits.map(c=>entry(c.name,c.owner,c.visit+' · '+c.pick.name,c.filing?'报备'+c.filing:'顾问尚未提交报备',by(c.phase===3?'已预约':'已到访'),jumpJob('site','查看案场'))).join(''))
+ }
+ if(j==='site'){
+  const items=x.cases.filter(c=>c.filing)
+  return heading(home,jumpJob('sales','切到顾问查看',''),'望京店 · 授权项目')+
+   stats([['待核验',items.filter(c=>c.filing==='待核验').length,'组'],['已通过',items.filter(c=>c.filing==='已通过').length,'组'],['实际到访',items.filter(c=>c.phase>=4).length,'组']])+
+   section('渠道报备','预约与实际到访分列',items.map(c=>entry(c.name,c.owner+' · '+(c.visitors||'3 人'),c.pick.name+' · '+c.visit,c.phase>=4?'顾问已登记到访':'尚未登记实际到访',by(c.filing,c.filing==='已通过'?'green':'yellow'),rowAct('verify',c.filing==='待核验'?'核验报备':'查看回执',x.cases.indexOf(c)))).join(''),'案场仅核对本项目报备资料，不展示客户的其他需求或内部跟进记录。')
+ }
+ if(j==='finance'){
+  const appeal=commission.appeal
+  return headline('京和置业 · 本月')+section('佣金异议','顾问侧同步进度',
+   entry('林岚','JH-1026','望京店 · 合作成交','差额 '+money(gapAmount())+' · '+(appeal||'顾问尚未发起异议'),by(commission.resolved?'已答复':appeal?'待复核':'待确认',appeal&&!commission.resolved?'yellow':'gray'),appeal?btn('resolve',commission.resolved?'查看结论':'复核异议','link'):jumpJob('sales','切到顾问')))+
+   section('退佣调账','独立处理',entry('东坝店','TH-1219','换退审批已通过','核对原佣金和扣回依据，不影响其他订单',by(commission.adjusted?'调账草稿':'待复算'),btn('adjust',commission.adjusted?'查看草稿':'复算退佣','link')),'调账草稿需另行复核，不计入已发佣金。')
+ }
+ if(j==='cashier'||j==='review'){
+  const accept=j==='review',actionable=accept?cashState==='待复核':['待认领','已退回'].includes(cashState)
+  return heading(home,jumpJob(accept?'cashier':'review',accept?'查看出纳岗位':'查看复核岗位',''),role(x)+' · '+person())+
+   stats([['待我办理',actionable?1:0,'笔'],['到账金额',money(cashAmount),''],['已复核金额',money(cashState==='已通过'?cashAmount:0),'']])+
+   section('收付款核对','12 月 27 日 · 演示批次',entry('望京店','JH-1227-018','应收单 YS-5308 · 首付款尾款',cashState==='已退回'?'退回原因 · 请补充回单凭证':'流水匹配 '+money(cashAmount),by(cashState,actionable?'yellow':'gray'),btn(accept?'auditCash':'claim',actionable?accept?'复核收款':cashState==='已退回'?'补交回单':'认领流水':'查看详情','link')),
+   '出纳提交，资金复核员独立审核。此批次在 09:30 快照之后，模拟操作不改动经营报表。')
+ }
+ if(j==='after')return headline('望京店')+section('今日客户承诺','已记录 '+Object.keys(serviceLog).length+' / '+afterCases.length,afterCases.map(([n,t,h,d],i)=>entry(n,t,h,serviceLog[i]||d,by(serviceLog[i]?'已记录':'待回访',serviceLog[i]?'green':'yellow'),rowAct('service',serviceLog[i]?'查看记录':'记录进度',i))).join(''))
+ if(j==='admin')return headline('京和置业')+section('系统治理','电脑端与手机端入口',settings.map(([n,d,p])=>entry(n,d,p,'按当前账号授权进入',by('平台页面'),btn('source','查看入口','link',`data-name="${n}"`))).join(''),'管理员维护应用配置。查看客户详情和操作资金都需要业务授权。')
+ if(j==='analyst'){
+   const {group:g}=book()
+   return heading('经营汇总',btn('scope','汇总口径'),'12 月 · 只读')+stats([['净回款',fmt(g.cash),'万元'],['签约成交',g.orders,'单'],['已发佣金净额',g.paid,'万元']])+unitTable()+
+   section('报送核对','汇总范围',entry('京和置业','独立公司',published()?'本期授权 3 项指标':'未授权，不计入汇总','未报送和零值分别处理',by(published()?'汇总有效':'未纳入'),btn('relation','关系详情','link')),'授权范围不含客户明细、财务办理和导出。')
+ }
+ if(j==='budget')return budgetScreen()
+}
+function officeAction(op,b){
+ const j=job(),i=Number(b?.dataset.index), c=active().cases[i]
+ if(j==='store'&&op==='reply'&&c?.help){
+  const info=facts([['提请人',c.owner],['求助内容',c.help],['客户归属',c.name+' · 望京店']])
+  if(c.reply)return modal('店长回复',info+facts([['回复内容',c.reply]]))
+  drawer('答复顾问',info+'<label>回复内容<textarea id="answer" rows="4" maxlength="200"></textarea></label><p class="notice">回复仅回传顾问，不能代替项目价格或付款条件审批。</p>','回传顾问',()=>{
+   c.reply=clean('answer');c.history.push('许宁回复 · '+c.reply);done('已回传 '+c.owner+' 的工作台')
+  })
+  validate(['answer'],()=>clean('answer'))
+ }
+ if(j==='site'&&c&&op==='verify'){
+  const wait=c.filing==='待核验'
+  modal(c.name+' · 渠道报备',facts([['项目',c.pick.name],['预约',c.visit],['同行人数',c.visitors||'3 人'],['来源',active().name+' · '+c.owner],['核验状态',c.filing]])+
+   (wait?'<p>示例查重结果为本项目保护期内无重复报备。通过后仍需单独确认到访。</p>'+at('reject','退回补充同行人数','link',i):''),wait?'核验通过':'',()=>{
+    c.filing='已通过';c.history.push('案场已通过报备');done('回执已返回顾问，未计为到访')
+   })
+ }
+ if(j==='site'&&c?.filing==='待核验'&&op==='reject'){dlg.close();c.filing='退回';c.history.push('报备退回 · 请核实同行人数');done('已退回顾问')}
+ if(op==='mineMoney'){
+   if(j==='store'||j==='finance')return drawer('我的佣金',facts([['本人',person()],['范围','仅本人已核佣金，其他成员不可见'],['本月已核',j==='store'?money(1800):money(0)],['已发',j==='store'?money(1200):money(0)],['待发',j==='store'?money(600):money(0)]]))
+   if(key!=='b'||j!=='sales')return platformInfo('我的佣金')
+   const detail=facts([['合作成交','望京店 · JH-1026'],['按分工预计',money(3600)],['待结金额',money(3600-gapAmount())],['差额',money(gapAmount())],['复核状态',commission.resolved?'按分工复核通过，等待结算':commission.appeal?'佣金财务复核中':'请核对协作贡献']])
+   if(commission.appeal)return drawer('我的佣金',detail+facts([['异议说明',commission.appeal]])+jumpJob('finance','查看佣金财务岗位'))
+   drawer('我的佣金',detail+'<label>异议说明<textarea id="appeal" rows="3" maxlength="150">请核对联卖记录，带看贡献是否漏计？</textarea></label>','提交佣金异议',()=>{
+    commission.appeal=clean('appeal');done('已提交佣金财务复核')
+   })
+   validate(['appeal'],()=>clean('appeal'))
+ }
+ if(j==='finance'&&op==='resolve'&&commission.appeal){
+  modal('复核合作成交',facts([['顾问意见',commission.appeal],['联卖记录','双方已确认带看贡献'],['佣金依据','分佣基数 6,000 元 × 60%'],['差异原因','原草稿按 50% 计算，少计 600 元'],['复核后','待结 3,600 元，尚未发放']]),commission.resolved?'':'确认修正待结金额',()=>{commission.resolved=true;done('已回复顾问，未发款')})
+ }
+ if(j==='finance'&&op==='adjust')modal('退佣复算 · TH-1219',facts([['已发佣金','4,000 元'],['退单比例','50%'],['拟扣回','2,000 元'],['记账状态',commission.adjusted?'已存草稿':'未记账']]),commission.adjusted?'':'保存调账草稿',()=>{commission.adjusted=true;done('已存调账草稿')})
+ if(op==='claim'&&j==='cashier'){
+  const can=['待认领','已退回'].includes(cashState)
+  modal('认领收款',facts([...cashRows,['当前状态',cashState]])+(can?'<p>关联本地示例回单 P-1227-018，提交给另一位复核员。</p>':''),can?'提交复核':'',()=>{cashState='待复核';done('已提交资金复核员')})
+ }
+ if(op==='auditCash'&&j==='review'){
+  const can=cashState==='待复核'
+  modal('资金复核',facts([...cashRows,['当前状态',cashState]])+(can?'<p>示例回单 P-1227-018。确认金额、付款主体和业务归属后通过。</p>'+btn('returnCash','退回补充回单','link'):''),can?'模拟复核通过':'',()=>{cashState='已通过';done('复核完成，未产生真实入账')})
+ }
+ if(op==='returnCash'&&j==='review'&&cashState==='待复核'){dlg.close();cashState='已退回';done('已退回出纳')}
+ if(op==='service'&&j==='after'){
+  const [n,t,h,d]=afterCases[i]
+  if(serviceLog[i])return modal(t+' · '+n,facts([['办理记录',serviceLog[i]]]))
+  drawer(t+' · '+n,facts([['待办',h],['承诺',d]])+'<label>本次进度及下次联系时间<textarea id="progress" rows="4" maxlength="180"></textarea></label>','保存记录',()=>{serviceLog[i]=clean('progress');done('已记录回访')})
+  validate(['progress'],()=>clean('progress'))
+ }
+}
+
+
+
+// 只用于演示订阅与任务两本账。示例单价不代表模型采购价或对外报价。
+const prices=Object.fromEntries(pilotPolicy.plans.map(p=>[p.kind,[p.n,p.base]]))
+function seatPlan(x){
+ const spec=pilotPolicy.plans.find(p=>p.kind===x.kind)
+ const allowance=pilotPolicy.allowance(spec,x.seats||spec.n)
+ const used=x.id==='b'?new Set(editions.company.map(id=>jobs[id][1])).size+(handed?0:1):x.id==='g'?editions.group.length:x.people.length
+ return {...allowance,amount:spec.base+allowance.seatFee,used,spec}
+}
+const upgradePrice=x=>Math.round((prices.company[1]-seatPlan(x).amount)*5/31*100)/100
+const manages=()=>['personal','team','company','budget'].includes(job())
+const dept=x=>x.id==='b'&&['sales','store','site'].includes(job(x))?'望京店':x.kind==='team'||x.upgrade?'原销售团队':x.kind==='group'?'总部':'本部'
+const expense=(x,field,value)=>x.bills.filter(row=>row[field]===value).reduce((s,row)=>s+row.cost,0)
+function availableAI(x){
+ const left=[x.cap-x.used,x.limit-x.used]
+ const name=person(x),unit=dept(x)
+ if(x.roleLimits[name]!=null)left.push(x.roleLimits[name]-expense(x,'user',name))
+ if(x.deptLimits[unit]!=null)left.push(x.deptLimits[unit]-expense(x,'unit',unit))
+ if(x.id==='g')left.push(allocation[0].cap-allocation[0].spent)
+ return Math.max(0,Math.round(Math.min(...left)*100)/100)
+}
+const meter=(n,max)=>`<span class="meter"><i style="width:${max?Math.min(100,n*100/max):0}%"></i></span>`
+function budgetScreen(){
+ const x=active(),used=allocation.reduce((n,r)=>n+r.spent,0),allocated=allocation.reduce((n,r)=>n+r.cap,0)
+ return heading('总部预算',btn('budgetEdit','调整分配','primary'),'12 月 · AI 费用')+
+ stats([['月度预算',money(x.limit),''],['已用',money(used),''],['未分配',money(x.limit-allocated),'']])+
+ section('直营预算分配','使用金额 / 上限',allocation.map(r=>`<div class="barRow"><b>${r.name}</b>${meter(r.spent,r.cap)}<span>${money(r.spent)} / ${money(r.cap)}</span></div>`).join('')+
+  entry('京和置业','独立公司','独立结算','未签署代付协议',badge('不纳入','gray'),''),'总部分配的是同一笔预算内的上限。经营汇总授权不改变付款方。')
+}
+function advice(c){
+ if(!c)return '按各岗位当前的待办清单核对负责人与下一步时间。'
+ const list=candidates(c).filter(r=>r.amount<=c.cap)
+ if(!list.length)return '当前没有同时满足区域、户型和总价的房源。先确认区域和居室数哪一项可以调整，保留总价上限。'
+ if(c.phase>=3)return c.pick.name+'到访时重点确认「'+c.pick.note+'」。看完请记录客户最想保留的一点和无法接受的一点。'
+ if(list.length<2||!list[0].trip||!list[1].trip)return `可先核对${list[0].name}，总价 ${list[0].amount} 万。请客户确认「${list[0].note}」是否影响决定。`
+ const [a,b]=list
+ return `${a.name}和${b.name}都在预算内。前者${a.amount===b.amount?'总价相同':(a.amount>b.amount?'多':'少')+Math.abs(a.amount-b.amount)+' 万'}，步行到地铁${a.trip===b.trip?'用时相同':'少约 '+(b.trip-a.trip)+' 分钟'}。您更在意每天少走一段路，还是多留些装修预算？可以带家人一起走一遍。`
+}
+function walletAction(op,b){
+ const x=active(), j=job(), user=person(), unit=dept(x), manager=manages()
+ const info=seatPlan(x)
+ if(op==='planInfo'&&manager){
+  const rows=[['订阅主体',x.name],['当前套餐',types[x.kind]+'版 · 月付'],['已用席位',info.used+' / '+info.count+' 席'],['示例续费日','2027 年 1 月 1 日'],['软件续费试算',money(info.amount)+' / 月'],['月赠 AI 服务额',money(info.gift)],['增席',info.spec.extra?money(info.spec.extra)+' / 席，月赠额增加 '+money(info.spec.seatGift):'个人独享一席'],['每席基础包','文字 300 次、资料 30 页、本人两分钟复盘 30 次，空间共享'],['AI 费用','长录音与深度分析先扣赠额，付费需主动开启。示例账单按可用总额展示']]
+  if(x.upgrade)rows.push(['本期补差',money(x.upgrade)])
+  if(x.kind==='team')rows.push(['升级试算',`剩余 5 天 × (${prices.company[1]} − ${info.amount}) ÷ 31 = ${money(upgradePrice(x))}`])
+  drawer('套餐与席位',facts(rows)+'<p class="notice">演示价格只为检查费用计算。切同一公司的多个岗位不重复占席。没有真实订单或续费。</p><div class="actions">'+btn('ai','查看 AI 账单')+(x.kind==='team'?btn('upgrade','升级为公司'): '')+'</div>')
+  return
+ }
+ if(op==='budgetEdit'&&j==='budget'){
+  drawer('调整直营 AI 预算',facts([['总上限',money(x.limit)],['管理范围','总部与天津直营公司']])+allocation.map((r,i)=>field(`${r.name}（已用 ${money(r.spent)}）`,'unit'+i,r.cap,'number',`min="${r.spent}" step="1"`)).join('')+'<p id="limitTip"></p>','保存分配',()=>{
+   allocation.forEach((r,i)=>r.cap=+el('unit'+i).value);done('各单位上限已更新，总额不变')
+  })
+  validate(['unit0','unit1'],()=>{
+   const remain=x.limit-Number(el('unit0').value)-Number(el('unit1').value)
+   el('limitTip').textContent=remain<0?'超过总预算 '+money(-remain):'剩余可分配 '+money(remain)
+   return remain>=0&&allocation.every((r,i)=>clean('unit'+i)&&el('unit'+i).checkValidity())
+  });return
+ }
+ if(op==='reload'&&manager){
+  modal('模拟增加 AI 额度',facts([['当前付款方',x.name],['当前余额',money(x.cap-x.used)]])+field('模拟增加（元）','addCredit',50,'number','min="1" max="10000" step="1"')+
+   '<p>只在本页增加余额。月度支出上限和成员预算保持不变。</p>','模拟增加',()=>{
+   const n=+el('addCredit').value;x.cap+=n;x.extra+=n;done('已模拟增加 '+money(n)+'，月度上限未变')
+  })
+  validate(['addCredit'],()=>clean('addCredit')&&el('addCredit').checkValidity());return
+ }
+ if(op==='limits'&&manager){
+  const subject=x.id==='b'?'林岚':x.current||user
+  const d=x.id==='b'?'望京店':unit
+  const fields=[['空间月上限','totalCap',x.limit,x.used,x.cap]]
+  if(['team','company'].includes(j)){
+    fields.push([d+' · 本次演示限额','deptCap',x.deptLimits[d]??x.limit,expense(x,'unit',d),x.cap])
+    fields.push([subject+' · 本次演示限额','staffCap',x.roleLimits[subject]??x.limit,expense(x,'user',subject),x.cap])
+  }
+  drawer('设置 AI 支出上限',fields.map(([n,id,v,min,max])=>field(n+'（元）',id,v,'number',`min="${min}" max="${max}" step="1"`)).join('')+
+   '<p id="capError" class="formError"></p><p class="notice">个人或部门限额与空间额度同时生效，按各项余额中最严格的限制执行。期初汇总已用只计入空间总额。</p>','保存上限',()=>{
+    x.limit=+el('totalCap').value
+    if(fields.length>1){x.deptLimits[d]=+el('deptCap').value;x.roleLimits[subject]=+el('staffCap').value}
+    done('AI 限额已更新')
+   })
+  validate(fields.map(f=>f[1]),()=>{
+   const ok=fields.every(([,id])=>clean(id)&&el(id).checkValidity())&&(x.id!=='g'||+el('totalCap').value>=allocation[0].cap+allocation[1].cap)
+   el('capError').textContent=ok?'':'上限必须是整数，不低于已用或已分配金额且不超过 '+money(x.cap)
+   return ok
+  });return
+ }
+ if(op!=='ai')return
+ const current=isSales()&&mine().includes(focused())?focused():null
+ const task=current?'客户跟进建议':x.kind==='group'?'汇总经营摘要':'当日工作摘要'
+ const analysis=x.kind==='group'&&!current
+ const price=analysis?pilotPolicy.fees.deep:0
+ const scopeNote=current?'预算、需求摘要与已核候选房源':analysis?'已授权的经营汇总':'当前岗位的待办计数'
+ const noSend=current?'姓名、电话、未授权的家庭备注与原始录音':'客户身份、联系方式、原始录音与合同'
+ const localBackup=current?'沿用规则选盘与手工跟进':'沿用原始报表和待办'
+ const rows=x.bills.filter(row=>manager||row.user===user)
+ const ledger=rows.slice().reverse().map(r=>`<div class="jobOffer"><span>${r.task}<small>${r.user} · ${r.unit} · ${r.no}</small></span>${money(r.cost)}</div>`).join('')
+ const ok=analysis?availableAI(x)>=price:pilotRemaining('text')>0
+ const credit=manager?`<div class="summary"><div class="unitsUsed"><b>已用 / 月上限</b>${money(x.used)} / ${money(x.limit)}</div>${meter(x.used,x.limit)}<small>期初已用 ${money(x.used0)} · 余额 ${money(x.cap-x.used)} · 本次演示增加 ${money(x.extra)}</small></div>
+ <div class="actions">${btn('reload','模拟充值')}${btn('limits','设置限额')}${btn('planInfo','套餐与席位','link')}</div>`:''
+ drawer('AI 额度与账单',facts([['发起人',user+' · '+role(x)],['付款方',x.id==='p'?'林岚个人账户':x.name],['本人可用',money(availableAI(x))],['拟执行任务',task+(current?' · '+current.name:'')],['拟使用字段',scopeNote],['不得发送',noSend],['本次最高',money(price)+' · '+(analysis?'深度分析':'文字包内')],['本空间余量','文字 '+pilotRemaining('text')+' 次 · 资料 '+pilotRemaining('ocr')+' 页 · 复盘 '+pilotRemaining('memo')+' 次'],['服务不可用时',localBackup]])+
+  (!analysis?'<p class="notice">'+(ok?'使用基础包 1 次，不扣赠额和余额。':'基础包已用完，仍可手工跟进，不自动扣款。')+'</p>':ok?'<p class="notice">本次从当前空间可用额度中模拟扣除，不重复计算赠额。结果由本人核对，不自动写档或联系客户。</p>':'<p class="warning">可用额度不足，请核对余额和限额。仍可手工跟进和选盘，不会扣其他空间的费用。</p>')+
+  credit+`<h3>${manager?'空间':'本人'}任务明细 · ${rows.length} 笔</h3>`+(ledger||'<p class="notice">本次演示还没有任务消费。</p>'),ok?(analysis?'模拟生成并扣费':'使用基础包生成'):'',()=>{
+   if(active()!==x||person()!==user||(analysis?availableAI(x)<price:!pilotConsume('text')))return
+   const no=pilotBusinessId(x,'AI')
+   x.bills.push({no,task,cost:price,user,unit});x.used=Math.round((x.used+price)*100)/100
+   if(x.id==='g')allocation[0].spent=Math.round((allocation[0].spent+price)*100)/100
+   const answer=current?advice(current):x.id==='g'?`本月直营回款与计划相差 ${Math.abs(book().totals.diff)} 万元。请先核对报送口径。`:`${x.name}共有 ${x.cases.filter(r=>!r.phase).length} 条待接咨询。请按各岗位工作台处理。`
+   if(current)current.history.push('已生成跟进建议 · '+no)
+   render()
+   drawer(task+' · 模拟结果',`<p>${answer}</p>`+facts([['任务编号',no],['依据',scopeNote],['请先核对',current?'有效价格、必选费用、实际路线与库存状态':'授权范围、报告期和统计口径'],['付款方',x.name],['本次扣除',money(price)],['本人剩余',money(availableAI(x))]])+'<p class="notice">本页使用示例规则，未请求模型或付款。</p>'+btn('ai','查看账单','link'))
+  })
+}
+
+
+
+function workspaceBody(){
+ if(isSales())return desk()
+ if(job()==='team'||(job()==='company'&&key!=='b'))return team(active())
+ if(job()==='company')return corporate()
+ if(job()==='group')return group()
+ return office()
+}
+function countBadge(name){
+ const x=active()
+ let n=0
+ if(isSales()&&['咨询接待','待接手'].includes(name))n=mine().filter(c=>!c.phase).length
+ if(name==='经理协助')n=x.cases.filter(c=>c.help&&!c.reply).length
+ if(job()==='site'&&name==='项目报备')n=x.cases.filter(c=>c.filing==='待核验').length
+ return n?`<span class="navCount">${n}</span>`:''
+}
+const linked={'套餐与席位':'planInfo','成员与席位':'members','个人房源库':'stock','个人收入':'income','协作分工':'division','团队可用楼盘':'teamStock','项目资料权限':'resource','退出团队':'exitTeam','直营预算分配':'budgetEdit','我的佣金':'mineMoney'}
+const salesQueue=['我的客户','待接手','今日跟进','咨询接待','带看管理','复看安排','日历计划']
+const jobLinks={store:['经理协助'],site:['项目报备'],cashier:['收付核销'],review:['收付核销'],finance:['佣金异议','退佣调账'],after:['客诉回访','按揭办证']}
+const simulated=n=>isPilotMenu(n)||homePages.includes(n)||Object.hasOwn(linked,n)||isSales()&&salesQueue.includes(n)||jobLinks[job()]?.includes(n)
+function productMenu(name,area){
+ if(pilotMenuAction(name))return true
+ if(job()==='team'&&['今日工作',...salesQueue,'跟进与录音','智能选盘','销售副驾','家庭选房单'].includes(name)){
+   openLeadDesk(name)
+   return true
+ }
+ if(job()==='team'&&!['资料建盘','报价与发布管理'].includes(name))leadReception=false
+ if(homePages.includes(name)){resetNavigation();active().filter='全部';active().detail=false;render();window.scrollTo(0,0);return true}
+ if(isSales()&&salesQueue.includes(name)){
+  const x=active()
+  directory='';selected=name;x.filter=['待接手','咨询接待'].includes(name)?'待接手':['带看管理','复看安排','日历计划'].includes(name)?'带看':'全部'
+  x.detail=false;render();window.scrollTo(0,0);return true
+ }
+ if(jobLinks[job()]?.includes(name)){directory='';selected=name;render();window.scrollTo(0,0);return true}
+ if(linked[name]){
+  if(directory){directory='';render();window.scrollTo(0,0)}
+  performAction(linked[name]);return true
+ }
+ return false
+}
+document.addEventListener('change',e=>{
+ if(e.target.matches('.compareFilters select')){
+  const k=e.target.dataset.filter
+  openStates[k]=e.target.value;directoryResults()
+  el('menuContent').querySelector(`[data-filter="${k}"]`).focus({preventScroll:true})
+ }
+})
+function productAction(op,b){
+ if(pilotAdminAction(op,b))return true
+ if(window.pilotFlows.handle(op,b))return true
+ if(op==='jobs'){roleDialog();return true}
+ if(op==='job'){gotoJob(b.dataset.job,b.dataset.space,b.dataset.as);return true}
+ if(op==='source'){platformInfo(b.dataset.name);return true}
+ if(op==='lookup'){lookup(b.dataset.name,b.dataset.kind);return true}
+ if(op==='allJobs'){Object.keys(openStates).forEach(k=>openStates[k]='');directoryResults();return true}
+ if(['planInfo','ai','reload','limits','budgetEdit'].includes(op)){walletAction(op,b);return true}
+ if(['familyView','acceptCase','editNeed','addCase','backCases','focusCase','queueFilter','selectHome','bookVisit','logCase','arrive','askHelp','seenReply','allHistory','fileVisit'].includes(op)){
+   if(isSales()&&(op!=='askHelp'||(job()==='sales'&&key==='b'&&entryAccess(job(),'经理协助')!=='—')))caseAction(op,b)
+   return true
+ }
+ if(['stock','income','teamStock','resource','newHome','importHomes','authorizeHome','addIncome','expireHome','assign','members','inviteUser','acceptUser','division','removeUser','upgrade','exitTeam','newLead','branchSetup','grantStock'].includes(op)){teamAction(op,b);return true}
+ if(['mineMoney','reply','verify','reject','claim','auditCash','returnCash','resolve','adjust','service','config'].includes(op)){officeAction(op,b);return true}
+ return false
+}
+
+
+
+reset()
+function initialView(){
+ const id=location.hash.slice(1)
+ if(Object.hasOwn(jobs,id)){
+  const kind=Object.keys(editions).find(k=>editions[k].includes(id))
+  const x=spaces.find(s=>s.id===baseKeys[kind]&&s.kind===kind)
+  if(x&&ids(x).includes(id)){key=x.id;x.job=id}
+ }
+ directory=hashMode()
+ render()
+}
+initialView()
+
+
+</script>
+</body>
+</html>

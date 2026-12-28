@@ -2,7 +2,9 @@ package com.saasbasics.platform.modules.integration.controller;
 
 import com.saasbasics.platform.common.api.ApiResponse;
 import com.saasbasics.platform.common.auth.AuthContext;
-import com.saasbasics.platform.common.auth.AuthPrincipal;
+import com.saasbasics.platform.modules.integration.dto.PaySubscriptionQuote;
+import java.math.BigDecimal;
+import org.springframework.web.bind.annotation.RequestParam;
 import com.saasbasics.platform.modules.integration.dto.PayOrderCreateRequest;
 import com.saasbasics.platform.modules.integration.dto.PayOrderResponse;
 import com.saasbasics.platform.modules.integration.service.PayCenterService;
@@ -25,28 +27,38 @@ public class PayCenterController {
         this.payCenterService = payCenterService;
     }
 
+    @GetMapping("/subscription-quote")
+    public ApiResponse<PaySubscriptionQuote> subscriptionQuote() {
+        return ApiResponse.success(payCenterService.subscriptionQuote(AuthContext.requirePrincipal().tenantId()));
+    }
+
+    @GetMapping("/prepaid-balance")
+    public ApiResponse<BigDecimal> prepaidBalance(@RequestParam String currency) {
+        return ApiResponse.success(payCenterService.prepaidBalance(AuthContext.requirePrincipal().tenantId(), currency));
+    }
+
     @PostMapping({"/create-order", "/orders"})
     public ApiResponse<PayOrderResponse> createOrder(@Valid @RequestBody PayOrderCreateRequest request) {
-        AuthPrincipal principal = AuthContext.get();
-        Long tenantId = principal != null ? principal.tenantId() : 1L;
+        Long tenantId = AuthContext.requirePrincipal().tenantId();
         PayOrderResponse response = payCenterService.createPayOrder(tenantId, request);
         return ApiResponse.success(response);
     }
 
     @GetMapping("/orders")
     public ApiResponse<java.util.List<PayOrderResponse>> listOrders() {
-        AuthPrincipal principal = AuthContext.get();
-        Long tenantId = principal != null ? principal.tenantId() : 1L;
+        Long tenantId = AuthContext.requirePrincipal().tenantId();
         return ApiResponse.success(payCenterService.listRecentOrders(tenantId));
     }
 
     @GetMapping("/order-status/{orderNo}")
     public ApiResponse<PayOrderResponse> getOrderStatus(@PathVariable String orderNo) {
+        AuthContext.requirePrincipal();
         return ApiResponse.success(payCenterService.getOrderStatus(orderNo));
     }
 
     @PostMapping("/mock-success/{orderNo}")
     public ApiResponse<PayOrderResponse> mockSuccess(@PathVariable String orderNo) {
+        AuthContext.requirePrincipal();
         PayOrderResponse response = payCenterService.mockPaySuccess(orderNo);
         if (response == null) {
             return ApiResponse.failure("ORDER_NOT_FOUND", "订单未找到");
@@ -71,6 +83,7 @@ public class PayCenterController {
 
     @PostMapping("/refund/{orderNo}")
     public ApiResponse<PayOrderResponse> refund(@PathVariable String orderNo) {
+        AuthContext.requirePrincipal();
         PayOrderResponse response = payCenterService.refundOrder(orderNo, null, "用户申请正常退款");
         return ApiResponse.success(response);
     }

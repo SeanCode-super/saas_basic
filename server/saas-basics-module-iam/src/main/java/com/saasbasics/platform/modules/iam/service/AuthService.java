@@ -95,7 +95,11 @@ public class AuthService {
             "ORG_PERSON_NOT_EFFECTIVE"
     );
 
+    @Autowired(required = false)
+    private WorkspaceAccess workspaceAccess;
+
     private static final Set<String> SESSION_INVALIDATION_CODES = Set.of(
+            "WORKSPACE_REVOKED",
             "AUTH_SESSION_PUBLIC_ID_INVALID",
             "AUTH_USER_PUBLIC_ID_INVALID",
             "AUTH_SUBJECT_BINDING_CHANGED",
@@ -238,9 +242,9 @@ public class AuthService {
         TenantMapper tenantMapper = requiredTenantMapper();
         String tenantCode = request.tenantCode() != null ? request.tenantCode().trim() : "";
         if (tenantCode.isEmpty()) {
-            // 智能账号跨租户定位：在系统绕过模式下根据用户名与入口客户端全局检索租户
+            // 智能账号跨租户定位：在系统绕过模式下根据用户名 / 手机号 / 邮箱全局检索所属空间
             try (TenantAccessContextHolder.Scope ignored = TenantAccessContextHolder.openSystemBypass(
-                    TenantAccessContext.BypassOperation.AUTHENTICATION_TOKEN_RESOLUTION, "Resolve tenant by username for password login")) {
+                    TenantAccessContext.BypassOperation.AUTHENTICATION_TOKEN_RESOLUTION, "Resolve tenant by account for password login")) {
 
                 PortalClientEntity portalClient = null;
                 if (request.clientId() != null && !request.clientId().isBlank()) {
@@ -248,14 +252,27 @@ public class AuthService {
                 }
 
                 UserMapper userMapper = requiredUserMapper();
-                List<UserEntity> candidateUsers = userMapper.selectList(new LambdaQueryWrapper<UserEntity>()
-                        .eq(UserEntity::getUsername, request.username() != null ? request.username().trim() : "")
-                        .eq(UserEntity::getDeleted, 0)
-                        .orderByAsc(UserEntity::getId)); // 优先匹配根级平台超管/首选账号
+                String identifier = request.username() != null ? request.username().trim() : "";
+                List<UserEntity> candidateUsers = identifier.isEmpty()
+                        ? List.of()
+                        : userMapper.selectList(new LambdaQueryWrapper<UserEntity>()
+                                .and(w -> w.eq(UserEntity::getUsername, identifier)
+                                        .or().eq(UserEntity::getMobile, identifier)
+                                        .or().eq(UserEntity::getEmail, identifier))
+                                .eq(UserEntity::getStatus, "ENABLED")
+                                .eq(UserEntity::getDeleted, 0)
+                                .orderByAsc(UserEntity::getId));
 
                 if (!candidateUsers.isEmpty()) {
                     Long targetTenantId = candidateUsers.get(0).getTenantId();
-                    if (portalClient != null) {
+                    if (candidateUsers.size() > 1 && request.password() != null && !request.password().isEmpty()) {
+                        for (UserEntity u : candidateUsers) {
+                            if (passwordSecurityService.matches(request.password(), u.getPasswordHash())) {
+                                targetTenantId = u.getTenantId();
+                                break;
+                            }
+                        }
+                    } else if (portalClient != null) {
                         for (UserEntity u : candidateUsers) {
                             if (portalClient.getTenantId().equals(u.getTenantId())) {
                                 targetTenantId = u.getTenantId();
@@ -403,6 +420,7 @@ public class AuthService {
 
         AuthPrincipal principal;
         try {
+            if (workspaceAccess != null) workspaceAccess.issued(session,null);
             principal = toPrincipal(session);
         } catch (RuntimeException exception) {
             invalidateSession(session, sessionMapper);
@@ -519,6 +537,15 @@ public class AuthService {
             String redirectUri,
             String codeChallenge,
             String codeChallengeMethod) {
+        return getSsoAuthorizeUrl(channel, redirectUri, codeChallenge, codeChallengeMethod, null);
+    }
+
+    public java.util.Map<String, String> getSsoAuthorizeUrl(
+            String channel,
+            String redirectUri,
+            String codeChallenge,
+            String codeChallengeMethod,
+            String tenantCode) {
         String ch = (channel != null && !channel.isBlank()) ? channel.toUpperCase() : "WECOM";
         String callback = (redirectUri != null && !redirectUri.isBlank())
                 ? redirectUri
@@ -536,13 +563,37 @@ public class AuthService {
                 : ch + "|" + callback;
         storeSsoState(state, stateMeta);
 
-        IamSsoConfigEntity tenantSso = findEnabledSsoConfig(1L, ch);
+        Long ssoTenantId = TenantAccessContextHolder.current() != null && TenantAccessContextHolder.current().tenantId() != null
+                ? TenantAccessContextHolder.current().tenantId()
+                : 1L;
+        String ssoTenantCode = tenantCode != null && !tenantCode.isBlank() ? tenantCode.trim() : "platform";
+        if (tenantCode != null && !tenantCode.isBlank()) {
+            try (TenantAccessContextHolder.Scope ignored = TenantAccessContextHolder.openSystemBypass(
+                    TenantAccessContext.BypassOperation.PUBLIC_PORTAL_RESOLUTION,
+                    "Resolve tenant for SSO authorize URL")) {
+                TenantEntity resolvedTenant = requiredTenantMapper().selectOne(new LambdaQueryWrapper<TenantEntity>()
+                        .eq(TenantEntity::getTenantCode, ssoTenantCode)
+                        .eq(TenantEntity::getDeleted, 0)
+                        .last("LIMIT 1"));
+                if (resolvedTenant != null) {
+                    ssoTenantId = resolvedTenant.getId();
+                    ssoTenantCode = resolvedTenant.getTenantCode();
+                }
+            }
+        }
+        IamSsoConfigEntity tenantSso;
+        try (TenantAccessContextHolder.Scope ignored = TenantAccessContextHolder.openTenant(ssoTenantId, ssoTenantCode, null)) {
+            tenantSso = findEnabledSsoConfig(ssoTenantId, ch);
+        }
         if (tenantSso != null && tenantSso.getRedirectUri() != null && !tenantSso.getRedirectUri().isBlank() && redirectUri == null) {
             callback = tenantSso.getRedirectUri();
         }
         String appId = (tenantSso != null && tenantSso.getAppId() != null && !tenantSso.getAppId().isBlank())
                 ? tenantSso.getAppId()
                 : null;
+        if (appId == null) {
+            throw new BizException("SSO_NOT_CONFIGURED", "尚未配置该企业单点登录（" + ch + "）参数，请联系管理员在租户安全设置中配置真实 IdP");
+        }
         String pkceQuery = normalizedChallenge != null
                 ? "&code_challenge=" + URLEncoder.encode(normalizedChallenge, StandardCharsets.UTF_8)
                         + "&code_challenge_method=S256"
@@ -551,34 +602,30 @@ public class AuthService {
         String authorizeUrl;
         if ("WECOM".equals(ch)) {
             authorizeUrl = "https://open.work.weixin.qq.com/wwopen/sso/qrConnect?appid="
-                    + URLEncoder.encode(appId != null ? appId : "ww_saas_demo_corp", StandardCharsets.UTF_8)
+                    + URLEncoder.encode(appId, StandardCharsets.UTF_8)
                     + "&agentid=1000002&redirect_uri=" + URLEncoder.encode(callback, StandardCharsets.UTF_8)
                     + "&state=" + state + pkceQuery;
         } else if ("DINGTALK".equals(ch)) {
             authorizeUrl = "https://login.dingtalk.com/oauth2/auth?client_id="
-                    + URLEncoder.encode(appId != null ? appId : "ding_saas_demo_app", StandardCharsets.UTF_8)
+                    + URLEncoder.encode(appId, StandardCharsets.UTF_8)
                     + "&response_type=code&scope=openid&prompt=consent&redirect_uri=" + URLEncoder.encode(callback, StandardCharsets.UTF_8)
                     + "&state=" + state + pkceQuery;
         } else if ("FEISHU".equals(ch)) {
             authorizeUrl = "https://passport.feishu.cn/suite/pas/oauth/authorize?app_id="
-                    + URLEncoder.encode(appId != null ? appId : "cli_saas_demo_feishu", StandardCharsets.UTF_8)
+                    + URLEncoder.encode(appId, StandardCharsets.UTF_8)
                     + "&redirect_uri=" + URLEncoder.encode(callback, StandardCharsets.UTF_8)
                     + "&state=" + state + pkceQuery;
         } else {
             String customAuthorizeEndpoint = resolveOidcAuthorizeEndpoint(tenantSso);
-            if (customAuthorizeEndpoint != null && appId != null) {
-                authorizeUrl = customAuthorizeEndpoint
-                        + (customAuthorizeEndpoint.contains("?") ? "&" : "?")
-                        + "client_id=" + URLEncoder.encode(appId, StandardCharsets.UTF_8)
-                        + "&response_type=code&scope=openid%20profile%20email"
-                        + "&redirect_uri=" + URLEncoder.encode(callback, StandardCharsets.UTF_8)
-                        + "&state=" + state + pkceQuery;
-            } else {
-                if (isStrictSsoMode() && appId == null) {
-                    throw new BizException("SSO_NOT_CONFIGURED", "生产环境尚未配置外部 OIDC 身份提供商参数");
-                }
-                authorizeUrl = callback + "&code=mock_code_" + state + "&channel=" + ch + "&state=" + state + pkceQuery;
+            if (customAuthorizeEndpoint == null) {
+                throw new BizException("SSO_NOT_CONFIGURED", "尚未配置外部 OIDC 授权端点，请联系管理员完善 SSO 配置");
             }
+            authorizeUrl = customAuthorizeEndpoint
+                    + (customAuthorizeEndpoint.contains("?") ? "&" : "?")
+                    + "client_id=" + URLEncoder.encode(appId, StandardCharsets.UTF_8)
+                    + "&response_type=code&scope=openid%20profile%20email"
+                    + "&redirect_uri=" + URLEncoder.encode(callback, StandardCharsets.UTF_8)
+                    + "&state=" + state + pkceQuery;
         }
 
         return java.util.Map.of("channel", ch, "authorizeUrl", authorizeUrl, "state", state);
@@ -589,18 +636,16 @@ public class AuthService {
         String ch = (request.idpType() != null && !request.idpType().isBlank())
                 ? request.idpType().trim().toUpperCase()
                 : "OIDC";
-        boolean strictSso = isStrictSsoMode();
-        if (request.code() != null && request.code().startsWith("mock_code_") && strictSso) {
-            throw new BizException("SSO_SANDBOX_DISABLED", "生产环境已禁用模拟 SSO 授权码直登，请接入真实企业 IdP");
+        if (request.code() == null || request.code().isBlank()
+                || request.code().startsWith("mock_code_")
+                || request.code().contains("_mock_")) {
+            throw new BizException("SSO_SANDBOX_DISABLED", "已禁用模拟 SSO 授权码直登，请接入真实企业身份提供商");
         }
-        String stateMeta = null;
-        if ((request.state() != null && !request.state().isBlank()) || strictSso) {
-            stateMeta = consumeSsoState(request.state());
-            if (stateMeta == null) {
-                throw new BizException("SSO_STATE_INVALID", "SSO 会话 state 校验失败或已过期，请重新发起单点登录");
-            }
-            verifyPkceIfBound(stateMeta, request.codeVerifier());
+        String stateMeta = consumeSsoState(request.state());
+        if (stateMeta == null) {
+            throw new BizException("SSO_STATE_INVALID", "SSO 会话 state 校验失败或已过期，请重新发起单点登录");
         }
+        verifyPkceIfBound(stateMeta, request.codeVerifier());
 
         String tenantCode = (request.tenantCode() != null && !request.tenantCode().isBlank())
                 ? request.tenantCode()
@@ -614,25 +659,22 @@ public class AuthService {
         if (tenant == null) {
             throw new BizException("TENANT_NOT_FOUND", "租户不存在: " + tenantCode);
         }
+        if ("DISABLED".equalsIgnoreCase(tenant.getStatus()) || "SUSPENDED".equalsIgnoreCase(tenant.getStatus())) {
+            throw new BizException("TENANT_DISABLED", "该租户空间已被停用或冻结，无法登录");
+        }
 
         try (TenantAccessContextHolder.Scope ignored = TenantAccessContextHolder.openTenant(
                 tenant.getId(), tenant.getTenantCode(), null)) {
             UserMapper userMapper = requiredUserMapper();
             UserEntity user = resolveUserFromExternalIdp(tenant, ch, request.code(), request.codeVerifier(), userMapper);
             if (user == null) {
-                if (strictSso) {
-                    throw new BizException("SSO_USER_UNMAPPED", "未能匹配对应外部企业身份用户，请确认已配置 OIDC 端点与账号映射");
-                }
-                user = userMapper.selectByTenantAndUsername(tenant.getId(), "admin");
-                if (user == null) {
-                    user = userMapper.selectOne(new LambdaQueryWrapper<UserEntity>()
-                            .eq(UserEntity::getTenantId, tenant.getId())
-                            .eq(UserEntity::getDeleted, 0)
-                            .last("LIMIT 1"));
-                }
+                throw new BizException("SSO_USER_UNMAPPED", "未能匹配对应外部企业身份用户，请确认已配置真实 IdP 端点与账号映射");
             }
-            if (user == null) {
-                throw new BizException("USER_NOT_FOUND", "SSO 用户未关联");
+            if ((user.getDeleted() != null && user.getDeleted() == 1) || !"ENABLED".equalsIgnoreCase(user.getStatus())) {
+                throw new BizException("AUTH_USER_DISABLED", "该账号已停用，无法通过单点登录进入");
+            }
+            if (securityBlacklistChecker != null) {
+                securityBlacklistChecker.assertAllowed(tenant.getId(), user.getUsername(), loginIp);
             }
 
             String accessToken = generateAccessToken();
@@ -649,6 +691,8 @@ public class AuthService {
             session.setTenantCode(tenant.getTenantCode());
             session.setSessionNo("SESS-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase());
             session.setUserId(user.getId());
+            var binding = effectiveBinding(tenant.getId(), user.getId(), LocalDateTime.now(java.time.ZoneOffset.UTC));
+            session.setSubjectBindingPublicId(binding == null ? null : binding.getPublicId());
             session.setUsername(user.getUsername());
             session.setNickname(user.getNickname());
             session.setUserType(user.getUserType());
@@ -663,6 +707,7 @@ public class AuthService {
             session.setStatus("ONLINE");
             AuthSessionMapper sessionMapper = requiredSessionMapper();
             sessionMapper.insert(session);
+            if (workspaceAccess != null) workspaceAccess.issued(session,null);
 
             AuthPrincipal principal = toPrincipal(session, user);
             logLogin(tenant.getId(), user.getId(), user.getUsername(), loginIp, userAgent, true, null);
@@ -676,6 +721,16 @@ public class AuthService {
                                                          String loginType,
                                                          String loginIp,
                                                          String userAgent) {
+        return issueVerified(tenantId,userId,loginType,loginIp,userAgent,null,null);
+    }
+
+    AuthLoginResponse issueWorkspaceSession(Long tenantId, Long userId, String totp, String ip,
+                                            String agent, Long sourceSession) {
+        return issueVerified(tenantId,userId,"WORKSPACE",ip,agent,totp,Objects.requireNonNull(sourceSession));
+    }
+
+    private AuthLoginResponse issueVerified(Long tenantId, Long userId, String loginType,
+                                           String loginIp, String userAgent, String totp, Long sourceSession) {
         if (tenantId == null || userId == null) {
             throw new BizException("AUTH_SUBJECT_NOT_FOUND", "Invalid tenant or user identity");
         }
@@ -692,9 +747,30 @@ public class AuthService {
             if (user == null || !tenantId.equals(user.getTenantId()) || !"ENABLED".equalsIgnoreCase(user.getStatus())) {
                 throw new BizException("USER_NOT_FOUND", "Passkey user is unavailable or disabled");
             }
+            long ttl = 120;
+            if (sourceSession != null) {
+                if (workspaceAccess == null) throw new BizException("WORKSPACE_REVOKED","空间认证未就绪");
+                if (securityBlacklistChecker != null) securityBlacklistChecker.assertAllowed(tenantId,user.getUsername(),loginIp);
+                var policy = currentLoginPolicy(tenantId,null);
+                ensureNotLocked(currentFailStat(tenantId,userId));
+                if (Boolean.TRUE.equals(policy.getForceMfa()) && !Boolean.TRUE.equals(user.getMfaEnabled()))
+                    throw new BizException("WORKSPACE_MFA","请先从原入口完成动态验证绑定");
+                String allowed = policy.getIpAllowlistJson();
+                if (allowed != null && !allowed.isBlank() && !"[]".equals(allowed.trim())) {
+                    try {
+                        var addresses = new ObjectMapper().readValue(allowed, new TypeReference<List<String>>() {});
+                        if (!addresses.isEmpty() && !addresses.contains(loginIp))
+                            throw new BizException("WORKSPACE_NETWORK","请从目标空间允许的网络访问");
+                    } catch (java.io.IOException error) {
+                        throw new BizException("WORKSPACE_NETWORK","请核实目标网络策略");
+                    }
+                }
+                verifyUserMfaIfEnabled(user,totp);
+                ttl = resolveSessionTtl(policy);
+            }
             String accessToken = generateAccessToken();
             String tokenHash = tokenHash(accessToken);
-            LocalDateTime expireAt = LocalDateTime.now().plusHours(2);
+            LocalDateTime expireAt = LocalDateTime.now().plusMinutes(ttl);
             String refreshToken = "RT-" + generateAccessToken();
             String refreshTokenHash = tokenHash(refreshToken);
             LocalDateTime refreshExpireAt = LocalDateTime.now().plusDays(7);
@@ -705,6 +781,10 @@ public class AuthService {
             session.setTenantCode(tenant.getTenantCode());
             session.setSessionNo("SESS-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase());
             session.setUserId(user.getId());
+            if (sourceSession != null) {
+                var binding = effectiveBinding(tenantId,userId,LocalDateTime.now(java.time.ZoneOffset.UTC));
+                session.setSubjectBindingPublicId(binding==null ? null : binding.getPublicId());
+            }
             session.setUsername(user.getUsername());
             session.setNickname(user.getNickname());
             session.setUserType(user.getUserType());
@@ -718,6 +798,7 @@ public class AuthService {
             session.setLastAccessAt(LocalDateTime.now());
             session.setStatus("ONLINE");
             requiredSessionMapper().insert(session);
+            if (workspaceAccess != null) workspaceAccess.issued(session,sourceSession);
 
             AuthPrincipal principal = toPrincipal(session, user);
             logLogin(tenant.getId(), user.getId(), user.getUsername(), loginIp, userAgent, true, null);
@@ -762,6 +843,21 @@ public class AuthService {
         throw new BizException("AUTH_MFA_INVALID", "动态验证码错误或已过期");
     }
 
+    boolean workspaceLoginVerified(AuthPrincipal actor) {
+        if (actor.sessionId()==null) return false;
+        var current=requiredSessionMapper().selectById(actor.sessionId());
+        WorkspaceAccess.require(current!=null && actor.tenantId().equals(current.getTenantId())
+                && actor.userId().equals(current.getUserId()) && "ONLINE".equals(current.getStatus())
+                && current.getExpireAt()!=null && current.getExpireAt().isAfter(LocalDateTime.now()));
+        String type=current.getLoginType();
+        return type!=null && (Set.of("PASSWORD","WORKSPACE","PASSKEY").contains(type)
+                || (type.startsWith("SSO_") && isStrictSsoMode()));
+    }
+
+    void requireWorkspaceLogin(AuthPrincipal actor) {
+        if (!workspaceLoginVerified(actor)) throw new BizException("WORKSPACE_LOGIN","切换空间需要先通过正式身份验证");
+    }
+
     private boolean isStrictSsoMode() {
         boolean cfg = securityProperties.getAuth() != null && securityProperties.getAuth().isStrictSsoValidation();
         boolean prod = environment != null && environment.acceptsProfiles(Profiles.of("prod"));
@@ -778,10 +874,22 @@ public class AuthService {
                 // Fallback
             }
         }
-        if (localSsoStateStore.size() > 2048) {
-            localSsoStateStore.clear();
+        long nowMs = System.currentTimeMillis();
+        if (localSsoStateStore.size() >= 2048) {
+            localSsoStateStore.entrySet().removeIf(entry -> {
+                String v = entry.getValue();
+                int bar = v != null ? v.lastIndexOf('|') : -1;
+                long exp = bar > 0 ? Long.parseLong(v.substring(bar + 1)) : 0L;
+                return exp < nowMs;
+            });
+            if (localSsoStateStore.size() >= 2048) {
+                var oldestKey = localSsoStateStore.keySet().iterator();
+                if (oldestKey.hasNext()) {
+                    localSsoStateStore.remove(oldestKey.next());
+                }
+            }
         }
-        localSsoStateStore.put(state, meta + "|" + (System.currentTimeMillis() + 300_000L));
+        localSsoStateStore.put(state, meta + "|" + (nowMs + 300_000L));
     }
 
     private String consumeSsoState(String state) {
@@ -935,7 +1043,7 @@ public class AuthService {
                 }
                 userNode = om.readTree(userResp.body());
             } else if (!idToken.isBlank()) {
-                userNode = parseJwtPayloadClaims(om, idToken);
+                throw new BizException("SSO_USERINFO_REQUIRED", "安全策略要求配置外部 IdP 的 userInfoEndpoint 校验身份，禁止直接信任未验签的 id_token");
             }
 
             if (userNode == null) {
@@ -963,22 +1071,6 @@ public class AuthService {
         } catch (Exception ex) {
             throw new BizException("SSO_EXCHANGE_ERROR", "外部单点登录认证交互异常: " + ex.getMessage());
         }
-    }
-
-    private JsonNode parseJwtPayloadClaims(ObjectMapper om, String idToken) throws Exception {
-        String[] parts = idToken.trim().split("\\.");
-        if (parts.length < 2) {
-            throw new BizException("SSO_ID_TOKEN_INVALID", "OIDC id_token 格式非法");
-        }
-        String payloadJson = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
-        JsonNode claims = om.readTree(payloadJson);
-        if (claims.has("exp") && claims.path("exp").asLong(0L) > 0L) {
-            long expEpochSec = claims.path("exp").asLong();
-            if (expEpochSec < java.time.Instant.now().getEpochSecond()) {
-                throw new BizException("SSO_ID_TOKEN_EXPIRED", "OIDC id_token 已过期");
-            }
-        }
-        return claims;
     }
 
     private String firstNonBlankNode(JsonNode node, String... keys) {
@@ -1106,8 +1198,11 @@ public class AuthService {
 
             try {
                 AuthPrincipal principal = toPrincipal(session, user);
-                session.setLastAccessAt(LocalDateTime.now());
-                sessionMapper.updateById(session);
+                LocalDateTime now = LocalDateTime.now();
+                if (session.getLastAccessAt() == null || session.getLastAccessAt().isBefore(now.minusMinutes(5))) {
+                    session.setLastAccessAt(now);
+                    sessionMapper.updateById(session);
+                }
                 return principal;
             } catch (BizException exception) {
                 if (SESSION_INVALIDATION_CODES.contains(exception.getCode())) {
@@ -1348,7 +1443,11 @@ public class AuthService {
         return toPrincipal(session, user);
     }
 
+    public static final String WORKSPACE_READ_ONLY = "real_estate.workspace.read_only";
+    public static final String PASSWORD_RESET_REQUIRED = "auth.password_reset_required";
+
     private AuthPrincipal toPrincipal(AuthSessionEntity session, UserEntity user) {
+        boolean readOnly = workspaceAccess != null && workspaceAccess.validate(session);
         SubjectContext subject = resolveSubjectContext(session, user);
         List<Long> roleIds = loadRoleIds(session.getTenantId(), session.getUserId());
         List<String> rawPermissions = loadPermissions(session.getTenantId(), session.getUserId());
@@ -1366,6 +1465,16 @@ public class AuthService {
                     featureFlags = new java.util.ArrayList<>(effective);
                 }
             }
+        }
+        // This marker is derived only from the verified workspace, never from a package or client flag.
+        featureFlags = new java.util.ArrayList<>(featureFlags);
+        featureFlags.removeIf(flag -> WORKSPACE_READ_ONLY.equals(flag) || PASSWORD_RESET_REQUIRED.equals(flag));
+        if (Boolean.TRUE.equals(user != null ? user.getNeedResetPassword() : null)) {
+            featureFlags.add(PASSWORD_RESET_REQUIRED);
+        }
+        if (readOnly) {
+            featureFlags.add(WORKSPACE_READ_ONLY);
+            permissions.removeIf(code -> !"biz_real_estate:query".equals(code));
         }
         AuthPrincipal basePrincipal = new AuthPrincipal(
                 session.getId(),
@@ -1400,7 +1509,7 @@ public class AuthService {
                 basePrincipal.permissions(),
                 basePrincipal.featureFlags(),
                 basePrincipal.roleIds(),
-                menuPermissionService.resolveButtonPermissions(basePrincipal),
+                readOnly ? List.of() : menuPermissionService.resolveButtonPermissions(basePrincipal),
                 basePrincipal.sessionPublicId(),
                 basePrincipal.userPublicId(),
                 basePrincipal.subjectBindingPublicId(),
@@ -1456,7 +1565,8 @@ public class AuthService {
                 user != null ? user.getAvatarUrl() : null,
                 resolvedLocale,
                 resolvedTimezone,
-                prefs
+                prefs,
+                Boolean.TRUE.equals(user != null ? user.getNeedResetPassword() : null)
         );
     }
 

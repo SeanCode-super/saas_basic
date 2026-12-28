@@ -83,7 +83,7 @@
 .sp-mask {
   position: fixed;
   inset: 0;
-  z-index: 9999;
+  z-index: 890;
   background: rgba(15, 23, 42, 0.42);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
@@ -313,6 +313,7 @@
   flex-direction: column;
 }
 .md-head {
+  flex-wrap: wrap;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -381,11 +382,11 @@
 }
 .md-tag.warn {
   background: rgba(255, 136, 0, 0.1);
-  color: #d97000;
+  color: #934600;
 }
 .md-tag.bad {
   background: rgba(245, 74, 69, 0.1);
-  color: #f54a45;
+  color: #ac2828;
 }
 .md-win {
   margin-left: auto;
@@ -404,7 +405,9 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.md-reasons { display: block; overflow-wrap: anywhere; }
 .md-ops {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1339,4 +1342,21 @@
 .re-book-box .bk-notice {
   color: #f54a45;
   font-size: 12.5px;
+}
+
+.md-review {
+  display: flex;
+  gap: 4px;
+  margin: 8px 0;
+  button {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 0;
+    background: #f5f6f8;
+    color: #475569;
+    font-size: 12px;
+    line-height: 22px;
+    border-radius: 8px;
+    &.is-selected { color: #1554bb; background: #eaf2ff; font-weight: 600; }
+  }
 }

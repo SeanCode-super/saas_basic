@@ -80,7 +80,7 @@ export function ReCustomerFullJourneyAiCard({ opportunityId }: ReCustomerFullJou
 
       {data && (
         <div className="flex flex-col gap-3">
-          {/* 1. 一句话战况定性 + 胜率 + 健康度 */}
+          {/* 1. 一句话战况定性与健康度 */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-gradient-to-br from-blue-50 to-slate-50 p-3">
             <div className="min-w-[240px] flex-1">
               <div className="mb-1 text-[15px] font-bold text-fg">{data.currentSituationVerdict}</div>
@@ -90,21 +90,6 @@ export function ReCustomerFullJourneyAiCard({ opportunityId }: ReCustomerFullJou
               </div>
             </div>
             <div className="flex gap-2.5">
-              <div className="flex flex-col items-center rounded-lg border border-line bg-surface px-3.5 py-1.5">
-                <span className="text-[11px] text-fg-muted">实时成交胜率</span>
-                <strong
-                  className={cn(
-                    "text-xl font-bold tabular-nums",
-                    data.winProbabilityPct >= 70
-                      ? "text-emerald-600"
-                      : data.winProbabilityPct >= 45
-                        ? "text-amber-600"
-                        : "text-red-600"
-                  )}
-                >
-                  {data.winProbabilityPct}%
-                </strong>
-              </div>
               <div className="flex flex-col items-center rounded-lg border border-line bg-surface px-3.5 py-1.5">
                 <span className="text-[11px] text-fg-muted">链路健康度</span>
                 <strong className="text-xl font-bold tabular-nums text-fg">{data.journeyHealthScore}分</strong>

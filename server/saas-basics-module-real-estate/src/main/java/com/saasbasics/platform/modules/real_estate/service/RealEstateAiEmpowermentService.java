@@ -10,11 +10,9 @@ import com.saasbasics.platform.modules.ai.api.AiGatewayFacade;
 import com.saasbasics.platform.modules.real_estate.dto.ReAiEmpowermentDtos.*;
 import com.saasbasics.platform.modules.real_estate.dto.ReCockpitDtos.*;
 import com.saasbasics.platform.modules.real_estate.dto.ReProjectAndTradeDtos.*;
-import com.saasbasics.platform.modules.real_estate.dto.ReV13Dtos.*;
 import com.saasbasics.platform.modules.real_estate.entity.*;
 import com.saasbasics.platform.modules.real_estate.mapper.*;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -53,7 +51,7 @@ public class RealEstateAiEmpowermentService {
     private final ReVisitAppointmentMapper visitMapper;
     private final ReMatchRejectionMapper rejectionMapper;
     private final ReProjectMapper projectMapper;
-    private final ReUnitMapper unitMapper;
+    private final RealEstateAdvisorAiService proposals;
     private final RealEstateV13CompletionService v13Service;
     private final ObjectProvider<AiGatewayFacade> aiGatewayProvider;
     private final ObjectMapper objectMapper;
@@ -67,7 +65,7 @@ public class RealEstateAiEmpowermentService {
             ReVisitAppointmentMapper visitMapper,
             ReMatchRejectionMapper rejectionMapper,
             ReProjectMapper projectMapper,
-            ReUnitMapper unitMapper,
+            RealEstateAdvisorAiService proposals,
             RealEstateV13CompletionService v13Service,
             ObjectProvider<AiGatewayFacade> aiGatewayProvider,
             ObjectMapper objectMapper) {
@@ -79,7 +77,7 @@ public class RealEstateAiEmpowermentService {
         this.visitMapper = visitMapper;
         this.rejectionMapper = rejectionMapper;
         this.projectMapper = projectMapper;
-        this.unitMapper = unitMapper;
+        this.proposals = proposals;
         this.v13Service = v13Service;
         this.aiGatewayProvider = aiGatewayProvider;
         this.objectMapper = objectMapper;
@@ -191,12 +189,15 @@ public class RealEstateAiEmpowermentService {
         List<ReFollowUpEntity> followUps = followUpMapper.selectList(new LambdaQueryWrapper<ReFollowUpEntity>()
                 .eq(ReFollowUpEntity::getTenantId, tenantId)
                 .eq(ReFollowUpEntity::getOpportunityId, opportunityId)
+                .eq(ReFollowUpEntity::getDeleted,0).eq(ReFollowUpEntity::getEffectiveComm,1)
+                .and(q -> q.isNull(ReFollowUpEntity::getChannel).or().notIn(ReFollowUpEntity::getChannel,"AI_SYNC","NOTE_ONLY"))
                 .orderByDesc(ReFollowUpEntity::getOccurredAt)
                 .last("LIMIT 15"));
         List<ReVisitAppointmentEntity> visits = visitMapper.selectList(new LambdaQueryWrapper<ReVisitAppointmentEntity>()
                 .eq(ReVisitAppointmentEntity::getTenantId, tenantId)
                 .eq(ReVisitAppointmentEntity::getOpportunityId, opportunityId)
                 .eq(ReVisitAppointmentEntity::getDeleted, 0)
+                .in(ReVisitAppointmentEntity::getStatus,"COMPLETED","LATE_COMPLETED")
                 .orderByDesc(ReVisitAppointmentEntity::getCreatedAt)
                 .last("LIMIT 10"));
         List<ReMatchRejectionEntity> rejections = rejectionMapper.selectList(new LambdaQueryWrapper<ReMatchRejectionEntity>()
@@ -288,7 +289,7 @@ public class RealEstateAiEmpowermentService {
                 )).toList());
 
                 String sys = """
-                        你是拥有15年实战经验的房地产案场销冠教练。基于给定真实客户上下文，输出严格 JSON（不要 markdown 代码块）：
+                        你是拥有15年实战经验的房地产案场销冠教练。只引用可验证记录，严禁虚构优惠、库存、客户意愿或已办事项。输出严格 JSON（不要 markdown 代码块）：
                         {"buyerResistances":[{"category":"预算|户型|决策权|竞品|时机","signal":"真实抗性信号","severity":"HIGH|MEDIUM|LOW"}],"objectionPlaybooks":[{"objection":"客户原话/抗性","responseScript":"可直接开口的销冠化解话术","tacticalGoal":"达成目的"}],"wechatFollowUpCopy":"一条自然不油腻、可直接复制发微信的高情商跟进文案(80-130字)","nextBestAction":"一句最精准的下一步推进动作","managerBrief":{"buyerProfile":"一句话客户定性","blindSpots":["销售漏问或需核实点1","点2"],"managerOpeningScript":"主管陪访切入话术","recommendedIntervention":"建议管理动作"}}
                         """;
                 AiGatewayFacade.ChatCompletionOutput out = gateway.complete(new AiGatewayFacade.ChatCompletionCommand(
@@ -643,33 +644,30 @@ public class RealEstateAiEmpowermentService {
         if (hasPrice) {
             list.add(new PlaybookItem(
                     "总价有点超预算 / 觉得偏贵",
-                    "非常理解您对总价的考量。其实我们把总价拆到月供看，这套房源比同片区竞品实用面积多出约 6-8㎡，且目前按揭首付方案还可以灵活组合；我帮您做了一份《首付月供测算对比表》，咱们对比一下同总价段里它的得房率和保值性，您看下是不是最划算的？",
+                    "您更希望控制总价，还是先把首付和月供放在一起看？我可以按您给的预算上限核对。",
                     "将“总价焦虑”转化为“单价得房率与月供可控感”"));
         }
         if (hasFamily) {
             list.add(new PlaybookItem(
                     "我回去再和家人商量一下",
-                    "买房确实是家庭大事，必须让家人也看得踏实。这样，我把今天看中的户型图、3D沙盘楼栋采光位置和详细算价单整理成一份一页纸方案发您，方便您转给家人；另外这周末我帮您约个 20 分钟专场复看，请家人一起实地感受下采光和楼间距。",
+                    "家人最关心哪些问题？我可以按这些问题核对资料，大家一起看完再决定是否复看。",
                     "主动提供转发素材，锁定二次共同到访时间"));
         }
         list.add(new PlaybookItem(
                 "再看看周边其他楼盘对比一下",
-                "货比三家特别应该！为了帮您省时间，我把咱们项目和周边 2 个热门盘的物业费、容积率、交付时间和真实成交价拉了个客观对比，您可以带着这份清单去对比，有任何拿不准的参数随时问我。",
+                "您比较楼盘时最在意哪几项？我可以先把能核实的费用和交付条件列出来。",
                 "以专业顾问姿态掌控对比标准，建立强信任感"));
         if (list.size() < 3) {
             list.add(new PlaybookItem(
                     "不着急，等降价或后面再说",
-                    "您不急着下手其实反而有主动权。不过好楼层和好朝向的稀缺房源去化确实比普通房源快，我帮您盯着您最关注的几套房号，一旦有价格政策变动或同户型被锁房，我第一时间通知您，避免错过心仪楼层。",
-                    "用“稀缺好房源紧迫感”替代生硬催单"));
+                    "您希望什么时候再了解房源变化？如果暂时不需要跟进，也可以告诉我。",
+                    "尊重客户的回访时间与意愿"));
         }
         return list.stream().limit(3).toList();
     }
 
     private String buildWechatFollowUpCopy(ReOpportunityEntity opp, List<ResistancePoint> resistances) {
-        String title = opp.getTitle() != null && !opp.getTitle().isBlank() ? opp.getTitle() : "您关注的房源";
-        String focus = resistances.isEmpty() ? "户型采光和综合性价比" : resistances.getFirst().category();
-        return "您好！结合上次和您沟通的「" + title + "」需求，我重新帮您筛选了 2 套在「" + focus
-                + "」上表现最稳的在售房源，并整理好了首付月供和周边配套一页纸对比。不打扰您工作，发您微信上抽空瞄一眼；如果这周方便，我可以帮您提前留好复看时段，带您看下实景楼栋采光。";
+        return "您好，您目前最想核实哪一项选房条件？如果预算或时间安排有变化，我可以按新的需求整理。";
     }
 
     private String buildNextBestAction(ReOpportunityEntity opp, int visitCount, boolean overdue, List<ResistancePoint> resistances) {
@@ -677,10 +675,10 @@ public class RealEstateAiEmpowermentService {
             return "今日 18:00 前发送定制化微信破冰文案并致电回访，重新确认购房时间表";
         }
         if (visitCount == 0) {
-            return "发送 2 套高匹配房源 + 3D 沙盘位置图，争取在 48 小时内锁定首次实勘带看";
+            return "核实房态与预算，确认客户是否愿意到访";
         }
         if (resistances.stream().anyMatch(r -> "HIGH".equals(r.severity()))) {
-            return "申请案场主管介入陪访，针对首要抗性准备阶梯算价单与竞品对比表完成逼定";
+            return "申请案场主管介入陪访，针对首要抗性核对试算方案和可比较房源";
         }
         return "预约 3 天内二次复看并同步准备认购算价单，推进锁定房号";
     }
@@ -1024,150 +1022,22 @@ public class RealEstateAiEmpowermentService {
     public ProposalResponse generateBuyerProposal(Long opportunityId, ProposalRequest req) {
         AuthPrincipal a = actor();
         Long tenantId = a.tenantId();
-        ReOpportunityEntity opp = opportunityMapper.selectById(opportunityId);
-        if (opp == null || Integer.valueOf(1).equals(opp.getDeleted()) || !tenantId.equals(opp.getTenantId())) {
-            throw new BizException("OPPORTUNITY_NOT_FOUND", "购房机会不存在");
-        }
-        securityService.requireOpportunityDetails(opp, a);
-
-        int downPct = req != null && req.downPaymentPct() != null ? Math.max(10, Math.min(80, req.downPaymentPct())) : 20;
-        int loanYears = req != null && req.loanYears() != null ? Math.max(5, Math.min(30, req.loanYears())) : 30;
-        double annualRatePct = req != null && req.annualRatePct() != null ? Math.max(1.0, Math.min(8.0, req.annualRatePct())) : 3.2;
-
-        List<ReUnitEntity> selectedUnits;
-        if (req != null && req.unitIds() != null && !req.unitIds().isEmpty()) {
-            selectedUnits = unitMapper.selectList(new LambdaQueryWrapper<ReUnitEntity>()
-                    .eq(ReUnitEntity::getTenantId, tenantId)
-                    .eq(ReUnitEntity::getDeleted, 0)
-                    .in(ReUnitEntity::getId, req.unitIds())
-                    .last("LIMIT 5"));
-        } else {
-            var q = new LambdaQueryWrapper<ReUnitEntity>()
-                    .eq(ReUnitEntity::getTenantId, tenantId)
-                    .eq(ReUnitEntity::getDeleted, 0)
-                    .in(ReUnitEntity::getUnitStatus, List.of("AVAILABLE", "FOR_SALE"));
-            if (opp.getBudgetMax() != null && opp.getBudgetMax().signum() > 0) {
-                q.le(ReUnitEntity::getTotalPrice, opp.getBudgetMax().multiply(new BigDecimal("1.15")));
-            }
-            selectedUnits = unitMapper.selectList(q.orderByAsc(ReUnitEntity::getTotalPrice).last("LIMIT 4"));
-            if (selectedUnits.isEmpty()) {
-                selectedUnits = unitMapper.selectList(new LambdaQueryWrapper<ReUnitEntity>()
-                        .eq(ReUnitEntity::getTenantId, tenantId)
-                        .eq(ReUnitEntity::getDeleted, 0)
-                        .in(ReUnitEntity::getUnitStatus, List.of("AVAILABLE", "FOR_SALE"))
-                        .orderByAsc(ReUnitEntity::getTotalPrice)
-                        .last("LIMIT 4"));
-            }
-        }
-
-        Map<Long, ReProjectEntity> projMap = new HashMap<>();
-        Set<Long> pids = new HashSet<>();
-        for (ReUnitEntity u : selectedUnits) pids.add(u.getProjectId());
-        if (!pids.isEmpty()) {
-            for (ReProjectEntity p : projectMapper.selectByIds(pids)) {
-                projMap.put(p.getId(), p);
-            }
-        }
-
-        List<ProposalUnitComparison> comparisons = new ArrayList<>();
-        for (ReUnitEntity u : selectedUnits) {
-            ReProjectEntity p = projMap.get(u.getProjectId());
-            String pName = p != null ? p.getProjectName() : "在售项目";
-            BigDecimal total = u.getTotalPrice() != null ? u.getTotalPrice() : BigDecimal.ZERO;
-            BigDecimal area = u.getAreaSqm() != null && u.getAreaSqm().signum() > 0 ? u.getAreaSqm() : BigDecimal.ONE;
-            BigDecimal unitPrice = total.divide(area, 0, RoundingMode.HALF_UP);
-            BigDecimal downPay = total.multiply(BigDecimal.valueOf(downPct)).divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
-            BigDecimal loanAmt = total.subtract(downPay);
-            BigDecimal monthly = calcMonthlyMortgage(loanAmt, loanYears, annualRatePct);
-
-            String pros = (u.getLayoutText() != null ? u.getLayoutText() : "实用户型")
-                    + (u.getOrientation() != null && !u.getOrientation().isBlank() ? " · " + u.getOrientation() : "")
-                    + (u.getFloorNo() != null ? " · " + u.getFloorNo() + "F采光视野佳" : "");
-            String note = (opp.getBudgetMax() != null && total.compareTo(opp.getBudgetMax()) > 0)
-                    ? "总价略高于原预算上限，建议结合案场优惠政策洽谈"
-                    : "总价处于预算舒适区间，首付月供压力可控";
-            comparisons.add(new ProposalUnitComparison(
-                    u.getId(), pName, u.getUnitLabel(),
-                    Objects.toString(u.getLayoutText(), "-"),
-                    u.getAreaSqm() != null ? u.getAreaSqm().stripTrailingZeros().toPlainString() + "㎡" : "-",
-                    "¥" + total.setScale(0, RoundingMode.HALF_UP).toPlainString(),
-                    "¥" + unitPrice.toPlainString() + "/㎡",
-                    "¥" + downPay.toPlainString(),
-                    "¥" + monthly.toPlainString() + "/月",
-                    pros, note
-            ));
-        }
-
-        String title = opp.getTitle() != null && !opp.getTitle().isBlank() ? opp.getTitle() : "尊贵客户";
-        String headline = "「" + title + "」专属精选置业对比方案（首付 " + downPct + "% · " + loanYears + " 年按揭）";
-        String executivePitch = comparisons.isEmpty()
-                ? "当前项目库暂无在售匹配房源，建议先在「楼栋销控表」录入可售房号后再生成方案。"
-                : "结合您的家庭购房需求，为您精选 " + comparisons.size() + " 套真实在售高性价比房源。按首付 "
-                + downPct + "%、商贷 " + loanYears + " 年（参考年利率 " + annualRatePct + "%）测算，月供区间清晰透明，方便您与家人直观对比。";
-
-        StringBuilder share = new StringBuilder();
-        share.append("【专属置业对比方案】").append(headline).append("\n");
-        int idx = 1;
-        for (ProposalUnitComparison c : comparisons) {
-            share.append(idx++).append(". ").append(c.projectName()).append(" ").append(c.unitLabel())
-                    .append("（").append(c.layoutText()).append(" / ").append(c.areaSqm()).append("）\n")
-                    .append("   总价 ").append(c.totalPrice()).append("（单价 ").append(c.unitPricePerSqm())
-                    .append("），参考首付 ").append(c.downPaymentAmount()).append("，月供约 ").append(c.monthlyPayment()).append("\n")
-                    .append("   亮点：").append(c.pros()).append("\n");
-        }
-        share.append("如需进一步查看 3D 沙盘采光位置或预约专场复看，随时联系我为您安排！");
-
-        String aiSource = "ANALYTICAL_ENGINE";
-        String modelId = "tianshu-proposal-v1";
-        String runNo = "RE-PROP-" + System.currentTimeMillis();
-
-        AiGatewayFacade gateway = aiGatewayProvider.getIfAvailable();
-        if (gateway != null && !comparisons.isEmpty()) {
-            try {
-                String sys = """
-                        你是顶级房地产置业顾问。基于给定的真实房源对比与精确算价数据，输出严格 JSON（不要 markdown 代码块）：
-                        {"headline":"一句有温度的高级标题(<=34字)","executivePitch":"2-3句专业推荐综述，严格引用给定数字","wechatShareText":"一段可直接发客户微信的清晰排版对比方案"}
-                        严禁改动任何金额、面积或月供数字。
-                        """;
-                AiGatewayFacade.ChatCompletionOutput out = gateway.complete(new AiGatewayFacade.ChatCompletionCommand(
-                        null, "re-proposal-v1",
-                        List.of(
-                                new AiGatewayFacade.ChatMessage("system", sys),
-                                new AiGatewayFacade.ChatMessage("user", objectMapper.writeValueAsString(Map.of(
-                                        "title", title, "downPaymentPct", downPct, "loanYears", loanYears,
-                                        "annualRatePct", annualRatePct, "units", comparisons)))
-                        ), 0.3));
-                Map<String, Object> parsed = parseJsonObject(out != null ? out.reply() : null);
-                if (parsed != null && parsed.get("executivePitch") != null) {
-                    headline = str(parsed.get("headline"), headline);
-                    executivePitch = str(parsed.get("executivePitch"), executivePitch);
-                    String llmShare = str(parsed.get("wechatShareText"), "");
-                    if (!llmShare.isBlank()) share = new StringBuilder(llmShare);
-                    aiSource = "LLM";
-                    modelId = out.modelId() != null ? out.modelId() : "ai-gateway";
-                    runNo = out.runNo() != null ? out.runNo() : runNo;
-                }
-            } catch (Exception ignored) {
-            }
-        }
-
-        securityService.recordAudit(tenantId, a, "AI_BUYER_PROPOSAL", "RE_OPPORTUNITY",
-                String.valueOf(opportunityId), "{\"unitCount\":" + comparisons.size() + "}");
-
-        return new ProposalResponse(
-                opp.getId(), opp.getTitle(), headline, executivePitch,
-                downPct, loanYears, annualRatePct, comparisons, share.toString(),
-                aiSource, modelId, runNo, LocalDateTime.now()
-        );
-    }
-
-    private BigDecimal calcMonthlyMortgage(BigDecimal principal, int years, double annualRatePct) {
-        if (principal == null || principal.signum() <= 0) return BigDecimal.ZERO;
-        double r = (annualRatePct / 100.0) / 12.0;
-        int n = years * 12;
-        double factor = Math.pow(1.0 + r, n);
-        double monthly = principal.doubleValue() * (r * factor) / (factor - 1.0);
-        return BigDecimal.valueOf(monthly).setScale(0, RoundingMode.HALF_UP);
+        var card = proposals.generateProposalCard(opportunityId,
+                new com.saasbasics.platform.modules.real_estate.dto.ReAdvisorAiDtos.AdvisorProposalCardRequest(
+                        req == null ? null : req.downPaymentPct(), req == null ? null : req.loanYears(),
+                        req == null ? null : req.annualRatePct(), req == null ? null : req.unitIds()));
+        var comparisons = card.units().stream().map(u -> new ProposalUnitComparison(
+                u.unitId(),u.projectName(),u.unitLabel(),u.layoutText(),
+                u.areaSqm()==null ? "待核实" : u.areaSqm().stripTrailingZeros().toPlainString()+"㎡",
+                "¥"+u.totalPrice().stripTrailingZeros().toPlainString(),
+                u.unitPrice()==null ? "待核实" : "¥"+u.unitPrice().stripTrailingZeros().toPlainString()+"/㎡",
+                "¥"+u.downPaymentAmount().toPlainString(),"¥"+u.monthlyPayment().toPlainString()+"/月",
+                u.pros(),"以正式报价为准")).toList();
+        securityService.recordAudit(tenantId,a,"AI_BUYER_PROPOSAL","RE_OPPORTUNITY",
+                String.valueOf(opportunityId),"{\"unitCount\":" + comparisons.size() + "}");
+        return new ProposalResponse(opportunityId,card.customerName(),card.headline(),card.tailoredPitch(),
+                card.downPaymentPct(),card.loanYears(),card.annualRatePct(),comparisons,card.wechatShareText(),
+                card.aiSource(),"","",LocalDateTime.now());
     }
 
     // ==================== P1-2: 老板自然语言问数 (受控安全实时查库) ====================
@@ -1314,83 +1184,15 @@ public class RealEstateAiEmpowermentService {
         return new AskDataResponse(q, intent, answer, columns, rows, followUps, aiSource, modelId, runNo, LocalDateTime.now());
     }
 
-    // ==================== P2-1: 客户分享页 7x24h AI 置业顾问 (严控幻觉) ====================
-
+    // Retain the original method for clients of the old public endpoint.
     public PublicAdvisorResponse answerPublicShareQuestion(String token, PublicAdvisorRequest req) {
-        if (req == null || req.phoneLast4() == null || req.phoneLast4().isBlank()) {
+        if (req == null || req.phoneLast4() == null || !req.phoneLast4().trim().matches("[0-9]{4}"))
             throw new BizException("PHONE_LAST4_REQUIRED", "请先输入受邀人手机尾号 4 位完成核验");
-        }
-        String question = req.question() != null ? req.question().trim() : "";
-        if (question.isEmpty()) {
-            throw new BizException("QUESTION_REQUIRED", "请输入您想咨询的房源问题");
-        }
-
-        // 复用既有公开分享核验逻辑，确保只能读取本分享链接授权的真实房源快照
-        PublicShareGuestViewResponse guestView = v13Service.viewGuestShare(token, req.phoneLast4().trim());
-        List<PublicShareUnitCard> units = guestView.units() != null ? guestView.units() : List.of();
-        List<String> citedFacts = new ArrayList<>();
-        for (PublicShareUnitCard u : units) {
-            citedFacts.add(u.projectName() + " " + u.unitLabel() + " · " + Objects.toString(u.layoutText(), "-")
-                    + " · " + (u.areaSqm() != null ? u.areaSqm().stripTrailingZeros().toPlainString() + "㎡" : "-")
-                    + " · ¥" + (u.totalPrice() != null ? u.totalPrice().setScale(0, RoundingMode.HALF_UP).toPlainString() : "-"));
-        }
-
-        String answer;
-        if (units.isEmpty()) {
-            answer = "当前分享清单暂未包含在售房源明细，建议您直接在下方留言反馈，专属置业顾问将第一时间为您更新。";
-        } else if (question.contains("首付") || question.contains("月供") || question.contains("按揭") || question.contains("贷款")) {
-            PublicShareUnitCard u = units.getFirst();
-            BigDecimal total = u.totalPrice() != null ? u.totalPrice() : BigDecimal.ZERO;
-            BigDecimal down20 = total.multiply(new BigDecimal("0.20")).setScale(0, RoundingMode.HALF_UP);
-            BigDecimal monthly = calcMonthlyMortgage(total.subtract(down20), 30, 3.2);
-            answer = "以本方案中的 " + u.projectName() + " " + u.unitLabel() + "（总价 ¥" + total.setScale(0, RoundingMode.HALF_UP).toPlainString()
-                    + "）为例：若按首付 20% 测算，参考首付约 ¥" + down20.toPlainString() + "，30 年按揭（参考年利率 3.2%）月供约 ¥"
-                    + monthly.toPlainString() + "/月。最终利率与首付比例以银行审批及案场政策为准。";
-        } else if (question.contains("价格") || question.contains("总价") || question.contains("优惠") || question.contains("便宜")) {
-            PublicShareUnitCard lowest = units.stream()
-                    .filter(u -> u.totalPrice() != null)
-                    .min(Comparator.comparing(PublicShareUnitCard::totalPrice))
-                    .orElse(units.getFirst());
-            answer = "本方案共为您精选 " + units.size() + " 套房源，其中门槛最低为 " + lowest.projectName() + " " + lowest.unitLabel()
-                    + "（" + Objects.toString(lowest.layoutText(), "-") + "，" + lowest.areaSqm() + "㎡，公示总价 ¥"
-                    + lowest.totalPrice().setScale(0, RoundingMode.HALF_UP).toPlainString()
-                    + "）。具体案场实时优惠政策以置业顾问现场核价单为准，欢迎预约复看详细测算。";
-        } else {
-            PublicShareUnitCard u = units.getFirst();
-            answer = "为您核对本分享方案中的真实房源信息：共 " + units.size() + " 套备选，首推 " + u.projectName() + " " + u.unitLabel()
-                    + "（" + Objects.toString(u.layoutText(), "-") + "，" + u.areaSqm() + "㎡，总价 ¥"
-                    + (u.totalPrice() != null ? u.totalPrice().setScale(0, RoundingMode.HALF_UP).toPlainString() : "-")
-                    + "）。关于学区划分、交付细则或物业标准等需核验事项，本顾问严守“不夸大不编造”原则，您可以在下方勾选「预约复看」并留言，专属顾问将携带开发商公示文件为您一对一解答。";
-        }
-
-        String aiSource = "GROUNDED_RAG_ENGINE";
-        AiGatewayFacade gateway = aiGatewayProvider.getIfAvailable();
-        if (gateway != null && !units.isEmpty()) {
-            try {
-                String sys = """
-                        你是房地产客户分享页的 7x24 小时 AI 置业顾问。
-                        严格遵守：1) 只允许依据提供的真实房源清单回答，绝不编造学区、返租、保底升值或未披露优惠；
-                        2) 涉及首付月供时注明“仅供参考，以银行审批为准”；3) 回答简洁礼貌（<=160字），并引导客户留下偏好或预约复看。
-                        """;
-                AiGatewayFacade.ChatCompletionOutput out = gateway.complete(new AiGatewayFacade.ChatCompletionCommand(
-                        null, "re-public-advisor-v1",
-                        List.of(
-                                new AiGatewayFacade.ChatMessage("system", sys),
-                                new AiGatewayFacade.ChatMessage("user", "客户提问：" + question + "\n已授权房源清单：" + objectMapper.writeValueAsString(units))
-                        ), 0.2));
-                if (out != null && out.reply() != null && !out.reply().isBlank()) {
-                    answer = out.reply().trim();
-                    aiSource = "LLM_RAG";
-                }
-            } catch (Exception ignored) {
-            }
-        }
-
-        return new PublicAdvisorResponse(
-                answer, citedFacts,
-                List.of("这套房首付和月供大概多少？", "几套方案里哪套总价门槛最低？", "能帮我约一下周末带家人复看吗？"),
-                aiSource, LocalDateTime.now()
-        );
+        String question = Objects.toString(req.question(), "").trim();
+        if (question.isEmpty() || question.length() > 120)
+            throw new BizException("QUESTION_REQUIRED", "请选择房源问题");
+        var guest = v13Service.viewGuestShare(token, req.phoneLast4().trim());
+        return RealEstatePublicShareFaq.answer(question, guest.units());
     }
 
     // ==================== P2-2: 带看/洽谈录音违规话术 AI 风控质检 ====================

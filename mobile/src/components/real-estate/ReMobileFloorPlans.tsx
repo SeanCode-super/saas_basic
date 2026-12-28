@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, Image, ScrollView, Text, View } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import { apiListReProjectFloorPlans } from "@/services/real-estate";
-import { normalizeFloorPlanUrl } from "@/services/request";
-import { resolveActiveReUserIdentity } from "@/utils/re-offline-cache";
+import { normalizeFloorPlanUrl, request } from "@/services/request";
+import { hasMobilePermission, useMobileUser } from "@/utils/permissions";
+import { shareOrigin } from "@/utils/re-share";
 import "./batch-b.scss";
 
 export interface ReMobileFloorPlansProps {
@@ -13,6 +14,8 @@ export interface ReMobileFloorPlansProps {
 }
 
 export default function ReMobileFloorPlans({ projectId, onFilterLayout }: ReMobileFloorPlansProps) {
+  const user = useMobileUser();
+  const canShare = ["query", "create", "followup"].every((action) => hasMobilePermission(user, `biz_real_estate:${action}`));
   const [loading, setLoading] = useState(false);
   const [items, setItems] = useState<any[]>([]);
   const [activeFilter, setActiveFilter] = useState("ALL");
@@ -21,7 +24,8 @@ export default function ReMobileFloorPlans({ projectId, onFilterLayout }: ReMobi
   const filterPills = useMemo(() => {
     const counts = new Map<number, number>();
     for (const fp of items) {
-      const b = Number(fp.bedrooms || 3);
+      if (fp.bedrooms == null) continue;
+      const b = Number(fp.bedrooms);
       counts.set(b, (counts.get(b) || 0) + 1);
     }
     const list = [{ key: "ALL", label: `全部(${items.length})` }];
@@ -69,7 +73,8 @@ export default function ReMobileFloorPlans({ projectId, onFilterLayout }: ReMobi
   }, [projectId]);
 
   function previewImg(url?: string) {
-    const src = normalizeFloorPlanUrl(url || "/floor-plans/layout-3r2h2b.svg");
+    if (!url) return;
+    const src = normalizeFloorPlanUrl(url);
     const abs =
       src.startsWith("http") || typeof window === "undefined"
         ? src
@@ -87,17 +92,22 @@ export default function ReMobileFloorPlans({ projectId, onFilterLayout }: ReMobi
     });
   }
 
-  function copyPublicLink(plan: any) {
-    const uid = resolveActiveReUserIdentity()?.userId;
-    const configured = String(process.env.TARO_APP_PUBLIC_CONSOLE_ORIGIN || "").replace(/\/+$/, "");
-    const origin = configured || (typeof window !== "undefined" ? window.location.origin : "");
-    const link = `${origin}/public/re-floor-plan/${plan.id}${uid ? `?advisor=${uid}` : ""}`;
-    void Taro.setClipboardData({
-      data: link,
-      success: () => {
-        void Taro.showToast({ title: "外客户型预约链接已复制", icon: "none" });
-      }
-    });
+  async function copyPublicLink(plan: { id: number }) {
+    try {
+      const origin = shareOrigin();
+      if (!origin) throw new Error("请先配置外客预约页地址");
+      const result = await request<{ posterToken: string }>({
+        url: `/api/real-estate/projects/${projectId}/floor-plans/${plan.id}/poster`,
+        method: "POST",
+        silent: true
+      });
+      if (!result?.posterToken) throw new Error("未生成预约链接，请重试");
+      const link = `${origin}/public/re-floor-plan/${plan.id}?posterToken=${encodeURIComponent(result.posterToken)}`;
+      await Taro.setClipboardData({ data: link });
+      void Taro.showToast({ title: "外客户型预约链接已复制", icon: "none" });
+    } catch (error) {
+      void Taro.showToast({ title: error instanceof Error ? error.message : "预约链接复制失败，请重试", icon: "none" });
+    }
   }
 
   return (
@@ -124,11 +134,11 @@ export default function ReMobileFloorPlans({ projectId, onFilterLayout }: ReMobi
       {!loading && !filtered.length && <View className="mfp-empty">暂未录入户型图</View>}
 
       {filtered.map((fp) => {
-        const imgSrc = normalizeFloorPlanUrl(fp.imageUrl || "/floor-plans/layout-3r2h2b.svg");
+        const imgSrc = fp.imageUrl && normalizeFloorPlanUrl(fp.imageUrl);
         return (
           <View key={fp.id} className="mfp-card">
             <View className="mfp-thumb" onClick={() => previewImg(fp.imageUrl)}>
-              <Image src={imgSrc} mode="aspectFit" className="mfp-img" />
+              {imgSrc ? <Image src={imgSrc} mode="aspectFit" className="mfp-img" /> : <Text>户型图待补录</Text>}
               <Text className="mfp-code">{fp.layoutCode}</Text>
               <Text className={`mfp-stock${!fp.availableUnitCount ? " zero" : ""}`}>
                 {fp.availableUnitCount > 0 ? `可售 ${fp.availableUnitCount} 套` : "待推"}
@@ -164,9 +174,9 @@ export default function ReMobileFloorPlans({ projectId, onFilterLayout }: ReMobi
               )}
 
               <View className="mfp-actions">
-                <Button size="mini" className="mfp-btn-pri" onClick={() => previewImg(fp.imageUrl)}>
+                {imgSrc && <Button size="mini" className="mfp-btn-pri" onClick={() => previewImg(fp.imageUrl)}>
                   高清看图
-                </Button>
+                </Button>}
                 <Button size="mini" className="mfp-btn" onClick={() => onFilterLayout?.(fp.roomStructure)}>
                   看同户型({fp.availableUnitCount || 0})
                 </Button>
@@ -180,9 +190,9 @@ export default function ReMobileFloorPlans({ projectId, onFilterLayout }: ReMobi
                 <Button size="mini" className="mfp-btn" onClick={() => copyPitch(fp.aiPitchScript)}>
                   复制话术
                 </Button>
-                <Button size="mini" className="mfp-btn-link" onClick={() => copyPublicLink(fp)}>
+                {canShare && <Button size="mini" className="mfp-btn-link" onClick={() => void copyPublicLink(fp)}>
                   发外客预约页
-                </Button>
+                </Button>}
               </View>
             </View>
           </View>

@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.RePublicStudioMapper">
+    <!-- Only opaque link resolution runs before the tenant context is installed. Reject ambiguous tokens. -->
+    <select id="resolve" resultType="com.saasbasics.platform.modules.real_estate.mapper.RePublicStudioMapper$Scope"
+            useCache="false" flushCache="true">
+        SELECT tenant_id AS tenant, advisor_id AS advisor, 0 AS work, NULL AS choices
+        FROM biz_re_studio WHERE token=#{token} AND active=1
+        UNION ALL
+        SELECT tenant_id, advisor_id, id, NULL
+        FROM biz_re_publication WHERE token=#{token} AND withdrawn_at IS NULL
+        UNION ALL
+        SELECT w.tenant_id, w.advisor_id, w.id, p.choices
+        FROM biz_re_studio_poll p JOIN biz_re_publication w ON w.tenant_id=p.tenant_id AND w.id=p.publication_id
+        WHERE p.token=#{token} AND p.expires_at>NOW() AND w.withdrawn_at IS NULL
+    </select>
+
+    <!-- A buyer can still cancel a pending inquiry after a publication is withdrawn. -->
+    <select id="resolveCancellation" resultType="com.saasbasics.platform.modules.real_estate.mapper.RePublicStudioMapper$Scope"
+            useCache="false" flushCache="true">
+        SELECT tenant_id AS tenant, advisor_id AS advisor, id AS work, NULL AS choices
+        FROM biz_re_publication WHERE token=#{token}
+    </select>
+
+    <select id="advisorPermissions" resultType="string" useCache="false">
+        WITH roles AS (
+            SELECT ur.tenant_id, ur.role_id FROM iam_user_role ur
+            JOIN iam_role r ON r.tenant_id=ur.tenant_id AND r.id=ur.role_id AND r.deleted=0 AND r.status='ENABLED'
+            WHERE ur.tenant_id=#{tenant} AND ur.user_id=#{advisor} AND ur.deleted=0
+              AND (ur.expire_at IS NULL OR ur.expire_at>NOW())
+        )
+        SELECT CONVERT(m.permission_code USING utf8mb4) COLLATE utf8mb4_unicode_ci AS permission_code FROM roles r
+        JOIN iam_role_menu rm ON rm.tenant_id=r.tenant_id AND rm.role_id=r.role_id AND rm.deleted=0
+        JOIN iam_menu m ON m.tenant_id=rm.tenant_id AND m.id=rm.menu_id AND m.deleted=0 AND m.status='ENABLED'
+        WHERE m.permission_code IN ('*','*:*:*','biz_real_estate:query','biz_real_estate:create','biz_real_estate:trade','biz_real_estate:share','biz_real_estate:followup','biz_real_estate:ai')
+        UNION
+        SELECT CONVERT(ar.resource_code USING utf8mb4) COLLATE utf8mb4_unicode_ci AS permission_code FROM roles r
+        JOIN iam_role_api ra ON ra.tenant_id=r.tenant_id AND ra.role_id=r.role_id AND ra.deleted=0
+        JOIN iam_api_resource ar ON ar.tenant_id=ra.tenant_id AND ar.id=ra.api_resource_id AND ar.status='ENABLED' AND ar.deleted=0
+        WHERE ar.resource_code IN ('*','*:*:*','biz_real_estate:query','biz_real_estate:create','biz_real_estate:trade','biz_real_estate:share','biz_real_estate:followup','biz_real_estate:ai')
+    </select>
+
+    <select id="lockActiveProfile" resultType="com.saasbasics.platform.modules.real_estate.service.RealEstateAcquisition$Studio"
+            useCache="false" flushCache="true">
+        SELECT s.display_name AS name, s.introduction AS intro, s.active, s.token
+        FROM biz_re_studio s
+        JOIN plat_tenant t ON t.id=s.tenant_id AND t.deleted=0 AND t.status NOT IN ('DISABLED','SUSPENDED','EXPIRED')
+          AND (t.expire_at IS NULL OR t.expire_at>NOW())
+        JOIN iam_user u ON u.tenant_id=s.tenant_id AND u.id=s.advisor_id AND u.status='ENABLED' AND u.deleted=0
+        LEFT JOIN iam_employee e ON e.tenant_id=u.tenant_id AND e.id=u.employee_id
+        WHERE s.tenant_id=#{tenant} AND s.advisor_id=#{advisor} AND s.active=1
+          AND (u.employee_id IS NULL OR u.employee_id=0 OR (e.deleted=0 AND e.employee_status='ACTIVE'))
+        FOR SHARE
+    </select>
+
+    <select id="lockPublication" resultType="com.saasbasics.platform.modules.real_estate.mapper.RePublicStudioMapper$Publication"
+            useCache="false" flushCache="true">
+        SELECT title, body, CAST(rooms_json AS CHAR) AS rooms FROM biz_re_publication
+        WHERE tenant_id=#{tenant} AND advisor_id=#{advisor} AND id=#{work} AND withdrawn_at IS NULL
+        FOR SHARE
+    </select>
+
+    <select id="lockSnapshots" resultType="com.saasbasics.platform.modules.real_estate.mapper.RePublicStudioMapper$Snapshot"
+            useCache="false" flushCache="true">
+        <!-- Keep LIMIT in the inner query. The platform parser places FOR SHARE before ORDER BY otherwise. -->
+        SELECT w.id, w.token, w.title, DATE_FORMAT(w.published_at,'%m月%d日') AS published,
+               CAST(w.rooms_json AS CHAR) AS rooms FROM biz_re_publication w
+        JOIN (
+            SELECT tenant_id, id FROM biz_re_publication
+            WHERE tenant_id=#{tenant} AND advisor_id=#{advisor} AND withdrawn_at IS NULL
+            ORDER BY id DESC LIMIT 50
+        ) latest ON latest.tenant_id=w.tenant_id AND latest.id=w.id
+        WHERE w.tenant_id=#{tenant} AND w.advisor_id=#{advisor} AND w.withdrawn_at IS NULL
+        FOR SHARE
+    </select>
+
+    <select id="lockPollExpiry" resultType="string" useCache="false" flushCache="true">
+        SELECT DATE_FORMAT(expires_at,'%m月%d日 %H:%i') FROM biz_re_studio_poll
+        WHERE tenant_id=#{tenant} AND publication_id=#{work} AND token=#{token} AND expires_at>NOW()
+        FOR SHARE
+    </select>
+
+    <select id="votes" resultType="com.saasbasics.platform.modules.real_estate.mapper.RePublicStudioMapper$VoteCount">
+        SELECT choice, COUNT(*) AS votes FROM biz_re_studio_vote
+        WHERE tenant_id=#{tenant} AND poll_token=#{token} GROUP BY choice
+    </select>
+
+    <insert id="countEvent">
+        INSERT INTO biz_re_publication_day(tenant_id, publication_id, visit_day, opens, comparisons)
+        VALUES (#{tenant}, #{work}, CURRENT_DATE, #{opens}, #{comparisons})
+        ON DUPLICATE KEY UPDATE opens=opens+#{opens}, comparisons=comparisons+#{comparisons}
+    </insert>
+
+    <insert id="createPoll">
+        INSERT INTO biz_re_studio_poll(tenant_id, publication_id, token, choices, expires_at)
+        VALUES (#{tenant}, #{work}, #{token}, #{choices}, NOW()+INTERVAL 7 DAY)
+    </insert>
+
+    <insert id="vote">
+        INSERT INTO biz_re_studio_vote(tenant_id, poll_token, ballot, choice)
+        VALUES (#{tenant}, #{token}, #{ballot}, #{choice})
+        ON DUPLICATE KEY UPDATE choice=#{choice}
+    </insert>
+</mapper>

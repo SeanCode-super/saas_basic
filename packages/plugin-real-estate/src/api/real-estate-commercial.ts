@@ -54,17 +54,17 @@ export interface FloorPlanSavePayload {
 }
 
 export interface FloorPlanAiParseResult {
-  layoutCode: string;
-  layoutName: string;
-  roomStructure: string;
-  bedrooms: number;
-  areaSqm?: number;
-  orientation?: string;
-  efficiencyRate?: number;
-  balconyCount: number;
+  layoutCode?: string | null;
+  layoutName?: string | null;
+  roomStructure?: string | null;
+  bedrooms?: number | null;
+  areaSqm?: number | null;
+  orientation?: string | null;
+  efficiencyRate?: number | null;
+  balconyCount?: number | null;
   highlights: string[];
-  aiPitchScript?: string;
-  modelUsed: string;
+  aiPitchScript?: string | null;
+  modelUsed?: string | null;
 }
 
 export interface VisitorRadarItem {
@@ -308,14 +308,21 @@ export interface PublicFloorPlanInquiryResult {
 
 export interface LatestShareLink {
   shareToken: string;
-  recipientPhoneLast4?: string;
   expiresAt?: string;
 }
 
-export async function getPublicFloorPlan(floorPlanId: number, advisorUserId?: number): Promise<PublicFloorPlanView> {
+export async function issueFloorPlanPoster(projectId: number, floorPlanId: number) {
+  const res = await http.post<ApiResponse<{ posterToken: string; expiresAt: string }>>(
+    `/real-estate/projects/${projectId}/floor-plans/${floorPlanId}/poster`
+  );
+  if (!res.data.data?.posterToken) throw new Error("未生成预约链接，请重试");
+  return res.data.data;
+}
+
+export async function getPublicFloorPlan(floorPlanId: number, posterToken?: string): Promise<PublicFloorPlanView> {
   const res = await http.get<ApiResponse<PublicFloorPlanView>>(
     `/public/real-estate/floor-plans/${floorPlanId}`,
-    { params: advisorUserId ? { advisor: advisorUserId } : undefined }
+    { params: posterToken ? { posterToken } : undefined }
   );
   return res.data.data;
 }
@@ -327,7 +334,7 @@ export async function submitPublicFloorPlanInquiry(
     mobile: string;
     visitDate?: string;
     remark?: string;
-    advisorUserId?: number;
+    posterToken?: string;
   }
 ): Promise<PublicFloorPlanInquiryResult> {
   const res = await http.post<ApiResponse<PublicFloorPlanInquiryResult>>(

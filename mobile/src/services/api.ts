@@ -3,6 +3,9 @@ import { request } from "./request";
 export interface MobileUser {
   id: number;
   userId?: number;
+  userPublicId?: string;
+  sessionPublicId?: string;
+  expireAt?: string;
   tenantId: number;
   tenantCode: string;
   tenantName?: string;
@@ -16,6 +19,7 @@ export interface MobileUser {
   roles?: string[];
   permissions?: string[];
   featureFlags?: string[];
+  needResetPassword?: boolean;
 }
 
 export interface MobileWorkflowTask {
@@ -285,6 +289,18 @@ export interface MobilePortalEntry {
   portalTitle?: string;
   welcomeTitle?: string;
   logoUrl?: string;
+  deployment?: {
+    mode: string;
+    airGapped: boolean;
+    selfServiceActivationEnabled: boolean;
+    multiWorkspaceSwitchEnabled: boolean;
+    licenseStatus: string;
+    licenseValid: boolean;
+    licenseEdition?: string;
+    licenseCustomerName?: string;
+    licenseExpiresAt?: string | null;
+    licenseDaysRemaining?: number | null;
+  };
 }
 
 export const mobileApi = {

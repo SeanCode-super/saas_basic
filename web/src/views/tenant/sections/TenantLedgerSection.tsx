@@ -12,7 +12,8 @@ import {
   MoreHorizontal,
   Plus,
   Power,
-  RefreshCw
+  RefreshCw,
+  UserPlus
 } from "lucide-react";
 import {
   createTenant,
@@ -49,6 +50,7 @@ import {
 } from "@saas-basics/ui";
 import { useAuthStore } from "@/stores/auth";
 import { TenantCredentialsModal } from "../components/TenantCredentialsModal";
+import { ProvisionWorkspaceModal } from "../components/ProvisionWorkspaceModal";
 import { TenantQuotaDrawer } from "../components/TenantQuotaDrawer";
 import { TenantAppAuthDrawer } from "../components/TenantAppAuthDrawer";
 import { TenantSnapshotModal } from "../components/TenantSnapshotModal";
@@ -58,11 +60,14 @@ import {
   formatStorageFromMb,
   getDefaultExpireDate,
   getIsolationModeMeta,
+  getTenantSpaceCategoryMeta,
   getTenantStatusMeta,
   isTenantActive,
   ISOLATION_TIERS,
   normalizeIsolationMode,
-  TENANT_QUERY_KEYS
+  resolveTenantSpaceCategory,
+  TENANT_QUERY_KEYS,
+  type TenantSpaceCategory
 } from "../tenantHelpers";
 
 export interface TenantLedgerSectionProps {
@@ -84,6 +89,7 @@ interface TenantFormState {
   contactMobile: string;
   contactEmail: string;
   remark: string;
+  enableRealEstate: boolean;
 }
 
 function buildEmptyTenantForm(defaultPackageId?: number): TenantFormState {
@@ -97,7 +103,8 @@ function buildEmptyTenantForm(defaultPackageId?: number): TenantFormState {
     contactName: "",
     contactMobile: "",
     contactEmail: "",
-    remark: ""
+    remark: "",
+    enableRealEstate: true
   };
 }
 
@@ -127,9 +134,11 @@ export function TenantLedgerSection({
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [spaceFilter, setSpaceFilter] = useState<"ALL" | TenantSpaceCategory>("ALL");
 
   // Create & Credentials Receipt
   const [createOpen, setCreateOpen] = useState(() => initialOpenCreate && canCreate);
+  const [provisionOpen, setProvisionOpen] = useState(false);
   const [createForm, setCreateForm] = useState<TenantFormState>(() => buildEmptyTenantForm());
   const [createdReceipt, setCreatedReceipt] = useState<TenantCreateReceipt | null>(null);
 
@@ -142,6 +151,7 @@ export function TenantLedgerSection({
 
   // Upgrade Plan Modal
   const [planTenant, setPlanTenant] = useState<TenantRow | null>(null);
+  const fixedSeats = !!planTenant?.workspaceKind;
   const [planForm, setPlanForm] = useState({ packageId: "1", expireAt: "", remark: "" });
 
   // Drawers & Snapshot Modal
@@ -191,6 +201,21 @@ export function TenantLedgerSection({
     [packages]
   );
 
+  const spaceCounts = useMemo(() => {
+    const counts: Record<"ALL" | TenantSpaceCategory, number> = {
+      ALL: tenants.length,
+      PERSONAL: 0,
+      TEAM: 0,
+      COMPANY: 0,
+      GROUP: 0,
+      PLATFORM: 0
+    };
+    for (const item of tenants) {
+      counts[resolveTenantSpaceCategory(item)] += 1;
+    }
+    return counts;
+  }, [tenants]);
+
   const filteredTenants = useMemo(() => {
     const kw = search.trim().toLowerCase();
     return tenants.filter((item) => {
@@ -205,9 +230,11 @@ export function TenantLedgerSection({
         statusFilter === "ALL" ||
         normalizedStatus === statusFilter ||
         (statusFilter === "ACTIVE" && normalizedStatus === "ENABLED");
-      return matchKw && matchStatus;
+      const matchSpace =
+        spaceFilter === "ALL" || resolveTenantSpaceCategory(item) === spaceFilter;
+      return matchKw && matchStatus && matchSpace;
     });
-  }, [tenants, search, statusFilter]);
+  }, [tenants, search, statusFilter, spaceFilter]);
 
   const createMut = useMutation({
     mutationFn: () =>
@@ -221,7 +248,8 @@ export function TenantLedgerSection({
         contactName: createForm.contactName.trim() || undefined,
         contactMobile: createForm.contactMobile.trim() || undefined,
         contactEmail: createForm.contactEmail.trim() || undefined,
-        remark: createForm.remark.trim() || undefined
+        remark: createForm.remark.trim() || undefined,
+        enableRealEstate: createForm.enableRealEstate
       }),
     onSuccess: (receipt) => {
       setCreateOpen(false);
@@ -239,10 +267,10 @@ export function TenantLedgerSection({
       updateTenant(editingTenant!.id, {
         tenantCode: editForm.tenantCode.trim(),
         tenantName: editForm.tenantName.trim(),
-        packageId: Number(editForm.packageId) || editingTenant!.packageId || 1,
+        packageId: editingTenant!.packageId ?? 0,
         status: editForm.status,
         isolationMode: editForm.isolationMode,
-        expireAt: editForm.expireAt ? `${editForm.expireAt} 23:59:59` : undefined,
+        expireAt: undefined,
         contactName: editForm.contactName.trim() || undefined,
         contactMobile: editForm.contactMobile.trim() || undefined,
         contactEmail: editForm.contactEmail.trim() || undefined,
@@ -259,7 +287,7 @@ export function TenantLedgerSection({
   const toggleStatusMut = useMutation({
     mutationFn: ({ id, status }: { id: number; status: string }) => updateTenantStatus(id, status),
     onSuccess: (updated) => {
-      const enabled = isTenantActive(updated.status);
+      const enabled = isTenantActive(updated.status) || updated.status === "EXPIRED";
       toast.success(`租户「${updated.tenantName}」已${enabled ? "恢复启用" : "停用挂起"}`);
       setStatusTarget(null);
       void qc.invalidateQueries({ queryKey: queryKeys.tenants.all });
@@ -271,11 +299,11 @@ export function TenantLedgerSection({
     mutationFn: () =>
       updateTenantPlan(planTenant!.id, {
         packageId: Number(planForm.packageId),
-        expireAt: planForm.expireAt ? `${planForm.expireAt} 23:59:59` : undefined,
+        expireAt: planForm.expireAt && planForm.expireAt !== planTenant!.expireAt?.slice(0,10) ? `${planForm.expireAt} 23:59:59` : undefined,
         remark: planForm.remark.trim() || undefined
       }),
     onSuccess: (updated) => {
-      toast.success(`租户「${updated.tenantName}」已升级至「${updated.packageName}」`);
+      toast.success(fixedSeats ? "已更新服务期限，原席位和赠额不变" : `租户「${updated.tenantName}」已升级至「${updated.packageName}」`);
       const targetId = planTenant?.id;
       setPlanTenant(null);
       void qc.invalidateQueries({ queryKey: queryKeys.tenants.all });
@@ -304,7 +332,8 @@ export function TenantLedgerSection({
         contactName: row.contactName || "",
         contactMobile: row.contactMobile || "",
         contactEmail: row.contactEmail || "",
-        remark: row.remark || ""
+        remark: row.remark || "",
+        enableRealEstate: false
       });
     },
     [packages]
@@ -353,22 +382,29 @@ export function TenantLedgerSection({
       {
         accessorKey: "tenantName",
         header: "租户空间",
-        cell: ({ row }) => (
-          <div className="min-w-0 max-w-[210px]">
-            <div className="truncate font-semibold text-fg" title={row.original.tenantName}>
-              {row.original.tenantName}
+        cell: ({ row }) => {
+          const category = resolveTenantSpaceCategory(row.original);
+          const spaceMeta = getTenantSpaceCategoryMeta(category);
+          return (
+            <div className="min-w-0 max-w-[240px]">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate font-semibold text-fg" title={row.original.tenantName}>
+                  {row.original.tenantName}
+                </span>
+                <StatusBadge tone={spaceMeta.tone}>{spaceMeta.label}</StatusBadge>
+              </div>
+              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-fg-muted">
+                <span className="font-mono truncate">{row.original.tenantCode}</span>
+                {row.original.contactName && (
+                  <>
+                    <span>·</span>
+                    <span className="truncate">{row.original.contactName}</span>
+                  </>
+                )}
+              </div>
             </div>
-            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-fg-muted">
-              <span className="font-mono truncate">{row.original.tenantCode}</span>
-              {row.original.contactName && (
-                <>
-                  <span>·</span>
-                  <span className="truncate">{row.original.contactName}</span>
-                </>
-              )}
-            </div>
-          </div>
-        )
+          );
+        }
       },
       {
         accessorKey: "packageName",
@@ -421,7 +457,7 @@ export function TenantLedgerSection({
         size: 134,
         cell: ({ row }) => {
           const meta = getTenantStatusMeta(row.original.status);
-          const active = isTenantActive(row.original.status);
+          const active = isTenantActive(row.original.status) || row.original.status === "EXPIRED";
           const busy = toggleStatusMut.isPending && toggleStatusMut.variables?.id === row.original.id;
           return (
             <div className="flex items-center gap-2">
@@ -444,7 +480,7 @@ export function TenantLedgerSection({
         size: 174,
         meta: { align: "right" },
         cell: ({ row }) => {
-          const active = isTenantActive(row.original.status);
+          const active = isTenantActive(row.original.status) || row.original.status === "EXPIRED";
           return (
             <div className="inline-flex items-center justify-end gap-1">
               <Button
@@ -529,7 +565,7 @@ export function TenantLedgerSection({
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => openPlanModal(row.original)}>
                         <ArrowUpCircle className="h-3.5 w-3.5" />
-                        升级 / 续期套餐
+                        {row.original.workspaceKind ? "调整服务期限" : "升级 / 续期套餐"}
                       </DropdownMenuItem>
                     </>
                   )}
@@ -546,6 +582,10 @@ export function TenantLedgerSection({
                   {canToggle && (
                     <>
                       <DropdownMenuSeparator />
+                      {active && row.original.id !== 1 && <DropdownMenuItem
+                        onSelect={() => setStatusTarget({ tenant: row.original, nextStatus: "SUSPENDED" })}>
+                        冻结租户空间
+                      </DropdownMenuItem>}
                       <DropdownMenuItem
                         danger={active}
                         disabled={row.original.id === 1 && active}
@@ -638,7 +678,52 @@ export function TenantLedgerSection({
         </InlineAlert>
       )}
 
+      {(spaceFilter === "PERSONAL" || spaceFilter === "TEAM") && (
+        <InlineAlert tone="info" title={spaceFilter === "PERSONAL" ? "独立顾问个人空间（1 席位强隔离）" : "销售团队空间（5 席位强隔离）"}>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <span>
+              个人版与团队版空间均作为独立租户隔离运行，不会混入平台方内部组织架构；支持后台直接开通账号或发放邀请码。
+            </span>
+            {canCreate && (
+              <Button variant="primary" size="xs" onClick={() => setProvisionOpen(true)}>
+                <UserPlus className="h-3.5 w-3.5" />
+                开通{spaceFilter === "TEAM" ? "团队空间" : "个人空间"}
+              </Button>
+            )}
+          </div>
+        </InlineAlert>
+      )}
+
       <SurfaceCard>
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-line-subtle px-4 py-3">
+          {(
+            [
+              { key: "ALL", label: "全部空间" },
+              { key: "PERSONAL", label: "个人版" },
+              { key: "TEAM", label: "团队版" },
+              { key: "COMPANY", label: "公司版" },
+              { key: "GROUP", label: "集团版" },
+              { key: "PLATFORM", label: "平台空间" }
+            ] as const
+          ).map((item) => {
+            const active = spaceFilter === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setSpaceFilter(item.key)}
+                className={
+                  active
+                    ? "inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-xs font-medium text-brand-text ring-1 ring-brand-border"
+                    : "inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-surface-subtle px-3 py-1 text-xs font-medium text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg"
+                }
+              >
+                <span>{item.label}</span>
+                <span className="tabular-nums opacity-75">{spaceCounts[item.key]}</span>
+              </button>
+            );
+          })}
+        </div>
         <ProDataTable
           tableId="tenant-ledger-table"
           data={filteredTenants}
@@ -677,10 +762,16 @@ export function TenantLedgerSection({
                 刷新
               </Button>
               {canCreate && (
-                <Button variant="primary" size="sm" onClick={openCreateModal}>
-                  <Plus className="h-3.5 w-3.5" />
-                  新建租户空间
-                </Button>
+                <>
+                  <Button variant="outline" size="sm" onClick={() => setProvisionOpen(true)}>
+                    <UserPlus className="h-3.5 w-3.5" />
+                    开通个人 / 团队空间
+                  </Button>
+                  <Button variant="primary" size="sm" onClick={openCreateModal}>
+                    <Plus className="h-3.5 w-3.5" />
+                    开通企业空间
+                  </Button>
+                </>
               )}
             </>
           }
@@ -820,6 +911,20 @@ export function TenantLedgerSection({
             </div>
           </div>
 
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-brand-border bg-brand-soft/45 px-3 py-2.5">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-fg">自动开通「房地产销售平台」业务模块</div>
+              <div className="mt-0.5 text-[11px] text-fg-secondary">
+                创建企业空间后同步初始化房产 14 大业务模块与预设岗位角色，企业管理员首次登录即可直接使用。
+              </div>
+            </div>
+            <Switch
+              checked={createForm.enableRealEstate}
+              onCheckedChange={(checked) => setCreateForm({ ...createForm, enableRealEstate: checked })}
+              aria-label="自动开通房地产销售平台业务模块"
+            />
+          </div>
+
           <div className="flex flex-col gap-1">
             <label className="text-xs font-medium text-fg-secondary">备注说明</label>
             <Textarea
@@ -880,17 +985,8 @@ export function TenantLedgerSection({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-fg-secondary">生命周期状态</label>
-              <Select
-                value={editForm.status}
-                onValueChange={(v) => setEditForm({ ...editForm, status: v })}
-                options={[
-                  { value: "ACTIVE", label: "正常履约 (ACTIVE)" },
-                  { value: "TRIAL", label: "试用中 (TRIAL)" },
-                  { value: "EXPIRING", label: "临期预警 (EXPIRING)" },
-                  { value: "SUSPENDED", label: "已冻结 (SUSPENDED)" },
-                  { value: "DISABLED", label: "已停用 (DISABLED)" }
-                ]}
-              />
+              <Input value={getTenantStatusMeta(editingTenant?.status).label} disabled />
+              <p className="text-xs text-fg-muted">请在租户操作中调整状态。</p>
             </div>
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-fg-secondary">数据隔离模式</label>
@@ -907,11 +1003,8 @@ export function TenantLedgerSection({
             </div>
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-fg-secondary">履约到期日</label>
-              <Input
-                type="date"
-                value={editForm.expireAt}
-                onChange={(e) => setEditForm({ ...editForm, expireAt: e.target.value })}
-              />
+              <Input value={editingTenant?.expireAt || "未设置"} disabled />
+              <p className="text-xs text-fg-muted">请在订阅套餐中调整服务期限。</p>
             </div>
           </div>
 
@@ -940,6 +1033,20 @@ export function TenantLedgerSection({
             </div>
           </div>
 
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-brand-border bg-brand-soft/45 px-3 py-2.5">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-fg">自动开通「房地产销售平台」业务模块</div>
+              <div className="mt-0.5 text-[11px] text-fg-secondary">
+                创建企业空间后同步初始化房产 14 大业务模块与预设岗位角色，企业管理员首次登录即可直接使用。
+              </div>
+            </div>
+            <Switch
+              checked={createForm.enableRealEstate}
+              onCheckedChange={(checked) => setCreateForm({ ...createForm, enableRealEstate: checked })}
+              aria-label="自动开通房地产销售平台业务模块"
+            />
+          </div>
+
           <div className="flex flex-col gap-1">
             <label className="text-xs font-medium text-fg-secondary">备注说明</label>
             <Textarea
@@ -957,7 +1064,7 @@ export function TenantLedgerSection({
         onOpenChange={(open) => {
           if (!open) setPlanTenant(null);
         }}
-        title="升级 / 续期租户订阅套餐"
+        title={fixedSeats ? "调整服务期限" : "升级 / 续期租户订阅套餐"}
         description={
           planTenant
             ? `${planTenant.tenantName} (${planTenant.tenantCode}) · 当前：${planTenant.packageName || "默认套餐"}`
@@ -974,12 +1081,15 @@ export function TenantLedgerSection({
               loading={upgradePlanMut.isPending}
               onClick={() => upgradePlanMut.mutate()}
             >
-              确认变更套餐并刷新配额
+              {fixedSeats ? "确认调整期限" : "确认变更套餐并刷新配额"}
             </Button>
           </>
         }
       >
         <div className="flex flex-col gap-3.5">
+          {fixedSeats ? <InlineAlert tone="info" title="保留现有席位和赠额">
+            本次只调整服务期限，不变更套餐，不自动扣款。已停用或冻结的空间仍须单独启用。
+          </InlineAlert> : <>
           <InlineAlert tone="info" title="实时同步配额基线与特性缓存">
             套餐变更提交后，系统将自动更新该租户的账号席位、存储容量与 API 限流上限，并立即刷新功能特性缓存。
           </InlineAlert>
@@ -995,7 +1105,7 @@ export function TenantLedgerSection({
                   : [{ value: "1", label: "默认标准套餐" }]
               }
             />
-          </div>
+          </div></>}
 
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
@@ -1044,18 +1154,44 @@ export function TenantLedgerSection({
         onOpenChange={(open) => {
           if (!open) setStatusTarget(null);
         }}
-        title="确认停用租户空间"
+        title={statusTarget?.nextStatus === "SUSPENDED" ? "确认冻结租户空间" : "确认停用租户空间"}
         description={
           statusTarget
-            ? `确定将租户「${statusTarget.tenant.tenantName} (${statusTarget.tenant.tenantCode})」置为停用状态吗？停用后该租户下所有成员会话将被即时阻断。`
+            ? `确定将租户「${statusTarget.tenant.tenantName} (${statusTarget.tenant.tenantCode})」置为${statusTarget.nextStatus === "SUSPENDED" ? "冻结" : "停用"}状态吗？该租户下所有成员会话将被即时阻断。`
             : ""
         }
-        confirmLabel="确认停用"
+        confirmLabel={statusTarget?.nextStatus === "SUSPENDED" ? "确认冻结" : "确认停用"}
         danger
         loading={toggleStatusMut.isPending}
         onConfirm={() => {
           if (!statusTarget) return;
           toggleStatusMut.mutate({ id: statusTarget.tenant.id, status: statusTarget.nextStatus });
+        }}
+      />
+
+      {/* Direct Personal / Team Workspace Provisioning Modal */}
+      <ProvisionWorkspaceModal
+        key={provisionOpen ? `open-${spaceFilter}` : "closed"}
+        open={provisionOpen}
+        defaultKind={spaceFilter === "TEAM" ? "TEAM" : "PERSONAL"}
+        onClose={() => setProvisionOpen(false)}
+        onProvisioned={(receipt) => {
+          setProvisionOpen(false);
+          setCreatedReceipt({
+            id: receipt.id,
+            tenantCode: receipt.tenantCode,
+            tenantName: receipt.tenantName,
+            workspaceKind: receipt.workspaceKind,
+            packageName: receipt.packageName,
+            status: "TRIAL",
+            isolationMode: "SHARED_SCHEMA",
+            initialAdmin: {
+              username: receipt.username,
+              temporaryPassword: receipt.temporaryPassword
+            }
+          });
+          toast.success(`${receipt.packageName}「${receipt.tenantName}」开通成功，请保存一次性初始密码`);
+          void qc.invalidateQueries({ queryKey: queryKeys.tenants.all });
         }}
       />
 

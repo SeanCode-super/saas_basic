@@ -3,6 +3,7 @@ package com.saasbasics.platform.modules.real_estate.controller;
 import com.saasbasics.platform.common.api.ApiResponse;
 import com.saasbasics.platform.common.auth.RequirePermission;
 import com.saasbasics.platform.common.auth.RequireTenantFeature;
+import com.saasbasics.platform.common.exception.BizException;
 import com.saasbasics.platform.modules.real_estate.dto.ReEnterpriseAndGroupDtos.ShareGrantResponse;
 import com.saasbasics.platform.modules.real_estate.dto.ReV13Dtos.*;
 import com.saasbasics.platform.modules.real_estate.service.*;
@@ -60,10 +61,18 @@ public class RealEstateV13Controller {
         return ApiResponse.success(v13Service.listRecommendations(opportunityId));
     }
 
+    public ApiResponse<ShareGrantResponse> createPublicShare(PublicShareCreateRequest req) {
+        return createPublicShare(req, null);
+    }
+
     @PostMapping("/public-shares")
-    @RequirePermission("biz_real_estate:trade")
-    public ApiResponse<ShareGrantResponse> createPublicShare(@Valid @RequestBody PublicShareCreateRequest req) {
-        return ApiResponse.success(v13Service.createPublicShare(req));
+    @RequirePermission("biz_real_estate:query")
+    public ApiResponse<ShareGrantResponse> createPublicShare(@Valid @RequestBody PublicShareCreateRequest req,
+            @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        if (key != null && req.requestId() != null && !key.equals(req.requestId())) {
+            throw new BizException("IDEMPOTENCY_CONFLICT", "请使用同一个发卡请求编号");
+        }
+        return ApiResponse.success(v13Service.createPublicShare(key == null ? req : req.withRequestId(key)));
     }
 
     @PostMapping("/orphan-deals")

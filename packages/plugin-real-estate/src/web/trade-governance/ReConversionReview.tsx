@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -69,7 +69,7 @@ function BuiltinFeedAiHub() {
   const [grading, setGrading] = useState<AiIntentGradingResponse | null>(null);
   const [wakeup, setWakeup] = useState<DormantWakeupResponse | null>(null);
   const [wakeupProject, setWakeupProject] = useState("");
-  const [wakeupHook, setWakeupHook] = useState("新推清栋特价房/利率下调");
+  const [wakeupHook, setWakeupHook] = useState("");
   const [selectedWakeupIds, setSelectedWakeupIds] = useState<number[]>([]);
 
   const loadTab = useCallback(async (tab: typeof subTab) => {
@@ -85,6 +85,7 @@ function BuiltinFeedAiHub() {
           hookDetail: wakeupHook.trim() || undefined
         });
         setWakeup(res);
+        setSelectedWakeupIds([]);
       }
     } catch (e) {
       toast.error(errMsg(e, "加载信息流 AI 引擎数据失败"));
@@ -93,9 +94,11 @@ function BuiltinFeedAiHub() {
     }
   }, [wakeupProject, wakeupHook]);
 
+  // Project and notes apply only to the pending internal reminder.
   useEffect(() => {
     void loadTab(subTab);
-  }, [subTab, loadTab]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subTab]);
 
   const handleRescueReassign = async (oppId: number, targetUserId?: number) => {
     if (!targetUserId) {
@@ -104,8 +107,7 @@ function BuiltinFeedAiHub() {
     }
     try {
       const res = await rescueReassignLead(oppId, targetUserId);
-      void navigator.clipboard?.writeText(res.icebreakerScript);
-      toast.success(`已抢救改派给 ${res.newOwnerName}，破冰话术已复制`);
+      toast.success(`已发起转交，等待 ${res.newOwnerName} 签收，原顾问继续负责`);
       await loadTab("rescue");
     } catch (e) {
       toast.error(errMsg(e, "抢救改派失败"));
@@ -157,32 +159,29 @@ function BuiltinFeedAiHub() {
           />
           <InlineAlert
             tone="info"
-            title={roi.aiExecutiveSummary.replace(
-              /关停低质计划「([^」]+)」并将预算倾斜至「\1」/,
-              "当前聚焦「$1」单渠道投放，建议新增优质定向计划做对照测试"
-            )}
+            title={roi.aiExecutiveSummary}
             className="mb-3"
           />
           <div className="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4 text-xs">
             <div className="rounded-lg border border-line-subtle bg-surface-subtle p-2.5">
               <div className="text-fg-muted">月总投放</div>
-              <div className="mt-1 font-bold text-fg">{formatExactMoney(roi.totalMonthlySpend)}</div>
+              <div className="mt-1 font-bold text-fg">{roi.showCosts ? formatExactMoney(roi.totalMonthlySpend) : "—"}</div>
             </div>
             <div className="rounded-lg border border-line-subtle bg-surface-subtle p-2.5">
               <div className="text-fg-muted">线索总量 / 单条成本</div>
               <div className="mt-1 font-bold text-fg">
-                {roi.totalLeads} 条 · ¥{Math.round(roi.avgCostPerLead)}
+                {roi.totalLeads} 条 · {roi.showCosts && roi.totalLeads ? formatExactMoney(roi.avgCostPerLead) : "—"}
               </div>
             </div>
             <div className="rounded-lg border border-line-subtle bg-surface-subtle p-2.5">
               <div className="text-fg-muted">成交数 / 单成成本</div>
               <div className="mt-1 font-bold text-success">
-                {roi.totalDeals} 单 · ¥{Math.round(roi.avgCostPerDeal)}
+                {roi.totalDeals} 单 · {roi.showCosts && roi.totalDeals ? formatExactMoney(roi.avgCostPerDeal) : "—"}
               </div>
             </div>
             <div className="rounded-lg border border-line-subtle bg-surface-subtle p-2.5">
-              <div className="text-fg-muted">优化预计增量</div>
-              <div className="mt-1 font-bold text-brand-text">+{roi.projectedExtraDeals} 单</div>
+              <div className="text-fg-muted">可见计划</div>
+              <div className="mt-1 font-bold text-brand-text">{roi.channels.length} 个</div>
             </div>
           </div>
           <DataTableShell>
@@ -192,7 +191,7 @@ function BuiltinFeedAiHub() {
                 <th className={TH_CLS}>月花费</th>
                 <th className={TH_CLS}>线索 / 有效通率</th>
                 <th className={TH_CLS}>到访 / 成交</th>
-                <th className={TH_CLS}>AI 投放决策</th>
+                <th className={TH_CLS}>复核建议</th>
               </tr>
             </thead>
             <tbody>
@@ -202,7 +201,7 @@ function BuiltinFeedAiHub() {
                     <div className="font-semibold text-fg">{ch.channelName}</div>
                     <div className="text-[11px] text-fg-muted">{ch.platformName}</div>
                   </td>
-                  <td className={TD_CLS}>{formatExactMoney(ch.monthlySpend)}</td>
+                  <td className={TD_CLS}>{roi.showCosts ? formatExactMoney(ch.monthlySpend) : "—"}</td>
                   <td className={TD_CLS}>
                     {ch.totalLeads} 条 · {ch.validCallRatePct}%
                   </td>
@@ -278,9 +277,10 @@ function BuiltinFeedAiHub() {
                       <Button
                         size="xs"
                         variant="primary"
+                        disabled={!l.recommendedAdvisorId || l.recommendedAdvisorId === l.ownerUserId}
                         onClick={() => void handleRescueReassign(l.opportunityId, l.recommendedAdvisorId)}
                       >
-                        一键抢救改派
+                        发起转交
                       </Button>
                     </td>
                   </tr>
@@ -353,7 +353,7 @@ function BuiltinFeedAiHub() {
 
       {subTab === "wakeup" && (
         <SurfaceCard>
-          <SectionCardHeader title="沉睡老客精准唤醒引擎" />
+          <SectionCardHeader title="老客回访复核" />
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Input
               className="h-8 w-[180px] text-xs"
@@ -365,7 +365,7 @@ function BuiltinFeedAiHub() {
               className="h-8 min-w-[220px] flex-1 text-xs"
               value={wakeupHook}
               onChange={(e) => setWakeupHook(e.target.value)}
-              placeholder="唤醒钩子（如 特价清栋/LPR下调）"
+              placeholder="内部备注（不发给客户）"
             />
             <Button variant="outline" size="sm" loading={loading} onClick={() => void loadTab("wakeup")}>
               筛查可唤醒老客
@@ -379,14 +379,15 @@ function BuiltinFeedAiHub() {
               派发唤醒任务 ({selectedWakeupIds.length})
             </Button>
           </div>
+          {wakeup && <p className="mb-2 text-xs text-fg-muted">{wakeup.estimatedValueHint}</p>}
           {wakeup && (
             <DataTableShell>
               <thead>
                 <tr>
                   <th className={TH_CLS}>选</th>
                   <th className={TH_CLS}>客户 / 沉睡天数</th>
-                  <th className={TH_CLS}>记忆锚点与匹配度</th>
-                  <th className={TH_CLS}>AI 唤醒微信话术</th>
+                  <th className={TH_CLS}>最近互动与建议</th>
+                  <th className={TH_CLS}>回访参考</th>
                 </tr>
               </thead>
               <tbody>
@@ -395,6 +396,7 @@ function BuiltinFeedAiHub() {
                     <td className={TD_CLS}>
                       <input
                         type="checkbox"
+                        disabled={!lead.canDispatch}
                         checked={selectedWakeupIds.includes(lead.opportunityId)}
                         onChange={() =>
                           setSelectedWakeupIds((prev) =>
@@ -412,7 +414,7 @@ function BuiltinFeedAiHub() {
                       </div>
                     </td>
                     <td className={TD_CLS}>
-                      <div>匹配 {lead.matchScore} 分 · {lead.memoryAnchor}</div>
+                      <div>{lead.memoryAnchor}</div>
                       <div className="text-[11px] text-fg-muted">{lead.wakeupHookReason}</div>
                     </td>
                     <td className={TD_CLS}>{lead.aiWakeupWechatScript}</td>
@@ -482,14 +484,18 @@ export function ReConversionReview({
   const stalledPager = useClientPagination(filteredStalledLeads, 10);
   const unitPager = useClientPagination(report?.units || [], 20);
 
+  const radarSeq = useRef(0);
   const loadRadar = useCallback(async (src?: "ALL" | "COMPANY" | "SELF") => {
     setRadarLoading(true);
+    const seq = ++radarSeq.current;
+    setRadar(null);
     try {
-      setRadar(await getReConversionRadar(src ?? sourceFilter));
+      const data = await getReConversionRadar(src ?? sourceFilter);
+      if (seq === radarSeq.current) setRadar(data);
     } catch (e) {
       toast.error(errMsg(e, "转化漏斗诊断读取失败"));
     } finally {
-      setRadarLoading(false);
+      if (seq === radarSeq.current) setRadarLoading(false);
     }
   }, [sourceFilter]);
 
@@ -520,7 +526,7 @@ export function ReConversionReview({
 
   const copyScript = (script: string) => {
     void navigator.clipboard?.writeText(script);
-    toast.success("AI 专属促单微信话术已复制，可直接粘贴发送给客户");
+    toast.success("参考话术已复制，请核实后发送");
   };
 
   const handleNudge = async (row: ReStalledLeadItem) => {
@@ -528,15 +534,13 @@ export function ReConversionReview({
     setNudgingId(row.opportunityId);
     try {
       const res = await nudgeReOpportunityConversion(row.opportunityId, {
-        actionTitle: `【AI促单督办】${row.bottleneckLabel} · ${row.suggestedAction}`,
-        customScript: row.wechatBoostScript
+        actionTitle: row.suggestedAction
       });
-      void navigator.clipboard?.writeText(res.wechatBoostScript);
-      toast.success(`已向「${res.assignedTo}」派发 4 小时必办促单任务，并同步复制微信促单话术！`);
+      toast.success(`已给「${res.assignedTo}」创建内部督办，原约定不变`);
       window.dispatchEvent(new CustomEvent("re-refresh-reminders"));
       await loadRadar();
     } catch (e) {
-      toast.error(errMsg(e, "派发促单军令失败"));
+      toast.error(errMsg(e, "创建内部督办失败"));
     } finally {
       setNudgingId(null);
     }
@@ -612,12 +616,13 @@ export function ReConversionReview({
                 onValueChange={(v) => {
                   const next = v as "ALL" | "COMPANY" | "SELF";
                   setSourceFilter(next);
+                  setBucketFilter("ALL");
                   void loadRadar(next);
                 }}
                 options={[
                   { value: "ALL", label: "全部渠道客资" },
                   { value: "COMPANY", label: "仅公司派单资源" },
-                  { value: "SELF", label: "仅顾问自拓资源" }
+                  { value: "SELF", label: "其他来源（含自拓）" }
                 ]}
               />
               <Button variant="soft" size="sm" loading={radarLoading} onClick={() => void loadRadar()}>
@@ -636,7 +641,7 @@ export function ReConversionReview({
             <>
               <div className="flex flex-col gap-1.5 rounded-xl border border-brand-border bg-brand-soft/60 px-4 py-3.5">
                 <span className="inline-flex self-start rounded-full bg-brand px-2.5 py-0.5 text-[11px] font-semibold text-brand-fg">
-                  AI 渠道转化诊断
+                  客户进展
                 </span>
                 <strong className="text-sm text-fg">{radar.aiHeadline}</strong>
                 <p className="text-xs leading-relaxed text-fg-secondary">{radar.aiSummary}</p>
@@ -654,7 +659,7 @@ export function ReConversionReview({
 
               <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
                 <SurfaceCard className="lg:col-span-7">
-                  <SectionCardHeader title="新房渠道 6 阶转化漏斗" />
+                  <SectionCardHeader title="已分配客户进展" />
                   <div className="flex flex-col gap-3">
                     {radar.funnel.map((st) => (
                       <div key={st.stageKey} className="grid grid-cols-[140px_1fr_130px] items-center gap-3 text-xs">
@@ -664,15 +669,15 @@ export function ReConversionReview({
                         </div>
                         <div className="h-4 overflow-hidden rounded-full bg-surface-subtle">
                           <div
-                            className={`h-full rounded-full transition-all ${st.bottleneck ? "bg-danger" : "bg-brand"}`}
-                            style={{ width: `${Math.max(8, st.rateFromTop)}%` }}
+                            className="h-full rounded-full transition-all bg-brand"
+                            style={{ width: `${st.rateFromTop}%` }}
                           />
                         </div>
                         <div className="flex items-center justify-end gap-1.5">
                           <span className="font-bold tabular-nums text-fg">{st.count} 组</span>
-                          {st.stageKey !== "TOTAL" && (
-                            <StatusBadge tone={st.bottleneck ? "danger" : "success"}>
-                              环节 {st.rateFromPrev}%
+                          {st.stageKey !== "TOTAL" && radar.funnel[0]?.count > 0 && (
+                            <StatusBadge tone="primary">
+                              占比 {st.rateFromTop}%
                             </StatusBadge>
                           )}
                         </div>
@@ -682,7 +687,7 @@ export function ReConversionReview({
                 </SurfaceCard>
 
                 <SurfaceCard className="lg:col-span-5">
-                  <SectionCardHeader title="公司派单 vs 顾问自拓转化对比" />
+                  <SectionCardHeader title="各来源客户进展" />
                   <div className="flex flex-col gap-2.5">
                     {radar.channelComparison.map((ch) => (
                       <div key={ch.channelKey} className="rounded-xl border border-line-subtle bg-surface-subtle p-3 text-xs">
@@ -700,17 +705,17 @@ export function ReConversionReview({
                           <div className="flex justify-between rounded bg-surface px-2 py-1">
                             <span className="text-fg-muted">已到访</span>
                             <b>
-                              {ch.visitedLeads} ({ch.visitRate}%)
+                              {ch.totalLeads ? ch.visitedLeads + " (" + ch.visitRate + "%)" : "暂无样本"}
                             </b>
                           </div>
                           <div className="flex justify-between rounded bg-surface px-2 py-1">
-                            <span className="text-fg-muted">算价意向</span>
+                            <span className="text-fg-muted">报价获批</span>
                             <b>{ch.intentOrQuotedLeads}</b>
                           </div>
                           <div className="flex justify-between rounded bg-surface px-2 py-1">
                             <span className="text-fg-muted">认购签约</span>
                             <b className="text-success">
-                              {ch.signedOrders} ({ch.signRate}%)
+                              {ch.totalLeads ? ch.signedOrders + " (" + ch.signRate + "%)" : "暂无样本"}
                             </b>
                           </div>
                         </div>
@@ -722,15 +727,15 @@ export function ReConversionReview({
 
               <SurfaceCard>
                 <SectionCardHeader
-                  title={`AI 高意向停滞客户跟进清单（${filteredStalledLeads.length} 组）`}
+                  title={`待核实客户（${filteredStalledLeads.length} 组）`}
                   extra={
                     <div className="flex flex-wrap gap-1.5">
                       {[
                         { key: "ALL", label: `全部 (${radar.stalledLeads.length})` },
-                        { key: "GOLDEN_24H_UNTOUCHED", label: `待首联/报备 (${radar.bucketCounts.GOLDEN_24H_UNTOUCHED || 0})` },
+                        { key: "GOLDEN_24H_UNTOUCHED", label: `待首联 (${radar.bucketCounts.GOLDEN_24H_UNTOUCHED || 0})` },
                         { key: "FILED_NOT_VISITED", label: `已报备未到访 (${radar.bucketCounts.FILED_NOT_VISITED || 0})` },
-                        { key: "VISITED_NO_QUOTE", label: `带看未算价 (${radar.bucketCounts.VISITED_NO_QUOTE || 0})` },
-                        { key: "HIGH_INTENT_DORMANT", label: `高意向唤醒 (${radar.bucketCounts.HIGH_INTENT_DORMANT || 0})` }
+                        { key: "VISITED_NO_QUOTE", label: `带看未获批报价 (${radar.bucketCounts.VISITED_NO_QUOTE || 0})` },
+                        { key: "HIGH_INTENT_DORMANT", label: `高意向待复核 (${radar.bucketCounts.HIGH_INTENT_DORMANT || 0})` }
                       ].map((b) => (
                         <Button
                           key={b.key}
@@ -746,16 +751,16 @@ export function ReConversionReview({
                 />
 
                 {!filteredStalledLeads.length ? (
-                  <EmptyState title="当前分类暂无卡点滞留客户，全员推进高效！" />
+                  <EmptyState title="当前分类暂无待核实客户" />
                 ) : (
                   <>
                     <DataTableShell>
                       <thead>
                         <tr>
                           <th className={TH_CLS}>客户与来源归属</th>
-                          <th className={TH_CLS}>AI 赢单分 &amp; 卡点诊断</th>
-                          <th className={TH_CLS}>AI 推荐微信跟进话术</th>
-                          <th className={TH_CLS}>一键促转化动作</th>
+                          <th className={TH_CLS}>核实依据</th>
+                          <th className={TH_CLS}>参考问句</th>
+                          <th className={TH_CLS}>跟进操作</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -774,9 +779,10 @@ export function ReConversionReview({
                             <td className={TD_CLS}>
                               <div className="mb-1 flex items-center gap-1.5">
                                 <StatusBadge tone={bucketTone(row.bottleneckType)}>{row.bottleneckLabel}</StatusBadge>
-                                <strong className="text-brand-text">赢单潜力 {row.winScore}分</strong>
+                                <strong className="text-brand-text">{row.suggestedAction}</strong>
                               </div>
                               <div className="text-[11px] leading-relaxed text-fg-secondary">{row.diagnosis}</div>
+                              {row.previousAgreement && <p className="mt-1 break-words text-xs text-brand-text">原回访安排　{row.previousAgreement}</p>}
                             </td>
                             <td className={TD_CLS}>
                               <div className="rounded-md border-l-2 border-brand bg-surface-subtle px-2.5 py-1.5 leading-relaxed text-fg-secondary">
@@ -791,10 +797,10 @@ export function ReConversionReview({
                                 <Button
                                   size="xs"
                                   variant="primary"
-                                  loading={nudgingId === row.opportunityId}
+                                  disabled={!row.canNudge || row.nudgePending || !!nudgingId} loading={nudgingId === row.opportunityId}
                                   onClick={() => void handleNudge(row)}
                                 >
-                                  派促单军令
+                                  {row.nudgePending ? "已督办" : "内部督办"}
                                 </Button>
                                 <Button size="xs" variant="link" onClick={() => void openCopilot(row)}>
                                   AI副驾驶
@@ -946,8 +952,8 @@ export function ReConversionReview({
           <div className="flex flex-col gap-3 text-xs">
             <div className="flex items-center justify-between rounded-lg border border-brand-border bg-brand-soft/60 p-3">
               <div>
-                <div className="text-fg-secondary">综合赢单概率</div>
-                <strong className="text-xl text-brand-text">{copilotData.winProbability}%</strong>
+                <div className="text-fg-secondary">跟进规则评分</div>
+                <strong className="text-xl text-brand-text">{copilotData.winProbability} 分</strong>
               </div>
               <StatusBadge tone="primary">{copilotData.temperature}</StatusBadge>
             </div>

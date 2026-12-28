@@ -4,10 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.saasbasics.platform.modules.ai.api.AiToolExecutionResult;
 import com.saasbasics.platform.modules.ai.api.AiToolHandler;
 import com.saasbasics.platform.modules.ai.api.ToolRiskLevel;
+import com.saasbasics.platform.modules.ai.infrastructure.persistence.mapper.AiPlatformQueryMapper;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,11 +15,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class PlatformWorkflowPendingTool implements AiToolHandler {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final AiPlatformQueryMapper queries;
     private final ObjectMapper objectMapper;
 
-    public PlatformWorkflowPendingTool(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
-        this.jdbcTemplate = jdbcTemplate;
+    public PlatformWorkflowPendingTool(AiPlatformQueryMapper queries, ObjectMapper objectMapper) {
+        this.queries = queries;
         this.objectMapper = objectMapper;
     }
 
@@ -64,36 +63,9 @@ public class PlatformWorkflowPendingTool implements AiToolHandler {
             String scope = arguments != null && arguments.get("scope") != null
                     ? String.valueOf(arguments.get("scope")) : "mine";
 
-            List<Map<String, Object>> tasks;
-            if ("all".equalsIgnoreCase(scope)) {
-                tasks = jdbcTemplate.queryForList("""
-                        SELECT t.id AS task_id, t.instance_id, t.node_name, t.assignee_name, t.status, t.created_at,
-                               i.instance_no, i.process_code, i.process_name, i.title, i.initiator_name, i.initiator_dept_name
-                        FROM wf_task t
-                        JOIN wf_process_instance i ON i.id = t.instance_id AND i.deleted = 0
-                        WHERE t.tenant_id = ? AND t.deleted = 0 AND t.status IN ('PENDING', 'TODO', 'OPEN')
-                        ORDER BY t.created_at ASC
-                        LIMIT ?
-                        """, tenantId, limit);
-            } else {
-                tasks = jdbcTemplate.queryForList("""
-                        SELECT t.id AS task_id, t.instance_id, t.node_name, t.assignee_name, t.status, t.created_at,
-                               i.instance_no, i.process_code, i.process_name, i.title, i.initiator_name, i.initiator_dept_name
-                        FROM wf_task t
-                        JOIN wf_process_instance i ON i.id = t.instance_id AND i.deleted = 0
-                        WHERE t.tenant_id = ? AND t.deleted = 0 AND t.status IN ('PENDING', 'TODO', 'OPEN')
-                          AND (t.assignee_id = ? OR t.assignee_id IS NULL OR t.assignee_id = 0)
-                        ORDER BY t.created_at ASC
-                        LIMIT ?
-                        """, tenantId, userId, limit);
-            }
-
-            Long totalPending = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM wf_task WHERE tenant_id = ? AND deleted = 0 AND status IN ('PENDING', 'TODO', 'OPEN')",
-                    Long.class, tenantId);
-            Long runningInstances = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM wf_process_instance WHERE tenant_id = ? AND deleted = 0 AND status = 'RUNNING'",
-                    Long.class, tenantId);
+            var tasks = queries.findPendingTasks(tenantId, userId, "all".equalsIgnoreCase(scope), limit);
+            Long totalPending = queries.countPendingTasks(tenantId);
+            Long runningInstances = queries.countRunningInstances(tenantId);
 
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("tenantId", tenantId);
@@ -110,7 +82,7 @@ public class PlatformWorkflowPendingTool implements AiToolHandler {
             );
             return AiToolExecutionResult.ok(summary, objectMapper.writeValueAsString(payload));
         } catch (Exception e) {
-            return AiToolExecutionResult.error("查询待办审批失败: " + e.getMessage());
+            return AiToolExecutionResult.error("查询待办审批失败，请稍后重试");
         }
     }
 }

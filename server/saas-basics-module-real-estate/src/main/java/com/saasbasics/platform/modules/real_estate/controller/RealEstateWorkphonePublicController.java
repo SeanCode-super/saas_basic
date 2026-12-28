@@ -2,18 +2,14 @@ package com.saasbasics.platform.modules.real_estate.controller;
 
 import com.saasbasics.platform.common.api.ApiResponse;
 import com.saasbasics.platform.modules.real_estate.service.RealEstateWorkphoneService;
-import com.saasbasics.platform.modules.real_estate.service.RealEstateWorkphoneService.AudioPayload;
 import java.util.Map;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 /**
  * 公开免登录回调网关（已纳入 /api/public/real-estate/ 白名单，使用租户专属 webhookSecret 鉴权）：
  * 1. EC 开放平台 (open.workec.com) 双推回调
  * 2. 定制工作手机 (小米/OPPO政企版等) 通话录音与微信消息 Webhook 回调
- * 3. 通话录音在线流式播放端点 (<audio> 原生支持)
+ * 注：通话录音播放已迁至鉴权接口 /api/real-estate/workphone/calls/{callId}/audio，严禁匿名访问。
  */
 @RestController
 @RequestMapping("/api/public/real-estate/workphone")
@@ -50,17 +46,5 @@ public class RealEstateWorkphonePublicController {
             @RequestBody(required = false) Map<String, Object> payload) {
         String token = (secret != null && !secret.isBlank()) ? secret : headerSecret;
         return ApiResponse.success(workphoneService.handlePublicWebhook(token, "WECHAT", payload));
-    }
-
-    @GetMapping("/audio/{callId}.wav")
-    public ResponseEntity<byte[]> streamCallAudio(@PathVariable Long callId) {
-        AudioPayload audio = workphoneService.loadAudioForCall(callId);
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_TYPE, audio.contentType())
-                .header(HttpHeaders.ACCEPT_RANGES, "bytes")
-                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=300")
-                .contentLength(audio.bytes().length)
-                .contentType(MediaType.parseMediaType(audio.contentType()))
-                .body(audio.bytes());
     }
 }

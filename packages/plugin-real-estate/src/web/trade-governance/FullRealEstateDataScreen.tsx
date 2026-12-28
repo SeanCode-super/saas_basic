@@ -570,7 +570,7 @@ export function FullRealEstateDataScreen() {
       const funnelData = overview.funnel.length
         ? overview.funnel.map((f) => ({
             name: `${f.stageLabel} · ${f.count} (${f.conversionPct}%)`,
-            value: Math.max(1, Number(f.count || 0))
+            value: Number(f.count || 0)
           }))
         : [{ name: "暂无漏斗数据", value: 1 }];
       mountChart(funnelChartEl.current, {
@@ -586,11 +586,12 @@ export function FullRealEstateDataScreen() {
           {
             name: "转化漏斗",
             type: "funnel",
+            sort: "none",
             left: "6%",
             top: 14,
             bottom: 14,
             width: "58%",
-            minSize: "16%",
+            minSize: "0%",
             gap: 5,
             label: {
               show: true,
@@ -1324,7 +1325,7 @@ export function FullRealEstateDataScreen() {
                 <section className="re-panel">
                   <header className="re-panel__head">
                     <div>
-                      <h3 className="re-panel__title">全链路转化管线 &amp; 实时签约播报</h3>
+                      <h3 className="re-panel__title">建档月客户进度与最新签约</h3>
                     </div>
                     <span className="re-panel__badge">{overview.recentDeals.length} 笔最新成交</span>
                   </header>
@@ -1341,7 +1342,7 @@ export function FullRealEstateDataScreen() {
                           <div
                             className="re-pipeline-bar__fill"
                             style={{
-                              width: `${Math.max(8, Math.round((Number(stage.count || 0) / maxFunnelCount) * 100))}%`
+                              width: `${Math.round((Number(stage.count || 0) / maxFunnelCount) * 100)}%`
                             }}
                           />
                         </div>
@@ -1458,7 +1459,7 @@ export function FullRealEstateDataScreen() {
                 <section className="re-panel">
                   <header className="re-panel__head">
                     <div>
-                      <h3 className="re-panel__title">6 阶段全链路转化漏斗</h3>
+                      <h3 className="re-panel__title">建档月客户 · 各阶段达成率</h3>
                     </div>
                   </header>
                   <div ref={funnelChartEl} className="re-chart re-chart--tall" />

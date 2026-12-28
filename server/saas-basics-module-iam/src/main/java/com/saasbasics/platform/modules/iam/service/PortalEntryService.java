@@ -3,6 +3,7 @@ package com.saasbasics.platform.modules.iam.service;
 import com.saasbasics.platform.common.exception.BizException;
 import com.saasbasics.platform.common.tenant.TenantAccessContext;
 import com.saasbasics.platform.common.tenant.TenantAccessContextHolder;
+import com.saasbasics.platform.config.DeploymentProperties;
 import com.saasbasics.platform.modules.iam.dto.PortalClientSaveRequest;
 import com.saasbasics.platform.modules.iam.dto.PortalEntryResponse;
 import com.saasbasics.platform.modules.iam.dto.PortalClientResponse;
@@ -17,10 +18,12 @@ import com.saasbasics.platform.modules.iam.mapper.PasswordPolicyMapper;
 import com.saasbasics.platform.modules.iam.mapper.PortalClientMapper;
 import com.saasbasics.platform.modules.iam.mapper.PortalTerminalMapper;
 import com.saasbasics.platform.modules.tenant.api.PortalTenantDirectory;
+import com.saasbasics.platform.security.license.PrivateLicenseService;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +37,10 @@ public class PortalEntryService {
     private final ObjectProvider<LoginPolicyMapper> loginPolicyMapperProvider;
     private final ObjectProvider<PasswordPolicyMapper> passwordPolicyMapperProvider;
     private final PortalTenantDirectory tenantDirectory;
+    @Autowired(required = false)
+    private DeploymentProperties deploymentProperties;
+    @Autowired(required = false)
+    private PrivateLicenseService privateLicenseService;
 
     public PortalEntryService(ObjectProvider<PortalClientMapper> portalClientMapperProvider,
                               ObjectProvider<PortalTerminalMapper> portalTerminalMapperProvider,
@@ -55,6 +62,11 @@ public class PortalEntryService {
         PortalClientMapper clientMapper = requiredClientMapper();
         PortalClientEntity client = null;
         String normalizedTenantCode = tenantCode != null && !tenantCode.isBlank() ? tenantCode.trim() : null;
+        if (deploymentProperties != null && deploymentProperties.isPrivateMode()
+                && deploymentProperties.getPrivateTenantCode() != null
+                && !deploymentProperties.getPrivateTenantCode().isBlank()) {
+            normalizedTenantCode = deploymentProperties.getPrivateTenantCode().trim();
+        }
 
         if (normalizedTenantCode != null) {
             try (TenantAccessContextHolder.Scope ignored = TenantAccessContextHolder.openSystemBypass(
@@ -160,7 +172,31 @@ public class PortalEntryService {
                 new PortalEntryResponse.CaptchaSnapshot(
                         requiredValue(firstNonBlank(terminal.getCaptchaMode(), client.getCaptchaMode()), "PORTAL_CONFIG_INCOMPLETE", "验证码模式未配置"),
                         Boolean.TRUE.equals(terminal.getSliderReserved()) || Boolean.TRUE.equals(client.getSliderReserved())
-                )
+                ),
+                resolveDeploymentSnapshot()
+        );
+    }
+
+    private PortalEntryResponse.DeploymentSnapshot resolveDeploymentSnapshot() {
+        boolean isPrivate = deploymentProperties != null && deploymentProperties.isPrivateMode();
+        boolean airGapped = deploymentProperties != null && deploymentProperties.isAirGapped();
+        if (!isPrivate) {
+            return new PortalEntryResponse.DeploymentSnapshot(
+                    "SAAS", airGapped, true, true,
+                    "UNRESTRICTED_SAAS", true, "SAAS", "", null, null
+            );
+        }
+        if (privateLicenseService != null) {
+            var lic = privateLicenseService.verify();
+            return new PortalEntryResponse.DeploymentSnapshot(
+                    "PRIVATE", airGapped, false, false,
+                    lic.status(), lic.valid(), lic.edition(), lic.customerName(),
+                    lic.expiresAt(), lic.daysRemaining()
+            );
+        }
+        return new PortalEntryResponse.DeploymentSnapshot(
+                "PRIVATE", airGapped, false, false,
+                "PRIVATE_UNLICENSED_DEV", true, "PRIVATE_ENTERPRISE", "", null, null
         );
     }
 

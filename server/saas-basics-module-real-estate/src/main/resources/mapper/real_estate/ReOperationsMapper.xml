@@ -227,17 +227,17 @@
    WITH RECURSIVE branch AS (
      SELECT d.id FROM iam_department d WHERE d.id=#{dept} AND d.tenant_id=#{tenant} AND d.deleted=0 AND EXISTS(
        SELECT 1 FROM iam_user_role ur JOIN iam_role r ON r.tenant_id=ur.tenant_id AND r.id=ur.role_id
-       WHERE ur.tenant_id=#{tenant} AND ur.user_id=#{actor} AND ur.deleted=0 AND r.deleted=0 AND r.status='ENABLED' AND r.data_scope_type IN ('DEPT_ONLY','DEPT_AND_CHILDREN'))
+       WHERE ur.tenant_id=#{tenant} AND ur.user_id=#{actor} AND ur.deleted=0 AND (ur.expire_at IS NULL OR ur.expire_at &gt; NOW()) AND r.deleted=0 AND r.status='ENABLED' AND r.data_scope_type IN ('DEPT_ONLY','DEPT_AND_CHILDREN'))
      UNION DISTINCT
      SELECT child.id FROM iam_department child JOIN branch parent ON child.parent_id=parent.id
      WHERE child.tenant_id=#{tenant} AND child.deleted=0 AND EXISTS (
        SELECT 1 FROM iam_user_role ur JOIN iam_role r ON r.id=ur.role_id AND r.tenant_id=ur.tenant_id
-       WHERE ur.tenant_id=#{tenant} AND ur.user_id=#{actor} AND ur.deleted=0 AND r.deleted=0 AND r.status='ENABLED' AND r.data_scope_type='DEPT_AND_CHILDREN')
+       WHERE ur.tenant_id=#{tenant} AND ur.user_id=#{actor} AND ur.deleted=0 AND (ur.expire_at IS NULL OR ur.expire_at &gt; NOW()) AND r.deleted=0 AND r.status='ENABLED' AND r.data_scope_type='DEPT_AND_CHILDREN')
    ) SELECT id FROM branch
  </select>
  <select id="companyScope" resultType="boolean">
   SELECT EXISTS(SELECT 1 FROM iam_user_role ur JOIN iam_role r ON r.id=ur.role_id AND r.tenant_id=ur.tenant_id
-   WHERE ur.tenant_id=#{tenant} AND ur.user_id=#{actor} AND ur.deleted=0 AND r.deleted=0 AND r.status='ENABLED' AND r.data_scope_type IN ('ALL','TENANT'))
+   WHERE ur.tenant_id=#{tenant} AND ur.user_id=#{actor} AND ur.deleted=0 AND (ur.expire_at IS NULL OR ur.expire_at &gt; NOW()) AND r.deleted=0 AND r.status='ENABLED' AND r.data_scope_type IN ('ALL','TENANT'))
  </select>
  <select id="reservedRefund" resultType="java.math.BigDecimal">
   SELECT COALESCE(SUM(amount),0) FROM biz_re_finance_document WHERE tenant_id=#{tenant} AND source_receipt_id=#{receipt} AND document_kind='REFUND' AND status IN ('PENDING','CONFIRMED','SETTLED')

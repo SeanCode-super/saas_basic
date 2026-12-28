@@ -3,6 +3,57 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReOpportunityMapper">
 
+    <!-- 同一客户只要有本人负责的未删机会，即遵循原 CRM 规则允许查看。 -->
+    <sql id="summaryOnlyOpportunities">
+        FROM biz_re_opportunity p
+        WHERE p.tenant_id = #{tenantId} AND p.deleted = 0 AND UPPER(p.visibility_scope) = 'SUMMARY_ONLY'
+          AND NOT EXISTS (
+              SELECT 1 FROM biz_re_opportunity mine
+              WHERE mine.tenant_id = p.tenant_id AND mine.primary_customer_id = p.primary_customer_id
+                AND mine.deleted = 0 AND mine.owner_user_id = #{viewerUserId}
+          )
+    </sql>
+
+    <select id="countSummaryOnlyOpportunities" resultType="long">
+        SELECT COUNT(*) <include refid="summaryOnlyOpportunities"/> AND p.primary_customer_id = #{customerId}
+    </select>
+
+    <sql id="visibleCustomers">
+        FROM crm_customer c
+        WHERE c.tenant_id = #{tenantId} AND c.deleted = 0
+          AND NOT EXISTS (
+              SELECT 1 <include refid="summaryOnlyOpportunities"/>
+                AND p.tenant_id = c.tenant_id AND p.primary_customer_id = c.id
+          )
+    </sql>
+
+    <select id="searchVisibleCustomers" resultType="com.saasbasics.platform.common.crm.CustomerPrivacyExtension$CustomerSummary">
+        SELECT c.id, c.customer_code, c.name, c.industry, c.level, c.source,
+               CASE WHEN c.mobile IS NULL OR TRIM(c.mobile) = '' THEN NULL
+                    WHEN TRIM(c.mobile) REGEXP '^[+]?[0-9]{8,}$'
+                         THEN CONCAT(LEFT(TRIM(c.mobile), 3), '****', RIGHT(TRIM(c.mobile), 4))
+                    WHEN TRIM(c.mobile) REGEXP '^[0-9]{5,7}$' THEN CONCAT(LEFT(TRIM(c.mobile), 2), '****')
+                    ELSE '****' END AS mobile_masked,
+               c.deal_status, c.is_pool, c.owner_user_name, c.created_at
+        <include refid="visibleCustomers"/>
+        <if test="keyword != null and keyword != ''">
+            AND (LOCATE(#{keyword}, c.name) &gt; 0 OR LOCATE(#{keyword}, c.industry) &gt; 0
+              OR LOCATE(#{keyword}, c.owner_user_name) &gt; 0 OR LOCATE(#{keyword}, c.customer_code) &gt; 0)
+        </if>
+        ORDER BY c.id DESC LIMIT #{limit}
+    </select>
+
+    <select id="visibleCustomerLevels" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReOpportunityMapper$VisibleCustomerLevel">
+        SELECT COALESCE(NULLIF(c.level, ''), '未分级') AS level, COUNT(*) AS cnt,
+               SUM(CASE WHEN c.is_pool = 1 THEN 1 ELSE 0 END) AS pool_count
+        <include refid="visibleCustomers"/>
+        GROUP BY COALESCE(NULLIF(c.level, ''), '未分级') ORDER BY cnt DESC
+    </select>
+
+    <select id="countVisiblePoolCustomers" resultType="long">
+        SELECT COUNT(*) <include refid="visibleCustomers"/> AND c.is_pool = 1
+    </select>
+
     <select id="countRestrictedShareRecipients" resultType="int">
         SELECT COUNT(*) FROM biz_re_family_member m WHERE m.tenant_id=#{tenantId} AND m.family_id=#{familyId}
         AND m.deleted=0 AND m.dnd_enabled=1 AND (m.dnd_effective_at IS NULL OR m.dnd_effective_at &lt;= NOW())
@@ -362,6 +413,12 @@
                JSON_CONTAINS(v.participant_member_ids_json, CAST(m.id AS JSON))
                OR (COALESCE(JSON_LENGTH(v.participant_member_ids_json),0)=0 AND m.is_primary_contact=1))
         ORDER BY m.is_primary_contact DESC,m.id LIMIT 1
+    </select>
+
+    <select id="activeForVisitCallback" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM biz_re_opportunity o
+          WHERE o.tenant_id=#{tenantId} AND o.id=#{id} AND o.deleted=0 AND o.in_pool=0
+          <include refid="com.saasbasics.platform.modules.real_estate.mapper.ReSmartReminderMapper.activeFollowTarget"/>)
     </select>
 
     <select id="lockForNeeds" resultType="com.saasbasics.platform.modules.real_estate.entity.ReOpportunityEntity">

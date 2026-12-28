@@ -109,10 +109,24 @@ export function ReReminderInbox({
   onNavigate
 }: ReReminderInboxProps) {
   const navigate = useNavigate();
-  const { enabledRealEstatePaths } = useWorkbenchAuth();
+  const { enabledRealEstatePaths, workspaceKind } = useWorkbenchAuth();
+  const canPool = workspaceKind !== "PERSONAL" && enabledRealEstatePaths.has("customers/pool");
+  const allowedCategory = useCallback((key: ReminderCategoryFilter | "VISIT") => {
+    if (key === "POOL") return canPool;
+    if (key === "APPROVAL") return enabledRealEstatePaths.has("oa/approvals");
+    if (key === "FINANCE") return enabledRealEstatePaths.has("commissions/mine") || enabledRealEstatePaths.has("funds/receipts");
+    return true;
+  }, [canPool, enabledRealEstatePaths]);
 
-  const [rows, setRows] = useState<Reminder[]>([]);
-  const [bizItems, setBizItems] = useState<ReBusinessReminderItem[]>([]);
+  const [allRows, setRows] = useState<Reminder[]>([]);
+  const [allBizItems, setBizItems] = useState<ReBusinessReminderItem[]>([]);
+  const rows = useMemo(() => allRows.filter((row) => allowedCategory(classifyReminder(row))), [allRows, allowedCategory]);
+  const bizItems = useMemo(() => allBizItems.filter((item) => {
+    if (!allowedCategory(item.category)) return false;
+    if (!item.routePath) return true;
+    const route = /^\/apps\/real_estate\/([^/?#]+\/[^/?#]+)/.exec(item.routePath);
+    return !!route && enabledRealEstatePaths.has(route[1]);
+  }), [allBizItems, allowedCategory, enabledRealEstatePaths]);
   const [unreadOnly, setUnreadOnly] = useState(true);
   const [category, setCategory] = useState<ReminderCategoryFilter>("ALL");
   const [busy, setBusy] = useState(false);
@@ -296,7 +310,7 @@ export function ReReminderInbox({
   );
 
   const handleQuickClaim = async (item: ReBusinessReminderItem) => {
-    if (!item.opportunityId || claimingId) return;
+    if (!canPool || !item.opportunityId || claimingId) return;
     setClaimingId(item.opportunityId);
     try {
       await claimRePoolOpportunity(item.opportunityId);
@@ -436,7 +450,7 @@ export function ReReminderInbox({
 
       {!embedded && !recordId && (
         <div className="re-inbox-cat-bar" role="tablist" aria-label="提醒分类筛选">
-          {CATEGORY_TABS.map((t) => {
+          {CATEGORY_TABS.filter((tab) => allowedCategory(tab.key)).map((t) => {
             const cnt = categoryCounts[t.key] || 0;
             const active = category === t.key;
             return (

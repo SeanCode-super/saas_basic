@@ -48,6 +48,8 @@ public class RealEstateMapService {
     private final SlidingWindowRateLimiter limiter;
     @Value("${saas.real-estate.map.nominatim-base-url:https://nominatim.openstreetmap.org}")
     private String nominatimBase = "https://nominatim.openstreetmap.org";
+    @Autowired(required = false)
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(4))
@@ -314,8 +316,8 @@ public class RealEstateMapService {
 
     /**
      * 使用租户配置的高德 Web 服务 Key，基于楼盘 GCJ-02 坐标自动抓取周边真实地铁、学校、商场、医院与公园配套并入库（按名称去重）。
+     * 注意：外部 HTTP 拉取在事务外执行，避免长耗时 I/O 与限流等待占用数据库连接池。
      */
-    @Transactional
     public List<ProjectPoiResponse> syncProjectPoisFromAmap(Long projectId) {
         AuthPrincipal actor = requirePrincipal();
         Long tenantId = actor.tenantId();
@@ -358,9 +360,14 @@ public class RealEstateMapService {
 
         LocalDateTime now = LocalDateTime.now();
         int qIdx = 0;
+        int successfulQueries = 0;
+        List<ReProjectPoiEntity> toInsert = new ArrayList<>();
         for (String[] q : queries) {
             if (qIdx++ > 0) {
-                try { Thread.sleep(360L); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                try { Thread.sleep(360L); } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw new BizException("AMAP_INTERRUPTED", "同步已中断，原配套保留");
+                }
             }
             String poiType = q[0];
             String typesCode = q[1];
@@ -379,6 +386,7 @@ public class RealEstateMapService {
                 if (!"1".equals(root.path("status").asText())) continue;
                 JsonNode pois = root.path("pois");
                 if (!pois.isArray()) continue;
+                successfulQueries++;
                 int added = 0;
                 for (JsonNode item : pois) {
                     if (added >= takeLimit) break;
@@ -401,12 +409,38 @@ public class RealEstateMapService {
                     entity.setCreatedAt(now);
                     entity.setDeleted(0);
                     applyPoi(entity, new ProjectPoiRequest(poiType, name, pLng, pLat, "GCJ02", false, note), originWgs);
-                    poiMapper.insert(entity);
+                    toInsert.add(entity);
                     added++;
                 }
-            } catch (Exception ignored) {
-                // Single category failure shouldn't block other categories
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new BizException("AMAP_INTERRUPTED", "同步已中断，原配套保留");
+            } catch (java.io.IOException | NumberFormatException ignored) {
+                // A failed request for one category may still leave other valid categories.
             }
+        }
+        if (successfulQueries == 0) {
+            throw new BizException("AMAP_UNAVAILABLE", "高德查询失败，原配套保留。请检查服务授权和网络");
+        }
+        Runnable persistPois = () -> {
+            Set<String> latestNames = new HashSet<>();
+            for (ReProjectPoiEntity e : poiMapper.selectList(new LambdaQueryWrapper<ReProjectPoiEntity>()
+                    .eq(ReProjectPoiEntity::getTenantId, tenantId)
+                    .eq(ReProjectPoiEntity::getProjectId, projectId)
+                    .eq(ReProjectPoiEntity::getDeleted, 0))) {
+                if (e.getPoiName() != null) latestNames.add(e.getPoiName().trim());
+            }
+            for (ReProjectPoiEntity entity : toInsert) {
+                if (entity.getPoiName() != null && latestNames.add(entity.getPoiName().trim())) {
+                    poiMapper.insert(entity);
+                }
+            }
+        };
+        if (transactionManager != null) {
+            new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+                    .executeWithoutResult(status -> persistPois.run());
+        } else {
+            persistPois.run();
         }
         return listProjectPois(projectId);
     }

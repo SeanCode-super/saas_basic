@@ -119,9 +119,16 @@ public class RealEstateAfterSalesAndGovernanceService {
         if (req.referralOpportunityId() != null) {
             ticket.setReferralOpportunityId(req.referralOpportunityId());
         }
-        ticket.setVersion(ticket.getVersion() + 1);
+        int expectedVersion = ticket.getVersion() == null ? 0 : ticket.getVersion();
+        ticket.setVersion(expectedVersion + 1);
         ticket.setUpdatedAt(LocalDateTime.now());
-        ticketMapper.updateById(ticket);
+        int updated = ticketMapper.update(ticket, new LambdaQueryWrapper<ReAfterSalesTicketEntity>()
+                .eq(ReAfterSalesTicketEntity::getId, ticketId)
+                .eq(ReAfterSalesTicketEntity::getTenantId, tenantId)
+                .eq(ReAfterSalesTicketEntity::getVersion, expectedVersion));
+        if (updated != 1) {
+            throw new BizException("TICKET_CONFLICT", "售后工单已被他人更新，请刷新后重试");
+        }
         securityService.recordAudit(tenantId,actor,"UPDATE_AFTER_SALES_TICKET","RE_TICKET",ticketId.toString(),req.resolutionNote());
         return toTicketResponse(ticket);
     }

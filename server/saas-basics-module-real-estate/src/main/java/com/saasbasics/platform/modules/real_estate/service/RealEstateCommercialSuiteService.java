@@ -35,8 +35,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -52,6 +55,7 @@ public class RealEstateCommercialSuiteService {
 
     private static final Logger log = LoggerFactory.getLogger(RealEstateCommercialSuiteService.class);
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final Duration POSTER_TTL = Duration.ofDays(7);
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(4))
             .build();
@@ -72,8 +76,10 @@ public class RealEstateCommercialSuiteService {
     private final ReNotificationRouteMapper notificationMapper;
     private final RealEstateOpportunityService opportunityService;
     private final ObjectProvider<AiGatewayFacade> aiGatewayProvider;
-    private final JdbcTemplate jdbc;
+    private final ReCommercialSuiteMapper commercial;
+    private final ReAdvisorAgentMapper grants;
     private final ObjectMapper objectMapper;
+    private final ObjectProvider<StringRedisTemplate> posterStore;
 
     public RealEstateCommercialSuiteService(
             ReProjectFloorPlanMapper floorPlanMapper,
@@ -89,8 +95,10 @@ public class RealEstateCommercialSuiteService {
             ReNotificationRouteMapper notificationMapper,
             RealEstateOpportunityService opportunityService,
             ObjectProvider<AiGatewayFacade> aiGatewayProvider,
-            JdbcTemplate jdbc,
-            ObjectMapper objectMapper) {
+            ReCommercialSuiteMapper commercial,
+            ReAdvisorAgentMapper grants,
+            ObjectMapper objectMapper,
+            ObjectProvider<StringRedisTemplate> posterStore) {
         this.floorPlanMapper = floorPlanMapper;
         this.projectMapper = projectMapper;
         this.unitMapper = unitMapper;
@@ -104,8 +112,10 @@ public class RealEstateCommercialSuiteService {
         this.notificationMapper = notificationMapper;
         this.opportunityService = opportunityService;
         this.aiGatewayProvider = aiGatewayProvider;
-        this.jdbc = jdbc;
+        this.commercial = commercial;
+        this.grants = grants;
         this.objectMapper = objectMapper;
+        this.posterStore = posterStore;
     }
 
     // ==================== 1. 在售项目户型图库 ====================
@@ -184,9 +194,6 @@ public class RealEstateCommercialSuiteService {
         entity.setCreatedAt(LocalDateTime.now());
         entity.setUpdatedAt(LocalDateTime.now());
         entity.setDeleted(0);
-        if (entity.getImageUrl() == null || entity.getImageUrl().isBlank()) {
-            entity.setImageUrl(defaultSvgForStructure(entity.getRoomStructure()));
-        }
         floorPlanMapper.insert(entity);
         return listProjectFloorPlans(projectId).stream()
                 .filter(item -> item.id().equals(entity.getId()))
@@ -262,12 +269,25 @@ public class RealEstateCommercialSuiteService {
     public record ImagePayload(byte[] bytes, String contentType) {}
 
     public ImagePayload loadPublicFloorPlanImage(Long id) {
+        ReProjectFloorPlanEntity reference;
         try (TenantAccessContextHolder.Scope ignored = TenantAccessContextHolder.openSystemBypass(
                 TenantAccessContext.BypassOperation.PUBLIC_PORTAL_RESOLUTION, "re-floor-plan-image")) {
+            reference = floorPlanMapper.selectOne(new LambdaQueryWrapper<ReProjectFloorPlanEntity>()
+                    .select(ReProjectFloorPlanEntity::getTenantId, ReProjectFloorPlanEntity::getProjectId)
+                    .eq(ReProjectFloorPlanEntity::getId, id)
+                    .eq(ReProjectFloorPlanEntity::getDeleted, 0)
+                    .last("LIMIT 1"));
+        }
+        if (reference == null) throw new BizException("IMAGE_NOT_FOUND", "户型图片不存在");
+        try (TenantAccessContextHolder.Scope ignored = TenantAccessContextHolder.openTenant(
+                reference.getTenantId(), "public_floor_plan_image", 0L)) {
+            requireOnSaleProject(reference.getTenantId(), reference.getProjectId());
             ReProjectFloorPlanEntity fp = floorPlanMapper.selectOne(new LambdaQueryWrapper<ReProjectFloorPlanEntity>()
                     .select(ReProjectFloorPlanEntity::getId, ReProjectFloorPlanEntity::getTenantId,
                             ReProjectFloorPlanEntity::getImageBytes, ReProjectFloorPlanEntity::getImageContentType)
                     .eq(ReProjectFloorPlanEntity::getId, id)
+                    .eq(ReProjectFloorPlanEntity::getTenantId, reference.getTenantId())
+                    .eq(ReProjectFloorPlanEntity::getProjectId, reference.getProjectId())
                     .eq(ReProjectFloorPlanEntity::getDeleted, 0)
                     .last("LIMIT 1"));
             if (fp == null) {
@@ -297,7 +317,64 @@ public class RealEstateCommercialSuiteService {
 
     // ==================== 5. 公开免登录户型落地页、扫码预约留资 & 最新选房链接 ====================
 
-    public PublicFloorPlanViewResponse getPublicFloorPlan(Long floorPlanId, Long advisorUserId) {
+    public FloorPlanPoster issueFloorPlanPoster(Long projectId, Long floorPlanId) {
+        var actor = requirePrincipal();
+        RealEstateRoleAccess.require(actor, "query");
+        RealEstateRoleAccess.require(actor, "create");
+        RealEstateRoleAccess.require(actor, "followup");
+        if (commercial.activeAdvisorId(actor.tenantId(), actor.userId()) == null) {
+            throw new BizException("FORBIDDEN", "当前账号无法接收户型预约，请核对岗位与在职状态");
+        }
+        requireOnSaleProject(actor.tenantId(), projectId);
+        var plan = requireFloorPlan(actor.tenantId(), projectId, floorPlanId);
+        var redis = posterStore.getIfAvailable();
+        if (redis == null) throw posterUnavailable();
+        var token = UUID.randomUUID().toString().replace("-", "");
+        try {
+            if (!Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(
+                    posterKey(plan, token), actor.userId().toString(), POSTER_TTL))) throw posterUnavailable();
+        } catch (DataAccessException unavailable) {
+            throw posterUnavailable();
+        }
+        return new FloorPlanPoster(token, LocalDateTime.now().plus(POSTER_TTL));
+    }
+
+    private static String posterKey(ReProjectFloorPlanEntity plan, String token) {
+        return "re:floor-plan:poster:" + plan.getTenantId() + ":" + plan.getProjectId() + ":" + plan.getId() + ":" + token;
+    }
+
+    private static BizException posterUnavailable() {
+        return new BizException("POSTER_UNAVAILABLE", "户型预约服务暂不可用，请稍后重试");
+    }
+
+    private Long posterAdvisor(ReProjectFloorPlanEntity plan, String token) {
+        // Old links and expired posters remain viewable, but never authorize a personal assignment.
+        if (token == null || !token.matches("[0-9a-f]{32}")) return null;
+        var redis = posterStore.getIfAvailable();
+        if (redis == null) throw posterUnavailable();
+        String value;
+        try {
+            value = redis.opsForValue().get(posterKey(plan, token));
+        } catch (DataAccessException unavailable) {
+            throw posterUnavailable();
+        }
+        if (value == null) return null;
+        try {
+            return commercial.activeAdvisorId(plan.getTenantId(), Long.parseLong(value));
+        } catch (NumberFormatException invalid) {
+            throw posterUnavailable();
+        }
+    }
+
+    private ReProjectEntity requireOnSaleProject(Long tenantId, Long projectId) {
+        var project = requireProject(tenantId, projectId);
+        if (!"ON_SALE".equals(project.getSaleStatus())) {
+            throw new BizException("FLOOR_PLAN_NOT_FOUND", "该户型页面不存在或已下架");
+        }
+        return project;
+    }
+
+    public PublicFloorPlanViewResponse getPublicFloorPlan(Long floorPlanId, String posterToken) {
         ReProjectFloorPlanEntity fp;
         try (TenantAccessContextHolder.Scope ignored = TenantAccessContextHolder.openSystemBypass(
                 TenantAccessContext.BypassOperation.PUBLIC_PORTAL_RESOLUTION, "re-public-floor-plan-view")) {
@@ -320,34 +397,34 @@ public class RealEstateCommercialSuiteService {
         }
         try (TenantAccessContextHolder.Scope ignored = TenantAccessContextHolder.openTenant(
                 fp.getTenantId(), "public_floor_plan", 0L)) {
-            ReProjectEntity project = projectMapper.selectById(fp.getProjectId());
+            ReProjectEntity project = requireOnSaleProject(fp.getTenantId(), fp.getProjectId());
             Long availCnt = unitMapper.selectCount(new LambdaQueryWrapper<ReUnitEntity>()
                     .eq(ReUnitEntity::getTenantId, fp.getTenantId())
                     .eq(ReUnitEntity::getProjectId, fp.getProjectId())
                     .eq(ReUnitEntity::getLayoutText, fp.getRoomStructure())
                     .eq(ReUnitEntity::getUnitStatus, "AVAILABLE")
                     .eq(ReUnitEntity::getDeleted, 0));
-            Long validAdvisorId = resolveValidAdvisorInTenant(fp.getTenantId(), advisorUserId);
-            String advisorName = validAdvisorId != null ? resolveUserDisplayName(fp.getTenantId(), validAdvisorId) : "案场专属置业顾问";
+            Long validAdvisorId = posterAdvisor(fp, posterToken);
+            String advisorName = validAdvisorId != null ? resolveUserDisplayName(fp.getTenantId(), validAdvisorId) : "案场接待团队";
             return new PublicFloorPlanViewResponse(
                     fp.getId(),
                     fp.getProjectId(),
-                    project != null ? project.getProjectName() : "在售楼盘",
-                    project != null ? project.getCity() : "",
-                    project != null ? project.getDistrict() : "",
-                    project != null ? project.getAddress() : "",
+                    project.getProjectName(),
+                    project.getCity(),
+                    project.getDistrict(),
+                    project.getAddress(),
                     fp.getLayoutCode(),
                     fp.getLayoutName(),
                     fp.getRoomStructure(),
-                    fp.getBedrooms() == null ? parseBedrooms(fp.getRoomStructure()) : fp.getBedrooms(),
+                    fp.getBedrooms(),
                     fp.getAreaSqm(),
                     fp.getOrientation(),
                     fp.getEfficiencyRate(),
-                    fp.getBalconyCount() == null ? 1 : fp.getBalconyCount(),
+                    fp.getBalconyCount(),
                     fp.getPriceMin(),
                     fp.getPriceMax(),
                     readStringList(fp.getHighlightsJson()),
-                    fp.getImageUrl(),
+                    floorPlanImage(fp.getImageUrl()),
                     fp.getAiPitchScript(),
                     availCnt == null ? 0 : availCnt.intValue(),
                     validAdvisorId,
@@ -357,7 +434,7 @@ public class RealEstateCommercialSuiteService {
         }
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public PublicFloorPlanInquiryResponse submitPublicFloorPlanInquiry(Long floorPlanId, PublicFloorPlanInquiryRequest req) {
         String mobile = normalizePhone(req.mobile());
         if (mobile.length() < 7 || mobile.length() > 15) {
@@ -380,9 +457,8 @@ public class RealEstateCommercialSuiteService {
         }
         try (TenantAccessContextHolder.Scope ignored = TenantAccessContextHolder.openTenant(
                 fp.getTenantId(), "public_floor_plan_inquiry", 0L)) {
-            ReProjectEntity project = projectMapper.selectById(fp.getProjectId());
-            String projName = project != null ? project.getProjectName() : "在售楼盘";
-            Long validAdvisorId = resolveValidAdvisorInTenant(fp.getTenantId(), req.advisorUserId());
+            String projName = requireOnSaleProject(fp.getTenantId(), fp.getProjectId()).getProjectName();
+            Long validAdvisorId = posterAdvisor(fp, req.posterToken());
             Long actorUserId = validAdvisorId != null ? validAdvisorId : findDefaultActorUserId(fp.getTenantId());
             String advisorName = resolveUserDisplayName(fp.getTenantId(), actorUserId);
 
@@ -417,18 +493,20 @@ public class RealEstateCommercialSuiteService {
                 );
                 ReOpportunityDetailResponse created = opportunityService.createOpportunity(createReq, null);
                 ReOpportunityEntity opp = opportunityMapper.selectById(created.id());
-                if (opp != null) {
-                    if (validAdvisorId == null) {
-                        opp.setInPool(1);
-                        opp.setCurrentPoolId(resolveDefaultPoolId(fp.getTenantId()));
-                    } else {
-                        opp.setOwnerUserId(validAdvisorId);
-                        opp.setOwnerUserName(advisorName);
-                        opp.setInPool(0);
+                if (opp == null || !fp.getTenantId().equals(opp.getTenantId())) throw posterUnavailable();
+                if (validAdvisorId == null) {
+                    opp.setInPool(1);
+                    opp.setCurrentPoolId(resolveDefaultPoolId(fp.getTenantId()));
+                } else {
+                    if (!validAdvisorId.equals(posterAdvisor(fp, req.posterToken()))) {
+                        throw new BizException("POSTER_CHANGED", "接待顾问已变更，请刷新后重新提交");
                     }
-                    opp.setUpdatedAt(LocalDateTime.now());
-                    opportunityMapper.updateById(opp);
+                    opp.setOwnerUserId(validAdvisorId);
+                    opp.setOwnerUserName(advisorName);
+                    opp.setInPool(0);
                 }
+                opp.setUpdatedAt(LocalDateTime.now());
+                if (opportunityMapper.updateById(opp) != 1) throw posterUnavailable();
 
                 // 自动为接手顾问建立今日跟进待办与实时通知
                 if (validAdvisorId != null) {
@@ -448,7 +526,7 @@ public class RealEstateCommercialSuiteService {
                     plan.setCreatedAt(LocalDateTime.now());
                     plan.setUpdatedAt(LocalDateTime.now());
                     plan.setDeleted(0);
-                    workPlanMapper.insert(plan);
+                    if (workPlanMapper.insert(plan) != 1) throw posterUnavailable();
 
                     ReNotificationRouteEntity notif = new ReNotificationRouteEntity();
                     notif.setTenantId(fp.getTenantId());
@@ -456,26 +534,21 @@ public class RealEstateCommercialSuiteService {
                     notif.setTargetUserId(validAdvisorId);
                     notif.setOpportunityId(created.id());
                     notif.setBizVersion((int) ((System.currentTimeMillis() / 1000L) & 0x7FFFFFFF));
-                    notif.setTitle("海报扫码获客 · " + req.customerName().trim() + " 预约看「" + fp.getLayoutName() + "」");
-                    notif.setSanitizedBody(note);
+                    notif.setTitle("收到新的户型看房预约");
+                    notif.setSanitizedBody("请在工作台查看预约并联系客户。");
                     notif.setCriticalFlag(1);
                     notif.setReadFlag(0);
                     notif.setEscalated(0);
                     notif.setCreatedAt(LocalDateTime.now());
-                    try {
-                        notificationMapper.insert(notif);
-                    } catch (Exception dupEx) {
-                        // ignore duplicate
-                    }
+                    if (notificationMapper.insert(notif) != 1) throw posterUnavailable();
                     dispatchBotAlertAsync(fp.getTenantId(), "VISITOR_RADAR",
-                            "【海报扫码预约新客】" + title,
-                            "归属顾问：" + advisorName + "\n" + note);
+                            "收到新的户型看房预约", "请登录工作台核对本人名下预约。");
                 }
                 return new PublicFloorPlanInquiryResponse(
                         true,
-                        "预约已提交！专属置业顾问 " + advisorName + " 将在 30 分钟内与您联系并发送该户型精准一房一价。",
+                        validAdvisorId == null ? "预约已提交，案场接待团队将与您联系。" : "预约已提交，置业顾问 " + advisorName + " 将与您联系。",
                         created.opportunityCode(),
-                        advisorName
+                        validAdvisorId == null ? null : advisorName
                 );
             } finally {
                 if (prev == null) AuthContext.clear();
@@ -486,19 +559,17 @@ public class RealEstateCommercialSuiteService {
 
     public LatestShareLinkResponse getLatestActiveShare(Long opportunityId) {
         AuthPrincipal actor = requirePrincipal();
-        ReShareGrantEntity latest = shareGrantMapper.selectOne(new LambdaQueryWrapper<ReShareGrantEntity>()
-                .eq(ReShareGrantEntity::getTenantId, actor.tenantId())
-                .eq(ReShareGrantEntity::getOpportunityId, opportunityId)
-                .eq(ReShareGrantEntity::getRevoked, 0)
-                .gt(ReShareGrantEntity::getExpiresAt, LocalDateTime.now())
-                .orderByDesc(ReShareGrantEntity::getCreatedAt)
-                .last("LIMIT 1"));
-        if (latest == null) return null;
-        return new LatestShareLinkResponse(latest.getShareToken(), latest.getRecipientPhoneLast4(), latest.getExpiresAt());
+        RealEstateRoleAccess.require(actor, "query");
+        RealEstateRoleAccess.require(actor, "share", "trade");
+        // Check owner and original publisher together in the read that returns the link.
+        return shareGrantMapper.latestOwnedPublicShare(actor.tenantId(), actor.userId(), opportunityId);
     }
 
+    // Never hold a database snapshot across an upload or an external recognition call.
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public FloorPlanAiParseResponse aiParseFloorPlanImage(Long projectId, MultipartFile file) {
         AuthPrincipal actor = requirePrincipal();
+        RealEstateAdvisorAgentService.requireAiAccess(grants, actor, "unit");
         ReProjectEntity project = requireProject(actor.tenantId(), projectId);
         if (file == null || file.isEmpty() || file.getSize() > 10L * 1024 * 1024) {
             throw new BizException("INVALID_IMAGE", "请上传 10MB 以内的户型图片");
@@ -513,73 +584,64 @@ public class RealEstateCommercialSuiteService {
                 ? file.getContentType() : "image/png";
 
         AiGatewayFacade gateway = aiGatewayProvider.getIfAvailable();
-        if (gateway != null) {
-            String prompt = """
-                    你是资深房地产产品建筑师与金牌置业顾问。请仔细识读这张楼盘户型图（所属项目：%s），
-                    严格输出合法 JSON（不要 markdown 代码块），包含以下字段：
-                    {
-                      "layoutCode": "A1/B1等户型编号",
-                      "layoutName": "如 118㎡ 境悦三房两卫",
-                      "roomStructure": "标准格式如 3室2厅2卫",
-                      "bedrooms": 3,
-                      "areaSqm": 118.5,
-                      "orientation": "如 南北通透 · 三面朝南",
-                      "efficiencyRate": 82.5,
-                      "balconyCount": 1,
-                      "highlights": ["卖点1","卖点2","卖点3","卖点4"],
-                      "aiPitchScript": "80-150字30秒案场金牌讲盘话术与抗性化解"
-                    }
-                    """.formatted(project.getProjectName());
-            try {
-                AiGatewayFacade.VisionExtractionOutput out = gateway.extractFromImage(
-                        new AiGatewayFacade.VisionExtractionCommand(bytes, mime, prompt));
-                if (out != null && out.success() && out.content() != null && !out.content().isBlank()) {
-                    JsonNode node = parseLenientJson(out.content());
-                    if (node != null && node.isObject()) {
-                        String structure = textOr(node, "roomStructure", "3室2厅2卫");
-                        int bedrooms = node.path("bedrooms").asInt(parseBedrooms(structure));
-                        List<String> tags = new ArrayList<>();
-                        if (node.path("highlights").isArray()) {
-                            node.path("highlights").forEach(h -> {
-                                String t = h.asText("").trim();
-                                if (!t.isBlank()) tags.add(t);
-                            });
-                        }
-                        if (tags.isEmpty()) {
-                            tags.addAll(List.of("南北通透", "主卧套房", "南向宽阳台", "动静分离"));
-                        }
-                        return new FloorPlanAiParseResponse(
-                                textOr(node, "layoutCode", "B1"),
-                                textOr(node, "layoutName", project.getProjectName() + " " + structure),
-                                structure,
-                                bedrooms,
-                                decimalOr(node, "areaSqm", new BigDecimal("118.00")),
-                                textOr(node, "orientation", "南北通透"),
-                                decimalOr(node, "efficiencyRate", new BigDecimal("82.00")),
-                                node.path("balconyCount").asInt(1),
-                                tags,
-                                textOr(node, "aiPitchScript", "该户型整体方正通透，采光面宽优越，动静分区合理，适合家庭改善一步到位。"),
-                                out.modelId() != null ? out.modelId() : "qwen3-vl-plus"
-                        );
-                    }
-                }
-            } catch (Exception ex) {
-                log.warn("AI floor plan vision parse fell back to rules: {}", ex.getMessage());
+        if (gateway == null) throw imageNotRecognized();
+        String prompt = """
+                只提取户型图中可确认的信息。项目为 %s。不要推测面积、居室数、朝向或卖点，缺失或模糊的字段请填 null。
+                只输出 JSON 对象。字符串字段为 layoutCode、layoutName、roomStructure、orientation。
+                数值字段为 bedrooms、areaSqm、efficiencyRate（百分数）、balconyCount，数值不附单位。
+                highlights 是原图标明的卖点字符串数组，aiPitchScript 仅概括图中可确认的事实。
+                """.formatted(project.getProjectName());
+        // The original request may still be open after an assignment or grant was withdrawn.
+        RealEstateAdvisorAgentService.requireAiAccess(grants, requirePrincipal(), "unit");
+        AiGatewayFacade.VisionExtractionOutput out;
+        try {
+            out = gateway.extractFromImage(new AiGatewayFacade.VisionExtractionCommand(bytes, mime, prompt));
+        } catch (RuntimeException failure) {
+            log.warn("Floor plan extraction failed ({})", failure.getClass().getSimpleName());
+            throw imageNotRecognized();
+        }
+        if (out == null || !out.success() || out.content() == null || out.content().isBlank()) throw imageNotRecognized();
+        JsonNode node = parseLenientJson(out.content());
+        if (node == null || !node.isObject()) throw imageNotRecognized();
+        String code = recognizedText(node.path("layoutCode"));
+        String name = recognizedText(node.path("layoutName"));
+        String structure = recognizedText(node.path("roomStructure"));
+        Integer bedrooms = recognizedCount(node.path("bedrooms"));
+        BigDecimal area = positiveNumber(node.path("areaSqm"));
+        String orientation = recognizedText(node.path("orientation"));
+        BigDecimal efficiency = positiveNumber(node.path("efficiencyRate"));
+        Integer balconies = recognizedCount(node.path("balconyCount"));
+        if (code == null && name == null && structure == null && bedrooms == null && area == null
+                && orientation == null && efficiency == null && balconies == null) throw imageNotRecognized();
+        List<String> tags = new ArrayList<>();
+        if (node.path("highlights").isArray()) {
+            for (var item : node.path("highlights")) {
+                String tag = recognizedText(item);
+                if (tag != null) tags.add(tag);
             }
         }
-        return new FloorPlanAiParseResponse(
-                "B1",
-                "118㎡ 境悦三房两卫",
-                "3室2厅2卫",
-                3,
-                new BigDecimal("118.00"),
-                "南北通透 · 餐客一体",
-                new BigDecimal("82.50"),
-                1,
-                List.of("南向三面宽", "主卧独立套房", "LDKB大方厅", "U型明厨"),
-                "【30秒讲盘核心】该主力三居户型格局方正、零浪费过道，南向宽厅联动阔景阳台，兼顾采光与家庭社交属性，二次流通性极佳。",
-                "rule-fallback"
-        );
+        return new FloorPlanAiParseResponse(code, name, structure, bedrooms, area, orientation, efficiency,
+                balconies, tags, recognizedText(node.path("aiPitchScript")), out.modelId());
+    }
+
+    private static BizException imageNotRecognized() {
+        return new BizException("FLOOR_PLAN_NOT_RECOGNIZED", "未识别出有效户型资料，请核对原图后手工填写或重新识别");
+    }
+
+    private static String recognizedText(JsonNode node) {
+        if (!node.isTextual()) return null;
+        String value = node.textValue().trim();
+        return value.isEmpty() || "null".equalsIgnoreCase(value) || Set.of("未知", "未标注", "待核实", "-").contains(value)
+                ? null : value;
+    }
+
+    private static Integer recognizedCount(JsonNode node) {
+        return node.isIntegralNumber() && node.canConvertToInt() && node.intValue() >= 0 ? node.intValue() : null;
+    }
+
+    private static BigDecimal positiveNumber(JsonNode node) {
+        return node.isNumber() && Double.isFinite(node.doubleValue()) && node.decimalValue().signum() > 0
+                ? node.decimalValue() : null;
     }
 
     // ==================== 2. 客户访客雷达 ====================
@@ -595,9 +657,11 @@ public class RealEstateCommercialSuiteService {
                     .eq(ReShareGrantEntity::getRevoked, 0)
                     .last("LIMIT 1"));
         }
-        if (share == null) return;
-        if (req.phoneLast4() != null && share.getRecipientPhoneLast4() != null
-                && !share.getRecipientPhoneLast4().equals(req.phoneLast4().trim())) {
+        // Family links now use verified, replaceable submissions. Ignore pings from cached old pages.
+        if (share == null || share.getShareToken().startsWith("PUB-") || share.getExpiresAt()==null
+                || !share.getExpiresAt().isAfter(LocalDateTime.now())) return;
+        if (share.getRecipientPhoneLast4() != null
+                && (req.phoneLast4()==null || !share.getRecipientPhoneLast4().equals(req.phoneLast4().trim()))) {
             return;
         }
         try (TenantAccessContextHolder.Scope ignored = TenantAccessContextHolder.openTenant(
@@ -684,7 +748,7 @@ public class RealEstateCommercialSuiteService {
         if (!oppIds.isEmpty()) {
             opportunityMapper.selectBatchIds(oppIds).forEach(o -> oppTitles.put(o.getId(), o.getTitle()));
         }
-        return logs.stream().map(l -> new ShareRadarItemResponse(
+        var items=new ArrayList<>(logs.stream().map(l -> new ShareRadarItemResponse(
                 l.getId(),
                 l.getShareToken(),
                 l.getOpportunityId(),
@@ -698,7 +762,42 @@ public class RealEstateCommercialSuiteService {
                 l.getStaySeconds() == null ? 0 : l.getStaySeconds(),
                 l.getDetailText(),
                 l.getCreatedAt()
-        )).toList();
+        )).toList());
+        // Read the current grant rather than copying a guest's activity into an irreversible event log.
+        if (RealEstateRoleAccess.has(actor,"query")) {
+            var grants=commercial.ownedFeedback(actor.tenantId(),actor.userId(),opportunityId,LocalDateTime.now());
+            if (!grants.isEmpty()) {
+                var owned=opportunityMapper.selectList(new LambdaQueryWrapper<ReOpportunityEntity>()
+                        .eq(ReOpportunityEntity::getTenantId,actor.tenantId()).eq(ReOpportunityEntity::getOwnerUserId,actor.userId())
+                        .in(ReOpportunityEntity::getId,grants.stream().map(ReShareGrantEntity::getOpportunityId).distinct().toList()));
+                Map<Long,String> names=new HashMap<>();
+                owned.forEach(o->names.put(o.getId(),o.getTitle()));
+                for (var g:grants) {
+                    var id=g.getOpportunityId();
+                    if (!names.containsKey(id)) continue;
+                    Map<Long,Integer> likes=new HashMap<>(),excludes=new HashMap<>();
+                    var family=RealEstateSelection.family(objectMapper,List.of(g),likes,excludes);
+                    var newest=family.signals().stream().findFirst().orElse(null);
+                    if (newest==null) continue;
+                    List<String> lines=new ArrayList<>();
+                    for (var signal:family.signals()) {
+                        if (!signal.receivedAt().equals(newest.receivedAt())) break;
+                        List<String> facts=new ArrayList<>();
+                        if (signal.revisit()) facts.add("希望复看");
+                        if (!signal.note().isBlank()) facts.add("有留言");
+                        if (signal.unitId()!=null && likes.containsKey(signal.unitId())) facts.add("喜欢");
+                        if (signal.unitId()!=null && excludes.containsKey(signal.unitId())) facts.add("排除");
+                        if (signal.opens()>0) facts.add("查看户型图 "+signal.opens()+" 次 · "+signal.seconds()+" 秒");
+                        if (signal.calculations()>0) facts.add("试算月供 "+signal.calculations()+" 次");
+                        if (!facts.isEmpty()) lines.add(signal.room()+" · "+String.join("、",facts));
+                    }
+                    if (!lines.isEmpty()) items.add(new ShareRadarItemResponse(-g.getId(),"",id,names.get(id),actor.userId(),
+                            "家庭选房单","GUEST_FEEDBACK",newest.unitId(),newest.room(),null,newest.seconds(),
+                            String.join(" / ",lines),newest.receivedAt()));
+                }
+            }
+        }
+        return items.stream().sorted(Comparator.comparing(ShareRadarItemResponse::createdAt).reversed()).limit(cap).toList();
     }
 
     // ==================== 3. 批量客户导入 & 离职一键交接 ====================
@@ -1091,9 +1190,7 @@ public class RealEstateCommercialSuiteService {
                 opportunityMapper.updateById(opp);
             }
             // 给租户内顾问发公海热客抢单提醒
-            List<Long> advisors = jdbc.queryForList(
-                    "SELECT id FROM iam_user WHERE tenant_id = ? AND deleted = 0 LIMIT 12",
-                    Long.class, tenantId);
+            List<Long> advisors = commercial.leadNotificationUsers(tenantId, created.id());
             for (Long uid : advisors) {
                 ReNotificationRouteEntity notif = new ReNotificationRouteEntity();
                 notif.setTenantId(tenantId);
@@ -1101,17 +1198,17 @@ public class RealEstateCommercialSuiteService {
                 notif.setTargetUserId(uid);
                 notif.setOpportunityId(created.id());
                 notif.setBizVersion(1);
-                notif.setTitle("公海新热客[" + normSource + "] · " + title);
-                notif.setSanitizedBody("外部渠道实时流入公海，请立即前往公海抢客池认领首呼。");
+                notif.setTitle("公海有新客户待认领");
+                notif.setSanitizedBody("请在公海查看当前可认领的客户。");
                 notif.setCriticalFlag(1);
                 notif.setReadFlag(0);
                 notif.setEscalated(0);
                 notif.setCreatedAt(LocalDateTime.now());
                 notificationMapper.insert(notif);
             }
-            dispatchBotAlertAsync(tenantId, "POOL_LEAD",
-                    "【公海新热客入池】" + title,
-                    "来源渠道：" + normSource + "\n客户备注：" + notes + "\n请各位顾问立即前往公海抢客池首呼！");
+            if (!advisors.isEmpty()) {
+                dispatchBotAlertAsync(tenantId, "POOL_LEAD", "公海有新客户待认领", "请登录工作台查看有权认领的客户。");
+            }
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("opportunityId", created.id());
             out.put("opportunityCode", created.opportunityCode());
@@ -1208,11 +1305,16 @@ public class RealEstateCommercialSuiteService {
         e.setLayoutCode(req.layoutCode().trim());
         e.setLayoutName(req.layoutName().trim());
         e.setRoomStructure(req.roomStructure().trim());
-        e.setBedrooms(req.bedrooms() != null ? req.bedrooms() : parseBedrooms(req.roomStructure()));
+        Integer bedrooms = req.bedrooms() == null ? e.getBedrooms() : req.bedrooms();
+        Integer balconies = req.balconyCount() == null ? e.getBalconyCount() : req.balconyCount();
+        if (bedrooms == null || bedrooms < 0 || balconies == null || balconies < 0) {
+            throw new BizException("FLOOR_PLAN_REQUIRED", "请核对原图并填写卧室数和阳台数，无阳台请填写 0");
+        }
+        e.setBedrooms(bedrooms);
         e.setAreaSqm(req.areaSqm());
-        e.setOrientation(req.orientation() != null ? req.orientation().trim() : "南北通透");
+        e.setOrientation(req.orientation() != null ? req.orientation().trim() : null);
         e.setEfficiencyRate(req.efficiencyRate());
-        e.setBalconyCount(req.balconyCount() != null ? req.balconyCount() : 1);
+        e.setBalconyCount(balconies);
         e.setPriceMin(req.priceMin());
         e.setPriceMax(req.priceMax());
         e.setHighlightsJson(writeJson(req.highlights() == null ? List.of() : req.highlights()));
@@ -1233,15 +1335,15 @@ public class RealEstateCommercialSuiteService {
                 fp.getLayoutCode(),
                 fp.getLayoutName(),
                 fp.getRoomStructure(),
-                fp.getBedrooms() == null ? parseBedrooms(fp.getRoomStructure()) : fp.getBedrooms(),
+                fp.getBedrooms(),
                 fp.getAreaSqm(),
                 fp.getOrientation(),
                 fp.getEfficiencyRate(),
-                fp.getBalconyCount() == null ? 1 : fp.getBalconyCount(),
+                fp.getBalconyCount(),
                 fp.getPriceMin(),
                 fp.getPriceMax(),
                 readStringList(fp.getHighlightsJson()),
-                fp.getImageUrl(),
+                floorPlanImage(fp.getImageUrl()),
                 fp.getAiPitchScript(),
                 Integer.valueOf(1).equals(fp.getIsMainLayout()),
                 fp.getSortOrder() == null ? 0 : fp.getSortOrder(),
@@ -1251,24 +1353,11 @@ public class RealEstateCommercialSuiteService {
         );
     }
 
-    private int parseBedrooms(String structure) {
-        if (structure == null) return 3;
-        if (structure.contains("五") || structure.contains("5")) return 5;
-        if (structure.contains("四") || structure.contains("4")) return 4;
-        if (structure.contains("三") || structure.contains("3")) return 3;
-        if (structure.contains("两") || structure.contains("二") || structure.contains("2")) return 2;
-        if (structure.contains("一") || structure.contains("1")) return 1;
-        return 3;
-    }
-
-    private String defaultSvgForStructure(String structure) {
-        String s = structure == null ? "" : structure;
-        if (s.contains("5室") || s.contains("五")) return "/floor-plans/layout-5r2h4b.svg";
-        if ((s.contains("4室") || s.contains("四")) && s.contains("3卫")) return "/floor-plans/layout-4r2h3b.svg";
-        if (s.contains("4室") || s.contains("四")) return "/floor-plans/layout-4r2h2b.svg";
-        if ((s.contains("3室") || s.contains("三")) && s.contains("1卫")) return "/floor-plans/layout-3r2h1b.svg";
-        if (s.contains("3室") || s.contains("三")) return "/floor-plans/layout-3r2h2b.svg";
-        return "/floor-plans/layout-2r2h1b.svg";
+    // V158 seeded generic drawings. Never present them as the uploaded project plan.
+    private static String floorPlanImage(String url) {
+        if (url == null || url.isBlank() || url.startsWith("/floor-plans/layout-")
+                || url.startsWith("/static/floor-plans/layout-")) return null;
+        return url;
     }
 
     private String buildRadarDetail(String eventType, String oppTitle, String unitLabel, String fpName, int staySec, String extra) {
@@ -1276,17 +1365,14 @@ public class RealEstateCommercialSuiteService {
             case "VIEW_FLOOR_PLAN" -> oppTitle + " 放大查看了户型图" + (fpName != null ? "「" + fpName + "」" : "")
                     + (unitLabel != null ? "（关联房号 " + unitLabel + "）" : "");
             case "FAVORITE_UNIT" -> oppTitle + " 收藏了房源 " + (unitLabel != null ? unitLabel : "") + "，成交意向升温！";
-            case "ASK_AI" -> oppTitle + " 在选房页向 AI 咨询了房源问题" + (extra != null && !extra.isBlank() ? "：" + extra : "");
+            case "ASK_AI" -> oppTitle + " 查看了房源问答";
             case "DURATION_PING" -> oppTitle + " 正在深度浏览选房单" + (unitLabel != null ? "（关注 " + unitLabel + "）" : "") + "，已停留 " + staySec + " 秒";
             default -> oppTitle + " 刚刚打开了您的专属选房单" + (unitLabel != null ? "，重点关注 " + unitLabel : "");
         };
     }
 
     private String resolveUserDisplayName(Long tenantId, Long userId) {
-        List<String> names = jdbc.queryForList(
-                "SELECT COALESCE(NULLIF(nickname, ''), username) FROM iam_user WHERE tenant_id = ? AND id = ? LIMIT 1",
-                String.class, tenantId, userId);
-        return names.isEmpty() ? ("用户#" + userId) : names.get(0);
+        return Objects.requireNonNullElse(commercial.userDisplayName(tenantId, userId), "用户#" + userId);
     }
 
     private void ensureDefaultChannelsForTenant(Long tenantId, Long actorUserId) {
@@ -1332,26 +1418,16 @@ public class RealEstateCommercialSuiteService {
         return sb.toString();
     }
 
-    private Long resolveValidAdvisorInTenant(Long tenantId, Long advisorUserId) {
-        if (advisorUserId == null || advisorUserId <= 0) return null;
-        List<Long> found = jdbc.queryForList(
-                "SELECT id FROM iam_user WHERE tenant_id = ? AND id = ? AND deleted = 0 LIMIT 1",
-                Long.class, tenantId, advisorUserId);
-        return found.isEmpty() ? null : found.get(0);
-    }
-
     private Long resolveDefaultPoolId(Long tenantId) {
-        List<Long> ids = jdbc.queryForList(
-                "SELECT id FROM biz_re_pool_config WHERE tenant_id = ? AND deleted = 0 ORDER BY id ASC LIMIT 1",
-                Long.class, tenantId);
-        return ids.isEmpty() ? 1L : ids.get(0);
+        Long id = commercial.firstPoolId(tenantId);
+        if (id == null) throw new BizException("POOL_UNAVAILABLE", "当前没有可用的公海，请联系门店确认");
+        return id;
     }
 
     private Long findDefaultActorUserId(Long tenantId) {
-        List<Long> ids = jdbc.queryForList(
-                "SELECT id FROM iam_user WHERE tenant_id = ? AND deleted = 0 ORDER BY id ASC LIMIT 1",
-                Long.class, tenantId);
-        return ids.isEmpty() ? 1L : ids.get(0);
+        Long id = commercial.firstUserId(tenantId);
+        if (id == null) throw new BizException("POOL_UNAVAILABLE", "当前没有可接收线索的顾问，请联系门店确认");
+        return id;
     }
 
     private String normalizePhone(String raw) {
@@ -1403,22 +1479,6 @@ public class RealEstateCommercialSuiteService {
             return objectMapper.readTree(trimmed);
         } catch (Exception e) {
             return null;
-        }
-    }
-
-    private String textOr(JsonNode node, String field, String fallback) {
-        String v = node.path(field).asText("").trim();
-        return v.isBlank() ? fallback : v;
-    }
-
-    private BigDecimal decimalOr(JsonNode node, String field, BigDecimal fallback) {
-        JsonNode n = node.path(field);
-        if (n.isNumber()) return n.decimalValue();
-        try {
-            String s = n.asText("").replaceAll("[^0-9.]", "");
-            return s.isBlank() ? fallback : new BigDecimal(s);
-        } catch (Exception e) {
-            return fallback;
         }
     }
 

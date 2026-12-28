@@ -1,0 +1,162 @@
+.re-memo {
+  --memo-blue: var(--color-primary, #2468ec);
+  --memo-line: var(--color-line, #dde5f0);
+  --memo-muted: var(--color-fg-secondary, #61728d);
+  --memo-surface: var(--color-surface, #fff);
+
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  color: var(--color-fg, #17243b);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.re-memo * {
+  box-sizing: border-box;
+}
+
+.re-memo .memo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.re-memo .memo-spread {
+  justify-content: space-between;
+}
+
+.re-memo .memo-sub {
+  color: var(--memo-muted);
+  font-size: 12px;
+}
+
+.re-memo .memo-error {
+  color: #a63325;
+}
+
+.re-memo .memo-card {
+  display: grid;
+  min-width: 0;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid var(--memo-line);
+  border-radius: 9px;
+}
+
+.re-memo .memo-button {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  margin: 0;
+  padding: 6px 11px;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: normal;
+  background: var(--memo-surface);
+  border: 1px solid var(--memo-line);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.re-memo .memo-button.memo-save {
+  color: white;
+  background: var(--memo-blue);
+  border-color: var(--memo-blue);
+}
+
+.re-memo .memo-button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.re-memo .memo-label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.re-memo .memo-label.memo-check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.re-memo .memo-input[type="checkbox"] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 3px 0 0;
+  accent-color: var(--memo-blue);
+}
+
+.re-memo .memo-textarea,
+.re-memo .memo-input:not([type="checkbox"]) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  color: inherit;
+  font: inherit;
+  background: var(--memo-surface);
+  border: 1px solid var(--memo-line);
+  border-radius: 7px;
+}
+
+.re-memo .memo-textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.re-memo .memo-player {
+  max-width: 100%;
+  height: 36px;
+}
+
+.re-memo .memo-mark {
+  display: block;
+  color: #95510a;
+  font-size: 12px;
+}
+
+.re-memo .memo-ok {
+  color: #11704c;
+}
+
+.re-memo .memo-new {
+  color: var(--memo-blue);
+}
+
+.re-memo .memo-summary {
+  white-space: pre-wrap;
+}
+
+.re-memo :focus-visible {
+  outline: 2px solid var(--memo-blue);
+  outline-offset: 2px;
+}
+
+@media (width <= 560px) {
+  .re-memo .memo-button {
+    min-height: 38px;
+  }
+
+  .re-memo .memo-check {
+    padding-block: 3px;
+  }
+
+  .re-memo .memo-input:not([type="checkbox"]),
+  .re-memo .memo-textarea {
+    font-size: 16px;
+  }
+}

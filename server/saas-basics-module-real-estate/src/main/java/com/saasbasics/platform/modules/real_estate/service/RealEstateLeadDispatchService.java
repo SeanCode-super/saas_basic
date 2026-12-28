@@ -31,6 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class RealEstateLeadDispatchService {
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private RealEstateTeamProgress teamProgress;
 
     private static final DateTimeFormatter DAY_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
     private static final DateTimeFormatter DT_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -164,6 +167,7 @@ public class RealEstateLeadDispatchService {
     public List<OpportunityTimelineEvent> getOpportunityTimeline(Long opportunityId) {
         AuthPrincipal a = requireActor();
         Long tenantId = a.tenantId();
+        boolean managed=teamProgress!=null && teamProgress.checkDetail(a,opportunityId);
         Map<String, Object> opp = dispatchMapper.findOpportunityBasic(tenantId, opportunityId);
         if (opp == null) {
             throw new BizException("OPPORTUNITY_NOT_FOUND", "客户档案不存在");
@@ -358,7 +362,8 @@ public class RealEstateLeadDispatchService {
         }
 
         // 5. 认购与签约订单
-        for (Map<String, Object> ord : dispatchMapper.listOpportunityOrders(tenantId, opportunityId)) {
+        var orders=managed?List.<Map<String,Object>>of():dispatchMapper.listOpportunityOrders(tenantId, opportunityId);
+        for (Map<String, Object> ord : orders) {
             String st = str(ord.get("orderStatus")).toUpperCase();
             String stLabel = switch (st) {
                 case "SIGNED" -> "正式签约";
@@ -419,8 +424,10 @@ public class RealEstateLeadDispatchService {
 
     public List<PeerUserOption> listDispatchTargets() {
         AuthPrincipal a = requireActor();
+        var eligible=teamProgress!=null && teamProgress.managedTeam(a)?teamProgress.targets(a):null;
         return subtreeMapper.listSubtreePeers(a.tenantId(), true, List.of())
                 .stream()
+                .filter(r->eligible==null || eligible.contains(asLong(r.get("userId"))))
                 .map(r -> new PeerUserOption(
                         asLong(r.get("userId")),
                         normalizeName(str(r.get("userName"))),
@@ -431,7 +438,9 @@ public class RealEstateLeadDispatchService {
 
     public LeadDispatchLedgerResponse getDispatchLedger() {
         AuthPrincipal a = requireActor();
-        List<Map<String, Object>> raw = dispatchMapper.listDispatchedLeads(a.tenantId());
+        boolean managed=teamProgress!=null && teamProgress.managedTeam(a);
+        if (managed) teamProgress.targets(a);
+        List<Map<String, Object>> raw = dispatchMapper.listDispatchedLeads(a.tenantId(),managed);
         LocalDate today = LocalDate.now();
         LocalDateTime now = LocalDateTime.now();
 
@@ -549,6 +558,7 @@ public class RealEstateLeadDispatchService {
 
     public List<LeadDispatchHistoryItem> listDispatchHistory(Long opportunityId) {
         AuthPrincipal a = requireActor();
+        if (teamProgress!=null) teamProgress.checkDetail(a,opportunityId);
         return dispatchMapper.listDispatchHistory(a.tenantId(), opportunityId)
                 .stream()
                 .map(r -> new LeadDispatchHistoryItem(
@@ -566,9 +576,10 @@ public class RealEstateLeadDispatchService {
                 .toList();
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public LeadDispatchReceipt dispatchCompanyLead(LeadDispatchRequest req) {
         AuthPrincipal a = requireActor();
+        if (teamProgress!=null) teamProgress.checkTeamAction(a,req.targetUserId(),true);
         Map<String, Object> target = subtreeMapper.findUserWithDept(a.tenantId(), req.targetUserId());
         if (target == null) {
             throw new BizException("USER_NOT_FOUND", "接收客户资源的销售人员不存在");
@@ -631,14 +642,16 @@ public class RealEstateLeadDispatchService {
         );
 
         ReOpportunityDetailResponse created = opportunityService.createOpportunity(createReq, null);
-        subtreeMapper.batchReassignOpportunities(
-                a.tenantId(),
-                List.of(created.id()),
-                req.targetUserId(),
-                targetName,
-                targetDeptId,
-                a.userId()
-        );
+        if (teamProgress==null || !teamProgress.dispatch(a,List.of(created.id()),req.targetUserId(),req.dispatchNote())) {
+            subtreeMapper.batchReassignOpportunities(
+                    a.tenantId(),
+                    List.of(created.id()),
+                    req.targetUserId(),
+                    targetName,
+                    targetDeptId,
+                    a.userId()
+            );
+        }
 
         LocalDateTime now = LocalDateTime.now();
         dispatchMapper.insertDispatchRecord(
@@ -675,9 +688,13 @@ public class RealEstateLeadDispatchService {
         return new LeadDispatchReceipt(created.id(), targetName, "已将公司客户资源「" + planTitle + "」下发给 " + targetName);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public LeadDispatchReceipt reassignDispatchedLead(Long opportunityId, LeadReassignRequest req) {
         AuthPrincipal a = requireActor();
+        if (teamProgress!=null) {
+            teamProgress.checkTeamAction(a,req.targetUserId(),true);
+            teamProgress.checkDetail(a,opportunityId);
+        }
         Map<String, Object> opp = dispatchMapper.findOpportunityBasic(a.tenantId(), opportunityId);
         if (opp == null) {
             throw new BizException("OPPORTUNITY_NOT_FOUND", "客户资源不存在");
@@ -694,14 +711,16 @@ public class RealEstateLeadDispatchService {
         String dispatcherName = resolveActorDisplayName(a);
         String reason = (req.reason() != null && !req.reason().isBlank()) ? req.reason().trim() : "客资管理改派跟进";
 
-        subtreeMapper.batchReassignOpportunities(
-                a.tenantId(),
-                List.of(opportunityId),
-                req.targetUserId(),
-                targetName,
-                targetDeptId,
-                a.userId()
-        );
+        if (teamProgress==null || !teamProgress.dispatch(a,List.of(opportunityId),req.targetUserId(),reason)) {
+            subtreeMapper.batchReassignOpportunities(
+                    a.tenantId(),
+                    List.of(opportunityId),
+                    req.targetUserId(),
+                    targetName,
+                    targetDeptId,
+                    a.userId()
+            );
+        }
 
         dispatchMapper.insertDispatchRecord(
                 a.tenantId(),
@@ -737,9 +756,13 @@ public class RealEstateLeadDispatchService {
         return new LeadDispatchReceipt(opportunityId, targetName, "已将「" + title + "」改派给 " + targetName);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public LeadDispatchReceipt nudgeDispatchedLead(Long opportunityId, LeadNudgeRequest req) {
         AuthPrincipal a = requireActor();
+        if (teamProgress!=null) {
+            teamProgress.checkTeamAction(a,null,true);
+            teamProgress.checkDetail(a,opportunityId);
+        }
         Map<String, Object> opp = dispatchMapper.findOpportunityBasic(a.tenantId(), opportunityId);
         if (opp == null) {
             throw new BizException("OPPORTUNITY_NOT_FOUND", "客户资源不存在");

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReIntakeMapper">
+    <select id="grants" resultType="string" useCache="false" flushCache="true">
+        WITH roles AS (
+            SELECT ur.tenant_id,ur.role_id FROM iam_user_role ur
+            JOIN iam_role r ON r.id=ur.role_id AND r.tenant_id=ur.tenant_id AND r.status='ENABLED' AND r.deleted=0
+            WHERE ur.tenant_id=#{tenant} AND ur.user_id=#{owner} AND ur.deleted=0
+              AND (ur.expire_at IS NULL OR ur.expire_at&gt;NOW(3))
+        )
+        SELECT CONVERT(m.permission_code USING utf8mb4) COLLATE utf8mb4_unicode_ci FROM roles r
+        JOIN iam_role_menu rm ON rm.tenant_id=r.tenant_id AND rm.role_id=r.role_id AND rm.deleted=0
+        JOIN iam_menu m ON m.tenant_id=r.tenant_id AND m.id=rm.menu_id AND m.status='ENABLED' AND m.deleted=0
+        WHERE m.permission_code IN ('*','*:*:*','biz_real_estate:query','biz_real_estate:unit','biz_real_estate:ai')
+        UNION
+        SELECT CONVERT(a.resource_code USING utf8mb4) COLLATE utf8mb4_unicode_ci FROM roles r
+        JOIN iam_role_api ra ON ra.tenant_id=r.tenant_id AND ra.role_id=r.role_id AND ra.deleted=0
+        JOIN iam_api_resource a ON a.tenant_id=r.tenant_id AND a.id=ra.api_resource_id AND a.status='ENABLED' AND a.deleted=0
+        WHERE a.resource_code IN ('*','*:*:*','biz_real_estate:query','biz_real_estate:unit','biz_real_estate:ai')
+    </select>
+    <select id="lookup" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReIntakeMapper$Target" useCache="false">
+        SELECT id,project_code,project_name,city,version,sale_status FROM biz_re_project
+         WHERE tenant_id=#{tenant} AND project_code=#{code} AND deleted=0
+        <if test="lock">FOR UPDATE</if>
+    </select>
+    <insert id="claim">
+        INSERT INTO biz_re_inventory_intake(tenant_id,owner_id,ref,source_kind,source_hash,state)
+        VALUES (#{key.tenant},#{key.owner},#{key.ref},#{kind},#{hash},'PROCESSING')
+    </insert>
+    <sql id="cols">
+        SELECT ref,source_kind,source_hash,state,revision,content,operation_hash,project_id,updated_at
+          FROM biz_re_inventory_intake
+    </sql>
+    <sql id="mine">
+         WHERE tenant_id=#{key.tenant} AND owner_id=#{key.owner} AND ref=#{key.ref}
+    </sql>
+    <update id="expire">
+        UPDATE biz_re_inventory_intake SET state='FAILED',revision=revision+1,updated_at=NOW(6)
+        <include refid="mine"/>
+          AND state='PROCESSING' AND updated_at &lt; DATE_SUB(NOW(6),INTERVAL 10 MINUTE)
+    </update>
+    <select id="load" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReIntakeMapper$Row" useCache="false">
+        <include refid="cols"/><include refid="mine"/>
+        <if test="lock">FOR UPDATE</if>
+    </select>
+    <select id="recent" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReIntakeMapper$Row" useCache="false">
+        <include refid="cols"/>
+        WHERE tenant_id=#{tenant} AND owner_id=#{owner} AND state IN ('DRAFT','PUBLISHED')
+        <if test="before != null">
+            AND (updated_at,ref) &lt; (SELECT d.updated_at,d.ref FROM biz_re_inventory_intake d
+                WHERE d.tenant_id=#{tenant} AND d.owner_id=#{owner} AND d.ref=#{before})
+        </if>
+        ORDER BY updated_at DESC,ref DESC LIMIT #{limit}
+    </select>
+    <update id="stampVerification">
+        UPDATE biz_re_unit SET last_verified_at=NOW()
+        WHERE tenant_id=#{key.tenant} AND project_id=#{project} AND batch_code=#{key.ref}
+          AND source_type='VERIFIED_INTAKE' AND deleted=0 AND id IN
+        <foreach collection="ids" item="id" separator="," open="(" close=")">#{id}</foreach>
+    </update>
+    <update id="update">
+        UPDATE biz_re_inventory_intake
+           SET state=#{state}, content=#{content}, operation_hash=#{hash}, project_id=#{project},
+               revision=revision+1, updated_at=NOW(6),
+               approved_at=IF(#{state}='PUBLISHED',NOW(6),NULL)
+        <include refid="mine"/>
+           AND revision=#{revision} AND state IN ('PROCESSING','DRAFT')
+    </update>
+</mapper>

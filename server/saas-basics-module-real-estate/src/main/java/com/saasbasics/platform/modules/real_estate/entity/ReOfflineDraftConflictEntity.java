@@ -9,6 +9,9 @@ import java.time.LocalDateTime;
 public class ReOfflineDraftConflictEntity {
     @TableId(type = IdType.AUTO)
     private Long id;
+    private String serverPayloadJson;
+    public String getServerPayloadJson() { return serverPayloadJson; }
+    public void setServerPayloadJson(String value) { serverPayloadJson = value; }
     private Long tenantId;
     private Long userId;
     private String draftType;

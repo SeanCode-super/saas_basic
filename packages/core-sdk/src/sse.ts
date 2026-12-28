@@ -15,7 +15,7 @@ export interface StreamSseOptions {
 }
 
 /**
- * Standard authenticated POST SSE client with abort support and tenant header injection.
+ * Authenticated SSE streams end with the session that opened them.
  */
 export async function streamSsePost(options: StreamSseOptions): Promise<void> {
   const base = resolveApiBaseUrl();
@@ -24,7 +24,12 @@ export async function streamSsePost(options: StreamSseOptions): Promise<void> {
 
   const bridge = getAuthBridge();
   const token = bridge.getAccessToken();
-  const tenantCode = bridge.getTenantCodeOverride?.() || extractSubdomainTenant();
+  const session = bridge.getSessionSignal?.();
+  const signal = session && options.signal && AbortSignal.any
+    ? AbortSignal.any([session, options.signal])
+    : (options.signal ?? session);
+  session?.throwIfAborted();
+  const tenantCode = token ? undefined : bridge.getTenantCodeOverride?.() || extractSubdomainTenant();
 
   const headers: Record<string, string> = {
     Accept: "text/event-stream",
@@ -33,6 +38,7 @@ export async function streamSsePost(options: StreamSseOptions): Promise<void> {
   };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
+    delete headers["X-Tenant-Code"];
   }
   if (tenantCode) {
     headers["X-Tenant-Code"] = tenantCode;
@@ -42,7 +48,7 @@ export async function streamSsePost(options: StreamSseOptions): Promise<void> {
     method: "POST",
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    signal: options.signal
+    signal
   });
 
   if (!response.ok) {
@@ -70,12 +76,14 @@ export async function streamSsePost(options: StreamSseOptions): Promise<void> {
       }
     }
     if (dataLines.length > 0) {
+      session?.throwIfAborted();
       options.onEvent({ event: eventName, data: dataLines.join("\n") });
     }
   };
 
   while (true) {
     const { done, value } = await reader.read();
+    session?.throwIfAborted();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
     let match = /\r?\n\r?\n/.exec(buffer);

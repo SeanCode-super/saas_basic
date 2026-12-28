@@ -9,6 +9,8 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface ReQuoteMapper extends BaseMapper<ReQuoteEntity> {
+    ReQuoteEntity latestForBrief(@Param("tenant") Long tenant, @Param("opp") Long opportunity);
+
     List<ReQuoteEntity> visible(@Param("tenant") Long tenant, @Param("project") Long project,
             @Param("opp") Long opportunity, @Param("id") Long quote, @Param("scope") Scope scope,
             @Param("departmental") boolean departmental, @Param("eligible") boolean subscribable,

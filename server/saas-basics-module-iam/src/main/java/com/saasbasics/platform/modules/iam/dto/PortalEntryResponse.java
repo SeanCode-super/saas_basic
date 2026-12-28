@@ -1,5 +1,7 @@
 package com.saasbasics.platform.modules.iam.dto;
 
+import java.time.Instant;
+
 public record PortalEntryResponse(
         String clientId,
         String clientName,
@@ -15,8 +17,51 @@ public record PortalEntryResponse(
         TerminalSnapshot terminal,
         LoginPolicySnapshot loginPolicy,
         PasswordPolicySnapshot passwordPolicy,
-        CaptchaSnapshot captcha
+        CaptchaSnapshot captcha,
+        DeploymentSnapshot deployment
 ) {
+
+    public PortalEntryResponse(
+            String clientId,
+            String clientName,
+            String tenantCode,
+            String portalTitle,
+            String welcomeTitle,
+            String welcomeText,
+            String logoUrl,
+            String themeCode,
+            String backgroundImageUrl,
+            String backgroundColor,
+            String filingInfo,
+            TerminalSnapshot terminal,
+            LoginPolicySnapshot loginPolicy,
+            PasswordPolicySnapshot passwordPolicy,
+            CaptchaSnapshot captcha
+    ) {
+        this(clientId, clientName, tenantCode, portalTitle, welcomeTitle, welcomeText, logoUrl,
+                themeCode, backgroundImageUrl, backgroundColor, filingInfo, terminal, loginPolicy,
+                passwordPolicy, captcha, DeploymentSnapshot.defaultSaas());
+    }
+
+    public record DeploymentSnapshot(
+            String mode,
+            boolean airGapped,
+            boolean selfServiceActivationEnabled,
+            boolean multiWorkspaceSwitchEnabled,
+            String licenseStatus,
+            boolean licenseValid,
+            String licenseEdition,
+            String licenseCustomerName,
+            Instant licenseExpiresAt,
+            Long licenseDaysRemaining
+    ) {
+        public static DeploymentSnapshot defaultSaas() {
+            return new DeploymentSnapshot(
+                    "SAAS", false, true, true,
+                    "UNRESTRICTED_SAAS", true, "SAAS", "", null, null
+            );
+        }
+    }
 
     public record TerminalSnapshot(
             String terminalCode,

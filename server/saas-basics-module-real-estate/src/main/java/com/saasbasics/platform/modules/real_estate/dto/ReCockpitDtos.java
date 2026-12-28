@@ -55,9 +55,12 @@ public final class ReCockpitDtos {
             String stageKey,
             String stageLabel,
             long count,
-            BigDecimal conversionPct
-    ) {
-    }
+            BigDecimal conversionPct, long openCount, long lostCount
+    ) {}
+
+    public record FunnelOwner(Long ownerId, String ownerName, int count) {}
+    public record FunnelCustomer(Long id, String title, String ownerName, String nextStep) {}
+    public record FunnelPage(List<FunnelOwner> owners, List<FunnelCustomer> items, int total, int page, int pages) {}
 
     public record ChildNodeSummary(
             Long deptId,

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { createRequestId } from "@saas-basics/core-sdk";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
@@ -45,7 +46,6 @@ import {
   ModalDialog,
   ProDataTable,
   SegmentedTabs,
-  Select,
   StatusBadge,
   SurfaceCard,
   Textarea
@@ -74,7 +74,9 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
 
   const [smsPhone, setSmsPhone] = useState("13800138000");
   const [mailForm, setMailForm] = useState({ to: "ops@example.com", subject: "天枢平台消息通道连通性测试", content: "这是一条来自企业消息网关的测试邮件。" });
-  const [payForm, setPayForm] = useState({ amount: 99, channel: "MOCK_SANDBOX" as "WECHAT" | "ALIPAY" | "MOCK_SANDBOX", subject: "SaaS 旗舰版月度订阅测试" });
+  const sandbox = import.meta.env.DEV && useAuthStore.getState().hasPermission("integration:pay:create");
+  const [payForm, setPayForm] = useState({ amount: 99, subject: "预付余额充值测试" });
+  const retryOrder = useRef<{ key: string; orderNo: string } | undefined>(undefined);
 
   const dsQ = useQuery({ queryKey: ["integration", "datasources"], queryFn: fetchDatasources });
   const whSubsQ = useQuery({ queryKey: ["integration", "wh-subs"], queryFn: fetchWebhookSubscriptions });
@@ -160,8 +162,14 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
   });
 
   const createPayMut = useMutation({
-    mutationFn: () => createPayOrder(payForm),
+    mutationFn: () => {
+      const key = JSON.stringify([tenantId, payForm]);
+      if (retryOrder.current?.key !== key) retryOrder.current = { key, orderNo: createRequestId() };
+      return createPayOrder({ ...payForm, channel: "MOCK_SANDBOX", purpose: "TOP_UP",
+        currency: "CNY", orderNo: retryOrder.current.orderNo });
+    },
     onSuccess: (o) => {
+      retryOrder.current = undefined;
       toast.success(`沙箱订单 ${o.orderNo} 已创建`);
       void qc.invalidateQueries({ queryKey: ["integration", "pay-orders"] });
     },
@@ -296,7 +304,7 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
     { accessorKey: "status", header: "状态", size: 96, meta: { align: "center" }, cell: ({ row }) => <StatusBadge tone={row.original.status === "SUCCESS" ? "success" : row.original.status === "REFUNDED" ? "warning" : "neutral"}>{row.original.status}</StatusBadge> },
     {
       id: "ops",
-      header: "沙箱操作",
+      header: "订单操作",
       size: 162,
       meta: { align: "right" },
       cell: ({ row }) => (
@@ -307,7 +315,7 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
             onClick={() =>
               void getPayOrderStatus(row.original.orderNo)
                 .then((res) => {
-                  toast.success(`通道实查状态：${res.status}（¥${Number(res.amount ?? 0).toFixed(2)}）`);
+                  toast.success(`系统订单状态：${res.status}（¥${Number(res.amount ?? 0).toFixed(2)}）`);
                   void qc.invalidateQueries({ queryKey: ["integration", "pay-orders"] });
                 })
                 .catch((e) => toast.error(extractApiErrorMessage(e, "查单失败")))
@@ -315,7 +323,7 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
           >
             查单
           </Button>
-          {canWrite && row.original.status === "PENDING" && (
+          {sandbox && row.original.channel === "MOCK_SANDBOX" && row.original.status === "PENDING" && (
             <Button
               variant="soft"
               size="xs"
@@ -323,24 +331,24 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
                 void mockPaySuccess(row.original.orderNo).then(() => {
                   toast.success("已模拟支付回调成功");
                   void qc.invalidateQueries({ queryKey: ["integration", "pay-orders"] });
-                })
+                }).catch(e => toast.error(extractApiErrorMessage(e, "模拟支付失败")))
               }
             >
               模拟付款
             </Button>
           )}
-          {canWrite && row.original.status === "SUCCESS" && (
+          {sandbox && row.original.channel === "MOCK_SANDBOX" && row.original.status === "SUCCESS" && (
             <Button
               variant="outline"
               size="xs"
               onClick={() =>
                 void refundPayOrder(row.original.orderNo).then(() => {
-                  toast.success("已发起原路退款");
+                  toast.success("沙箱退款已记录");
                   void qc.invalidateQueries({ queryKey: ["integration", "pay-orders"] });
-                })
+                }).catch(e => toast.error(extractApiErrorMessage(e, "沙箱退款失败")))
               }
             >
-              退款
+              沙箱退款
             </Button>
           )}
         </div>
@@ -533,20 +541,11 @@ export function IntegrationView({ initialTab = "overview" }: { initialTab?: Inte
 
         {tab === "pay" && (
           <div className="flex flex-col gap-4">
-            {canWrite && (
+            {sandbox && (
               <SurfaceCard className="flex flex-wrap items-center gap-2">
                 <Input className="w-56" value={payForm.subject} onChange={(e) => setPayForm({ ...payForm, subject: e.target.value })} placeholder="订单商品标题" />
-                <Input className="w-28" type="number" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: Number(e.target.value) || 1 })} placeholder="金额" />
-                <Select
-                  className="w-40"
-                  value={payForm.channel}
-                  onValueChange={(v) => setPayForm({ ...payForm, channel: v as "WECHAT" | "ALIPAY" | "MOCK_SANDBOX" })}
-                  options={[
-                    { value: "MOCK_SANDBOX", label: "沙箱联调通道" },
-                    { value: "WECHAT", label: "微信支付" },
-                    { value: "ALIPAY", label: "支付宝" }
-                  ]}
-                />
+                <Input className="w-28" type="number" min="0.01" step="0.01" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: Number(e.target.value) })} placeholder="金额" />
+                <span className="text-xs text-fg-muted">模拟充值 · 人民币 · 不发起真实支付</span>
                 <Button variant="primary" size="md" loading={createPayMut.isPending} onClick={() => createPayMut.mutate()}>
                   <Plus className="h-3.5 w-3.5" />
                   创建测试订单

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorMemoMapper">
+    <sql id="rows">
+        SELECT m.id,m.opportunity_id,m.request_id,m.request_hash,m.source_kind,m.audio_seconds,m.status,
+               m.content_cipher,m.review_hash,m.confirmed_follow_up_id,m.created_at,
+               f.quote_or_summary,f.next_action,f.next_due_at
+          FROM biz_re_advisor_memo m
+          LEFT JOIN biz_re_follow_up f ON f.tenant_id=m.tenant_id AND f.id=m.confirmed_follow_up_id
+              AND f.opportunity_id=m.opportunity_id AND f.operator_user_id=m.advisor_id AND f.deleted=0
+         WHERE m.tenant_id=#{s.tenant} AND m.advisor_id=#{s.advisor}
+    </sql>
+    <select id="existing" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorMemoMapper$Row" useCache="false">
+        <include refid="rows"/> AND m.request_id=#{key}
+    </select>
+    <select id="find" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorMemoMapper$Row" useCache="false">
+        <include refid="rows"/> AND m.opportunity_id=#{s.opportunity} AND m.id=#{id}
+    </select>
+    <select id="recent" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReAdvisorMemoMapper$Row" useCache="false">
+        <include refid="rows"/> AND m.opportunity_id=#{s.opportunity} AND m.status NOT IN ('DISCARDED','EXPIRED')
+        ORDER BY m.id DESC LIMIT 12
+    </select>
+    <insert id="create">
+        INSERT INTO biz_re_advisor_memo
+        (tenant_id,advisor_id,opportunity_id,request_id,request_hash,source_kind,audio_seconds,author_consent_at,status,content_cipher)
+        VALUES (#{s.tenant},#{s.advisor},#{s.opportunity},#{key},#{hash},
+                IF(#{seconds}=0,'NOTE','DICTATION'),#{seconds},IF(#{seconds}=0,NULL,NOW(3)),
+                IF(#{seconds}=0,'REVIEW','PROCESSING'),#{cipher})
+    </insert>
+    <update id="finish">
+        UPDATE biz_re_advisor_memo SET status=#{to},content_cipher=#{cipher},
+               confirmed_follow_up_id=#{followUp},review_hash=#{reviewHash}
+         WHERE tenant_id=#{s.tenant} AND advisor_id=#{s.advisor} AND opportunity_id=#{s.opportunity}
+           AND id=#{id} AND status=#{from}
+    </update>
+    <update id="expire">
+        UPDATE biz_re_advisor_memo SET status=IF(status='REVIEW','EXPIRED','UNKNOWN'),content_cipher=NULL
+         WHERE tenant_id=#{s.tenant} AND advisor_id=#{s.advisor} AND opportunity_id=#{s.opportunity}
+           AND ((status='REVIEW' AND created_at &lt;= NOW(3) - INTERVAL 7 DAY)
+             OR (status='PROCESSING' AND created_at &lt;= NOW(3) - INTERVAL 5 MINUTE))
+    </update>
+</mapper>

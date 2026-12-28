@@ -25,7 +25,6 @@ import {
   XCircle,
   Zap
 } from "lucide-react";
-import { http } from "@saas-basics/core-sdk";
 import {
   fetchAiEngineStatus,
   fetchNl2SqlSuggestedPrompts,
@@ -36,10 +35,27 @@ import {
   type CopilotToolTrace,
   type KnowledgeCitation
 } from "@saas-basics/core-sdk/api/ai";
+import { sessionSignal } from "@/app/workspaceSession";
 import { renderSafeMarkdown } from "@saas-basics/core-sdk/utils";
 import { Button, WorkspaceDrawer, cn } from "@saas-basics/ui";
 import { useEChart } from "@/app/useEChart";
 import { useAuthStore } from "../../stores/auth";
+
+interface VoiceInput {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onstart: () => void;
+  onend: () => void;
+  onerror: () => void;
+  onresult: (event: { results: SpeechRecognitionResultList }) => void;
+  start(): void;
+  stop(): void;
+}
+type VoiceWindow = Window & {
+  SpeechRecognition?: new () => VoiceInput;
+  webkitSpeechRecognition?: new () => VoiceInput;
+};
 
 interface ChatMessageItem {
   id: string;
@@ -190,7 +206,7 @@ export function AiAssistantDrawer({
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const recognitionRef = useRef<any>(null);
+  const recognitionRef = useRef<VoiceInput | null>(null);
 
   const pageTitle = typeof document !== "undefined" ? document.title.replace(/\s*\|\s*天枢.*$/, "") : "";
 
@@ -292,7 +308,7 @@ export function AiAssistantDrawer({
       setRecording(false);
       return;
     }
-    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    const SpeechRec = (window as VoiceWindow).SpeechRecognition || (window as VoiceWindow).webkitSpeechRecognition;
     if (!SpeechRec) {
       toast.info("当前浏览器不支持实时语音识别，推荐使用 Chrome / Edge 或直接文字输入");
       return;
@@ -303,7 +319,7 @@ export function AiAssistantDrawer({
       rec.continuous = false;
       rec.interimResults = true;
       rec.onstart = () => setRecording(true);
-      rec.onresult = (event: any) => {
+      rec.onresult = (event) => {
         let transcript = "";
         for (let i = 0; i < event.results.length; i += 1) {
           transcript += event.results[i][0]?.transcript || "";
@@ -352,19 +368,32 @@ export function AiAssistantDrawer({
       if (action.type === "EXECUTE_RE_AGENT_PLAN" && action.payload?.planId) {
         setExecutingActionKey(actionKey);
         try {
-          const rawActions = Array.isArray(action.payload.actions) ? action.payload.actions : [];
-          await http.post("/real-estate/advisor-ai/agent/execute", {
-            planId: action.payload.planId,
-            actions: rawActions.map((a: any) => ({
-              actionId: a.actionId,
-              toolType: a.toolType,
-              selected: true,
-              params: a.params || {}
-            }))
-          });
-          toast.success("AI 规划动作已确认并事务落库执行");
-        } catch (e: any) {
-          toast.error(e?.message || "执行动作失败，请前往业务工作台核对");
+          const { planId, resolvedOpportunityId, opportunityId } = action.payload;
+          const rawActions: { actionId: string; toolType: string; selected?: boolean; params?: Record<string, unknown> }[] =
+            Array.isArray(action.payload.actions) ? action.payload.actions : [];
+          const actions = rawActions.map((a) => ({
+            actionId: a.actionId,
+            toolType: a.toolType,
+            selected: a.selected === true,
+            params: a.params ?? {}
+          }));
+          const selected = actions.filter((a) => a.selected);
+          if (!selected.length) throw new Error("没有勾选可执行的动作，请重新核对计划");
+          const { executeAdvisorAgent } = await import("@saas-basics/plugin-real-estate/api");
+          const result = await executeAdvisorAgent({ planId, opportunityId: resolvedOpportunityId ?? opportunityId, actions });
+          if (
+            String(result?.planId) !== String(planId) ||
+            result.failedCount !== 0 ||
+            result.succeededCount !== selected.length ||
+            !selected.every((a) => result.receipts?.some((r) =>
+              r.actionId === a.actionId && r.toolType === a.toolType && r.status === "SUCCESS"
+            ))
+          ) {
+            throw new Error("未收到完整的执行回执，请到顾问工作台核对执行记录");
+          }
+          toast.success(result.summary || `已完成 ${result.succeededCount} 项动作`);
+        } catch (e) {
+          toast.error((e instanceof Error && e.message) || "执行动作失败，请前往业务工作台核对");
         } finally {
           setExecutingActionKey(null);
         }
@@ -410,6 +439,9 @@ export function AiAssistantDrawer({
       scrollToBottom();
 
       const controller = new AbortController();
+      const session = sessionSignal();
+      const cancel = () => controller.abort();
+      session.addEventListener("abort", cancel, { once: true });
       abortRef.current = controller;
 
       const patchAssistant = (updater: (m: ChatMessageItem) => ChatMessageItem) => {
@@ -418,11 +450,10 @@ export function AiAssistantDrawer({
       };
 
       try {
-        const token =
-          authToken || (typeof localStorage !== "undefined" ? localStorage.getItem("sb-access-token") || "" : "");
+        session.throwIfAborted();
+        const token = authToken;
         const headers: Record<string, string> = { "Content-Type": "application/json" };
         if (token) headers.Authorization = `Bearer ${token}`;
-        if (currentUser?.tenantCode) headers["X-Tenant-Code"] = currentUser.tenantCode;
 
         const response = await fetch("/api/ai/chat/stream", {
           method: "POST",
@@ -455,7 +486,7 @@ export function AiAssistantDrawer({
               pageTitle
             })
           });
-          const data = (await fallbackRes.json()) as { data?: any; message?: string };
+          const data = (await fallbackRes.json()) as { data?: Partial<ChatMessageItem> & { answer?: string }; message?: string };
           patchAssistant((m) => ({
             ...m,
             content: data?.data?.answer || data?.message || "请求失败，请稍后重试。",
@@ -560,6 +591,7 @@ export function AiAssistantDrawer({
           }));
         }
       } finally {
+        session.removeEventListener("abort", cancel);
         abortRef.current = null;
         setLoading(false);
         scrollToBottom();
@@ -568,7 +600,6 @@ export function AiAssistantDrawer({
     [
       attachedImage,
       authToken,
-      currentUser?.tenantCode,
       enableRag,
       enableTools,
       inputPrompt,

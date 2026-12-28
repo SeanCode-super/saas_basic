@@ -94,7 +94,7 @@
         FROM biz_re_project_filing f
         LEFT JOIN biz_re_project p ON p.id = f.project_id AND p.tenant_id = f.tenant_id
         WHERE f.tenant_id = #{tenantId}
-          AND f.opportunity_id = #{opportunityId}
+          AND f.opportunity_id = #{opportunityId} AND f.filing_status!='REJECTED'
         ORDER BY f.created_at DESC, f.id DESC
         LIMIT 15
     </select>
@@ -104,16 +104,16 @@
         FROM biz_re_visit_appointment
         WHERE tenant_id = #{tenantId}
           AND opportunity_id = #{opportunityId}
-          AND deleted = 0
+          AND deleted = 0 AND status IN ('COMPLETED','LATE_COMPLETED')
         ORDER BY created_at DESC, id DESC
         LIMIT 15
     </select>
 
     <select id="countOpportunityTradeProgress" resultType="map">
         SELECT
-            (SELECT COUNT(*) FROM biz_re_quote q WHERE q.tenant_id = #{tenantId} AND q.opportunity_id = #{opportunityId}) AS quote_count,
-            (SELECT COUNT(*) FROM biz_re_unit_hold_request h WHERE h.tenant_id = #{tenantId} AND h.opportunity_id = #{opportunityId}) AS hold_count,
-            (SELECT COUNT(*) FROM biz_re_order o WHERE o.tenant_id = #{tenantId} AND o.opportunity_id = #{opportunityId}) AS order_count
+            (SELECT COUNT(*) FROM biz_re_quote q WHERE q.tenant_id = #{tenantId} AND q.opportunity_id = #{opportunityId} AND q.approval_status='APPROVED') AS quote_count,
+            (SELECT COUNT(*) FROM biz_re_unit_hold_request h WHERE h.tenant_id = #{tenantId} AND h.opportunity_id = #{opportunityId} AND h.request_status='CONFIRMED' AND h.confirmed_until>NOW()) AS hold_count,
+            (SELECT COUNT(*) FROM biz_re_order o WHERE o.tenant_id = #{tenantId} AND o.opportunity_id = #{opportunityId} AND o.deleted=0 AND o.order_status IN ('SIGNED','SUBSCRIBED','SWAP_PENDING')) AS order_count
     </select>
 
     <select id="findJourneySnapshot" resultType="map">

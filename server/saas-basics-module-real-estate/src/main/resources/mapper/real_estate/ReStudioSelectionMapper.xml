@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReStudioSelectionMapper">
+    <!-- The request row serializes grant, withdrawal, replay, claim and legacy receipt binding. -->
+    <select id="lockReceipt" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReStudioSelectionMapper$Receipt"
+            useCache="false" flushCache="true">
+        SELECT id,purpose,receipt_digest AS digest,mobile_hash AS mobileHash,
+               requested_at&gt;TIMESTAMPADD(DAY,-30,NOW()) AS recent
+          FROM biz_re_studio_request
+         WHERE tenant_id=#{tenant} AND publication_id=#{publication} AND request_key=#{key} AND state!='CANCELLED'
+         FOR UPDATE
+    </select>
+    <update id="bindReceipt">
+        UPDATE biz_re_studio_request SET receipt_digest=#{digest}
+         WHERE tenant_id=#{tenant} AND id=#{id} AND receipt_digest IS NULL
+    </update>
+    <select id="consent" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReStudioSelectionMapper$Consent"
+            useCache="false" flushCache="true">
+        SELECT CASE WHEN revoked_at IS NOT NULL THEN 'REVOKED'
+                    WHEN expires_at&lt;=UTC_TIMESTAMP(6) THEN 'EXPIRED' ELSE 'ACTIVE' END AS state,
+               DATE_FORMAT(expires_at,'%Y-%m-%dT%H:%i:%sZ') AS expiresAt
+          FROM biz_re_studio_selection WHERE tenant_id=#{tenant} AND request_id=#{id} FOR UPDATE
+    </select>
+    <insert id="grant">
+        INSERT INTO biz_re_studio_selection
+          (tenant_id,request_id,publication_id,publisher_id,selection_ref,consent_version,granted_at,expires_at)
+        VALUES (#{tenant},#{id},#{publication},#{publisher},#{ref},#{version},UTC_TIMESTAMP(6),
+                TIMESTAMPADD(DAY,7,UTC_TIMESTAMP(6)))
+    </insert>
+    <update id="revoke">
+        UPDATE biz_re_studio_selection SET revoked_at=UTC_TIMESTAMP(6), payload=NULL
+         WHERE tenant_id=#{tenant} AND request_id=#{id} AND revoked_at IS NULL
+    </update>
+    <!-- A grant can only be used on the one new customer created by this very request.
+         Never join by phone, even if the customer already belongs to the same advisor. -->
+    <select id="lockSession" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReStudioSelectionMapper$Session"
+            useCache="false" flushCache="true">
+        SELECT q.opportunity_id AS opportunity,q.budget_max AS ceiling,g.revision,CAST(g.payload AS CHAR) AS payload,
+               DATE_FORMAT(g.expires_at,'%Y-%m-%dT%H:%i:%sZ') AS expiresAt
+          FROM biz_re_studio_selection g
+          JOIN biz_re_studio_request q ON q.tenant_id=g.tenant_id AND q.id=g.request_id AND q.advisor_id=g.publisher_id
+              AND q.publication_id=g.publication_id AND q.state='CREATED' AND q.new_customer=1
+              AND q.purpose IN ('帮我选房','另找房源')
+          JOIN biz_re_publication w ON w.tenant_id=g.tenant_id AND w.id=g.publication_id AND w.advisor_id=g.publisher_id
+              AND w.withdrawn_at IS NULL
+         WHERE g.tenant_id=#{tenant} AND g.publisher_id=#{publisher} AND g.selection_ref=#{ref}
+           AND g.consent_version='studio-selection-v1' AND g.revoked_at IS NULL AND g.expires_at&gt;UTC_TIMESTAMP(6)
+         FOR UPDATE
+    </select>
+    <update id="save">
+        UPDATE biz_re_studio_selection SET revision=revision+1, payload=#{payload}, saved_at=UTC_TIMESTAMP(6)
+         WHERE tenant_id=#{tenant} AND publisher_id=#{publisher} AND selection_ref=#{ref}
+           AND revision=#{revision} AND revoked_at IS NULL AND expires_at&gt;UTC_TIMESTAMP(6)
+    </update>
+</mapper>

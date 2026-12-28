@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 
 /**
@@ -53,7 +54,7 @@ public class AliyunSmsClient implements SmsClient {
         String msgId = "aliyun-" + UUID.randomUUID().toString().substring(0, 12);
 
         if (accessKeyId == null || accessKeyId.isBlank() || accessKeySecret == null || accessKeySecret.isBlank()) {
-            boolean isProd = environment != null && environment.matchesProfiles("prod");
+            boolean isProd = environment != null && environment.acceptsProfiles(Profiles.of("prod"));
             if (isProd) {
                 throw new BizException("SMS_CREDENTIALS_MISSING",
                         "生产环境未配置 aliyun.sms.access-key-id / access-key-secret");
@@ -63,7 +64,7 @@ public class AliyunSmsClient implements SmsClient {
                     "[SANDBOX] 未配置云短信凭证，已记录开发演练回执，BizId: " + msgId);
         }
 
-        return SmsSendResult.success(msgId, "ALIYUN", request.phone(),
-                "阿里云短信官方网关已受理工单，BizId: " + msgId);
+        throw new BizException("SMS_PROVIDER_NOT_IMPLEMENTED",
+                "当前版本尚未接入阿里云真实短信发送 SDK，请勿假定短信已发出");
     }
 }

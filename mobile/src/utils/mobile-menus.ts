@@ -1,4 +1,5 @@
 import Taro from "@tarojs/taro";
+import { currentMobileWorkspace } from "@/services/workspaces";
 import { request } from "@/services/request";
 
 export interface MobileMenuRow {
@@ -163,12 +164,25 @@ export function parseMobileMeta(metaJson?: string): ParsedMobileMeta {
 }
 
 export async function fetchCurrentMobileMenus(): Promise<MobileMenuRow[]> {
+  const space = currentMobileWorkspace();
+  if (space?.kind === "PERSONAL" || space?.kind === "TEAM") {
+    // These provisioned spaces only receive explicitly granted PC estate
+    // pages. Convert them with the native route catalog in re-navigation.
+    const list = await request<MobileMenuRow[]>({
+      url: "/api/iam/menus/current", params: { clientType: "PC" }, silent: true
+    });
+    return list.filter((item) => item.appCode === "real_estate" && item.routePath?.startsWith("/apps/real_estate/"));
+  }
   const rows = await request<MobileMenuRow[]>({
     url: "/api/iam/menus/current",
     params: { clientType: "MOBILE" },
     silent: true
   });
-  return Array.isArray(rows) ? rows : [];
+  if (!Array.isArray(rows)) return [];
+  if (space?.kind === "PLATFORM") return rows.filter((item) =>
+    item.appCode !== "real_estate" && parseMobileMeta(item.metaJson).mobileCategory !== "estate" &&
+    !item.routePath?.includes("/pages/real-estate/"));
+  return rows;
 }
 
 export function buildMobileWorkbenchModel(rows: MobileMenuRow[]): {

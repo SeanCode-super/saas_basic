@@ -3,6 +3,7 @@ import { Text, View } from "@tarojs/components";
 import { useDidShow } from "@tarojs/taro";
 import { AppIcon } from "@/components/AppIcon";
 import { mobileApi } from "@/services/api";
+import { hasWorkspaceMembership } from "@/services/workspaces";
 import { useAuthStore } from "@/stores/auth";
 import { nav, ui } from "@/platform/bridge";
 
@@ -25,7 +26,7 @@ function localizeUserType(userType?: string): string {
 }
 
 export default function ProfilePage() {
-  const { user, logout, refreshUser } = useAuthStore();
+  const { user, home, logout, refreshUser } = useAuthStore();
   const [unreadCount, setUnreadCount] = useState(0);
 
   useDidShow(() => {
@@ -46,6 +47,13 @@ export default function ProfilePage() {
   };
 
   const links = [
+    ...(hasWorkspaceMembership(home) ? [{
+      label: "我的空间",
+      url: "/pages/profile/workspaces",
+      icon: "building",
+      color: "#215ad3",
+      bg: "#eef4ff"
+    }] : []),
     {
       label: "编辑个人资料",
       url: "/pages/profile/edit",

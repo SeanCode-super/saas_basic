@@ -3,6 +3,7 @@ import type { ApiResponse } from "@saas-basics/core-sdk/types";
 
 export * from "./re-sse";
 export * from "./real-estate";
+export * from "./real-estate-catalog";
 export * from "./real-estate-advisor-ai";
 export * from "./real-estate-commercial";
 export * from "./real-estate-feed-ai";

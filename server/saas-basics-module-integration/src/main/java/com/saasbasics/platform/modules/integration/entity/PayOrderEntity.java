@@ -43,6 +43,26 @@ public class PayOrderEntity extends BaseTenantEntity {
     @TableField("success_at")
     private LocalDateTime successAt;
 
+    private String purpose;
+    private String currency;
+    private Integer durationDays;
+    private String workspaceId;
+    private Integer quotedSeats;
+    private String rateVersion;
+
+    public String getPurpose() { return purpose; }
+    public void setPurpose(String purpose) { this.purpose = purpose; }
+    public String getCurrency() { return currency; }
+    public void setCurrency(String currency) { this.currency = currency; }
+    public Integer getDurationDays() { return durationDays; }
+    public void setDurationDays(Integer durationDays) { this.durationDays = durationDays; }
+    public String getWorkspaceId() { return workspaceId; }
+    public void setWorkspaceId(String workspaceId) { this.workspaceId = workspaceId; }
+    public Integer getQuotedSeats() { return quotedSeats; }
+    public void setQuotedSeats(Integer quotedSeats) { this.quotedSeats = quotedSeats; }
+    public String getRateVersion() { return rateVersion; }
+    public void setRateVersion(String rateVersion) { this.rateVersion = rateVersion; }
+
     public String getPayTradeNo() {
         return payTradeNo;
     }

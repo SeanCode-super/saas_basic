@@ -19,7 +19,7 @@ class TenantCreateReceiptTest {
     @Test
     void sendsUncachedCredentialsOnlyWithTheCreationResponse() {
         var tenant = new TenantResponse(9L, "sample", "Sample", 1L, "Standard", "ACTIVE", "SHARED_SCHEMA",
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null);
         var request = new TenantSaveRequest("sample", "Sample", 1L, "ACTIVE", "SHARED_SCHEMA",
                 null, null, null, null, null);
         String secret = UUID.randomUUID().toString();

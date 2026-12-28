@@ -51,6 +51,40 @@ public class AuthContextFilter extends OncePerRequestFilter {
             "/webjars"
     );
 
+    // Only side-effect-free business reads. A GET may itself trigger outbound work, so
+    // future endpoints do not inherit access. Renewal and revocation recheck ownership.
+    private static final Set<String> READ_ONLY_GET = Set.of(
+            "/api/auth/me", "/api/auth/workspaces", "/api/auth/context-options", "/api/auth/workspace-roles",
+            "/api/iam/menus/current", "/api/workspaces/team", "/api/pay/subscription-quote",
+            "/api/real-estate/access", "/api/real-estate/opportunities", "/api/real-estate/opportunities/paged",
+            "/api/real-estate/projects");
+
+    private static boolean allowedBeforePasswordReset(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        return switch (request.getMethod()) {
+            case "GET" -> path.equals("/api/auth/me")
+                    || path.equals("/api/auth/workspaces")
+                    || path.equals("/api/iam/menus/current")
+                    || path.equals("/api/iam/profile");
+            case "PUT" -> path.equals("/api/iam/profile/password");
+            case "POST" -> path.equals("/api/auth/logout");
+            default -> false;
+        };
+    }
+
+    private static boolean allowedAfterExpiry(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        return switch (request.getMethod()) {
+            case "GET" -> READ_ONLY_GET.contains(path)
+                    || path.matches("/api/real-estate/(opportunities|projects)/[0-9]+")
+                    || path.matches("/api/pay/order-status/[a-zA-Z0-9_-]{1,60}");
+            case "POST" -> path.equals("/api/auth/logout") || path.equals("/api/auth/workspaces/switch")
+                    || path.equals("/api/pay/create-order")
+                    || path.matches("/api/workspaces/(members/[a-fA-F0-9-]{36}/revoke|invites/[a-fA-F0-9-]{36}/cancel)");
+            default -> false;
+        };
+    }
+
     private final AuthService authService;
     private final Environment environment;
 
@@ -79,6 +113,23 @@ public class AuthContextFilter extends OncePerRequestFilter {
                 writeUnauthorized(response);
                 return;
             }
+            if (principal.featureFlags() != null
+                    && principal.featureFlags().contains(AuthService.PASSWORD_RESET_REQUIRED)
+                    && !allowedBeforePasswordReset(request)) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                response.setContentType("application/json;charset=UTF-8");
+                response.getWriter().write("{\"success\":false,\"code\":\"PASSWORD_RESET_REQUIRED\",\"message\":\"首次登录请先修改初始临时密码\"}");
+                return;
+            }
+            if (principal.featureFlags()!=null && principal.featureFlags().contains(AuthService.WORKSPACE_READ_ONLY)
+                    && !allowedAfterExpiry(request)) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                response.setContentType("application/json;charset=UTF-8");
+                response.getWriter().write("""
+                        {"success":false,"code":"WORKSPACE_READ_ONLY","message":"空间已到期，当前仅可查看资料。请在我的空间查看续费信息。","data":null}
+                        """);
+                return;
+            }
             AuthContext.set(principal);
             request.setAttribute("saas.telemetry.tenantId", principal.tenantId());
             request.setAttribute("saas.telemetry.userId", principal.userId());
@@ -98,6 +149,7 @@ public class AuthContextFilter extends OncePerRequestFilter {
             return true;
         }
         String path = request.getRequestURI();
+        if ("POST".equals(request.getMethod()) && "/api/public/workspaces/activate".equals(path)) return true;
         for (String prefix : PUBLIC_PREFIXES) {
             if (path.startsWith(prefix)) {
                 return true;

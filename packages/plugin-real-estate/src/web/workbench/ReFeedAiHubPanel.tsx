@@ -156,6 +156,7 @@ export function ReFeedAiHubPanel() {
       setRescue(r2);
       setGrading(r3);
       setWakeup(r4);
+      setSelectedWakeupIds([]);
       setPlaybook(r5);
       setVisitRadar(r6);
     } catch (e: unknown) {
@@ -225,7 +226,7 @@ export function ReFeedAiHubPanel() {
     setReassigningId(oppId);
     try {
       const res = await rescueReassignLead(oppId, targetUserId);
-      await copyTextWithToast(res.icebreakerScript, `已抢救改派给「${res.newOwnerName}」，破冰话术`);
+      toast.success(`已发起转交，等待 ${res.newOwnerName} 签收，原顾问继续负责`);
       setRescue(await getGoldenRescueRadar());
     } catch (e: unknown) {
       toast.error(extractErrMsg(e, "改派失败"));
@@ -258,11 +259,13 @@ export function ReFeedAiHubPanel() {
     try {
       const res = await dispatchDormantWakeupTasks({
         opportunityIds: target,
-        triggerLabel: wakeup?.triggerLabel,
+        triggerLabel: wakeupQuery.triggerType === "NEW_LAUNCH" ? "核对加推情况"
+          : wakeupQuery.triggerType === "POLICY_RATE" ? "核对首付与利率" : "核对项目价格",
         projectName: wakeupQuery.projectName,
         hookDetail: wakeupQuery.hookDetail
       });
       toast.success(res.message);
+      setSelectedWakeupIds([]);
     } catch (e: unknown) {
       toast.error(extractErrMsg(e, "下发失败"));
     } finally {
@@ -277,10 +280,10 @@ export function ReFeedAiHubPanel() {
   };
 
   const allCurrentWakeupsSelected =
-    pagedWakeups.length > 0 && pagedWakeups.every((r) => selectedWakeupIds.includes(r.opportunityId));
+    pagedWakeups.some((r) => r.canDispatch) && pagedWakeups.every((r) => !r.canDispatch || selectedWakeupIds.includes(r.opportunityId));
 
   const toggleAllCurrentWakeups = (checked: boolean) => {
-    const ids = pagedWakeups.map((r) => r.opportunityId);
+    const ids = pagedWakeups.filter((r) => r.canDispatch).map((r) => r.opportunityId);
     setSelectedWakeupIds((prev) =>
       checked
         ? [...new Set([...prev, ...ids])]
@@ -313,10 +316,7 @@ export function ReFeedAiHubPanel() {
               {roi && (
                 <InlineAlert
                   tone="warning"
-                  title={roi.aiExecutiveSummary.replace(
-                    /关停低质计划「([^」]+)」并将预算倾斜至「\1」/,
-                    "当前聚焦「$1」单渠道投放，建议新增优质定向计划做对照测试"
-                  )}
+                  title={roi.aiExecutiveSummary}
                   className="flex-1"
                 />
               )}
@@ -331,27 +331,27 @@ export function ReFeedAiHubPanel() {
               <div className="re-feed-kpi-grid">
                 <div className="re-feed-kpi">
                   <div className="re-feed-kpi-lbl">当月总花费 ({roi.budgetMonth})</div>
-                  <div className="re-feed-kpi-val re-tabular">{fmtMoney(roi.totalMonthlySpend)}</div>
+                  <div className="re-feed-kpi-val re-tabular">{roi.showCosts ? fmtMoney(roi.totalMonthlySpend) : "—"}</div>
                   <div className="re-feed-kpi-sub">共 {roi.channels.length} 个在投计划</div>
                 </div>
                 <div className="re-feed-kpi">
                   <div className="re-feed-kpi-lbl">线索总量 / 单条均价</div>
                   <div className="re-feed-kpi-val re-tabular">{roi.totalLeads} 条</div>
-                  <div className="re-feed-kpi-sub">综合均价 {fmtMoney(roi.avgCostPerLead)} / 条</div>
+                  <div className="re-feed-kpi-sub">综合均价 {roi.showCosts && roi.totalLeads ? fmtMoney(roi.avgCostPerLead) : "—"} / 条</div>
                 </div>
                 <div className="re-feed-kpi">
                   <div className="re-feed-kpi-lbl">成单量 / 转化率</div>
                   <div className="re-feed-kpi-val danger re-tabular">
                     {roi.totalDeals} 单 ({roi.overallConversionPct}%)
                   </div>
-                  <div className="re-feed-kpi-sub">单均获客成本 {fmtMoney(roi.avgCostPerDeal)}</div>
+                  <div className="re-feed-kpi-sub">单均获客成本 {roi.showCosts && roi.totalDeals ? fmtMoney(roi.avgCostPerDeal) : "—"}</div>
                 </div>
                 <div className="re-feed-kpi">
-                  <div className="re-feed-kpi-lbl">目标转化率与预计增量</div>
+                  <div className="re-feed-kpi-lbl">已到访客户</div>
                   <div className="re-feed-kpi-val ok re-tabular">
-                    {roi.targetConversionPct}% (+{roi.projectedExtraDeals} 单/月)
+                    {roi.channels.reduce((sum, row) => sum + row.visitCount, 0)} 组
                   </div>
-                  <div className="re-feed-kpi-sub">同等预算获客成本可压降 35%~45%</div>
+                  <div className="re-feed-kpi-sub">仅统计已完成带看的客户</div>
                 </div>
               </div>
             )}
@@ -365,7 +365,7 @@ export function ReFeedAiHubPanel() {
                     <th>接通 / 有效通时</th>
                     <th className="text-center">意向率</th>
                     <th>成单 / 获客成本</th>
-                    <th>AI 投放建议</th>
+                    <th>复核建议</th>
                     {isCompanyAdmin && <th className="text-center">操作</th>}
                   </tr>
                 </thead>
@@ -378,10 +378,10 @@ export function ReFeedAiHubPanel() {
                       </td>
                       <td className="re-tabular">
                         <div>
-                          <strong>{fmtMoney(row.monthlySpend)}</strong>
+                          <strong>{roi?.showCosts ? fmtMoney(row.monthlySpend) : "—"}</strong>
                         </div>
                         <div className="text-xs text-fg-muted">
-                          {row.totalLeads}条 · {fmtMoney(row.costPerLead)}/条
+                          {row.totalLeads}条 · {roi?.showCosts && row.totalLeads ? fmtMoney(row.costPerLead) : "—"}/条
                         </div>
                       </td>
                       <td className="re-tabular">
@@ -406,7 +406,7 @@ export function ReFeedAiHubPanel() {
                         <div>
                           <strong>{row.dealCount} 单</strong> (带看{row.visitCount})
                         </div>
-                        <div className="text-xs text-fg-muted">成本 {fmtMoney(row.costPerDeal)}</div>
+                        <div className="text-xs text-fg-muted">成本 {roi?.showCosts && row.dealCount ? fmtMoney(row.costPerDeal) : "—"}</div>
                       </td>
                       <td>
                         <StatusBadge
@@ -542,7 +542,7 @@ export function ReFeedAiHubPanel() {
                                   void handleRescueReassign(row.opportunityId, row.recommendedAdvisorId)
                                 }
                               >
-                                抢救改派
+                                发起转交
                               </Button>
                             )}
                         </div>
@@ -696,26 +696,26 @@ export function ReFeedAiHubPanel() {
                     value={wakeupQuery.triggerType}
                     onValueChange={(v) => setWakeupQuery((q) => ({ ...q, triggerType: v }))}
                     options={[
-                      { value: "DISCOUNT_SPECIAL", label: "合作楼盘内部特价 / 工抵房直降" },
-                      { value: "NEW_LAUNCH", label: "新开楼栋加推 / 稀缺好楼层" },
-                      { value: "POLICY_RATE", label: "首付比例 / 房贷利率政策利好" }
+                      { value: "DISCOUNT_SPECIAL", label: "核对项目价格" },
+                      { value: "NEW_LAUNCH", label: "核对加推情况" },
+                      { value: "POLICY_RATE", label: "核对首付与利率" }
                     ]}
                   />
                 </div>
                 <Input
                   className="h-8 w-44 text-xs"
-                  placeholder="触发楼盘名称"
+                  placeholder="待核实项目（选填）"
                   value={wakeupQuery.projectName}
                   onChange={(e) => setWakeupQuery((q) => ({ ...q, projectName: e.target.value }))}
                 />
                 <Input
                   className="h-8 min-w-[220px] flex-1 text-xs"
-                  placeholder="具体利好钩子（如：直降35万、送车位）"
+                  placeholder="内部备注（不发给客户）"
                   value={wakeupQuery.hookDetail}
                   onChange={(e) => setWakeupQuery((q) => ({ ...q, hookDetail: e.target.value }))}
                 />
                 <Button variant="primary" size="xs" loading={wakeupLoading} onClick={() => void runWakeupScan()}>
-                  AI 扫描匹配老客
+                  刷新回访清单
                 </Button>
                 <Button
                   variant="soft"
@@ -745,9 +745,9 @@ export function ReFeedAiHubPanel() {
                       />
                     </th>
                     <th>历史沉睡老客</th>
-                    <th>匹配度</th>
-                    <th>历史对话记忆锚点 & 唤醒理由</th>
-                    <th>AI 定制带记忆唤醒微信话术</th>
+                    <th>提醒权限</th>
+                    <th>最近互动与建议</th>
+                    <th>回访参考</th>
                     <th>操作</th>
                   </tr>
                 </thead>
@@ -757,6 +757,7 @@ export function ReFeedAiHubPanel() {
                       <td>
                         <input
                           type="checkbox"
+                          disabled={!row.canDispatch}
                           checked={selectedWakeupIds.includes(row.opportunityId)}
                           onChange={(e) => toggleWakeupRow(row.opportunityId, e.target.checked)}
                         />
@@ -775,8 +776,8 @@ export function ReFeedAiHubPanel() {
                         </div>
                       </td>
                       <td>
-                        <StatusBadge tone={row.matchScore >= 90 ? "danger" : "warning"}>
-                          {row.matchScore}分
+                        <StatusBadge tone="neutral">
+                          {row.canDispatch ? "可派发" : "只读"}
                         </StatusBadge>
                       </td>
                       <td>
@@ -791,13 +792,14 @@ export function ReFeedAiHubPanel() {
                           <Button
                             size="xs"
                             variant="link"
-                            onClick={() => void copyTextWithToast(row.aiWakeupWechatScript, "AI老客唤醒话术")}
+                            onClick={() => void copyTextWithToast(row.aiWakeupWechatScript, "回访参考")}
                           >
                             复制话术
                           </Button>
                           <Button
                             size="xs"
                             variant="ghost"
+                            disabled={!row.canDispatch || wakeupDispatching}
                             onClick={() => void dispatchWakeup([row.opportunityId])}
                           >
                             派发提醒

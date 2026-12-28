@@ -209,8 +209,12 @@ public class ExtensionInstallations implements TenantAppAccess {
 
     private static AuthPrincipal installationActor(long tenantId) {
         var principal = AuthContext.get();
-        if (principal == null || (!Long.valueOf(tenantId).equals(principal.tenantId())
-                && !(principal.isPlatformTenant() && principal.isSuperAdmin() && "PLATFORM".equalsIgnoreCase(principal.userType())))) {
+        boolean platformTenantManager = principal != null
+                && principal.isPlatformTenant()
+                && "PLATFORM".equalsIgnoreCase(principal.userType())
+                && (principal.isSuperAdmin()
+                    || (principal.permissions() != null && principal.permissions().contains("tenant:write")));
+        if (principal == null || (!Long.valueOf(tenantId).equals(principal.tenantId()) && !platformTenantManager)) {
             throw new BizException("TENANT_ACCESS_DENIED", "无权管理该租户的应用");
         }
         return principal;

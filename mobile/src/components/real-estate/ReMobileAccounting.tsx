@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Input, Picker, Text, Textarea, View } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import { reGet, rePost } from "@/utils/re-queues";
-import { getMobileTenantId, getMobileToken, resolveMobileFileUrl } from "@/services/request";
+import { requestFence, getMobileToken, resolveMobileFileUrl } from "@/services/request";
 import { sessionGeneration } from "@/utils/warm-cache";
 import { localWorkDate } from "../../../../shared/real-estate/calendar";
 import "./batch-a.scss";
@@ -190,15 +190,16 @@ export function ReMobileAccounting() {
     const url = resolveMobileFileUrl(
       `/api/real-estate/accounting/batches/${row.id}/export?legal=${encodeURIComponent(legal)}`
     );
+    const check = requestFence();
     const headers = {
       Authorization: `Bearer ${getMobileToken()}`,
-      "X-Tenant-Id": getMobileTenantId()
     };
     try {
       if (process.env.TARO_ENV !== "weapp" && typeof fetch === "function" && typeof document !== "undefined") {
         const result = await fetch(url, { headers });
         if (!result.ok) throw new Error("凭证下载未获授权，请重新进入法人账簿");
         const blob = await result.blob();
+        check();
         const objectUrl = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = objectUrl;

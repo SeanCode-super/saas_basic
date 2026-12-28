@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReSalesSignalMapper">
+  <sql id="ids"><foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach></sql>
+
+  <!-- Only use a prior link to this room or a recorded project. A project alone qualifies
+       for a crossing of the customer's budget ceiling, never a generic availability alert. -->
+  <select id="changes" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReSalesSignalMapper$Change">
+    <!-- The tenant interceptor filters both CTE aliases as well as the underlying tables. -->
+    WITH links AS (
+      SELECT v.tenant_id, v.opportunity_id, d.unit_id, NULL project_id, 2 AS kind, d.recorded_at AS since_at
+      FROM biz_re_visit_unit_decision d
+      JOIN biz_re_visit_appointment v ON v.tenant_id=d.tenant_id AND v.id=d.appointment_id AND v.deleted=0
+      WHERE d.tenant_id=#{tenant} AND v.opportunity_id IN <include refid="ids"/>
+        AND d.decision IN ('INTERESTED','CONSIDERING') AND v.status IN ('COMPLETED','LATE_COMPLETED')
+      UNION ALL
+      SELECT q.tenant_id,q.opportunity_id,q.unit_id,NULL,1,q.created_at FROM biz_re_quote q
+      WHERE q.tenant_id=#{tenant} AND q.opportunity_id IN <include refid="ids"/> AND q.approval_status='APPROVED'
+      UNION ALL
+      SELECT c.tenant_id,c.opportunity_id,NULL,p.id,0,c.created_at FROM biz_re_opportunity_candidate_project c
+      JOIN biz_re_project p ON p.tenant_id=c.tenant_id AND p.project_code=c.project_code AND p.deleted=0
+      WHERE c.tenant_id=#{tenant} AND c.opportunity_id IN <include refid="ids"/> AND c.deleted=0
+        AND c.status IN ('CONSIDERING','INTERESTED','VISITED','SELECTED','ACTIVE')
+      UNION ALL
+      SELECT h.tenant_id,h.opportunity_id,h.target_unit_id,IF(h.target_unit_id IS NULL,h.target_project_id,NULL),
+             IF(h.target_unit_id IS NULL,0,4),h.created_at FROM biz_re_home_plan h
+      WHERE h.tenant_id=#{tenant} AND h.opportunity_id IN <include refid="ids"/>
+        AND h.plan_kind='WAITLIST' AND h.status='OPEN'
+        AND (h.target_unit_id IS NOT NULL OR h.target_project_id IS NOT NULL)
+      <foreach collection="favorites" item="like">
+        UNION ALL SELECT #{tenant},#{like.opportunityId},#{like.unitId},NULL,3,#{like.since}
+      </foreach>
+    ), matched AS (
+      SELECT l.tenant_id,l.opportunity_id,c.id,MAX(l.kind) AS source
+      FROM links l JOIN biz_re_unit_change c ON c.tenant_id=l.tenant_id AND c.tenant_id=#{tenant}
+        AND (l.unit_id=c.unit_id OR l.project_id=c.project_id) AND c.changed_at>=l.since_at
+      WHERE c.changed_at>=DATE_SUB(NOW(),INTERVAL 14 DAY)
+        AND (c.reopened=1 OR c.previous_price>c.current_price)
+        AND NOT EXISTS (SELECT 1 FROM biz_re_unit_change newer
+          WHERE newer.tenant_id=c.tenant_id AND newer.unit_id=c.unit_id AND newer.id>c.id)
+        AND NOT EXISTS (SELECT 1 FROM biz_re_unit_change_review r
+          WHERE r.tenant_id=c.tenant_id AND r.opportunity_id=l.opportunity_id AND r.change_id=c.id)
+        AND NOT EXISTS (SELECT 1 FROM biz_re_quote_feedback f JOIN biz_re_quote q
+          ON q.tenant_id=f.tenant_id AND q.id=f.quote_id AND q.opportunity_id=f.opportunity_id
+          WHERE f.tenant_id=c.tenant_id AND f.opportunity_id=l.opportunity_id AND q.unit_id=c.unit_id
+            AND f.response_code='DECLINED' AND f.created_at>=l.since_at)
+      GROUP BY l.tenant_id,l.opportunity_id,c.id
+    )
+    SELECT c.id,m.opportunity_id,c.unit_id,p.project_name,u.unit_label,u.currency,u.product_type,u.layout_text,
+           u.area_sqm,c.previous_price AS before_price,u.total_price AS price,c.reopened,m.source,c.changed_at AS change_time
+    FROM matched m JOIN biz_re_unit_change c ON c.id=m.id AND c.tenant_id=m.tenant_id AND c.tenant_id=#{tenant}
+    JOIN biz_re_opportunity o ON o.tenant_id=c.tenant_id AND o.id=m.opportunity_id
+    JOIN biz_re_unit u ON u.tenant_id=c.tenant_id AND u.id=c.unit_id AND u.project_id=c.project_id
+    JOIN biz_re_project p ON p.tenant_id=c.tenant_id AND p.id=c.project_id
+    WHERE o.owner_user_id=#{owner} AND o.deleted=0 AND o.in_pool=0
+      AND p.deleted=0 AND p.sale_status='ON_SALE' AND u.deleted=0 AND u.unit_status='AVAILABLE'
+      AND u.external_conflict_flag=0 AND u.total_price=c.current_price AND u.total_price>0
+      AND u.currency=c.currency COLLATE utf8mb4_unicode_ci
+      AND u.last_verified_at>=TIMESTAMPADD(HOUR,-p.inventory_freshness_hours,NOW())
+      AND u.currency=COALESCE(o.budget_currency,'CNY') AND (o.budget_max IS NULL OR u.total_price&lt;=o.budget_max)
+      AND (o.budget_min IS NULL OR u.total_price>=o.budget_min)
+      AND (m.source>0 OR c.previous_price>o.budget_max)
+      AND NOT EXISTS (SELECT 1 FROM biz_re_match_rejection r
+        WHERE r.tenant_id=c.tenant_id AND r.opportunity_id=m.opportunity_id AND r.unit_id=c.unit_id)
+      AND NOT EXISTS (SELECT 1 FROM biz_re_visit_unit_decision d
+        JOIN biz_re_visit_appointment v ON v.tenant_id=d.tenant_id AND v.id=d.appointment_id AND v.deleted=0
+        WHERE d.tenant_id=c.tenant_id AND d.unit_id=c.unit_id AND v.opportunity_id=m.opportunity_id
+          AND d.decision='PASS' AND v.status IN ('COMPLETED','LATE_COMPLETED'))
+    ORDER BY c.id DESC
+  </select>
+
+  <select id="requirements" resultType="com.saasbasics.platform.modules.real_estate.entity.RePreferenceEntity">
+    SELECT opportunity_id,category,requirement_level,source_kind,content FROM biz_re_preference
+    WHERE tenant_id=#{tenant} AND deleted=0 AND opportunity_id IN <include refid="ids"/>
+      AND requirement_level IN ('REQUIRED','MUST','HARD')
+  </select>
+
+  <insert id="review">
+    INSERT INTO biz_re_unit_change_review(tenant_id,opportunity_id,change_id,reviewed_by)
+    SELECT #{tenant},#{opp},c.id,#{actor} FROM biz_re_unit_change c
+    WHERE c.tenant_id=#{tenant} AND c.id=#{id} AND NOT EXISTS (
+      SELECT 1 FROM biz_re_unit_change n WHERE n.tenant_id=c.tenant_id AND n.unit_id=c.unit_id AND n.id>c.id)
+  </insert>
+
+  <sql id="pending">
+    EXISTS (SELECT 1 FROM biz_re_quote_feedback pending
+      WHERE pending.tenant_id=o.tenant_id AND pending.opportunity_id=o.id AND pending.next_at IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM biz_re_quote_feedback more
+          WHERE more.tenant_id=pending.tenant_id AND more.opportunity_id=pending.opportunity_id
+            AND more.quote_id=pending.quote_id AND more.id>pending.id))
+  </sql>
+  <sql id="newer">
+    SELECT 1 FROM biz_re_quote newer WHERE newer.tenant_id=q.tenant_id AND newer.opportunity_id=q.opportunity_id
+      AND newer.unit_id=q.unit_id AND newer.approval_status='APPROVED' AND newer.id>q.id
+  </sql>
+  <select id="quotes" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReSalesSignalMapper$Quote">
+    SELECT q.id,q.opportunity_id,q.unit_id,p.project_name,u.unit_label,q.currency,q.price_version_at_quote AS price_version,
+           q.payable_total_price AS amount,q.valid_until,
+           COALESCE(<include refid="com.saasbasics.platform.modules.real_estate.mapper.ReQuoteMapper.briefValid"/>,0) AS valid,
+           NOT EXISTS (<include refid="newer"/>) AS latest,
+           f.id AS event_id,f.response_code,f.note,f.created_at AS recorded_at,f.next_at
+    FROM biz_re_quote q
+    LEFT JOIN biz_re_unit u ON u.tenant_id=q.tenant_id AND u.id=q.unit_id AND u.project_id=q.project_id
+    LEFT JOIN biz_re_project p ON p.tenant_id=q.tenant_id AND p.id=q.project_id
+    LEFT JOIN biz_re_quote_feedback f ON f.tenant_id=q.tenant_id AND f.opportunity_id=q.opportunity_id AND f.quote_id=q.id
+      <if test="!history">
+        AND f.id=(SELECT MAX(h.id) FROM biz_re_quote_feedback h
+          WHERE h.tenant_id=q.tenant_id AND h.opportunity_id=q.opportunity_id AND h.quote_id=q.id)
+      </if>
+    WHERE q.tenant_id=#{tenant} AND q.opportunity_id IN <include refid="ids"/> AND q.approval_status='APPROVED'
+      AND (f.id IS NOT NULL OR NOT EXISTS (<include refid="newer"/>))
+    ORDER BY q.id DESC,f.id DESC
+  </select>
+
+  <select id="lockQuoteUnit" resultType="long" flushCache="true">
+    SELECT u.id FROM biz_re_quote q JOIN biz_re_unit u
+      ON u.tenant_id=q.tenant_id AND u.id=q.unit_id AND u.project_id=q.project_id
+    WHERE q.tenant_id=#{tenant} AND q.opportunity_id=#{opp} AND q.id=#{id} AND q.approval_status='APPROVED'
+    FOR UPDATE
+  </select>
+
+  <insert id="append">
+    INSERT INTO biz_re_quote_feedback(tenant_id,opportunity_id,quote_id,price_version,previous_id,response_code,note,next_at,created_by)
+    SELECT q.tenant_id,q.opportunity_id,q.id,q.price_version_at_quote,#{previous},#{code},#{note},#{next},#{actor}
+    FROM biz_re_quote q
+    JOIN biz_re_unit u ON u.tenant_id=q.tenant_id AND u.id=q.unit_id AND u.project_id=q.project_id
+    JOIN biz_re_project p ON p.tenant_id=q.tenant_id AND p.id=q.project_id
+    WHERE q.tenant_id=#{tenant} AND q.opportunity_id=#{opp} AND q.id=#{id} AND q.approval_status='APPROVED'
+      AND (#{code} != 'SENT' OR (<include refid="com.saasbasics.platform.modules.real_estate.mapper.ReQuoteMapper.briefValid"/>
+          AND NOT EXISTS (<include refid="newer"/>)))
+  </insert>
+</mapper>

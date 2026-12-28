@@ -21,6 +21,7 @@ export interface LossAttributionResponse {
   stalledOrLostCount: number;
   visitedNotSubscribedCount: number;
   atRiskGmv: number;
+  unknownBudgetCount?: number;
   executiveDiagnosis: string;
   topDrivers: LossDriverItem[];
   managementActions: string[];

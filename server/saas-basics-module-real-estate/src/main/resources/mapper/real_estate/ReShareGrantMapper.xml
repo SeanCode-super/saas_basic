@@ -1,9 +1,64 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReShareGrantMapper">
+ <!-- Replaying an issue must never return the guest's subsequent feedback. -->
+ <select id="issued" resultType="com.saasbasics.platform.modules.real_estate.entity.ReShareGrantEntity"
+         useCache="false" flushCache="true">
+  SELECT id,tenant_id,opportunity_id,creator_user_id,share_token,unit_ids_json,revoked,expires_at,
+         selection_channel,selection_revision,selection_prices_json,channel_revoked_at,issue_hash,public_stock_hash
+  FROM biz_re_share_grant WHERE tenant_id=#{tenant} AND creator_user_id=#{user} AND issue_key=#{key}
+ </select>
+ <!-- Earlier regular cards have no stock hash. Do not silently replace their prices with a newer offer. -->
+ <select id="changedSince" resultType="boolean" useCache="false" flushCache="true">
+  SELECT CASE WHEN #{issued} IS NULL OR COUNT(*) &gt; 0 THEN 1 ELSE 0 END
+  <!-- Legacy grant.created_at is DATETIME(0), which rounds the original
+       fractional timestamp up by as much as half a second. If the order
+       cannot be proved, fail closed instead of exposing a newer price. -->
+  FROM biz_re_unit_change WHERE tenant_id=#{tenant}
+    AND changed_at&gt;=DATE_SUB(#{issued}, INTERVAL 500000 MICROSECOND)
+    AND unit_id IN <foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach>
+ </select>
+ <!-- Claiming or inheriting the account does not transfer the original guest consent. -->
+ <select id="currentPublished" resultType="com.saasbasics.platform.modules.real_estate.entity.ReShareGrantEntity">
+  SELECT g.* FROM biz_re_share_grant g
+  JOIN biz_re_opportunity o ON o.tenant_id=g.tenant_id AND o.id=g.opportunity_id
+  WHERE g.tenant_id=#{tenant} AND g.creator_user_id=#{user}
+    AND o.owner_user_id=#{user} AND o.deleted=0 AND o.in_pool=0 AND o.visibility_scope&lt;&gt;'SUMMARY_ONLY'
+  <if test="opportunity!=null">AND g.opportunity_id=#{opportunity}</if>
+  ORDER BY g.id DESC LIMIT 100
+ </select>
+ <select id="latestOwnedPublicShare" resultType="com.saasbasics.platform.modules.real_estate.dto.ReCommercialSuiteDtos$LatestShareLinkResponse">
+  SELECT g.share_token, g.expires_at FROM biz_re_share_grant g
+  JOIN biz_re_opportunity o ON o.tenant_id=g.tenant_id AND o.id=g.opportunity_id
+  WHERE g.tenant_id=#{tenant} AND g.opportunity_id=#{opportunity} AND g.creator_user_id=#{user}
+    AND o.owner_user_id=#{user} AND o.deleted=0 AND o.in_pool=0 AND o.visibility_scope!='SUMMARY_ONLY'
+    AND g.revoked=0 AND g.expires_at&gt;NOW() AND g.recipient_phone_last4 REGEXP '^[0-9]{4}$'
+    AND g.share_token REGEXP '^PUB-[0-9a-f]{32}$'
+    AND g.selection_channel IS NULL AND g.selection_revision IS NULL AND g.selection_prices_json IS NULL
+    AND g.channel_member_digest IS NULL AND g.channel_granted_at IS NULL AND g.channel_revoked_at IS NULL
+  ORDER BY g.created_at DESC, g.id DESC LIMIT 1
+ </select>
+ <select id="sharedRooms" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReShareGrantMapper$SharedRoom">
+  SELECT u.id, p.project_name, u.unit_label FROM biz_re_unit u
+  JOIN biz_re_project p ON p.tenant_id=u.tenant_id AND p.id=u.project_id AND p.deleted=0
+  WHERE u.tenant_id=#{tenant} AND u.deleted=0
+    AND u.id IN <foreach collection="ids" item="id" open="(" close=")" separator=",">#{id}</foreach>
+ </select>
  <select id="approvedBenefits" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReShareGrantMapper$Benefit">
   SELECT discount_amount, benefits_json FROM biz_re_quote WHERE tenant_id=#{tenant} AND opportunity_id=#{opportunity}
     AND unit_id=#{unit} AND price_version_at_quote=#{version} AND valid_until&gt;NOW() AND approval_status='APPROVED'
   ORDER BY id DESC LIMIT 30
+ </select>
+ <select id="guestNotices" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReShareGrantMapper$GuestNotice">
+  SELECT e.kind,e.detail,v.status,v.scheduled_start_at AS time,COALESCE(NULLIF(p.sales_office_address,''),p.address) AS address,
+    CONCAT(p.project_name,' ',u.unit_label) AS room
+  FROM biz_re_advisor_event e
+  LEFT JOIN biz_re_visit_appointment v ON v.tenant_id=e.tenant_id AND v.id=e.appointment_id
+    AND v.opportunity_id=e.opportunity_id AND v.deleted=0
+  LEFT JOIN biz_re_unit u ON u.tenant_id=e.tenant_id AND u.id=e.unit_id
+  LEFT JOIN biz_re_project p ON p.tenant_id=e.tenant_id AND p.id=u.project_id
+  WHERE e.tenant_id=#{tenant} AND e.grant_id=#{grant} AND e.member_ref=#{member}
+    AND ((e.kind='ANSWER' AND e.request_ref=#{request}) OR (e.kind='BOOK' AND v.id IS NOT NULL))
+  ORDER BY e.id DESC LIMIT 12
  </select>
 </mapper>

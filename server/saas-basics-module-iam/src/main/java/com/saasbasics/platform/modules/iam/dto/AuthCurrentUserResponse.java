@@ -28,8 +28,39 @@ public record AuthCurrentUserResponse(
         String avatarUrl,
         String locale,
         String timezone,
-        UserPreferencesData preferences
+        UserPreferencesData preferences,
+        Boolean needResetPassword
 ) {
+    public AuthCurrentUserResponse(
+            Long sessionId,
+            Long tenantId,
+            String tenantCode,
+            String tenantName,
+            Long userId,
+            String username,
+            String nickname,
+            String userType,
+            String sessionStatus,
+            LocalDateTime expireAt,
+            List<String> permissions,
+            List<String> featureFlags,
+            List<Long> roleIds,
+            List<String> buttonPermissions,
+            UUID sessionPublicId,
+            UUID userPublicId,
+            UUID subjectBindingPublicId,
+            UUID personPublicId,
+            OrganizationAccessContext organizationContext,
+            String avatarUrl,
+            String locale,
+            String timezone,
+            UserPreferencesData preferences
+    ) {
+        this(sessionId, tenantId, tenantCode, tenantName, userId, username, nickname, userType, sessionStatus,
+                expireAt, permissions, featureFlags, roleIds, buttonPermissions, sessionPublicId, userPublicId,
+                subjectBindingPublicId, personPublicId, organizationContext, avatarUrl, locale, timezone,
+                preferences, Boolean.FALSE);
+    }
     public AuthCurrentUserResponse(
             Long sessionId,
             Long tenantId,

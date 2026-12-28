@@ -76,6 +76,15 @@ public class TenantBootstrapService {
         return initialPassword;
     }
 
+    // Called inside the workspace opening transaction with a newly allocated tenant.
+    // Deliberately excludes admin, ERP, workflow, scheduler and model credentials.
+    void initializeWorkspacePortal(long tenant, String code, String name) {
+        var template = requireTemplate(bootstrap.selectPasswordTemplate(), "缺少基础密码策略");
+        long login = cloneLoginPolicy(tenant, code, name);
+        long password = clonePasswordPolicy(tenant, code, name, template);
+        createPortalClientAndTerminal(tenant, code, name, login, password);
+    }
+
     private void initializeTenantApps(Long tenantId, Long packageId) {
         Set<String> allowedAppCodes = resolvePackageAllowedAppCodes(packageId);
         if (allowedAppCodes == null) {

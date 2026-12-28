@@ -17,11 +17,16 @@ import {
   type Amap3DSandtableController,
   type SolarSeason
 } from "../../../../../shared/real-estate/amap-3d-sandtable";
+import { emptyTour, tourPlaces, poiLabels, type TourProfile } from "../../../../../shared/real-estate/tour";
+import { readTour } from "../../api/real-estate-tour";
+import { TourTools, TourWorkspace, type Tool, type TourAccess } from "./TourWorkspace";
 import { ReSandtable } from "./ReSandtable";
 
 export interface ReAmap3DSandtableProps {
   projectId: number;
   projectName: string;
+  poiRefreshKey?: number;
+  tour?: TourAccess;
   centerGcj02?: [number, number] | null;
   sandtable?: Sandtable | null;
   buildings?: BuildingProfile[];
@@ -51,6 +56,8 @@ const SOLAR_SEASONS: Array<{ key: SolarSeason; label: string }> = [
 export function ReAmap3DSandtable({
   projectId,
   projectName,
+  poiRefreshKey,
+  tour,
   centerGcj02,
   sandtable,
   buildings = [],
@@ -92,15 +99,35 @@ export function ReAmap3DSandtable({
   const [showPois, setShowPois] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [pois, setPois] = useState<ReProjectPoiRow[]>([]);
-  const [loadingPois, setLoadingPois] = useState(false);
+  const [loadingPois, setLoadingPois] = useState(true);
+  const [poiLoadFailed, setPoiLoadFailed] = useState(false);
+  const [poiRetry, setPoiRetry] = useState(0);
   const [syncingPois, setSyncingPois] = useState(false);
   const [selectedBuilding, setSelectedBuilding] = useState<Amap3DBuildingFootprint | null>(null);
-  const [selectedPoi, setSelectedPoi] = useState<Amap3DPoiItem | null>(null);
+  const [selectedPoiId, setSelectedPoiId] = useState<number>();
+  const [profile,setProfile]=useState<TourProfile>(emptyTour);
+  const [profileIssue,setProfileIssue]=useState(false);
+  const [profileReady,setProfileReady]=useState(false);
+  const [profileRetry,setProfileRetry]=useState(0);
+  const [tool,setTool]=useState<Tool|null>(null);
+  const [building,setBuilding]=useState<string>();
+  const [recommended,setRecommended]=useState<string[]>([]);
+  const controllerAccess=!!tour;
+  useEffect(()=>{
+    if(!controllerAccess)return;
+    const c=new AbortController();
+    setProfileIssue(false);
+    void readTour(projectId,c.signal).then(r=>{
+      if(!c.signal.aborted){setProfile(r);setProfileReady(true);}
+    }).catch(()=>{if(!c.signal.aborted)setProfileIssue(true);});
+    return ()=>c.abort();
+  },[projectId,controllerAccess,profileRetry,poiRefreshKey]);
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState("");
 
   const containerRef = useRef<HTMLDivElement>(null);
   const ctrlRef = useRef<Amap3DSandtableController | null>(null);
+  const poiReadRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (canUseAmap3D && viewMode === "model" && !sandtable) {
@@ -109,22 +136,22 @@ export function ReAmap3DSandtable({
   }, [canUseAmap3D, sandtable, viewMode]);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
+    poiReadRef.current = controller;
     setLoadingPois(true);
-    void listReProjectPois(projectId)
+    setPoiLoadFailed(false);
+    void listReProjectPois(projectId, controller.signal)
       .then((rows) => {
-        if (active) setPois(rows || []);
+        if (!controller.signal.aborted) setPois(rows || []);
       })
       .catch(() => {
-        if (active) setPois([]);
+        if (!controller.signal.aborted) setPoiLoadFailed(true);
       })
       .finally(() => {
-        if (active) setLoadingPois(false);
+        if (!controller.signal.aborted) setLoadingPois(false);
       });
-    return () => {
-      active = false;
-    };
-  }, [projectId]);
+    return () => controller.abort();
+  }, [projectId, poiRefreshKey, poiRetry, centerGcj02?.[0], centerGcj02?.[1]]);
 
   const amapPois: Amap3DPoiItem[] = useMemo(
     () =>
@@ -143,6 +170,24 @@ export function ReAmap3DSandtable({
     [pois]
   );
 
+  const mapPoints=useMemo(()=>centerGcj02?[...amapPois,...tourPlaces(profile,centerGcj02)]:amapPois,
+    [amapPois,profile,centerGcj02?.[0],centerGcj02?.[1]]);
+  const selectedPoi=mapPoints.find(p=>p.id===selectedPoiId);
+  function changeTool(next:Tool|null){
+    ctrlRef.current?.showTour([]);
+    ctrlRef.current?.pickPoint();
+    if(!next || next==="rooms"||next==="edit"||next==="sales")ctrlRef.current?.focusEstate();
+    if(next==="area"){setShowPois(true);setPoiCat("ALL");}
+    if(next==="edit")setShowPois(false);
+    if(tool==="edit"&&next!=="edit")setShowPois(true);
+    setSelectedBuilding(null);
+    setTool(next);
+  }
+  useEffect(()=>{
+    if(!controllerAccess)return;
+    const timeout=window.setTimeout(()=>ctrlRef.current?.resize(),80);
+    return ()=>window.clearTimeout(timeout);
+  },[tool,controllerAccess]);
   // Mount / destroy AMap 3D sandtable when in 3d or satellite mode
   useEffect(() => {
     if (!canUseAmap3D || viewMode === "model" || !containerRef.current || !centerGcj02) {
@@ -161,17 +206,18 @@ export function ReAmap3DSandtable({
       center: centerGcj02,
       sandtable,
       buildings,
-      pois: amapPois,
+      pois: mapPoints,
       selectedBuildingCode: selectedBuilding?.code,
       selectedPoiId: selectedPoi?.id,
       poiCategory: poiCat,
       layerMode: viewMode === "satellite" ? "satellite" : "3d",
       onSelectBuilding: (b) => {
         setSelectedBuilding(b);
-        setSelectedPoi(null);
+        setBuilding(b.code);
+        setSelectedPoiId(undefined);
       },
       onSelectPoi: (p) => {
-        setSelectedPoi(p);
+        setSelectedPoiId(p.id);
         setSelectedBuilding(null);
       },
       onReady: () => setMapReady(true),
@@ -226,13 +272,15 @@ export function ReAmap3DSandtable({
     ctrlRef.current?.updateData({
       sandtable,
       buildings,
-      pois: amapPois,
-      selectedBuildingCode: selectedBuilding?.code || "",
+      pois: mapPoints,
+      profile,
+      recommended,
+      selectedBuildingCode: selectedBuilding?.code || (tool==="rooms"||tool==="sales"?building:"") || "",
       selectedPoiId: selectedPoi?.id,
       poiCategory: poiCat,
       showPois
     });
-  }, [sandtable, buildings, amapPois, selectedBuilding?.code, selectedPoi?.id, poiCat, showPois]);
+  }, [sandtable, buildings, mapPoints, profile, recommended, building, tool, selectedBuilding?.code, selectedPoi?.id, poiCat, showPois, mapReady]);
 
   // Trigger map resize & ESC close when toggling full-screen mode
   useEffect(() => {
@@ -260,9 +308,12 @@ export function ReAmap3DSandtable({
     setSyncingPois(true);
     try {
       const updated = await syncReProjectPoisFromAmap(projectId);
+      poiReadRef.current?.abort();
+      setLoadingPois(false);
+      setPoiLoadFailed(false);
       setPois(updated);
       onPoisSynced?.(updated);
-      toast.success(`已从高德实时同步 ${updated.length} 处周边配套并渲染到 3D 沙盘`);
+      toast.success(`高德查询完成，项目现有 ${updated.length} 处周边配套`);
       ctrlRef.current?.focusSurroundings();
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : "同步高德周边配套失败");
@@ -378,6 +429,11 @@ export function ReAmap3DSandtable({
         )}
       </div>
 
+      {tour&&viewMode!=="model"&&<div className="flex flex-wrap items-center justify-between gap-1.5">
+        <TourTools access={tour} active={tool} change={changeTool}/>
+        {profileIssue?<button type="button" className="text-xs text-danger" onClick={()=>setProfileRetry(v=>v+1)}>校准资料加载失败，重试</button>:
+        <span className="text-[11px] text-fg-muted">{profile.outline.length?"项目已描边":"地块示意"} · {profile.towers.length?"已校准 "+profile.towers.length+" 栋":"楼栋位置与日照仅供示意"} · 配套为直线距离</span>}
+      </div>}
       {/* Real Astronomical Solar Shadow Simulation Bar */}
       {viewMode !== "model" && sunEnabled && (
         <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-xs">
@@ -435,8 +491,9 @@ export function ReAmap3DSandtable({
       {viewMode === "model" ? (
         <ReSandtable value={sandtable} buildings={buildings} onBuilding={onBuilding} />
       ) : (
+        <div className={`re-tour-stage ${tool&&tour?"with-panel":""} ${isFullscreen?"min-h-0 flex-1":""}`}>
         <div
-          className={`flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-sm ${
+          className={`re-tour-map flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-sm ${
             isFullscreen ? "min-h-0 flex-1" : ""
           }`}
         >
@@ -467,9 +524,18 @@ export function ReAmap3DSandtable({
                 );
               })}
             </div>
-            <span className="text-[11px] text-fg-muted">
-              {loadingPois ? "读取配套中…" : `已联动 ${pois.length} 处真实周边配套 · 拖动旋转 / 滚轮缩放 / 点楼栋查房号`}
-            </span>
+            {poiLoadFailed ? (
+              <span role="alert" className="flex items-center gap-2 text-xs text-danger">
+                {pois.length ? "配套刷新失败，当前显示上次读取的结果" : "周边配套读取失败"}
+                <Button size="xs" variant="link" onClick={() => setPoiRetry((v) => v + 1)}>
+                  重试
+                </Button>
+              </span>
+            ) : (
+              <span role="status" className="text-[11px] text-fg-muted">
+                {loadingPois ? "读取配套中…" : `已联动 ${pois.length} 处周边配套 · 拖动旋转 / 滚轮缩放 / 点楼栋查房号`}
+              </span>
+            )}
           </div>
 
           {/* 3D Map + Extruded Sandtable Stage */}
@@ -498,13 +564,13 @@ export function ReAmap3DSandtable({
             )}
 
             {/* Floating Selection Card: Selected Building */}
-            {selectedBuilding && (
+            {selectedBuilding && tool!=="rooms" && tool!=="edit" && (
               <div className="absolute bottom-3 left-3 z-20 flex max-w-[320px] flex-col gap-2 rounded-xl border border-line bg-surface/95 p-3 shadow-lg backdrop-blur">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <span className="rounded-md bg-brand/10 px-2 py-0.5 text-xs font-bold text-brand">{selectedBuilding.code}</span>
                     <span className="text-xs font-semibold text-fg">
-                      {selectedBuilding.floors} 层 · 约 {Math.round(selectedBuilding.heightMeters)}m
+                      {selectedBuilding.floors ? selectedBuilding.floors+" 层 · 约 "+Math.round(selectedBuilding.heightMeters)+"m" : "层数待核"}
                     </span>
                   </div>
                   <button
@@ -516,8 +582,9 @@ export function ReAmap3DSandtable({
                   </button>
                 </div>
                 <p className="text-[11.5px] text-fg-secondary">
-                  已按真实比例尺叠加在「{projectName}」红线地块内，可结合周边路网与日照视角向客户讲解采光与楼间距。
+                  {selectedBuilding.verified?"已按录入尺寸校准。":"楼栋位置与高度为示意。"}日照与视野需现场核实。
                 </p>
+                {tour&&<Button size="xs" variant="outline" onClick={()=>changeTool("rooms")}>分层选房与视野</Button>}
                 {onBuilding && (
                   <Button
                     size="xs"
@@ -531,14 +598,14 @@ export function ReAmap3DSandtable({
             )}
 
             {/* Floating Selection Card: Selected POI */}
-            {selectedPoi && (
+            {selectedPoi && tool!=="edit" && tool!=="area" && (
               <div className="absolute bottom-3 left-3 z-20 flex max-w-[340px] flex-col gap-1.5 rounded-xl border border-line bg-surface/95 p-3 shadow-lg backdrop-blur">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-fg">{selectedPoi.poiName}</span>
                   <button
                     type="button"
                     className="text-xs text-fg-muted hover:text-fg"
-                    onClick={() => setSelectedPoi(null)}
+                    onClick={() => setSelectedPoiId(undefined)}
                   >
                     关闭
                   </button>
@@ -549,17 +616,18 @@ export function ReAmap3DSandtable({
                       selectedPoi.adverseFlag ? "bg-red-100 text-red-700" : "bg-surface-subtle text-fg-secondary"
                     }`}
                   >
-                    {selectedPoi.adverseFlag ? "不利因素预警" : selectedPoi.poiType}
+                    {selectedPoi.adverseFlag ? "不利因素预警" : poiLabels[selectedPoi.poiType]||"配套"}
                   </span>
                   {selectedPoi.distanceMeters != null && (
                     <span>
-                      距本案约{" "}
+                      距项目中心直线约{" "}
                       {selectedPoi.distanceMeters >= 1000
                         ? `${(selectedPoi.distanceMeters / 1000).toFixed(1)} 公里`
                         : `${selectedPoi.distanceMeters} 米`}
                     </span>
                   )}
                 </div>
+                {tour&&<button type="button" className="text-left text-xs text-brand" onClick={()=>changeTool("area")}>查看步行与公交路线</button>}
                 {selectedPoi.note && <p className="text-[11px] text-fg-muted">{selectedPoi.note}</p>}
               </div>
             )}
@@ -573,19 +641,9 @@ export function ReAmap3DSandtable({
                   key={p.id}
                   type="button"
                   onClick={() => {
-                    const item: Amap3DPoiItem = {
-                      id: p.id,
-                      poiType: p.poiType,
-                      poiName: p.poiName,
-                      gcj02Lng: p.gcj02Lng,
-                      gcj02Lat: p.gcj02Lat,
-                      distanceMeters: p.distanceMeters,
-                      adverseFlag: p.adverseFlag,
-                      note: p.note
-                    };
-                    setSelectedPoi(item);
+                    setSelectedPoiId(p.id);
                     setSelectedBuilding(null);
-                    ctrlRef.current?.focusPoi(item);
+                    ctrlRef.current?.focusPoi(p);
                   }}
                   className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11.5px] transition-colors ${
                     selectedPoi?.id === p.id
@@ -601,6 +659,14 @@ export function ReAmap3DSandtable({
               ))}
             </div>
           )}
+        </div>
+        {tour&&tool&&centerGcj02&&(tool!=="edit"||profileReady&&!profileIssue?<TourWorkspace
+          tool={tool} change={changeTool} access={tour} control={mapReady?ctrlRef.current:null}
+          profile={profile} save={setProfile} city={tour.project.city} center={centerGcj02}
+          points={mapPoints} category={poiCat} selected={selectedPoi?.id}
+          select={(id)=>{setSelectedPoiId(id);const p=mapPoints.find(x=>x.id===id);if(p)ctrlRef.current?.focusPoi(p);}}
+          building={building} highlight={setBuilding} season={sunSeason} hour={sunHour} recommend={setRecommended}
+        />:<div className="re-tour p-3">{profileIssue?"校准资料读取失败，请先重试":"读取校准资料中…"}</div>)}
         </div>
       )}
     </div>

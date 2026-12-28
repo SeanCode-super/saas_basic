@@ -158,7 +158,7 @@ public final class ReAiEmpowermentDtos {
             LocalDateTime generatedAt
     ) {}
 
-    // ==================== P2-1: 客户分享页 7x24h AI 置业顾问 ====================
+    // ==================== P2-1: 受邀选房单本地事实问答 ====================
 
     public record PublicAdvisorRequest(
             String phoneLast4,

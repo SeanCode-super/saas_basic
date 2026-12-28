@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.tenant.mapper.WorkspaceBootstrapMapper">
+
+    <insert id="create" useGeneratedKeys="true" keyProperty="key.id" keyColumn="id">
+        INSERT INTO plat_tenant(tenant_code,tenant_name,tenant_type,industry_code,extra_features_json,
+          status,isolation_mode,expire_at,remark) VALUES(#{code},#{name},'BUSINESS','real_estate',
+          JSON_ARRAY('console','iam','crm','real_estate','file','ai',CONCAT('real_estate.workspace.',#{edition})),'ACTIVE','SHARED_SCHEMA',DATE_ADD(NOW(3), INTERVAL 14 DAY),'房产顾问试点')
+    </insert>
+
+    <insert id="quotas">
+        INSERT INTO plat_tenant_quota(tenant_id,quota_code,quota_name,quota_value,used_value)
+        VALUES(#{tenant},'USER_COUNT','账号席位上限',#{seats},0),
+              (#{tenant},'DEPT_COUNT','部门上限',1,0)
+    </insert>
+
+    <insert id="app">
+        INSERT INTO plat_tenant_app(tenant_id,app_code,app_name,status,installed_revision,opened_at,expired_at)
+        VALUES(#{tenant},#{app},#{name},'ENABLED',#{revision},NOW(3),#{until})
+    </insert>
+
+    <insert id="department" useGeneratedKeys="true" keyProperty="key.id" keyColumn="id">
+        INSERT INTO iam_department(tenant_id,dept_code,dept_name,dept_full_name,status)
+        VALUES(#{tenant},'ADVISORS',#{name},#{name},'ENABLED')
+    </insert>
+
+    <insert id="position">
+        INSERT INTO iam_position(tenant_id,position_code,position_name,status)
+        VALUES(#{tenant},#{code},#{name},'ENABLED')
+    </insert>
+
+    <insert id="employee" useGeneratedKeys="true" keyProperty="key.id" keyColumn="id">
+        INSERT INTO iam_employee(tenant_id,employee_no,employee_name,dept_id,position_id,employee_status)
+          SELECT #{tenant},#{identifier},#{name},d.id,p.id,'ACTIVE'
+          FROM iam_department d INNER JOIN iam_position p ON p.tenant_id=d.tenant_id
+          WHERE d.tenant_id=#{tenant} AND d.dept_code='ADVISORS' AND d.deleted=0 AND d.status='ENABLED'
+             AND p.position_code=#{role} AND p.status='ENABLED' AND p.deleted=0
+    </insert>
+
+    <insert id="user" useGeneratedKeys="true" keyProperty="key.id" keyColumn="id">
+        INSERT INTO iam_user(tenant_id,public_id,user_code,username,nickname,mobile,employee_id,user_type,status,
+            password_hash,password_changed_at,need_reset_password)
+        VALUES(#{tenant},#{publicId},#{publicId},#{username},#{name},#{mobile},#{employee},'STAFF','ENABLED',#{password},NOW(3),#{needResetPassword})
+    </insert>
+
+    <update id="seatUsage">
+        UPDATE plat_tenant_quota SET used_value=#{value}
+        WHERE tenant_id=#{tenant} AND quota_code='USER_COUNT' AND deleted=0 AND quota_value &gt;= #{value}
+    </update>
+
+    <insert id="dependencies">
+        INSERT INTO iam_api_resource(tenant_id,resource_code,resource_name,http_method,url_pattern,auth_required,status)
+        SELECT #{tenant},resource_code,resource_name,http_method,url_pattern,auth_required,status
+        FROM iam_api_resource WHERE tenant_id=1 AND deleted=0 AND status='ENABLED' AND
+            resource_code IN ('crm:customer:query','crm:customer:create','crm:customer:claim','crm:customer:return','file:object:query')
+    </insert>
+
+    <insert id="dependencyGrants">
+        INSERT INTO iam_role_api(tenant_id,role_id,api_resource_id)
+        SELECT #{tenant},#{role},id FROM iam_api_resource WHERE tenant_id=#{tenant} AND deleted=0 AND status='ENABLED'
+        AND (resource_code IN ('crm:customer:query','crm:customer:create','file:object:query')
+           OR (#{team} AND resource_code IN ('crm:customer:claim','crm:customer:return')))
+    </insert>
+    <insert id="teamPool">
+        INSERT INTO biz_re_pool_config(tenant_id,pool_code,pool_name,scope_type,scope_ref_id)
+        SELECT #{tenant},'TEAM_SHARED','团队公海','STORE',#{dept} WHERE NOT EXISTS
+          (SELECT 1 FROM biz_re_pool_config WHERE tenant_id=#{tenant} AND pool_code='TEAM_SHARED')
+    </insert>
+
+    <update id="upgradeTenantToTeam">
+        UPDATE plat_tenant
+        SET tenant_name = COALESCE(NULLIF(#{name}, ''), tenant_name),
+            extra_features_json = JSON_ARRAY('console','iam','crm','real_estate','file','ai','real_estate.workspace.team'),
+            version = version + 1,
+            updated_at = NOW(3)
+        WHERE id = #{tenant} AND deleted = 0
+    </update>
+
+    <update id="upgradeSeatQuota">
+        UPDATE plat_tenant_quota
+        SET quota_value = #{seats}, updated_at = NOW(3)
+        WHERE tenant_id = #{tenant} AND quota_code = 'USER_COUNT' AND deleted = 0
+    </update>
+
+    <select id="findAdvisorDepartmentId" resultType="java.lang.Long">
+        SELECT id FROM iam_department
+        WHERE tenant_id = #{tenant} AND deleted = 0 AND status = 'ENABLED'
+        ORDER BY CASE WHEN dept_code = 'ADVISORS' THEN 0 ELSE 1 END, id ASC
+        LIMIT 1
+    </select>
+
+    <insert id="ensurePosition">
+        INSERT INTO iam_position(tenant_id,position_code,position_name,status)
+        SELECT #{tenant},#{code},#{name},'ENABLED'
+        WHERE NOT EXISTS (
+          SELECT 1 FROM iam_position WHERE tenant_id=#{tenant} AND position_code=#{code} AND deleted=0
+        )
+    </insert>
+
+    <update id="promoteFounderEmployeePosition">
+        UPDATE iam_employee e
+        JOIN iam_user u ON u.tenant_id = e.tenant_id AND u.employee_id = e.id AND u.deleted = 0
+        JOIN iam_position p ON p.tenant_id = e.tenant_id AND p.position_code = #{positionCode} AND p.deleted = 0
+        SET e.position_id = p.id, e.version = e.version + 1, e.updated_at = NOW(3)
+        WHERE e.tenant_id = #{tenant} AND u.id = #{userId} AND e.deleted = 0
+    </update>
+
+    <update id="replaceUserRole">
+        UPDATE iam_user_role
+        SET role_id = #{roleId}, updated_at = NOW(3)
+        WHERE tenant_id = #{tenant} AND user_id = #{userId} AND deleted = 0
+    </update>
+
+    <update id="revokeRoleAction">
+        UPDATE iam_role_api ra
+        JOIN iam_api_resource r ON r.tenant_id = ra.tenant_id AND r.id = ra.api_resource_id AND r.deleted = 0
+        SET ra.deleted = 1, ra.deleted_at = NOW(3), ra.updated_at = NOW(3)
+        WHERE ra.tenant_id = #{tenant} AND ra.role_id = #{roleId} AND r.resource_code = #{resourceCode} AND ra.deleted = 0
+    </update>
+
+    <update id="renameRole">
+        UPDATE iam_role
+        SET role_name = #{roleName}, version = version + 1, updated_at = NOW(3)
+        WHERE tenant_id = #{tenant} AND id = #{roleId} AND deleted = 0
+    </update>
+</mapper>

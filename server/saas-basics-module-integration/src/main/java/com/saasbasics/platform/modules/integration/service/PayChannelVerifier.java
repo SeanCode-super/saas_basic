@@ -55,8 +55,8 @@ public class PayChannelVerifier {
         String secret = environment != null ? environment.getProperty("saas.pay.webhook-secret", "") : "";
         boolean isProd = environment != null && environment.acceptsProfiles(Profiles.of("prod"));
         if (secret.isBlank()) {
-            if (isProd) {
-                throw new BizException("PAY_WEBHOOK_SECRET_MISSING", "生产环境必须配置 saas.pay.webhook-secret 或渠道公钥");
+            if (isProd || environment == null || !environment.acceptsProfiles(Profiles.of("dev"))) {
+                throw new BizException("PAY_WEBHOOK_SECRET_MISSING", "请配置支付回调密钥或渠道公钥");
             }
             secret = DEV_FALLBACK_WEBHOOK_SECRET;
         }

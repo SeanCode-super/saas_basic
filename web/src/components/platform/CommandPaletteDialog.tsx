@@ -34,7 +34,7 @@ import { executeSyncExport } from "@saas-basics/core-sdk/api/export";
 import { Button, ModalDialog, StatusBadge, cn } from "@saas-basics/ui";
 import { useAuthStore } from "../../stores/auth";
 import { useMenuStore } from "../../stores/menu";
-import { useTenantStore } from "../../stores/tenant";
+import { useTenantStore, isPilotWorkspace } from "../../stores/tenant";
 import { buildNavLink, menuPages } from "../../utils/menuNavigation";
 import { navigateSmooth } from "../../router/prefetch";
 
@@ -86,6 +86,8 @@ export function CommandPaletteDialog({ open, onOpenChange }: CommandPaletteDialo
   const currentTenant = useTenantStore((s) => s.currentTenant);
   const navigation = useMenuStore((s) => s.navigation);
   const enabledMenus = useMenuStore((s) => s.enabledMenus);
+  const pilot = useTenantStore((s) => isPilotWorkspace(s.current));
+  const allowAi = !pilot && enabledMenus.some((m) => m.visible && m.appCode === "ai_center");
 
   const [keyword, setKeyword] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -337,17 +339,17 @@ export function CommandPaletteDialog({ open, onOpenChange }: CommandPaletteDialo
     const visibleCommands = allCommands.filter(
       (cmd) =>
         (cmd.id !== "plat-tenant" || isPlatformScope) &&
-        (!cmd.appCode || enabledApps.size === 0 || enabledApps.has(cmd.appCode))
+        (!cmd.appCode || (!pilot && enabledApps.has(cmd.appCode)))
     );
     const kw = keyword.trim().toLowerCase();
-    if (!kw) return visibleCommands;
+    if (!kw) return pilot ? [...pageCommands, ...visibleCommands] : visibleCommands;
     return [...pageCommands, ...visibleCommands].filter(
       (c) =>
         c.title.toLowerCase().includes(kw) ||
         c.subtitle.toLowerCase().includes(kw) ||
         c.id.toLowerCase().includes(kw)
     );
-  }, [allCommands, enabledMenus, isPlatformScope, keyword, pageCommands]);
+  }, [allCommands, enabledMenus, isPlatformScope, keyword, pageCommands, pilot]);
 
   const workflowBlueprintNodes = useMemo<WorkflowBlueprintNode[]>(() => {
     const bp = aiResult?.actionPayload?.workflowBlueprint as { nodes?: WorkflowBlueprintNode[] } | undefined;
@@ -362,7 +364,7 @@ export function CommandPaletteDialog({ open, onOpenChange }: CommandPaletteDialo
   const runAiInterpretation = useCallback(
     async (customInput?: string) => {
       const text = (customInput ?? keyword).trim();
-      if (!text) return;
+      if (!allowAi || !text) return;
       setKeyword(text);
       setAiLoading(true);
       try {
@@ -378,7 +380,7 @@ export function CommandPaletteDialog({ open, onOpenChange }: CommandPaletteDialo
         setAiLoading(false);
       }
     },
-    [keyword, location.pathname, location.search]
+    [allowAi, keyword, location.pathname, location.search]
   );
 
   const handleExportFromAiResult = useCallback(
@@ -481,7 +483,7 @@ export function CommandPaletteDialog({ open, onOpenChange }: CommandPaletteDialo
       open={open}
       onOpenChange={onOpenChange}
       maxWidth="720px"
-      title="全局命令与 AI 指令中枢"
+      title={allowAi ? "全局命令与 AI 指令中枢" : "搜索工作区功能"}
     >
       <div onKeyDown={handleKeyDown} className="-mx-5 -my-4 flex flex-col overflow-hidden">
 
@@ -496,10 +498,10 @@ export function CommandPaletteDialog({ open, onOpenChange }: CommandPaletteDialo
                 setSelectedIndex(0);
                 if (aiResult) setAiResult(null);
               }}
-              placeholder="搜索页面/功能，或直接用自然语言提问、建表、导出报表..."
+              placeholder={allowAi ? "搜索页面/功能，或直接用自然语言提问、建表、导出报表..." : "输入功能名称"}
               className="flex-1 bg-transparent text-sm text-fg placeholder:text-fg-muted focus:outline-none"
             />
-            {keyword.trim() && (
+            {allowAi && keyword.trim() && (
               <Button
                 variant="primary"
                 size="xs"
@@ -516,7 +518,7 @@ export function CommandPaletteDialog({ open, onOpenChange }: CommandPaletteDialo
           </div>
 
           {/* Natural language example pills */}
-          {!keyword.trim() && !aiResult && (
+          {allowAi && !keyword.trim() && !aiResult && (
             <div className="flex flex-wrap items-center gap-1.5 border-b border-line-subtle bg-surface-subtle/50 px-4 py-2 text-xs">
               <span className="text-[11.5px] font-medium text-fg-muted">试试自然语言指令：</span>
               {AI_QUICK_EXAMPLES.map((ex) => (
@@ -716,7 +718,7 @@ export function CommandPaletteDialog({ open, onOpenChange }: CommandPaletteDialo
             <div className="flex flex-col items-center gap-2 py-12 text-center">
               <Wand2 className="h-7 w-7 text-brand" />
               <p className="text-xs text-fg-muted">
-                没有匹配的固定菜单 — 直接按 <strong className="text-fg">Enter</strong> 让 AI 智能执行「{keyword}」
+                {allowAi ? <>没有匹配的固定菜单，按 <strong className="text-fg">Enter</strong> 让 AI 执行「{keyword}」</> : "此工作区没有匹配的功能"}
               </p>
             </div>
           )}
@@ -726,7 +728,7 @@ export function CommandPaletteDialog({ open, onOpenChange }: CommandPaletteDialo
             <div className="flex items-center gap-3">
               <span>↑ ↓ 导航</span>
               <span>↵ 执行 / 跳转</span>
-              <span>⌘/Ctrl+↵ 强制 AI 解析</span>
+              {allowAi && <span>⌘/Ctrl+↵ 强制 AI 解析</span>}
               <span>ESC 关闭</span>
             </div>
             <span>⌘K 全局中枢</span>

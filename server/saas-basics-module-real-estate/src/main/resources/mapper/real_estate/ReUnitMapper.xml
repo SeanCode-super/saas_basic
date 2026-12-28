@@ -96,19 +96,12 @@
         WHERE u.tenant_id=#{tenantId} AND p.project_code=#{projectCode} AND p.deleted=0 AND u.deleted=0 AND u.unit_label IN
         <foreach collection="labels" item="label" open="(" close=")" separator=",">#{label}</foreach>
     </select>
-    <select id="searchCandidateUnits"
-            resultType="com.saasbasics.platform.modules.real_estate.entity.ReUnitEntity">
-        SELECT u.*
-        FROM biz_re_unit u
-        INNER JOIN biz_re_project p ON p.id = u.project_id AND p.tenant_id = u.tenant_id AND p.deleted = 0
+    <sql id="matchingInventory">
         WHERE u.tenant_id = #{tenantId}
           AND u.deleted = 0
           AND u.unit_status = 'AVAILABLE'
           AND u.external_conflict_flag = 0
           AND p.sale_status = 'ON_SALE'
-        <if test="projectId != null">
-          AND u.project_id = #{projectId}
-        </if>
         AND u.last_verified_at >= TIMESTAMPADD(HOUR, -p.inventory_freshness_hours, CURRENT_TIMESTAMP)
         AND u.total_price > 0 AND u.currency = #{criteria.currency}
         <if test="criteria.contradictory">AND 1 = 0</if>
@@ -120,10 +113,51 @@
         <if test="criteria.excludedUnits.size() > 0">
           AND u.id NOT IN <foreach collection="criteria.excludedUnits" item="id" open="(" close=")" separator=",">#{id}</foreach>
         </if>
+    </sql>
+
+    <select id="recapChoices" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReUnitMapper$RecapRoom">
+        SELECT p.project_name,u.unit_label,u.layout_text,u.area_sqm,u.total_price,u.currency,d.decision,u.id AS unit_id,u.price_version
+        FROM biz_re_visit_appointment v
+        JOIN biz_re_project p ON p.tenant_id=v.tenant_id AND p.project_code=v.project_code AND p.deleted=0
+        JOIN biz_re_unit u ON u.tenant_id=p.tenant_id AND u.project_id=p.id
+        LEFT JOIN biz_re_visit_unit_decision d ON d.tenant_id=v.tenant_id AND d.appointment_id=v.id AND d.unit_id=u.id
+        <include refid="matchingInventory"/>
+          AND v.tenant_id=#{tenantId} AND v.opportunity_id=#{opp} AND v.id=#{visit} AND v.deleted=0
+          AND v.status IN ('COMPLETED','LATE_COMPLETED')
+          AND NOT EXISTS (SELECT 1 FROM biz_re_match_rejection r
+              WHERE r.tenant_id=v.tenant_id AND r.opportunity_id=v.opportunity_id AND r.unit_id=u.id)
+          AND NOT EXISTS (SELECT 1 FROM biz_re_visit_unit_decision x
+              JOIN biz_re_visit_appointment a ON a.tenant_id=x.tenant_id AND a.id=x.appointment_id AND a.deleted=0
+              WHERE x.tenant_id=v.tenant_id AND a.opportunity_id=v.opportunity_id AND x.unit_id=u.id
+                AND x.decision='PASS' AND a.status IN ('COMPLETED','LATE_COMPLETED'))
+        ORDER BY CASE d.decision WHEN 'INTERESTED' THEN 0 WHEN 'CONSIDERING' THEN 1 ELSE 2 END,
+                 CASE WHEN JSON_CONTAINS(IF(JSON_VALID(v.unit_labels_json),v.unit_labels_json,'[]'),JSON_QUOTE(u.unit_label)) THEN 0 ELSE 1 END,
+                 u.total_price,u.id
+        LIMIT 3
+    </select>
+
+    <select id="searchCandidateUnits"
+            resultType="com.saasbasics.platform.modules.real_estate.entity.ReUnitEntity">
+        SELECT u.*
+        FROM biz_re_unit u
+        INNER JOIN biz_re_project p ON p.id = u.project_id AND p.tenant_id = u.tenant_id AND p.deleted = 0
+        <include refid="matchingInventory"/>
+        <if test="projectId != null">
+          AND u.project_id = #{projectId}
+        </if>
         <if test="unitIds != null and unitIds.size() > 0">
           AND u.id IN <foreach collection="unitIds" item="id" open="(" close=")" separator=",">#{id}</foreach>
         </if>
         ORDER BY
+        CASE WHEN CHAR_LENGTH(TRIM(p.project_name)) >= 2 AND LOCATE(TRIM(p.project_name), #{criteria.demandTitle}) > 0 THEN 1 ELSE 0 END DESC,
+        CASE WHEN p.city IN (
+          SELECT named.city FROM biz_re_project named
+          WHERE named.tenant_id=#{tenantId} AND named.deleted=0 AND CHAR_LENGTH(TRIM(named.project_name)) >= 2
+            AND LOCATE(TRIM(named.project_name), #{criteria.demandTitle}) > 0
+        ) THEN 1 ELSE 0 END DESC,
+        <if test="criteria.budgetMin != null">
+          CASE WHEN u.total_price >= #{criteria.budgetMin} THEN 1 ELSE 0 END DESC,
+        </if>
         <if test="criteria.preferences.size() > 0">
           (<foreach collection="criteria.preferences" item="feature" separator=" + ">
             CASE WHEN <choose>

@@ -1,9 +1,12 @@
 package com.saasbasics.platform.modules.real_estate.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.saasbasics.platform.common.auth.AuthContext;
 import com.saasbasics.platform.common.auth.AuthPrincipal;
 import com.saasbasics.platform.common.crm.CustomerPrivacyExtension;
 import com.saasbasics.platform.common.exception.BizException;
+import com.saasbasics.platform.common.tenant.TenantAccessContextHolder;
+import com.saasbasics.platform.common.tenant.TenantFeatureProvider;
 import com.saasbasics.platform.modules.real_estate.entity.ReAuditLogEntity;
 import com.saasbasics.platform.modules.real_estate.entity.ReOpportunityEntity;
 import com.saasbasics.platform.modules.real_estate.entity.ReTenantConfigEntity;
@@ -19,7 +22,9 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 房产安全基线服务（A05）：
@@ -34,18 +39,31 @@ public class RealEstateSecurityService implements CustomerPrivacyExtension {
 
     private final ObjectProvider<CredentialVaultService> vaultProvider;
     private final ReOpportunityMapper opportunityMapper;
+    @Autowired
+    private com.saasbasics.platform.modules.real_estate.mapper.ReTeamProgressMapper teamProgress;
     private final ReAuditLogMapper auditLogMapper;
     private final ReTenantConfigMapper tenantConfigMapper;
+    private final ObjectProvider<TenantFeatureProvider> featureProvider;
     @org.springframework.beans.factory.annotation.Autowired private com.saasbasics.platform.common.auth.SensitiveActionVerifier verifier;
 
     public RealEstateSecurityService(ObjectProvider<CredentialVaultService> vaultProvider,
                                      ReOpportunityMapper opportunityMapper,
                                      ReAuditLogMapper auditLogMapper,
                                      ReTenantConfigMapper tenantConfigMapper) {
+        this(vaultProvider, opportunityMapper, auditLogMapper, tenantConfigMapper, null);
+    }
+
+    @Autowired
+    public RealEstateSecurityService(ObjectProvider<CredentialVaultService> vaultProvider,
+                                     ReOpportunityMapper opportunityMapper,
+                                     ReAuditLogMapper auditLogMapper,
+                                     ReTenantConfigMapper tenantConfigMapper,
+                                     ObjectProvider<TenantFeatureProvider> featureProvider) {
         this.vaultProvider = vaultProvider;
         this.opportunityMapper = opportunityMapper;
         this.auditLogMapper = auditLogMapper;
         this.tenantConfigMapper = tenantConfigMapper;
+        this.featureProvider = featureProvider;
     }
 
     public String normalizePhone(String raw) {
@@ -119,12 +137,17 @@ public class RealEstateSecurityService implements CustomerPrivacyExtension {
         return RealEstateRoleAccess.managesOpportunities(principal);
     }
 
+    private boolean pooledInTeam(ReOpportunityEntity opp) {
+        // The previous owner's ID is retained as provenance, not an access grant.
+        return Integer.valueOf(1).equals(opp.getInPool()) && teamProgress!=null && teamProgress.team(opp.getTenantId())==1;
+    }
+
     public boolean isOwnerOrCreator(ReOpportunityEntity opp, Long viewerUserId) {
-        return opp != null && viewerUserId != null && Objects.equals(opp.getOwnerUserId(), viewerUserId);
+        return opp != null && viewerUserId != null && Objects.equals(opp.getOwnerUserId(), viewerUserId) && !pooledInTeam(opp);
     }
 
     public boolean isSummaryRestrictedFor(ReOpportunityEntity opp, Long viewerUserId) {
-        if (opp == null) {
+        if (opp == null || pooledInTeam(opp)) {
             return true;
         }
         if (isOwnerOrCreator(opp, viewerUserId)) {
@@ -135,6 +158,7 @@ public class RealEstateSecurityService implements CustomerPrivacyExtension {
 
     public boolean mayViewOpportunity(ReOpportunityEntity opportunity, AuthPrincipal actor) {
         if (opportunity == null || actor == null || !Objects.equals(opportunity.getTenantId(), actor.tenantId())) return false;
+        if (pooledInTeam(opportunity)) return false;
         return isOwnerOrCreator(opportunity, actor.userId()) || actor.isSuperAdmin()
                 || (isManagerViewer(actor) && opportunityMapper.countVisibleForManager(actor.tenantId(), opportunity.getId()) > 0);
     }
@@ -223,23 +247,38 @@ public class RealEstateSecurityService implements CustomerPrivacyExtension {
         if (tenantId == null || customerId == null || viewerUserId == null) {
             return false;
         }
-        List<ReOpportunityEntity> opps = opportunityMapper.selectList(new LambdaQueryWrapper<ReOpportunityEntity>()
-                .eq(ReOpportunityEntity::getTenantId, tenantId)
-                .eq(ReOpportunityEntity::getPrimaryCustomerId, customerId)
-                .eq(ReOpportunityEntity::getDeleted, 0));
-        if (opps.isEmpty()) {
-            return false;
+        return opportunityMapper.countSummaryOnlyOpportunities(tenantId, customerId, viewerUserId) > 0
+                || (teamProgress!=null && teamProgress.pooledCustomer(tenantId,customerId,viewerUserId)>0);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CustomerDirectory searchVisibleCustomers(Long tenantId, Long viewerUserId, String keyword, int limit) {
+        requireCrmViewer(tenantId, viewerUserId);
+        var rows = opportunityMapper.searchVisibleCustomers(tenantId, viewerUserId, keyword, Math.clamp(limit, 1, 25));
+        var levels = opportunityMapper.visibleCustomerLevels(tenantId, viewerUserId);
+        return new CustomerDirectory(rows, levels.stream().map(l -> new CustomerLevel(l.level(), l.cnt())).toList(),
+                levels.stream().mapToLong(ReOpportunityMapper.VisibleCustomerLevel::cnt).sum(),
+                levels.stream().mapToLong(ReOpportunityMapper.VisibleCustomerLevel::poolCount).sum());
+    }
+
+    @Override
+    public long countVisiblePoolCustomers(Long tenantId, Long viewerUserId) {
+        requireCrmViewer(tenantId, viewerUserId);
+        return opportunityMapper.countVisiblePoolCustomers(tenantId, viewerUserId);
+    }
+
+    private void requireCrmViewer(Long tenantId, Long viewerUserId) {
+        var actor = AuthContext.requirePrincipal();
+        var features = featureProvider == null ? null : featureProvider.getIfAvailable();
+        if (!actor.tenantId().equals(tenantId) || !actor.userId().equals(viewerUserId)
+                || !actor.tenantId().equals(TenantAccessContextHolder.requiredTenantId())
+                || !actor.userId().equals(TenantAccessContextHolder.current().actorId())
+                || (!actor.isSuperAdmin() && (actor.permissions() == null
+                    || !actor.permissions().contains("crm:customer:query")))
+                || features == null || !features.hasFeature(tenantId, "crm")) {
+            throw new BizException("FORBIDDEN", "无权查询当前客户资料");
         }
-        boolean hasAnySummaryOnlyPrivate = false;
-        for (ReOpportunityEntity opp : opps) {
-            if (Objects.equals(opp.getOwnerUserId(), viewerUserId)) {
-                return false;
-            }
-            if ("SUMMARY_ONLY".equalsIgnoreCase(opp.getVisibilityScope())) {
-                hasAnySummaryOnlyPrivate = true;
-            }
-        }
-        return hasAnySummaryOnlyPrivate;
     }
 
     @Override

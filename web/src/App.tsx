@@ -20,6 +20,7 @@ export function App() {
         </BrowserRouter>
         <Toaster
           position="top-center"
+          offset={64}
           richColors
           theme={isDark ? "dark" : "light"}
           toastOptions={{

@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReAcquisitionMapper">
+    <select id="aiEnabled" resultType="boolean" useCache="false" flushCache="true">
+        <include refid="com.saasbasics.platform.modules.real_estate.mapper.ReManagementAiMapper.liveAiGrant"/>
+    </select>
+
+    <select id="profile" resultType="com.saasbasics.platform.modules.real_estate.service.RealEstateAcquisition$Studio">
+        SELECT display_name AS name, introduction AS intro, active, token
+        FROM biz_re_studio WHERE tenant_id=#{tenant} AND advisor_id=#{advisor}
+    </select>
+
+    <!-- The token also has a unique key. Only the same advisor in the same tenant can update a profile. -->
+    <insert id="saveProfile">
+        INSERT INTO biz_re_studio(tenant_id, advisor_id, token, display_name, introduction, active)
+        VALUES (#{tenant}, #{advisor}, #{profile.token}, #{profile.name}, #{profile.intro,typeHandler=org.apache.ibatis.type.StringTypeHandler}, #{profile.active})
+        ON DUPLICATE KEY UPDATE
+            display_name=IF(tenant_id=#{tenant} AND advisor_id=#{advisor}, #{profile.name}, display_name),
+            introduction=IF(tenant_id=#{tenant} AND advisor_id=#{advisor}, #{profile.intro,typeHandler=org.apache.ibatis.type.StringTypeHandler}, introduction),
+            active=IF(tenant_id=#{tenant} AND advisor_id=#{advisor}, #{profile.active}, active)
+    </insert>
+
+    <sql id="availableRooms">
+        SELECT u.id, u.price_version AS version, p.project_name AS project,
+               CONCAT_WS(' ', p.city, p.district) AS district, u.unit_label AS label, u.layout_text AS layout,
+               u.orientation AS direction, u.area_sqm AS area, u.total_price AS price,
+               DATE_FORMAT(u.last_verified_at,'%Y-%m-%d %H:%i') AS verified
+        FROM biz_re_unit u JOIN biz_re_project p ON p.tenant_id=u.tenant_id AND p.id=u.project_id
+        WHERE u.tenant_id=#{tenant} AND p.deleted=0 AND p.sale_status='ON_SALE' AND u.deleted=0
+          AND u.unit_status='AVAILABLE' AND u.external_conflict_flag=0 AND u.total_price>0 AND u.currency='CNY'
+          AND u.last_verified_at BETWEEN TIMESTAMPADD(HOUR,-p.inventory_freshness_hours,NOW()) AND NOW()
+    </sql>
+
+    <select id="searchInventory" resultType="com.saasbasics.platform.modules.real_estate.service.RealEstateAcquisition$Room">
+        <include refid="availableRooms"/>
+          AND LOCATE(#{term,typeHandler=org.apache.ibatis.type.StringTypeHandler}, CONCAT_WS(' ',p.project_name,p.city,p.district,u.unit_label,u.layout_text))>0
+        ORDER BY u.last_verified_at DESC, u.id DESC LIMIT 100
+    </select>
+
+    <select id="publishedInventory" resultType="com.saasbasics.platform.modules.real_estate.service.RealEstateAcquisition$Room"
+            useCache="false" flushCache="true">
+        <include refid="availableRooms"/>
+        <choose>
+            <when test="ids != null and !ids.isEmpty()">
+                AND u.id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            </when>
+            <otherwise>AND 1=0</otherwise>
+        </choose>
+        <if test="lock">FOR SHARE</if>
+    </select>
+
+    <insert id="publish">
+        INSERT INTO biz_re_publication(tenant_id, advisor_id, token, channel, topic, title, body, rooms_json)
+        VALUES (#{tenant}, #{advisor}, #{token}, #{channel}, #{topic}, #{title}, #{body}, #{rooms})
+    </insert>
+
+    <update id="withdraw">
+        UPDATE biz_re_publication SET withdrawn_at=NOW()
+        WHERE tenant_id=#{tenant} AND advisor_id=#{advisor} AND id=#{id} AND withdrawn_at IS NULL
+    </update>
+
+    <select id="works" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReAcquisitionMapper$WorkRow">
+        WITH mine AS (
+            SELECT tenant_id, id, token, title, body, channel, topic, rooms_json, published_at, withdrawn_at
+            FROM biz_re_publication
+            WHERE tenant_id=#{tenant} AND advisor_id=#{advisor} ORDER BY id DESC LIMIT 100
+        ), traffic AS (
+            SELECT d.tenant_id, d.publication_id, SUM(d.opens) AS opens, SUM(d.comparisons) AS comparisons
+            FROM biz_re_publication_day d JOIN mine w ON d.tenant_id=w.tenant_id AND d.publication_id=w.id
+            GROUP BY d.tenant_id, d.publication_id
+        ), results AS (
+            SELECT q.tenant_id, q.publication_id, COUNT(DISTINCT q.mobile_hash) AS requests, SUM(q.new_customer) AS acquired,
+                SUM(q.new_customer AND EXISTS(SELECT 1 FROM biz_re_follow_up f
+                    WHERE f.tenant_id=q.tenant_id AND f.opportunity_id=q.opportunity_id AND f.deleted=0
+                    AND f.effective_comm=1 AND COALESCE(f.channel,'') NOT IN ('NOTE_ONLY','AI_SYNC')
+                    AND f.occurred_at BETWEEN q.requested_at AND NOW())) AS contacted,
+                SUM(q.new_customer AND EXISTS(SELECT 1 FROM biz_re_visit_appointment v
+                    WHERE v.tenant_id=q.tenant_id AND v.opportunity_id=q.opportunity_id AND v.deleted=0
+                    AND v.status IN ('COMPLETED','LATE_COMPLETED') AND v.actual_end_at BETWEEN q.requested_at AND NOW())) AS visited,
+                SUM(q.new_customer AND EXISTS(SELECT 1 FROM biz_re_order b
+                    WHERE b.tenant_id=q.tenant_id AND b.opportunity_id=q.opportunity_id AND b.deleted=0
+                    AND b.order_status='SIGNED' AND b.signed_at BETWEEN q.requested_at AND NOW())) AS signed_count
+            FROM biz_re_studio_request q JOIN mine w ON q.tenant_id=w.tenant_id AND q.publication_id=w.id
+            WHERE q.state!='CANCELLED' GROUP BY q.tenant_id, q.publication_id
+        )
+        SELECT w.id, w.token, w.title, w.body, w.channel, w.topic, CAST(w.rooms_json AS CHAR) AS rooms,
+               DATE_FORMAT(w.published_at,'%Y-%m-%d %H:%i') AS published, w.withdrawn_at IS NULL AS active,
+               COALESCE(t.opens,0) AS opens, COALESCE(t.comparisons,0) AS comparisons, COALESCE(r.requests,0) AS requests,
+               COALESCE(r.acquired,0) AS acquired, COALESCE(r.contacted,0) AS contacted, COALESCE(r.visited,0) AS visited,
+               COALESCE(r.signed_count,0) AS signed_count
+        FROM mine w
+        LEFT JOIN traffic t ON t.tenant_id=w.tenant_id AND t.publication_id=w.id
+        LEFT JOIN results r ON r.tenant_id=w.tenant_id AND r.publication_id=w.id
+        ORDER BY w.id DESC
+    </select>
+</mapper>

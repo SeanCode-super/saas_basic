@@ -1,0 +1,19 @@
+.ws-page {
+  .m-card { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+  .ws-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 6px 0; }
+  .ws-row + .ws-row { border-top: 1px solid #edf0f4; padding-top: 14px; }
+  .ws-detail { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+  .ws-title { font-size: 16px; font-weight: 600; color: #1f2329; }
+  .ws-name { font-size: 15px; word-break: break-all; color: #1f2329; }
+  .ws-muted { color: #646a73; font-size: 13px; line-height: 1.6; }
+  .ws-tag { font-size: 13px; color: #008459; }
+  .ws-input { padding: 10px; background: #f4f6f9; border-radius: 8px; font-size: 15px; min-height: 24px; }
+  .ws-action, .ws-primary {
+    margin: 0; flex: none; background: #eef4ff; color: #215ad3; font-size: 14px;
+    line-height: 22px; padding: 9px 14px; border-radius: 9px;
+    &::after { border: none; }
+    &[disabled] { opacity: 0.55; }
+  }
+  .ws-primary { background: #3370ff; color: #fff; }
+  .ws-warning, .ws-danger { color: #c23030; font-size: 14px; }
+}

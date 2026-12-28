@@ -131,9 +131,10 @@ const EmbeddedFinanceQueue = forwardRef<
 
   const cols = useMemo(() => {
     if (!rows.length) return [];
+    if (source === "funds/receipts") return ["receivedAt", "amount", "kind", "payer", "voucher", "orderNo", "legalEntity"];
     const ignored = new Set(["ownerId", "opportunityId", "orderId", "projectId"]);
     return Object.keys(rows[0]).filter((k) => !ignored.has(k)).slice(0, 7);
-  }, [rows]);
+  }, [rows, source]);
 
   return (
     <div className="mb-3">
@@ -149,7 +150,7 @@ const EmbeddedFinanceQueue = forwardRef<
             {cols.length ? (
               cols.map((c) => (
                 <th key={c} className={TH_CLS}>
-                  {c}
+                  {({ receivedAt: "到账时间", amount: "到账金额", kind: "收款性质", payer: "付款人", voucher: "凭证号", orderNo: "成交单号", legalEntity: "收款主体" } as Record<string, string>)[c] ?? c}
                 </th>
               ))
             ) : (
@@ -169,7 +170,10 @@ const EmbeddedFinanceQueue = forwardRef<
               <tr key={r.id ?? idx} className="hover:bg-surface-hover/50">
                 {cols.map((c) => (
                   <td key={c} className={TD_CLS}>
-                    {r[c] == null ? "-" : typeof r[c] === "object" ? JSON.stringify(r[c]) : String(r[c])}
+                    {r[c] == null ? "-" : c === "amount" ? ledgerMoney(Number(r[c]), String(r.currency || "CNY"))
+                      : c === "receivedAt" ? String(r[c]).replace("T", " ").slice(0, 16)
+                      : c === "kind" ? ({ HOUSING_CASH: "自销房款", COMPANY_HOUSING_CASH: "自销房款", AGENCY_SERVICE_FEE: "代理服务费", DEVELOPER_ESCROW: "开发商收款备案" } as Record<string,string>)[String(r[c])] ?? String(r[c])
+                      : typeof r[c] === "object" ? JSON.stringify(r[c]) : String(r[c])}
                   </td>
                 ))}
               </tr>
@@ -379,8 +383,11 @@ export function FinanceSection({ initialTab, initialMode }: FinanceSectionProps 
       setRcptPayerName("");
       setRcptPayerAccount("");
       setReceiptOpen(true);
-      if (!orderId) return;
       try {
+        if (!orderId) {
+          setOrders(await listReOrders(selectedProjectId));
+          return;
+        }
         let localOrders = orders;
         if (!localOrders.some((o) => o.id === orderId)) {
           const linked = await listReOrders(selectedProjectId, orderId);
@@ -417,7 +424,8 @@ export function FinanceSection({ initialTab, initialMode }: FinanceSectionProps 
   useEffect(() => {
     void (async () => {
       if (permit("query") && viewMode !== "MY_COMMISSIONS") {
-        await Promise.all([ensureProjects(), ensureTeamUsers()]);
+        void ensureProjects().catch(() => toast.error("项目加载失败，请刷新重试"));
+        if (page !== "receipts") void ensureTeamUsers().catch(() => toast.error("人员加载失败，请刷新重试"));
       }
       const intent = (!handle || page === "receipts") && isCashier ? consumeIntent("RECORD_RECEIPT") : undefined;
       const pid = intent?.projectId ?? selectedProjectId;

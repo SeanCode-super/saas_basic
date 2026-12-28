@@ -8,6 +8,10 @@
       COALESCE(v.project_code, '案场') AS projectCode,
       DATE_FORMAT(v.scheduled_start_at, '%H:%i') AS startTimeText
     FROM biz_re_visit_appointment v
+    JOIN plat_tenant active_t ON active_t.id=v.tenant_id AND active_t.deleted=0
+      AND active_t.status IN ('ACTIVE','ENABLED','TRIAL') AND (active_t.expire_at IS NULL OR active_t.expire_at&gt;NOW(3))
+    JOIN iam_user active_u ON active_u.tenant_id=v.tenant_id AND active_u.id=COALESCE(v.host_user_id,v.owner_user_id)
+      AND active_u.status='ENABLED' AND active_u.deleted=0
     LEFT JOIN biz_re_opportunity o ON o.id = v.opportunity_id AND o.tenant_id = v.tenant_id
     WHERE v.deleted = 0 AND v.status IN ('SCHEDULED', 'CONFIRMED')
       AND v.scheduled_start_at BETWEEN NOW() AND DATE_ADD(NOW(), INTERVAL 30 MINUTE)
@@ -21,11 +25,55 @@
       p.opportunity_id AS opportunityId, p.title, DATE_FORMAT(p.plan_date, '%Y-%m-%d') AS planDate,
       CASE WHEN p.plan_date &lt; CURRENT_DATE THEN 1 ELSE 0 END AS isOverdue
     FROM biz_re_work_plan p
-    WHERE p.deleted = 0 AND p.status IN ('TODO', 'IN_PROGRESS')
+    JOIN plat_tenant active_t ON active_t.id=p.tenant_id AND active_t.deleted=0
+      AND active_t.status IN ('ACTIVE','ENABLED','TRIAL') AND (active_t.expire_at IS NULL OR active_t.expire_at&gt;NOW(3))
+    JOIN iam_user active_u ON active_u.tenant_id=p.tenant_id AND active_u.id=COALESCE(p.delegated_to_user_id,p.owner_user_id)
+      AND active_u.status='ENABLED' AND active_u.deleted=0
+    WHERE p.deleted = 0 AND p.status IN ('TODO', 'IN_PROGRESS') AND LEFT(p.task_type,8)!='PROMISE_'
       AND p.plan_date &lt;= CURRENT_DATE
       <if test="tenantId != null">AND p.tenant_id = #{tenantId}</if>
       <if test="userId != null">AND (p.owner_user_id = #{userId} OR p.delegated_to_user_id = #{userId})</if>
     LIMIT 200
+  </select>
+
+  <sql id="activeFollowTarget">
+    AND o.stage NOT IN ('SIGNED','SUBSCRIBED','DEAL','WON','LOST','CLOSED','CANCELLED','DROPPED','INVALID')
+    AND NOT EXISTS (SELECT 1 FROM biz_re_order b WHERE b.tenant_id=o.tenant_id AND b.opportunity_id=o.id
+        AND b.deleted=0 AND b.order_status IN ('SIGNED','SUBSCRIBED','SWAP_PENDING'))
+    AND COALESCE((SELECT h.deferred FROM biz_re_follow_up h
+        WHERE h.tenant_id=o.tenant_id AND h.opportunity_id=o.id AND h.deleted=0 AND ((h.effective_comm=1 AND COALESCE(h.channel,'') NOT IN ('NOTE_ONLY','AI_SYNC')) OR h.deferred=1)
+        ORDER BY h.occurred_at DESC,h.id DESC LIMIT 1),0)=0
+    AND NOT EXISTS (SELECT 1 FROM biz_re_family_member m WHERE m.tenant_id=o.tenant_id AND m.family_id=o.family_id
+        AND m.deleted=0 AND m.dnd_enabled=1 AND (m.dnd_resume_at IS NULL OR m.dnd_resume_at > NOW()))
+  </sql>
+
+  <sql id="unansweredPromise">
+    AND NOT EXISTS (SELECT 1 FROM biz_re_follow_up done
+      WHERE done.tenant_id=o.tenant_id AND done.opportunity_id=o.id AND done.deleted=0
+      AND done.effective_comm=1 AND COALESCE(done.channel,'') NOT IN ('NOTE_ONLY','AI_SYNC')
+      AND done.occurred_at &lt;= NOW() AND done.occurred_at >= o.next_action_due_at)
+  </sql>
+
+  <select id="listFollowQueue" resultType="java.util.LinkedHashMap">
+    SELECT o.id, o.title, o.owner_user_id AS ownerUserId, o.owner_user_name AS ownerUserName,
+           o.intent_level AS intentLevel, o.next_action AS nextAction,
+           DATE_FORMAT(o.next_action_due_at, '%Y-%m-%dT%H:%i') AS nextActionDueAt
+    FROM biz_re_opportunity o
+    WHERE o.tenant_id=#{tenantId} AND o.deleted=0 AND o.in_pool=0 AND o.owner_user_id IS NOT NULL
+      <include refid="activeFollowTarget"/>
+      AND (o.owner_user_id=#{userId}
+        <if test="team">
+          OR (o.visibility_scope != 'SUMMARY_ONLY' AND (#{all}
+            <if test="depts != null and !depts.isEmpty()">OR o.dept_id IN
+              <foreach collection="depts" item="dept" open="(" close=")" separator=",">#{dept}</foreach>
+            </if>))
+        </if>)
+      <include refid="unansweredPromise"/>
+      AND ((o.next_action_due_at &lt; CURRENT_DATE + INTERVAL 1 DAY
+            AND (o.next_action_due_at >= NOW() OR o.owner_user_id != #{userId}))
+            OR (o.next_action_due_at IS NULL AND o.intent_level >= 4))
+    ORDER BY o.next_action_due_at IS NULL, o.next_action_due_at, o.intent_level DESC, o.id
+    LIMIT 100
   </select>
 
   <select id="findOverdueOppsToRemind" resultType="java.util.LinkedHashMap">
@@ -33,11 +81,30 @@
       o.title, COALESCE(o.next_action, '请及时回访跟进') AS nextAction,
       DATE_FORMAT(o.next_action_due_at, '%Y-%m-%d %H:%i') AS dueAtText
     FROM biz_re_opportunity o
-    WHERE o.deleted = 0 AND o.in_pool = 0 AND o.stage NOT IN ('SIGNED', 'LOST')
+    JOIN plat_tenant active_t ON active_t.id=o.tenant_id AND active_t.deleted=0
+      AND active_t.status IN ('ACTIVE','ENABLED','TRIAL') AND (active_t.expire_at IS NULL OR active_t.expire_at&gt;NOW(3))
+    JOIN iam_user active_u ON active_u.tenant_id=o.tenant_id AND active_u.id=o.owner_user_id
+      AND active_u.status='ENABLED' AND active_u.deleted=0
+    WHERE o.deleted = 0 AND o.in_pool = 0 <include refid="activeFollowTarget"/>
       AND o.next_action_due_at IS NOT NULL AND o.next_action_due_at &lt; NOW()
+      <include refid="unansweredPromise"/>
       <if test="tenantId != null">AND o.tenant_id = #{tenantId}</if>
       <if test="userId != null">AND o.owner_user_id = #{userId}</if>
     LIMIT 200
+  </select>
+
+  <!-- Computed on read so an answer, reassignment or contact pause removes the old reminder. -->
+  <select id="listDueCustomerPromises" resultType="java.util.LinkedHashMap">
+    SELECT p.id,p.opportunity_id AS opportunityId,p.title,o.title AS customerName,
+           DATE_FORMAT(p.scheduled_start_at,'%Y-%m-%d %H:%i') AS dueAt,
+           CASE WHEN p.scheduled_start_at &lt;= NOW() THEN 1 ELSE 0 END AS overdue
+    FROM biz_re_opportunity o
+    JOIN biz_re_work_plan p ON p.tenant_id=o.tenant_id AND p.opportunity_id=o.id
+    WHERE o.tenant_id=#{tenantId} AND o.owner_user_id=#{userId} AND o.deleted=0 AND o.in_pool=0
+      AND p.deleted=0 AND p.status='TODO' AND LEFT(p.task_type,8)='PROMISE_'
+      AND p.reminder_active=1 AND p.remind_at &lt;= NOW() AND p.scheduled_start_at IS NOT NULL
+      <include refid="activeFollowTarget"/>
+    ORDER BY p.scheduled_start_at,p.id LIMIT 30
   </select>
 
   <select id="listUserOverduePlans" resultType="java.util.LinkedHashMap">
@@ -47,7 +114,7 @@
       p.status, p.task_type AS planType
     FROM biz_re_work_plan p
     WHERE p.tenant_id = #{tenantId} AND p.deleted = 0
-      AND p.status IN ('TODO', 'IN_PROGRESS')
+      AND p.status IN ('TODO', 'IN_PROGRESS') AND LEFT(p.task_type,8)!='PROMISE_'
       AND p.plan_date &lt; CURRENT_DATE
       AND (p.owner_user_id = #{userId} OR p.delegated_to_user_id = #{userId})
     ORDER BY p.plan_date ASC
@@ -61,9 +128,10 @@
       TIMESTAMPDIFF(HOUR, o.next_action_due_at, NOW()) AS overdueHours
     FROM biz_re_opportunity o
     WHERE o.tenant_id = #{tenantId} AND o.deleted = 0 AND o.in_pool = 0
-      AND o.stage NOT IN ('SIGNED', 'LOST')
+      <include refid="activeFollowTarget"/>
       AND o.owner_user_id = #{userId}
       AND o.next_action_due_at IS NOT NULL AND o.next_action_due_at &lt; NOW()
+      <include refid="unansweredPromise"/>
     ORDER BY o.next_action_due_at ASC
     LIMIT 30
   </select>
@@ -101,7 +169,7 @@
     SELECT COUNT(*)
     FROM biz_re_payment_schedule s
     JOIN biz_re_order ord ON ord.id = s.order_id AND ord.tenant_id = s.tenant_id
-    WHERE s.tenant_id = #{tenantId} AND s.due_date &lt; CURRENT_DATE AND s.paid_amount &lt; s.due_amount
+    WHERE s.tenant_id = #{tenantId} AND s.due_date &lt; CURRENT_DATE AND s.status IN ('PENDING','PARTIAL') AND IF(ord.sale_mode='AGENCY',s.external_reported_amount,s.paid_amount) &lt; s.due_amount
       AND ord.deleted = 0 AND ord.order_status IN ('SUBSCRIBED', 'SIGNED')
       <choose>
         <when test="userId != null">AND ord.owner_user_id = #{userId}</when>

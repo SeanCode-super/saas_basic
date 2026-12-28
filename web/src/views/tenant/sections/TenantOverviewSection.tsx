@@ -36,6 +36,7 @@ import {
   isTenantActive,
   normalizeIsolationMode,
   resolveCurrencySymbol,
+  resolveTenantSpaceCategory,
   TENANT_QUERY_KEYS,
   type TenantTabKey
 } from "../tenantHelpers";
@@ -81,10 +82,17 @@ export function TenantOverviewSection({ onNavigateTab }: TenantOverviewSectionPr
     let trial = 0;
     let expiring = 0;
     let highIsolation = 0;
+    let personal = 0;
+    let team = 0;
+    let enterprise = 0;
 
     for (const row of tenants) {
       if (isTenantActive(row.status)) active += 1;
       if ((row.status ?? "").toUpperCase() === "TRIAL") trial += 1;
+      const category = resolveTenantSpaceCategory(row);
+      if (category === "PERSONAL") personal += 1;
+      else if (category === "TEAM") team += 1;
+      else if (category === "COMPANY" || category === "GROUP") enterprise += 1;
       if (
         (row.daysRemaining !== null && row.daysRemaining !== undefined && row.daysRemaining <= 15) ||
         (row.status ?? "").toUpperCase() === "EXPIRING"
@@ -96,7 +104,7 @@ export function TenantOverviewSection({ onNavigateTab }: TenantOverviewSectionPr
         highIsolation += 1;
       }
     }
-    return { total: tenants.length, active, trial, expiring, highIsolation };
+    return { total: tenants.length, active, trial, expiring, highIsolation, personal, team, enterprise };
   }, [tenants]);
 
   const unpaidBillsCount = useMemo(
@@ -242,9 +250,9 @@ export function TenantOverviewSection({ onNavigateTab }: TenantOverviewSectionPr
         columns={5}
         items={[
           {
-            label: "活跃租户 / 总数",
+            label: "活跃空间 / 总数",
             value: `${tenantMetrics.active} / ${tenantMetrics.total}`,
-            hint: `试用 ${tenantMetrics.trial} 家 · 临期预警 ${tenantMetrics.expiring} 家`,
+            hint: `个人 ${tenantMetrics.personal} · 团队 ${tenantMetrics.team} · 企业 ${tenantMetrics.enterprise} · 试用 ${tenantMetrics.trial}`,
             tone: tenantMetrics.expiring > 0 ? "warning" : "brand"
           },
           {

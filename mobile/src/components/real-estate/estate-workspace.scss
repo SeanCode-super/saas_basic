@@ -1050,3 +1050,13 @@ taro-button-core.re-sheet-btn-danger {
     opacity: 1;
   }
 }
+
+.re-visit-recap {
+  margin: 10px 0;
+  border-radius: 12px;
+  overflow: hidden;
+  .re-sheet-row { display: block; padding: 10px 14px; border-bottom: 1px solid #edf0f4; }
+  .re-sheet-input, .re-sheet-input input, .re-sheet-input .weui-input { text-align: left; }
+  .re-recap-options { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .re-recap-options .re-sheet-input { line-height: 34px; color: #174fb9; }
+}

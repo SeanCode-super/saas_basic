@@ -11,8 +11,6 @@ spring:
       password: ${REDIS_PASSWORD:}
 
 saas:
-  vault:
-    master-key: ${SAAS_VAULT_MASTER_KEY}
   pay:
     webhook-secret: ${SAAS_PAY_WEBHOOK_SECRET:}
     wechat:
@@ -20,9 +18,20 @@ saas:
     alipay:
       public-key: ${SAAS_PAY_ALIPAY_PUBLIC_KEY:}
 
-security:
-  auth:
-    strict-server-captcha: true
-    strict-sso-validation: true
-  cors-allowed-origins:
-    - ${SAAS_CORS_ORIGIN:https://console.tianshu.example}
+saas-basics:
+  security:
+    vault:
+      master-key: ${SAAS_VAULT_MASTER_KEY}
+    auth:
+      strict-server-captcha: true
+      strict-sso-validation: true
+    cors-allowed-origins:
+      - ${SAAS_CORS_ORIGIN:https://console.tianshu.example}
+  deployment:
+    mode: ${SAAS_DEPLOYMENT_MODE:SAAS}
+    private-tenant-code: ${SAAS_PRIVATE_TENANT_CODE:}
+    air-gapped: ${SAAS_AIR_GAPPED:false}
+    license:
+      enforced: ${SAAS_LICENSE_ENFORCED:false}
+      file-path: ${SAAS_LICENSE_FILE:}
+      public-key-pem: ${SAAS_LICENSE_PUBLIC_KEY:}

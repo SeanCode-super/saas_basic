@@ -53,7 +53,8 @@ export default function DashboardView() {
   const isPlatformScope = isPlatformTenant();
   const [range, setRange] = useState<WindowRange>("week");
 
-  const dashboardOverrides = pluginRegistry.getSlots("dashboard.override");
+  const dashboardOverrides = isPlatformScope || !enabledMenus.some((m) => m.appCode === "real_estate" && m.visible)
+    ? [] : pluginRegistry.getSlots("dashboard.override");
   const enabledRealEstatePaths = useMemo(
     () =>
       enabledMenus
@@ -215,7 +216,7 @@ export default function DashboardView() {
       }
     >
       <div className="flex flex-col gap-4">
-        <DailyAiBriefingCard />
+        {!isPlatformScope && <DailyAiBriefingCard />}
         <KpiStrip
           columns={4}
           items={[

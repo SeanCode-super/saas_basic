@@ -1,3 +1,4 @@
+import { VerifiedProposalShare } from "../workbench/VerifiedProposalShare";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { EChartsOption } from "echarts";
 import { toast } from "sonner";
@@ -181,7 +182,9 @@ export function ReSubtreeManageDrawer({
   const [proposalOpen, setProposalOpen] = useState(false);
   const [proposalLoading, setProposalLoading] = useState(false);
   const [proposalTitle, setProposalTitle] = useState("");
-  const [proposalData, setProposalData] = useState<ReAiProposalResult | null>(null);
+  const [proposalId, setProposalId] = useState<number>();
+  const [estimate, setProposalData] = useState<ReAiProposalResult | null>(null);
+  const proposalData = estimate?.opportunityId === proposalId ? estimate : null;
 
   // 个人月度目标直调 + 陪访辅导
   const [personalTargetForm, setPersonalTargetForm] = useState({
@@ -632,6 +635,7 @@ export function ReSubtreeManageDrawer({
       onOpenAiProposal(row.id, row.title);
       return;
     }
+    setProposalId(row.id);
     setProposalTitle(row.title);
     setProposalData(null);
     setProposalOpen(true);
@@ -1932,7 +1936,7 @@ export function ReSubtreeManageDrawer({
           <div className="space-y-3 text-xs">
             <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line-subtle bg-surface-subtle/60 p-3">
               <div>
-                赢单概率：<strong className="text-base text-primary">{copilotData.winProbability}%</strong>
+                跟进规则评分　<strong className="text-base text-primary">{copilotData.winProbability} 分</strong>
               </div>
               <StatusBadge tone={copilotData.temperature === "HOT" ? "danger" : "warning"}>
                 {copilotData.temperature}
@@ -2034,26 +2038,7 @@ export function ReSubtreeManageDrawer({
                 </tbody>
               </DataTableShell>
             )}
-            {proposalData.wechatShareText && (
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-fg">微信发客方案文案</span>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(proposalData.wechatShareText);
-                      toast.success("已复制方案文案");
-                    }}
-                  >
-                    复制
-                  </Button>
-                </div>
-                <pre className="whitespace-pre-wrap rounded-lg border border-line-subtle bg-surface-subtle p-2.5 text-xs text-fg">
-                  {proposalData.wechatShareText}
-                </pre>
-              </div>
-            )}
+            <VerifiedProposalShare preview={proposalData} />
           </div>
         ) : (
           <EmptyState title="暂无方案内容" />

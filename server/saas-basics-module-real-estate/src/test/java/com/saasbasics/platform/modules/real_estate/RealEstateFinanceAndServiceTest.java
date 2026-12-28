@@ -193,6 +193,61 @@ class RealEstateFinanceAndServiceTest {
 
     }
 
+    private RePaymentScheduleEntity phase(long id, String due, String paid) {
+        var phase = new RePaymentScheduleEntity();
+        phase.setId(id);
+        phase.setTenantId(10L);
+        phase.setOrderId(1L);
+        phase.setPhaseNo((int) id);
+        phase.setStatus("PENDING");
+        phase.setDueAmount(new BigDecimal(due));
+        phase.setPaidAmount(new BigDecimal(paid));
+        phase.setExternalReportedAmount(BigDecimal.ZERO);
+        phase.setVersion(1);
+        return phase;
+    }
+
+    @Test
+    void automaticReceiptUsesOnlyOutstandingBalancesAndCannotBookTwice() {
+        when(orderMapper.selectById(1L)).thenReturn(sampleOrder(1L, "SELF_MANAGED", new BigDecimal("1675600")));
+        var deposit = phase(1, "50000", "1000.50");
+        var down = phase(2, "452680", "0");
+        when(scheduleMapper.selectList(any())).thenReturn(List.of(deposit, down));
+        when(scheduleMapper.updateById(any(RePaymentScheduleEntity.class))).thenReturn(1);
+        var request = new ReceiptRecordRequest(1L, null, "HOUSING_CASH", "BANK_TRANSFER",
+                new BigDecimal("50000"), "trial-1", null);
+        financeService.recordReceipt(request, "retry-1");
+        assertThat(deposit.getPaidAmount()).isEqualByComparingTo("50000");
+        assertThat(deposit.getStatus()).isEqualTo("PAID");
+        assertThat(down.getPaidAmount()).isEqualByComparingTo("1000.50");
+        assertThat(down.getStatus()).isEqualTo("PENDING");
+        verify(orderMapper).completePaidScheduleTasks(10L, 1L, 1L, 201L);
+        verify(orderMapper, never()).completePaidScheduleTasks(10L, 1L, 2L, 201L);
+        var captor = org.mockito.ArgumentCaptor.forClass(ReReceiptRecordEntity.class);
+        verify(receiptMapper).insert(captor.capture());
+        when(receiptMapper.selectOne(any())).thenReturn(captor.getValue());
+        financeService.recordReceipt(request, "retry-1");
+        verify(scheduleMapper, times(2)).updateById(any(RePaymentScheduleEntity.class));
+    }
+
+    @Test
+    void automaticEscrowDoesNotCountAsCompanyCashAndRejectsExcessBeforePosting() {
+        when(orderMapper.selectById(1L)).thenReturn(sampleOrder(1L, "AGENCY", new BigDecimal("50000")));
+        var deposit = phase(1, "50000", "0");
+        when(scheduleMapper.selectList(any())).thenReturn(List.of(deposit));
+        when(scheduleMapper.updateById(any(RePaymentScheduleEntity.class))).thenReturn(1);
+        assertThatThrownBy(() -> financeService.recordReceipt(new ReceiptRecordRequest(
+                1L, null, "DEVELOPER_ESCROW", "BANK_TRANSFER", new BigDecimal("50000.01"), "over", null), "over"))
+                .isInstanceOf(BizException.class);
+        verify(receiptMapper, never()).insert(any(ReReceiptRecordEntity.class));
+        verify(scheduleMapper, never()).updateById(any(RePaymentScheduleEntity.class));
+        financeService.recordReceipt(new ReceiptRecordRequest(
+                1L, null, "DEVELOPER_ESCROW", "BANK_TRANSFER", new BigDecimal("50000"), "escrow", null), "escrow");
+        assertThat(deposit.getExternalReportedAmount()).isEqualByComparingTo("50000");
+        assertThat(deposit.getPaidAmount()).isEqualByComparingTo("0");
+        assertThat(deposit.getStatus()).isEqualTo("PAID");
+    }
+
     private ReOrderEntity sampleOrder(Long id, String saleMode, BigDecimal price) {
         ReOrderEntity o = new ReOrderEntity();
         o.setId(id);

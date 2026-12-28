@@ -1,3 +1,4 @@
+import { getAuthBridge } from "@saas-basics/core-sdk";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Copy, RefreshCw, Sparkles, UserCheck } from "lucide-react";
@@ -95,8 +96,8 @@ export function ReAiDealCopilotDrawer({
             {/* 1. 动态赢单率与温度 */}
             <section className="re-copilot-hero">
               <div className="re-copilot-score-ring">
-                <span className="re-copilot-score-num re-tabular">{data.winProbability}%</span>
-                <span className="re-copilot-score-cap">预测赢单率</span>
+                <span className="re-copilot-score-num re-tabular">{data.winProbability} 分</span>
+                <span className="re-copilot-score-cap">跟进规则评分</span>
               </div>
               <div className="flex-1 min-w-0">
                 <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -183,7 +184,7 @@ export function ReAiDealCopilotDrawer({
             </section>
 
             {/* 5. 主管 1 分钟陪访救单简报 */}
-            <section className="re-copilot-card is-manager">
+            {data.managerBrief && getAuthBridge().getWorkspaceContext?.()?.kind !== "PERSONAL" && <section className="re-copilot-card is-manager">
               <header className="re-copilot-card-head">
                 <h4>
                   <UserCheck className="h-4 w-4 text-amber-600" />
@@ -215,7 +216,7 @@ export function ReAiDealCopilotDrawer({
                 <strong>管理干预建议：</strong>
                 {data.managerBrief.recommendedIntervention}
               </p>
-            </section>
+            </section>}
           </>
         )}
       </div>

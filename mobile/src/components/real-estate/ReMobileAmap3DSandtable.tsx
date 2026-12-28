@@ -1,3 +1,7 @@
+import ReMobileTour from "./ReMobileTour";
+import {request} from "@/services/request";
+import type {MobileReOpportunitySummary} from "@/services/real-estate";
+import {emptyTour,tourPlaces,type TourProfile} from "../../../../shared/real-estate/tour";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Taro from "@tarojs/taro";
@@ -18,6 +22,8 @@ import ReMobileModel from "./ReMobileModel";
 export interface ReMobileAmap3DSandtableProps {
   projectId: number;
   projectName: string;
+  city?:string;
+  onMatch?:(o:MobileReOpportunitySummary)=>void;
   centerGcj02?: [number, number] | null;
   sandtable?: Sandtable | null;
   buildings?: BuildingProfile[];
@@ -39,7 +45,7 @@ let mobileAmapSeq = 0;
 
 export default function ReMobileAmap3DSandtable({
   projectId,
-  projectName,
+  projectName, city, onMatch,
   centerGcj02,
   sandtable,
   buildings = [],
@@ -106,9 +112,19 @@ export default function ReMobileAmap3DSandtable({
       Number.isFinite(centerGcj02[1])
   );
 
+  const [profile,setProfile]=useState<TourProfile>(emptyTour);
+  const [profileError,setProfileError]=useState(false);
+  useEffect(()=>{
+    if(!canUseAmap3D||!onMatch)return;
+    let active=true;
+    request<TourProfile>({url:"/api/real-estate/projects/"+projectId+"/tour",method:"GET",silent:true})
+      .then(value=>{if(active){setProfile(value);setProfileError(false);}})
+      .catch(()=>{if(active)setProfileError(true);});
+    return ()=>{active=false;};
+  },[canUseAmap3D,projectId,Boolean(onMatch)]);
   const amapPois: Amap3DPoiItem[] = useMemo(
     () =>
-      pois.map((p) => ({
+      [...pois.map((p) => ({
         id: p.id,
         poiType: p.poiType,
         poiName: p.poiName,
@@ -119,8 +135,8 @@ export default function ReMobileAmap3DSandtable({
         distanceMeters: p.distanceMeters,
         adverseFlag: p.adverseFlag,
         note: p.note
-      })),
-    [pois]
+      })),...(centerGcj02?tourPlaces(profile,centerGcj02):[])],
+    [pois,profile,centerGcj02?.[0],centerGcj02?.[1]]
   );
 
   useEffect(() => {
@@ -219,7 +235,7 @@ export default function ReMobileAmap3DSandtable({
 
   useEffect(() => {
     ctrlRef.current?.updateData({
-      sandtable,
+      profile, sandtable,
       buildings,
       pois: amapPois,
       selectedBuildingCode: selectedBuilding?.code || "",
@@ -227,7 +243,7 @@ export default function ReMobileAmap3DSandtable({
       poiCategory: poiCat,
       showPois
     });
-  }, [sandtable, buildings, amapPois, selectedBuilding?.code, selectedPoi?.id, poiCat, showPois]);
+  }, [mapReady,profile,sandtable, buildings, amapPois, selectedBuilding?.code, selectedPoi?.id, poiCat, showPois]);
 
   useEffect(() => {
     const t = window.setTimeout(() => ctrlRef.current?.resize(), 60);
@@ -244,7 +260,7 @@ export default function ReMobileAmap3DSandtable({
     try {
       const updated = await apiSyncReProjectPoisFromAmap(projectId);
       setPois(updated || []);
-      void Taro.showToast({ title: `已同步 ${updated?.length || 0} 处周边配套`, icon: "none" });
+      void Taro.showToast({ title: `当前共有 ${updated?.length || 0} 处配套`, icon: "none" });
       ctrlRef.current?.focusSurroundings();
     } catch (e: any) {
       void Taro.showToast({ title: e?.message || "同步失败", icon: "none" });
@@ -386,10 +402,10 @@ export default function ReMobileAmap3DSandtable({
               {POI_FILTERS.map((f) => {
                 const count =
                   f.key === "ALL"
-                    ? pois.length
+                    ? amapPois.length
                     : f.key === "ADVERSE"
-                      ? pois.filter((p) => p.adverseFlag || p.poiType === "ADVERSE").length
-                      : pois.filter((p) => p.poiType === f.key).length;
+                      ? amapPois.filter((p) => p.adverseFlag || p.poiType === "ADVERSE").length
+                      : amapPois.filter((p) => p.poiType === f.key).length;
                 const active = poiCat === f.key;
                 return (
                   <View
@@ -476,30 +492,30 @@ export default function ReMobileAmap3DSandtable({
               backgroundColor: "#ffffff"
             }}
           >
-            <View style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" }}>
-              <View style={{ display: "flex", gap: "6px" }}>
+            <View style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "3px", whiteSpace:"nowrap",overflowX:"auto" }}>
+              <View style={{ display: "flex", gap: "3px",flex:1,justifyContent:"space-around" }}>
                 <View
                   onClick={() => ctrlRef.current?.focusEstate()}
-                  style={{ padding: "4px 8px", borderRadius: "6px", backgroundColor: "#f2f3f5", fontSize: "11.5px", color: "#1f2329" }}
+                  style={{ padding: "6px 5px", borderRadius: "6px", backgroundColor: "#f2f3f5", fontSize: "11.5px", color: "#1f2329" }}
                 >
                   <Text>聚焦楼栋</Text>
                 </View>
                 <View
                   onClick={() => ctrlRef.current?.focusSurroundings()}
-                  style={{ padding: "4px 8px", borderRadius: "6px", backgroundColor: "#f2f3f5", fontSize: "11.5px", color: "#1f2329" }}
+                  style={{ padding: "6px 5px", borderRadius: "6px", backgroundColor: "#f2f3f5", fontSize: "11.5px", color: "#1f2329" }}
                 >
                   <Text>看周边</Text>
                 </View>
                 <View
                   onClick={() => ctrlRef.current?.togglePitch()}
-                  style={{ padding: "4px 8px", borderRadius: "6px", backgroundColor: "#f2f3f5", fontSize: "11.5px", color: "#1f2329" }}
+                  style={{ padding: "6px 5px", borderRadius: "6px", backgroundColor: "#f2f3f5", fontSize: "11.5px", color: "#1f2329" }}
                 >
                   <Text>2D/3D</Text>
                 </View>
                 <View
                   onClick={() => setShowPois((v) => !v)}
                   style={{
-                    padding: "4px 8px",
+                    padding: "6px 5px",
                     borderRadius: "6px",
                     backgroundColor: showPois ? "#f2f3f5" : "#eef2f6",
                     fontSize: "11.5px",
@@ -515,7 +531,7 @@ export default function ReMobileAmap3DSandtable({
                   if (sunEnabled) setSunPlaying(false);
                 }}
                 style={{
-                  padding: "4px 9px",
+                  padding: "6px 5px",
                   borderRadius: "7px",
                   fontSize: "11.5px",
                   fontWeight: 600,
@@ -523,7 +539,7 @@ export default function ReMobileAmap3DSandtable({
                   color: sunEnabled ? "#b45309" : "#646a73"
                 }}
               >
-                <Text>☀ 日照阴影{sunEnabled ? "·开" : ""}</Text>
+                <Text>日照{sunEnabled ? "·开" : "·关"}</Text>
               </View>
             </View>
 
@@ -613,6 +629,13 @@ export default function ReMobileAmap3DSandtable({
             )}
           </View>
 
+          {mapReady && ctrlRef.current && onMatch && centerGcj02 && <View style={isFullscreen?{maxHeight:"30vh",overflowY:"auto"}:{}}>
+            {profileError&&<Text style={{fontSize:"12px",color:"#97520a"}}>校准资料加载失败，仅显示原始沙盘</Text>}
+            <ReMobileTour id={projectId} city={city||""} control={ctrlRef.current} center={centerGcj02}
+              profile={profile} points={amapPois} category={poiCat} selected={selectedPoi?.id} building={selectedBuilding?.code}
+              buildings={buildings} season={sunSeason} hour={sunHour} match={onMatch} showBuilding={onBuilding}/>
+          </View>}
+
           {/* Selected Building Card */}
           {selectedBuilding && (
             <View
@@ -630,7 +653,7 @@ export default function ReMobileAmap3DSandtable({
             >
               <View>
                 <Text style={{ display: "block", fontSize: "13px", fontWeight: 700, color: "#1d4ed8" }}>
-                  {selectedBuilding.code} · {selectedBuilding.floors} 层（约 {Math.round(selectedBuilding.heightMeters)}m）
+                  {selectedBuilding.code} · {selectedBuilding.floors?selectedBuilding.floors+" 层（约 "+Math.round(selectedBuilding.heightMeters)+"m）":"层数待核"}
                 </Text>
                 <Text style={{ display: "block", fontSize: "11px", color: "#4e5969", marginTop: "2px" }}>
                   点击右侧按钮直达该栋可售房号与一房一价
@@ -670,7 +693,7 @@ export default function ReMobileAmap3DSandtable({
               <Text style={{ display: "block", fontSize: "12.5px", fontWeight: 700, color: "#1f2329" }}>
                 {selectedPoi.poiName}
                 {selectedPoi.distanceMeters != null
-                  ? ` · 距本案 ${
+                  ? ` · 直线 ${
                       selectedPoi.distanceMeters >= 1000
                         ? `${(selectedPoi.distanceMeters / 1000).toFixed(1)}km`
                         : `${selectedPoi.distanceMeters}m`

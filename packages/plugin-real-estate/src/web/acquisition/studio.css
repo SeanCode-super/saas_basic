@@ -1,0 +1,506 @@
+/* Shared structure. Console surfaces inherit the active Tianshu palette. */
+.re-studio {
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.re-studio,
+.re-studio * {
+  box-sizing: border-box;
+}
+.re-studio [hidden] {
+  display: none !important;
+}
+.rs-desktop {
+  height: 100%;
+  min-height: 0;
+}
+.rs-desktop .rs-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1px 3px 12px 1px;
+}
+.re-studio .rs-scroll {
+  overscroll-behavior: contain;
+}
+.re-studio .rs-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: 12px;
+}
+.re-studio .rs-stack,
+.re-studio .rs-block {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.re-studio .rs-stack {
+  gap: 12px;
+}
+.re-studio .rs-block :is(h2, h3) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.re-studio .rs-block h3 > span,
+.re-studio .rs-pair strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.re-studio .rs-block h3 > span > svg {
+  color: var(--brand);
+}
+.re-studio .rs-block p {
+  margin: 0;
+  white-space: pre-line;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+.re-studio .rs-block small,
+.re-studio .rs-kicker {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.55;
+}
+.re-studio .rs-kicker {
+  color: var(--brand-text);
+}
+.re-studio .rs-block fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+.re-studio .rs-block :is(label) {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.re-studio .rs-block :is(input),
+.re-studio .rs-block :is(textarea) {
+  min-width: 0;
+  font-weight: 400;
+}
+.re-studio .rs-block :is(textarea) {
+  resize: vertical;
+}
+.re-studio .rs-block select {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  border: 1px solid var(--border);
+  padding: 0 8px;
+  background: var(--surface);
+  color: var(--text-primary);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.re-studio .rs-block select:focus {
+  outline: 2px solid var(--brand-border);
+  border-color: var(--brand);
+}
+.re-studio .rs-block .rs-check {
+  flex-direction: row;
+  gap: 8px;
+  align-items: flex-start;
+  line-height: 1.6;
+  font-size: 12px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.re-studio .rs-check :is(input) {
+  margin: 3px 0 0;
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--brand);
+}
+.re-studio .rs-row,
+.re-studio .rs-search {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.re-studio .rs-row:empty {
+  display: none;
+}
+.re-studio .rs-search {
+  flex-wrap: nowrap;
+}
+.re-studio .rs-search :is(input) {
+  flex: 1;
+}
+.re-studio .rs-line {
+  height: 1px;
+  background: var(--border-subtle);
+}
+.re-studio .rs-pair,
+.re-studio .rs-example {
+  border-radius: 8px;
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-border);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.re-studio .rs-pair strong,
+.re-studio .rs-example strong {
+  font-weight: 600;
+  color: var(--brand-text);
+}
+.re-studio .rs-pair :is(button) {
+  margin-top: 4px;
+}
+.re-studio .rs-example {
+  background: var(--surface-subtle);
+  border-color: var(--border);
+}
+.re-studio .rs-example strong {
+  color: var(--text-primary);
+}
+.re-studio .rs-avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--brand-soft);
+  color: var(--brand-text);
+}
+.re-studio .rs-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  gap: 6px;
+  padding: 8px 12px;
+  color: var(--brand-text);
+  font-size: 12.5px;
+  border-radius: 8px;
+  border: 1px solid var(--brand-border);
+  background: var(--brand-soft);
+}
+.re-studio .rs-rooms {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 268px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.re-studio .rs-rooms :is(button) {
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 10px;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+  line-height: 1.55;
+  font-size: 13px;
+}
+.re-studio .rs-rooms :is(button):hover {
+  background: var(--surface-hover);
+}
+.re-studio .rs-rooms :is(button)[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.re-studio .rs-rooms :is(button):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.re-studio .rs-rooms :is(button) > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.re-studio .rs-rooms strong {
+  font-weight: 600;
+}
+.re-studio .rs-rooms b {
+  color: var(--brand-text);
+  font-weight: 600;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.re-studio .rs-rooms svg {
+  color: var(--border-strong);
+  flex: none;
+}
+.re-studio .rs-rooms [aria-pressed="true"] svg {
+  color: var(--brand);
+}
+.re-studio .rs-stats {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border-radius: 8px;
+  padding: 10px 0;
+  background: var(--surface-subtle);
+  row-gap: 10px;
+}
+.re-studio .rs-stats div {
+  text-align: center;
+  border-left: 1px solid var(--border);
+}
+.re-studio .rs-stats div:first-child {
+  border: 0;
+}
+.re-studio .rs-stats b {
+  font-size: 20px;
+  font-weight: 600;
+}
+.re-studio .rs-share {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  background: var(--surface-subtle);
+  border-radius: 8px;
+}
+.re-studio .rs-share img {
+  display: block;
+  width: 84px;
+  max-width: none;
+  height: 84px;
+  image-rendering: pixelated;
+  border-radius: 4px;
+}
+.re-studio .rs-share small {
+  margin-top: 5px;
+}
+.re-studio .rs-block a {
+  color: var(--brand-text);
+  font-size: 13px;
+  text-decoration: none;
+}
+.re-studio .rs-block .rs-file {
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-subtle);
+  color: var(--brand-text);
+  border: 1px dashed var(--brand-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.re-studio .rs-file :is(input) {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.re-studio .rs-file:focus-within {
+  outline: 2px solid var(--brand);
+}
+.re-studio .rs-shot {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 10px;
+}
+.re-studio .rs-shot :is(video, img) {
+  width: 100%;
+  aspect-ratio: 9/16;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.re-studio .rs-shot .rs-row {
+  margin-top: 6px;
+  align-items: flex-end;
+}
+.re-studio .rs-shot :is(input) {
+  max-width: 70px;
+}
+.re-studio .rs-result {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.re-studio .rs-result :is(img, video) {
+  width: min(100%, 228px);
+  aspect-ratio: 9/16;
+  border-radius: 10px;
+}
+.re-studio :is(audio) {
+  width: 100%;
+}
+@media (max-width: 760px) {
+  .re-studio .rs-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .re-studio .rs-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .re-studio .rs-stats div:nth-child(4) {
+    border-left: 0;
+  }
+  .re-studio .rs-rooms {
+    max-height: 246px;
+  }
+}
+
+/* The public route uses FullPublicPages.css, just like the floor-plan page. */
+.rs-public {
+  color: #0f172a;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --surface: #fff;
+  --surface-subtle: #f8fafc;
+  --surface-hover: #f1f5f9;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --brand: #1677ff;
+  --brand-fg: #fff;
+  --brand-text: #1d4ed8;
+  --brand-soft: #eff6ff;
+  --brand-border: #bfdbfe;
+  --brand-hover: #0958d9;
+}
+.rs-public .rs-byline {
+  margin-bottom: 14px;
+  justify-content: flex-start;
+  gap: 12px;
+}
+.rs-public .rs-byline strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+}
+.rs-public .rs-byline small {
+  color: #cbd5e1;
+  font-size: 12px;
+}
+.rs-public .rs-byline a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: #fff;
+  font-size: 13px;
+}
+.rs-public .rs-block {
+  gap: 14px;
+}
+.rs-public .rs-block h3 {
+  font-size: 16px;
+}
+.rs-public .rs-block p {
+  font-size: 14px;
+  line-height: 1.8;
+}
+.rs-public .rs-block .rs-body {
+  white-space: pre-wrap;
+}
+.rs-public .rs-block .rs-card-link {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 12px;
+  font-size: 15px;
+}
+.rs-public .rs-card-link strong {
+  display: block;
+  margin-top: 4px;
+}
+.rs-public .rs-rooms {
+  max-height: none;
+}
+.rs-public .rs-rooms :is(button) {
+  padding: 12px;
+  gap: 6px;
+}
+.rs-public .rs-rooms :is(button) > span:last-child {
+  text-align: right;
+}
+.rs-public .rs-filters {
+  display: grid;
+  grid-template-columns: 1fr 1.16fr 1fr;
+  gap: 12px;
+}
+.rs-public table {
+  table-layout: fixed;
+  background: var(--surface);
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+.rs-public td {
+  padding: 10px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.rs-public td:first-child {
+  width: 48px;
+  color: var(--text-muted);
+}
+.rs-public tr:first-child {
+  font-weight: 600;
+  background: var(--surface-subtle);
+}
+.rs-public .rs-notice {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+@media (max-width: 540px) {
+  .rs-public .rs-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .rs-public .rs-filters :is(label):last-child {
+    grid-column: 1/-1;
+  }
+  .rs-public .rs-block :is(input):not([type="checkbox"]),
+  .rs-public .rs-block select,
+  .rs-public .rs-block :is(textarea) {
+    font-size: 16px;
+  }
+  .rs-public .rs-block .rs-row :is(button) {
+    white-space: normal;
+    height: auto;
+    min-height: 34px;
+    padding: 6px 10px;
+  }
+}
+.re-studio .rs-selection-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
+  gap: 8px;
+}
+.re-studio .rs-selection-filters :is(input) {
+  width: 100%;
+  min-width: 0;
+}

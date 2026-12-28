@@ -44,6 +44,7 @@ export interface AuthCurrentUser {
   locale?: string | null;
   timezone?: string | null;
   preferences?: UserWorkspacePreferences | null;
+  needResetPassword?: boolean;
 }
 
 export interface AuthLoginRequest {

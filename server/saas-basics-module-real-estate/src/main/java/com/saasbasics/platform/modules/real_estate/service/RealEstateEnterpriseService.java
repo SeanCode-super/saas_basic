@@ -37,6 +37,7 @@ public class RealEstateEnterpriseService {
     @org.springframework.beans.factory.annotation.Autowired private ReProjectMapper projects;
 
     private final ReShareGrantMapper shareMapper;
+    @org.springframework.beans.factory.annotation.Autowired private RealEstateChannelFeedback channelFeedback;
     private final ReGroupPolicyMapper policyMapper;
     private final ReLegalEntityLedgerMapper legalLedgerMapper;
     private final ReOpportunityMapper opportunityMapper;
@@ -299,7 +300,13 @@ public class RealEstateEnterpriseService {
     @Transactional
     public ShareGrantResponse createShareGrant(ShareGrantCreateRequest req) {
         AuthPrincipal actor = requirePrincipal();
-        securityService.requireOpportunityDetails(opportunityMapper.selectById(req.opportunityId()),actor);
+        RealEstateRoleAccess.require(actor,"query");
+        RealEstateRoleAccess.require(actor,"share","trade");
+        var opportunity=opportunityMapper.lockForNeeds(actor.tenantId(),req.opportunityId());
+        securityService.requireOpportunityDetails(opportunity,actor);
+        if (!actor.userId().equals(opportunity.getOwnerUserId()) || Integer.valueOf(1).equals(opportunity.getInPool())
+                || "SUMMARY_ONLY".equalsIgnoreCase(opportunity.getVisibilityScope()))
+            throw new BizException("SHARE_RESTRICTED","当前客户未授权对外分享");
         ReShareGrantEntity share = new ReShareGrantEntity();
         share.setTenantId(actor.tenantId());
         share.setOpportunityId(req.opportunityId());
@@ -323,8 +330,13 @@ public class RealEstateEnterpriseService {
             throw new BizException("SHARE_REVOKED", "该选房分享链接已撤回或已失效");
         }
         var actor = requirePrincipal();
+        RealEstateRoleAccess.require(actor,"share","trade");
         if (!Objects.equals(share.getTenantId(),actor.tenantId())) throw new BizException("SHARE_NOT_FOUND","分享单不存在");
-        securityService.requireOpportunityDetails(opportunityMapper.selectById(share.getOpportunityId()),actor);
+        var current=opportunityMapper.selectById(share.getOpportunityId());
+        securityService.requireOpportunityDetails(current,actor);
+        if (!actor.userId().equals(share.getCreatorUserId()) || !actor.userId().equals(current.getOwnerUserId())
+                || Integer.valueOf(1).equals(current.getInPool()) || "SUMMARY_ONLY".equalsIgnoreCase(current.getVisibilityScope()))
+            throw new BizException("SHARE_RESTRICTED","分享授权已变化，需由当前顾问重新核对");
         if (share.getRecipientPhoneLast4() != null || share.getShareToken().startsWith("PUB-"))
             throw new BizException("GUEST_FEEDBACK_REQUIRED","此清单由受邀人从分享页面提交意见");
         share.setMemberFeedbackJson(req.memberFeedbackJson());
@@ -333,18 +345,29 @@ public class RealEstateEnterpriseService {
     }
 
     @Transactional
-    public ShareGrantResponse revokeShareGrant(Long shareId) {
+    public ShareRevocation revokeShareGrant(Long shareId) {
         AuthPrincipal actor = requirePrincipal();
-        ReShareGrantEntity share = shareMapper.selectById(shareId);
-        if (share == null || !actor.tenantId().equals(share.getTenantId())) {
-            throw new BizException("SHARE_NOT_FOUND", "分享单不存在");
+        RealEstateRoleAccess.require(actor, "query");
+        RealEstateRoleAccess.require(actor, "share", "trade");
+        // The publisher can still stop distribution after handover. Never load the invitation or feedback here.
+        var share = shareMapper.selectOne(new LambdaQueryWrapper<ReShareGrantEntity>()
+                .select(ReShareGrantEntity::getId, ReShareGrantEntity::getTenantId,
+                        ReShareGrantEntity::getRevoked, ReShareGrantEntity::getSelectionChannel)
+                .eq(ReShareGrantEntity::getTenantId, actor.tenantId())
+                .eq(ReShareGrantEntity::getCreatorUserId, actor.userId())
+                .eq(ReShareGrantEntity::getId, shareId)
+                .last("FOR UPDATE"));
+        if (share == null) throw new BizException("SHARE_NOT_FOUND", "分享单不存在或无权撤回");
+        if (!Integer.valueOf(1).equals(share.getRevoked())) {
+            int updated = shareMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<ReShareGrantEntity>()
+                    .eq(ReShareGrantEntity::getTenantId, actor.tenantId())
+                    .eq(ReShareGrantEntity::getCreatorUserId, actor.userId())
+                    .eq(ReShareGrantEntity::getId, shareId)
+                    .set(ReShareGrantEntity::getRevoked, 1));
+            if (updated != 1) throw new BizException("SHARE_REVOKE_FAILED", "撤回未完成，请刷新后重试");
+            if (share.getSelectionChannel() != null) channelFeedback.cancel(share);
         }
-        if (!actor.userId().equals(share.getCreatorUserId())) securityService.requireOpportunityDetails(opportunityMapper.selectById(share.getOpportunityId()),actor);
-        shareMapper.update(null,new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<ReShareGrantEntity>()
-                .eq(ReShareGrantEntity::getTenantId,actor.tenantId()).eq(ReShareGrantEntity::getId,shareId)
-                .set(ReShareGrantEntity::getRevoked,1));
-        share.setRevoked(1);
-        return toShareResponse(share);
+        return new ShareRevocation(true);
     }
 
     public QuoteCompareResponse compareQuotes(Long quoteIdA, Long quoteIdB) {
@@ -539,6 +562,10 @@ public class RealEstateEnterpriseService {
     }
 
     private ShareGrantResponse toShareResponse(ReShareGrantEntity s) {
+        return toShareResponse(s,false);
+    }
+
+    private ShareGrantResponse toShareResponse(ReShareGrantEntity s, boolean canImportFeedback) {
         List<Long> unitIds;
         try {
             unitIds = objectMapper.readValue(s.getUnitIdsJson(), new TypeReference<>() {});
@@ -547,21 +574,22 @@ public class RealEstateEnterpriseService {
         }
         return new ShareGrantResponse(
                 s.getId(), s.getOpportunityId(), s.getShareToken(), unitIds,
-                RealEstateShareFeedback.staffView(objectMapper,s), Integer.valueOf(1).equals(s.getRevoked()), s.getExpiresAt());
+                RealEstateShareFeedback.staffView(objectMapper,s), Integer.valueOf(1).equals(s.getRevoked()), s.getExpiresAt(),
+                s.getSelectionChannel(),s.getSelectionRevision(),canImportFeedback);
     }
 
     public List<ShareGrantResponse> listShareGrants(Long opportunityId) {
         AuthPrincipal actor = requirePrincipal();
-        LambdaQueryWrapper<ReShareGrantEntity> qw = new LambdaQueryWrapper<ReShareGrantEntity>()
-                .eq(ReShareGrantEntity::getTenantId, actor.tenantId());
-        if (opportunityId != null) {
+        RealEstateRoleAccess.require(actor,"query");
+        RealEstateRoleAccess.require(actor,"share","trade");
+        if (opportunityId!=null)
             securityService.requireOpportunityDetails(opportunityMapper.selectById(opportunityId),actor);
-            qw.eq(ReShareGrantEntity::getOpportunityId, opportunityId);
-        } else {
-            qw.eq(ReShareGrantEntity::getCreatorUserId, actor.userId());
-        }
-        return shareMapper.selectList(qw.orderByDesc(ReShareGrantEntity::getId).last("LIMIT 100"))
-                .stream().map(this::toShareResponse).toList();
+        // Filter ownership before loading feedback, for SH-, PUB- and channel cards alike.
+        // A past publisher can revoke by ID without receiving the invitation or guest data.
+        var rows=shareMapper.currentPublished(actor.tenantId(),actor.userId(),opportunityId);
+        var eligible=rows.stream().anyMatch(s->s.getSelectionChannel()!=null)
+                ? channelFeedback.importable(actor,rows):Set.<Long>of();
+        return rows.stream().map(s->toShareResponse(s,eligible.contains(s.getId()))).toList();
     }
 
     public List<CrossStoreCoopResponse> listCrossStoreCoops() {

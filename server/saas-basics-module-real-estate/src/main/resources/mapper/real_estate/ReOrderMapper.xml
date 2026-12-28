@@ -3,6 +3,14 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReOrderMapper">
 
+    <update id="completePaidScheduleTasks">
+        UPDATE biz_re_work_plan w
+        JOIN biz_re_payment_schedule s ON s.tenant_id=w.tenant_id AND s.id=w.source_record_id
+        SET w.status='DONE', w.reminder_active=0, w.version=w.version+1, w.updated_by=#{actor},
+            w.updated_at=CURRENT_TIMESTAMP, w.result_note=COALESCE(w.result_note,'该期房款已核销')
+        WHERE w.tenant_id=#{tenant} AND w.task_type='PAYMENT_DUE' AND w.deleted=0
+          AND w.status IN ('TODO','IN_PROGRESS') AND s.order_id=#{orderId} AND s.id=#{scheduleId} AND s.status='PAID'
+    </update>
     <update id="updateLinkedBusinessStage">
         UPDATE crm_business b JOIN biz_re_opportunity o ON o.crm_business_id=b.id AND o.tenant_id=b.tenant_id
             AND o.primary_customer_id=b.customer_id

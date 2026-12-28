@@ -63,6 +63,7 @@ export function QuickLaunchpadPopover({
   const [installed, setInstalled] = useState<IndustryEntry[]>([]);
 
   const isSuperAdmin = useAuthStore((s) => s.isSuperAdmin);
+  const operator = useAuthStore((s) => s.isPlatformTenant());
   const hasPermission = useAuthStore((s) => s.hasPermission);
 
   const { mode, preset, surface, density, locale, isDark, setMode, setPreset, setSurface, setDensity, setLocale } =
@@ -78,7 +79,7 @@ export function QuickLaunchpadPopover({
     }
     industryEntries()
       .then((list) => {
-        if (active && Array.isArray(list)) setInstalled(list);
+        if (active && Array.isArray(list)) setInstalled(list.filter((app) => !operator || !["real_estate", "crm"].includes(app.code)));
       })
       .catch(() => {
         // built-in shortcuts remain usable
@@ -86,7 +87,7 @@ export function QuickLaunchpadPopover({
     return () => {
       active = false;
     };
-  }, [open]);
+  }, [open, operator]);
 
   const activePresetColor = useMemo(
     () => PRESET_SWATCHES.find((item) => item.value === preset)?.color ?? "#1677ff",

@@ -1,0 +1,326 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' file: 'unsafe-inline'; img-src 'self' file:; base-uri 'none'"><link rel="icon" href="brand.svg"><title>产品与商业 · 天枢房产</title><link rel="stylesheet" href="read.css"></head><body><header><div><a href="index.html#design"><img src="brand.svg" alt="">天枢房产</a><nav><a href="product.html" class="active">产品与商业</a><a href="ai.html" class="">模型与成本</a><a href="engineering.html" class="">研发与交付</a><a href="evaluation.html" class="">盲评操作</a></nav></div></header><main><aside><a href="#s1">先卖给谁</a><a href="#s2">顾问成单路径</a><a href="#s3">首屏、岗位与菜单</a><a href="#s4">客户归属与身份</a><a href="#s5">商业报价与运营</a><a href="#s6">每个版本怎样验收</a><a href="#s7">试点怎样判断成功</a><hr><a href="index.html">打开运营中心 ↗</a><a href="index.html#cost">成本试算 ↗</a><a href="workspace.html#compare">业务端原型 ↗</a></aside><article><h1>天枢房产产品与交付设计</h1>
+<p><strong>评审稿 · 2026 年 12 月 27 日</strong>　建议先把一位顾问从收到咨询到带看回访的过程做完整，验证他能否持续使用，再让店长为分工和交接付费。公司和集团采购的价值在权限、核算与治理。现阶段尚无外部软件回款样本，文中均为试点假设。</p>
+<p><a href="index.html">天枢运营中心</a> · <a href="workspace.html#sales">业务端试用</a> · <a href="index.html#matrix">版本与岗位</a> · <a href="ai.html">AI 选型报告</a> · <a href="engineering.html">研发拆分</a></p>
+<p><strong>四个版本执行同一生产标准。</strong> 每个角色都能独立完成自己负责的工作。个人顾问的房源核实、资料保护、费用核对和故障恢复，与公司顾问执行同一套规则。版本差异体现在协作范围、治理权限与部署方式。详见<a href="engineering.html#s6">逐项验收</a>。</p>
+<h2 id="s1">先卖给谁</h2>
+<p>首轮招募 <strong>5 位独立顾问、2 支 2–5 人小团队</strong>，聚焦新房渠道和买方顾问。用他们已获准的在售资料和日常咨询验证建盘、获客、带看、回访和续用。二手房的业主委托、产权查验、挂牌维护及交易过户不在本轮。公司案场、财务与集团授权另设验收，均不作为这七组用户的激活前提。</p>
+<p><strong>当前可走的试点路径。</strong> 运营发放一次性试点码，顾问在电脑登录页开通，在电脑顶栏或手机「我的空间」切换。顾问从「今日工作 → 顾问获客 → 咨询接待」接手本人获准的新客。客户在申请回执主动授权后，顾问可在原咨询保存、重开七天内有效的本次选盘方案。该权限不开放家庭档案、AI 或外发。另有分享权限的正式客户方案可生成微信或企微链接，回灌须客户另行授权并由顾问核对原消息。当前验证使用本地合成数据，真实投送、正式收费与业务试用待验。</p>
+<p><strong>首次有价值的工作。</strong> 独立顾问从空房源库导入一份已授权的资料，人工核价后发出首份有效选房单。团队负责人可直接接待或分派，团队首次分派并接手即记录激活。到访与付费单独跟踪。外部选房协作仅供自选，防绕开交易、客户归属、分佣及争议约定未签订前不得移交原始客资，也不得将该功能作为付费前提。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>购买者</th>
+<th>最想解决的事</th>
+<th>第一次有价值的结果</th>
+<th>付费理由与验证</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="购买者">独立顾问</td>
+<td data-label="最想解决的事">内容有浏览，没人询盘。客户在家庭讨论后失联</td>
+<td data-label="第一次有价值的结果">在可发布房源中做两套比较，客户留下问题，回到本人待办</td>
+<td data-label="付费理由与验证">带着实际房源复用选房单，次周仍回访，有人愿按月付费</td>
+</tr>
+<tr>
+<td data-label="购买者">团队负责人</td>
+<td data-label="最想解决的事">漏接、重复联系、成员离开丢记录</td>
+<td data-label="第一次有价值的结果">一条新咨询有接手人、最晚回复时间和逾期接替人</td>
+<td data-label="付费理由与验证">缩短首次有效响应，交接后仍能追到原来源</td>
+</tr>
+<tr>
+<td data-label="购买者">公司负责人</td>
+<td data-label="最想解决的事">销控口径冲突、报备和佣金有争议</td>
+<td data-label="第一次有价值的结果">一个家庭从到访、签约、收款到核佣能逐笔对回</td>
+<td data-label="付费理由与验证">愿为多店管控、审批和结算付费，财务签认当期对账</td>
+</tr>
+<tr>
+<td data-label="购买者">集团管理者</td>
+<td data-label="最想解决的事">各公司口径不一，总部要看缺口</td>
+<td data-label="第一次有价值的结果">同一期间的签约、净回款和已发佣金可查来源和修订</td>
+<td data-label="付费理由与验证">总部减少重复汇表，独立公司愿意保留报送授权</td>
+</tr>
+</tbody>
+</table></div>
+<p>平台经营看单个付费空间的月贡献和续费，客户成功看每位在岗顾问每周带来的首次有效到访家庭数。一张选房单带来的家庭反馈、一次经案场核实的到访和一笔可核销的回款，共用可追溯的业务编号。内容曝光、模型调用量只作诊断。</p>
+<h2 id="s2">顾问成单路径</h2>
+<p><strong>场景</strong>　顾女士在望京看三居，含必付费用预算 650 万，关心老人步行时间。示例澜庭 638 万、到地铁约 7 分钟，雅苑 625 万、约 13 分钟。先查两份报价是否都含车位，差 13 万与单程差 6 分钟才有可比性。若第一套另有 18 万强制车位，合计 656 万，应立即排除并解释原因。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>环节</th>
+<th>当事人的下一步</th>
+<th>系统保留的证据与异常处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="环节">建盘</td>
+<td data-label="当事人的下一步">个人或小团队上传有权使用的楼书、价单、群报价截图或粘贴文本，选择「资料建盘」</td>
+<td data-label="系统保留的证据与异常处理">OCR 或文本只生成草稿，保留来源、日期、必付费用、冲突和低置信项。个人本人或团队负责人核验后发布，顾问只能提交。识别失败时可手工录入，AI 无权修改价格和库存</td>
+</tr>
+<tr>
+<td data-label="环节">获客</td>
+<td data-label="当事人的下一步">公开店铺只展示核准的结构化房源、预生成 FAQ 与留资入口。匿名实时模型调用为零。顾问选择有发布权的项目，做房源解读、户型问答或对比卡，再主动分享</td>
+<td data-label="系统保留的证据与异常处理">来源空间、作品、渠道、顾问、房源版本和有效期。素材撤销即停用，匿名浏览不创建实名客户。首版排除矩阵发联动和老客户转介绍</td>
+</tr>
+<tr>
+<td data-label="环节">接待</td>
+<td data-label="当事人的下一步">顾问认领，先回答通勤问题，再问预算是否含车位</td>
+<td data-label="系统保留的证据与异常处理">同空间先查重，疑似重复由有权人合并。接手不算有效沟通。工作时段首次回复目标先试 15 分钟，超时提醒负责人，尊重勿扰偏好</td>
+</tr>
+<tr>
+<td data-label="环节">选盘</td>
+<td data-label="当事人的下一步">先筛预算、户型、可售与硬性排除项，再看高德路线和项目沙盘</td>
+<td data-label="系统保留的证据与异常处理">价格来自有效版本，步行与直线距离分开。周边空数据标待采集，未核实楼栋模型注明示意。无匹配时列出需要客户同意放宽的条件</td>
+</tr>
+<tr>
+<td data-label="环节">家庭讨论</td>
+<td data-label="当事人的下一步">通过微信或企微分享选房卡片，家人点击反馈或授权顾问把群内文字、语音转写结果带回原选房单</td>
+<td data-label="系统保留的证据与异常处理">根据发布空间、选房单与消息号核对来源及去重。无通道权限时复制链接或手工粘贴，不读取私人聊天记录。语音须先获授权。核实后生成待办，改价、停售或撤回后旧卡显示变更并停用旧报价与问答</td>
+</tr>
+<tr>
+<td data-label="环节">预约</td>
+<td data-label="当事人的下一步">顾问约两个可选时段，店长协调冲突，案场核验渠道报备</td>
+<td data-label="系统保留的证据与异常处理">保留拒绝原因和补件记录。改期、换盘重验有效期，旧日程失效。分开记录预约、已报备、实际到访</td>
+</tr>
+<tr>
+<td data-label="环节">带看与复看</td>
+<td data-label="当事人的下一步">带看后首推顾问本人两分钟口述，不录客户。合规通话及经同意的现场长录音单独选择。顾问核对新增、冲突、低置信项及回访期限</td>
+<td data-label="系统保留的证据与异常处理">不同意时手记，撤回后停处理。AI 仅出草稿。回访优先回答上次未解决的问题，明确下一次联系许可</td>
+</tr>
+<tr>
+<td data-label="环节">谈判与签约</td>
+<td data-label="当事人的下一步">顾问提交折扣，授权人审批，案场检查锁定期限和认购条件</td>
+<td data-label="系统保留的证据与异常处理">超限报价退审，库存变更重新校验。锁房、认购和签约各自有状态。换房退房保留原单和更正记录</td>
+</tr>
+<tr>
+<td data-label="环节">资金与售后</td>
+<td data-label="当事人的下一步">出纳认领，另一人复核，财务按生效规则核佣，售后接按揭、办证和客诉</td>
+<td data-label="系统保留的证据与异常处理">实收、退款、已核佣、已发佣和退佣分别对账。历史规则留档。所有更正有原因、原始凭证和批准人</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>产品要积累的资产</strong>　每次排除原因、家庭分歧、带看现场证据和回访结果，回写本空间的需求变化记录。下次只提示与上次相比有变化的房源、报价或承诺。若推荐多次导致客户误解，先查来源字段、筛选规则和口径，再比较模型。未经授权不把企业资料用于其他客户或跨租户训练。</p>
+<h3>本地试点怎样操作</h3>
+<p>顾问先从「在售项目 → 资料建盘」导入价目表文字，或在获批空间使用报价截图。核验总价、费用和房态后才发布。带看结束，从「今日工作」打开两分钟复盘，核对分歧和待确认事项，再决定要不要建回访。电脑顶栏「我的工作区」和 H5「我的空间」都能查 AI 用量。</p>
+<p>团队负责人从「智能选盘 → 经营复盘」分派客户、查看待回报和复核外部签约凭据，也可自己跟进。外部凭据只作经营跟踪。客户退回公海时收回详情。成员离职时，负责人接续可交接的未办事项。仅对原顾问开放的反馈要重新取得客户授权，受限客户只产生脱敏处置提醒。</p>
+<h2 id="s3">首屏、岗位与菜单</h2>
+<p><a href="index.html#matrix">一览 102 个入口</a> · <a href="menus.csv">下载逐岗矩阵</a> · <a href="workspace.html#compare">原型内对照四种空间</a></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>空间</th>
+<th>电脑端首先显示</th>
+<th>手机端高频动作</th>
+<th>岗位和限制</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="空间"><a href="workspace.html#personal">个人</a></td>
+<td data-label="电脑端首先显示">新咨询、今日跟进、可发房源、个人收入</td>
+<td data-label="手机端高频动作">记录、分享、收反馈、安排复看</td>
+<td data-label="岗位和限制">独立顾问不承担企业审批和财务复核</td>
+</tr>
+<tr>
+<td data-label="空间"><a href="workspace.html#team">团队</a></td>
+<td data-label="电脑端首先显示">等待接手、超时、协作与可用楼盘</td>
+<td data-label="手机端高频动作">接单、求助、交接</td>
+<td data-label="岗位和限制">负责人兼接待、选盘与跟进，无需换岗。两岗均可认领公海，成员只看本人及获准需求</td>
+</tr>
+<tr>
+<td data-label="空间"><a href="workspace.html#company">公司</a></td>
+<td data-label="电脑端首先显示">负责人看门店差额。销售看客户队列。其他岗位从当日待处理事项开始</td>
+<td data-label="手机端高频动作">带看、报备、到访、审批、回访</td>
+<td data-label="岗位和限制">公司负责人、顾问、店长、案场、佣金财务、出纳、资金复核、售后、应用管理员、印章保管员十岗</td>
+</tr>
+<tr>
+<td data-label="空间"><a href="workspace.html#group">集团</a></td>
+<td data-label="电脑端首先显示">直营回款差额、报送覆盖和口径变化</td>
+<td data-label="手机端高频动作">看异常、督办、核预算</td>
+<td data-label="岗位和限制">总部运营、经营分析、预算负责人。总部岗位不默认继承独立公司业务权限</td>
+</tr>
+<tr>
+<td data-label="空间"><a href="index.html">天枢运营</a></td>
+<td data-label="电脑端首先显示">试用、订阅、采购、贡献与待处理事项</td>
+<td data-label="手机端高频动作">看账单异常、查交付进度</td>
+<td data-label="岗位和限制">与客户入口分离。正式产品把商务开通、资金核对、交付及支持拆岗；演示汇集在一个评审账号</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="menus.csv">岗位矩阵</a>记录 16 个岗位、43 个平台页面、12 个页内功能和 47 个方案入口。42 个平台页面有手机路径，经营大屏仅电脑使用。标签「直达」「页内」「—」分别表示该岗位有入口、在已授权的父页内可用、当前岗位无此能力。经营版本列汇总可见范围，不能拿来授权某一员工。</p>
+<ul>
+<li><strong>组件权限。</strong> 空间能力清单（entitlements）与当前岗位授权取交集，再核对资源归属、可见字段及授权时效。个人版移除经理协助、求助按钮、搜索别名及记录，团队内部使用认领和分派。当前岗位与公开的对比目录分离。后端复验实际动作，不能仅隐藏菜单。</li>
+<li><strong>团队接待。</strong> 在同一负责人岗位点「接待与选房」即可处理本人客户，点「返回团队管理」回到分派队列。公海认领前只给需求摘要，原子竞争只有一人成功，历史和来源不丢失。</li>
+<li><strong>公司分工。</strong> 店长可查本人佣金，不能据此查看所有人员。顾问发起申请，店长初审，公司负责人审批。报销由资金复核员复核后交出纳付款，用印则由指定印章保管员核对获批版本登记回执。本人回避、不可重复执行，退回留原因。</li>
+</ul>
+<p>正式版电脑保留左侧分组、顶部当前空间和岗位；手机顶部选空间，优先呈现今日、客户、房源、我的，管理岗位补协作或经营。只有一个身份时直接进工作台。开户后没有房源时先引导添加或申请项目资料，不能向新租户复制演示楼盘。</p>
+<h2 id="s4">客户归属与身份</h2>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>发生的事件</th>
+<th>保持不变</th>
+<th>需要明确确认</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="发生的事件">个人加入企业</td>
+<td data-label="保持不变">既有个人客户、店铺链接和余额仍归个人空间</td>
+<td data-label="需要明确确认">接受邀请、岗位、授权范围、席位和付费方。公司可规定在岗业务一律从公司入口办理</td>
+</tr>
+<tr>
+<td data-label="发生的事件">向团队协作</td>
+<td data-label="保持不变">客户原档与完整跟进留在源端</td>
+<td data-label="需要明确确认">按单选择可见字段、用途、期限、接收方和撤销方式。默认仅区域、预算和户型</td>
+</tr>
+<tr>
+<td data-label="发生的事件">离职或调店</td>
+<td data-label="保持不变">公司客户、公司旧海报和在途账款保留在公司</td>
+<td data-label="需要明确确认">交接人接收客户、待办、报备、分享入口和未结事项，离职立即撤权；历史业绩保留</td>
+</tr>
+<tr>
+<td data-label="发生的事件">同主体团队升级公司</td>
+<td data-label="保持不变">空间标识、客户编号、分享链和旧佣金规则保留</td>
+<td data-label="需要明确确认">核对主体、人员权限、在办审批、额度和套餐差价。并入另一公司另走转移确认</td>
+</tr>
+<tr>
+<td data-label="发生的事件">总部接入独立公司</td>
+<td data-label="保持不变">子公司账本、明细和付款权在本地</td>
+<td data-label="需要明确确认">仅按单位、期间、币种及已授权指标报送。独立公司可撤销，未报、未授权和零值区分</td>
+</tr>
+<tr>
+<td data-label="发生的事件">迁至专属环境</td>
+<td data-label="保持不变">组织类型、订阅与资产权属独立于部署位置</td>
+<td data-label="需要明确确认">同步新域名、入口与审批，旧链接需核验接收方。已断网的私有化环境先约定外部入口</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>权限按动作分别判断。</strong> 受邀成员同一空间多岗只占一席。应用管理员能配接入但不能据此看回款；集团预算负责人可设上限，但看不到提示词；客服协查只看必要的状态字段。手机离线草稿和通知需绑定原空间，切换后不得错投。集团代付另签限额与期限，代付不产生客户读取权。</p>
+<h2 id="s5">商业报价与运营</h2>
+<p><a href="index.html#cost">调节席位与录音</a> · <a href="index.html#bills">核对月账单</a> · <a href="index.html#clients">模拟开通</a> · <a href="index.html#renew">激活与续费</a></p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>试点包</th>
+<th style="text-align: right;">月基础费</th>
+<th style="text-align: right;">含席位</th>
+<th style="text-align: right;">每增一席月费</th>
+<th style="text-align: right;">基础赠额</th>
+<th style="text-align: right;">每增一席月赠额</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="试点包">个人</td>
+<td data-label="月基础费" style="text-align: right;">99 元</td>
+<td data-label="含席位" style="text-align: right;">1</td>
+<td data-label="每增一席月费" style="text-align: right;">不能增席</td>
+<td data-label="基础赠额" style="text-align: right;">20 元</td>
+<td data-label="每增一席月赠额" style="text-align: right;">不适用</td>
+</tr>
+<tr>
+<td data-label="试点包">团队</td>
+<td data-label="月基础费" style="text-align: right;">399 元</td>
+<td data-label="含席位" style="text-align: right;">5</td>
+<td data-label="每增一席月费" style="text-align: right;">59 元</td>
+<td data-label="基础赠额" style="text-align: right;">50 元</td>
+<td data-label="每增一席月赠额" style="text-align: right;">10 元</td>
+</tr>
+<tr>
+<td data-label="试点包">公司</td>
+<td data-label="月基础费" style="text-align: right;">1,299 元</td>
+<td data-label="含席位" style="text-align: right;">10</td>
+<td data-label="每增一席月费" style="text-align: right;">69 元</td>
+<td data-label="基础赠额" style="text-align: right;">120 元</td>
+<td data-label="每增一席月赠额" style="text-align: right;">12 元</td>
+</tr>
+<tr>
+<td data-label="试点包">集团</td>
+<td data-label="月基础费" style="text-align: right;">4,999 元</td>
+<td data-label="含席位" style="text-align: right;">20</td>
+<td data-label="每增一席月费" style="text-align: right;">89 元</td>
+<td data-label="基础赠额" style="text-align: right;">400 元</td>
+<td data-label="每增一席月赠额" style="text-align: right;">20 元</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>报价为待验证假设。</strong> 每个已购席位每月含 300 次日常文字、30 页资料识别和 30 次本人两分钟复盘。空间内共享，次数按任务分别计算，未用完不结转。包内不扣赠额。达限停止相应 AI 任务，保留手工入口，不自动转付费。原始文字解析和手工录入不调用模型时不扣次数。</p>
+<p><strong>重点计量。</strong> 复杂分析每次 0.30 元，长录音含摘要每分钟 0.10 元。先用当月赠额，付费余额与赠额分账，超额需主动授权且受部门、成员与单任务预算限制。每月赠额等于基础赠额加增购席数乘每席赠额。已购 20 席的公司有 240 元月赠额。<a href="ai.html#s4">账单推演</a>含全部基础包采购成本。对已有合同保留签约规则，调整价格须重新确认。</p>
+<p><strong>续费与退出。</strong> 14 天试用默认关闭付费调用，体验额度需单独授权。月中增席按剩余服务周期同时折算费用与增量权益，整数次数向下取整、金额按分核对。工作表按整月试算。续费前展示总额，试点不自动扣款。降级先核未结事项，到期按合同进入只读、导出和归档。退款和撤权保留流水。</p>
+<p><strong>交付报价单。</strong> 共享云走标准订阅。需要独立备份、网络和升级窗口时单列专属资源与托管费，迁移实施一次计价。客户自管单列软件授权、验收、年度维护、离线升级和接口定制。实施报价下限先按预计工时、差旅和迁移资源计算；托管月费应覆盖主备资源、监控、恢复演练、支持工时与服务风险。客户自带模型时删除对应的供应商代收费，平台编排和运维另列。</p>
+<p><strong>运营分工。</strong> 商务申请开通，财务核实付款并与合同核对，授权管理员开通权益。运营跟踪首单使用、到期、续费和单空间贡献。试用转付费按同一批已结束试用且获得完整观察期的空间计算，续费率按到期应续的有效合同计算，分子均取实际支付。没有分母时不报百分比。支持人员按工单发起协查。交付人员维护资源、版本和恢复演练。平台管理员不能兼任每家企业的默认业务管理员。首批采用人工签约和开通，收费回调通过核对前不自动开通。</p>
+<h2 id="s6">每个版本怎样验收</h2>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>场景</th>
+<th>形成完整结果的条件</th>
+<th>超标准目标与对照</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="场景">个人顾问在带看途中改预算</td>
+<td data-label="形成完整结果的条件">650 万改为 630 万，含必付费用重新筛选。旧报价保留版本，发送前提示失效房源。手机断网能保存草稿，恢复后仅回到本人原空间，客户反馈生成可追溯待办</td>
+<td data-label="超标准目标与对照">与原流程做同题计时，核对预算修订、重发和安排复看所需时间。减少重复录入，超预算误荐为零</td>
+</tr>
+<tr>
+<td data-label="场景">小团队接手离职同事的预约</td>
+<td data-label="形成完整结果的条件">店长交接未办预约、客户承诺和原分享入口。旧成员失权，接手人确认。待办无遗漏，客户无需再次留资</td>
+<td data-label="超标准目标与对照">在交接同时模拟留言、改期和重复通知。自动归入同一预约，逐条比对交接前后未办清单</td>
+</tr>
+<tr>
+<td data-label="场景">公司遇到退房与佣金更正</td>
+<td data-label="形成完整结果的条件">从原签约、回款、已核佣追到退款与冲正，出纳和复核人分岗。重复回调不改变净回款，已封账期间保留原值</td>
+<td data-label="超标准目标与对照">自动列出受影响的订单、佣金和后续调整，和财务独立计算逐笔对照，差异均可定位</td>
+</tr>
+<tr>
+<td data-label="场景">集团收到独立公司的报送撤回</td>
+<td data-label="形成完整结果的条件">保留直营结果，移除撤回授权的当期数据，对已封存期间按政策留痕。总部无法从报表下钻客户隐私</td>
+<td data-label="超标准目标与对照">两次修订与一次撤回乱序到达，重算结果与按顺序处理一致，缺报、未授权和真实零值分别可见</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s7">试点怎样判断成功</h2>
+<p>先做两周基线，再试四周。建议邀请 5 位独立顾问、2 支小团队；人数是招募目标。尽量按相似渠道、楼盘、在岗天数和客源量对照，固定同一口径。样本不足时报告每户案例和绝对数，避免把渠道变化归因于 AI。</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>指标</th>
+<th>统一计算方法</th>
+<th>用于决定什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="指标">每顾问每周首次有效到访家庭数</td>
+<td data-label="统一计算方法">在同空间内按家庭首次到访去重，以案场有效回执归给主责顾问，除以当周有接待职责的在岗人数，含零业绩员工</td>
+<td data-label="用于决定什么">咨询到约访是否改善。个人自报单独列示，不与核验数据混合</td>
+</tr>
+<tr>
+<td data-label="指标">14 日到访转化</td>
+<td data-label="统一计算方法">以首次有效咨询日形成队列，观察满 14 天，14 天内首次核验到访家庭数除以首次咨询家庭数</td>
+<td data-label="用于决定什么">排除重复咨询和未成熟队列，按渠道拆解</td>
+</tr>
+<tr>
+<td data-label="指标">单次有效到访成本</td>
+<td data-label="统一计算方法">同批可归因渠道费、AI 费与服务摊销之和除以该批首次有效到访，分母为零显示待观察</td>
+<td data-label="用于决定什么">是否值得继续补贴录音或内容</td>
+</tr>
+<tr>
+<td data-label="指标">成交和回款</td>
+<td data-label="统一计算方法">追踪 30 / 60 日签约、退房和净回款，明确业务主责方，跨店成交只计一次</td>
+<td data-label="用于决定什么">避免为了到访量牺牲成交质量</td>
+</tr>
+<tr>
+<td data-label="指标">收费与使用</td>
+<td data-label="统一计算方法">试用、实际支付、连续使用、到期续费分别按空间计数；月贡献扣除直接成本后另算人力、获客和税费</td>
+<td data-label="用于决定什么">直接询问付款决策人，记录实际合同与拒绝理由</td>
+</tr>
+</tbody>
+</table></div>
+<p>首轮放行建议以硬条件为先。跨空间越权、重复扣款、错误核销和未经确认对外承诺必须清零。若出现任一问题就关闭对应入口。通过后，至少一笔真实对外软件付款、一个完整月的账单核对、两支试点组织愿意继续用，才扩大标准云投放。没有达到时先定位是客源、跟进、效果还是收费阻力。首个专属合同优先新开，迁移与内网能力各自验收。</p>
+<p><a href="ai.html">继续看 AI 的选型依据</a> · <a href="engineering.html">看技术改造和交付闸口</a> · <a href="backlog.csv">下载研发清单</a></p></article></main></body></html>

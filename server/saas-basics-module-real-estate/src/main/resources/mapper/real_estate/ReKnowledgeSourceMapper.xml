@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReKnowledgeSourceMapper">
+    <select id="projects" resultType="java.util.LinkedHashMap">
+        SELECT p.id, p.project_name, p.city, p.district, p.address, p.developer_name,
+               p.sale_mode, p.sale_status,
+               COUNT(u.id) AS total_units,
+               SUM(CASE WHEN u.unit_status IN ('AVAILABLE','FOR_SALE') THEN 1 ELSE 0 END) AS avail_units,
+               MIN(CASE WHEN u.unit_status IN ('AVAILABLE','FOR_SALE') THEN u.total_price END) AS min_price,
+               MAX(CASE WHEN u.unit_status IN ('AVAILABLE','FOR_SALE') THEN u.total_price END) AS max_price
+        FROM biz_re_project p
+        LEFT JOIN biz_re_unit u ON u.project_id = p.id AND u.tenant_id = p.tenant_id AND u.deleted = 0
+        WHERE p.tenant_id = #{tenant} AND p.deleted = 0
+        GROUP BY p.id, p.project_name, p.city, p.district, p.address, p.developer_name, p.sale_mode, p.sale_status
+        ORDER BY avail_units DESC, p.id ASC
+        LIMIT 40
+    </select>
+
+    <select id="plans" resultType="java.util.LinkedHashMap">
+        SELECT p.project_name, f.layout_code, f.layout_name, f.room_structure,
+               f.area_sqm, f.orientation, f.efficiency_rate, f.price_min, f.price_max, f.ai_pitch_script
+        FROM biz_re_project_floor_plan f
+        JOIN biz_re_project p ON p.id = f.project_id AND p.tenant_id = f.tenant_id AND p.deleted = 0
+        WHERE f.tenant_id = #{tenant} AND f.deleted = 0
+        ORDER BY p.id ASC, f.sort_order ASC
+        LIMIT 60
+    </select>
+
+    <select id="schemes" resultType="java.util.LinkedHashMap">
+        SELECT p.project_name, s.scheme_name, s.commission_rate_pct,
+               s.developer_split_pct, s.visit_split_pct, s.closer_split_pct,
+               s.collection_trigger_pct, s.barter_settle_mode
+        FROM biz_re_commission_scheme s
+        JOIN biz_re_project p ON p.id = s.project_id AND p.tenant_id = s.tenant_id AND p.deleted = 0
+        WHERE s.tenant_id = #{tenant} AND s.active = 1
+        ORDER BY s.id DESC
+        LIMIT 40
+    </select>
+</mapper>

@@ -8,7 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** 确定性硬筛；先应用家庭已确认条件，再用顾问在选房页输入的条件进一步收窄。 */
-public record ReMatchRequirements(BigDecimal maxPrice, String currency, Set<String> productTypes,
+public record ReMatchRequirements(BigDecimal budgetMin, String demandTitle, BigDecimal maxPrice, String currency, Set<String> productTypes,
         List<String> layoutPatterns, BigDecimal minArea, BigDecimal maxArea, Set<Long> excludedUnits,
         List<PreferredFeature> preferences, List<String> evidence, List<String> questions, boolean contradictory) {
 
@@ -48,6 +48,10 @@ public record ReMatchRequirements(BigDecimal maxPrice, String currency, Set<Stri
         if (product != null && !product.isBlank()) types.add(productCode(product));
         if (layout != null && !layout.isBlank()) patterns.add(layoutPattern(layout, bedroomCounts));
 
+        // 标题仅提供排序线索，不能替代已确认的硬性条件。
+        if ((layout == null || layout.isBlank()) && ROOMS.matcher(Objects.toString(opp.getTitle(), "")).find()) {
+            preferences.add(new PreferredFeature("LAYOUT", layoutPattern(opp.getTitle(), new HashSet<>()), "户型与需求标题相符，待确认"));
+        }
         for (RePreferenceEntity p : prefs) {
             if (p.getContent() == null || p.getContent().isBlank()) continue;
             if (Set.of("AI_DRAFT", "UNCONFIRMED", "TO_CONFIRM", "OBSERVATION", "FAMILY_RELAY").contains(Objects.toString(p.getSourceKind(), ""))) continue;
@@ -95,8 +99,22 @@ public record ReMatchRequirements(BigDecimal maxPrice, String currency, Set<Stri
         if (types.size() > 1 || bedroomCounts.size() > 1 || (lowerArea != null && upperArea != null && lowerArea.compareTo(upperArea) > 0)) {
             questions.add("已确认的必要条件相互冲突，请与家庭成员核对"); pending = true;
         }
-        return new ReMatchRequirements(maximum, Objects.toString(opp.getBudgetCurrency(), "CNY"), types, patterns,
+        return new ReMatchRequirements(opp.getBudgetMin(), Objects.toString(opp.getTitle(), ""), maximum, Objects.toString(opp.getBudgetCurrency(), "CNY"), types, patterns,
                 lowerArea, upperArea, excluded, List.copyOf(preferences), List.copyOf(evidence), List.copyOf(questions), pending);
+    }
+
+    /** Apply the same hard filters as matchingInventory to a batch of changed rooms. */
+    public boolean matchesChange(Long unitId, BigDecimal price, String priceCurrency,
+                                 BigDecimal area, String productType, String layout) {
+        return !contradictory && !excludedUnits.contains(unitId) && price != null && price.signum()>0
+                && currency.equalsIgnoreCase(priceCurrency)
+                && (maxPrice == null || price.compareTo(maxPrice)<=0)
+                && (budgetMin == null || price.compareTo(budgetMin)>=0)
+                && (minArea == null || area != null && area.compareTo(minArea)>=0)
+                && (maxArea == null || area != null && area.compareTo(maxArea)<=0)
+                && productTypes.stream().allMatch(t -> t.equalsIgnoreCase(productType))
+                && layoutPatterns.stream().allMatch(pattern -> layout != null &&
+                        Pattern.compile(pattern.replace("[[:space:]]","\\s"), Pattern.CASE_INSENSITIVE).matcher(layout).find());
     }
 
     private static String productCode(String value) {

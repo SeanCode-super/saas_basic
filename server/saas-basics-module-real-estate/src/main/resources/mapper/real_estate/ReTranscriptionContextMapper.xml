@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReTranscriptionContextMapper">
+    <select id="activeVisit" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReTranscriptionContextMapper$Visit">
+        SELECT o.owner_user_id AS ownerId, o.visibility_scope AS visibility, v.project_code AS projectCode
+        FROM biz_re_visit_recording r
+        JOIN biz_re_visit_appointment v ON v.tenant_id=r.tenant_id AND v.id=r.visit_appointment_id
+            AND v.opportunity_id=r.opportunity_id AND v.deleted=0
+            AND v.status IN ('SCHEDULED','COMPLETED','LATE_COMPLETED')
+        JOIN biz_re_opportunity o ON o.tenant_id=r.tenant_id AND o.id=r.opportunity_id AND o.deleted=0 AND o.in_pool=0
+        JOIN plat_tenant t ON t.id=r.tenant_id AND t.deleted=0 AND t.status NOT IN ('DISABLED','SUSPENDED','EXPIRED')
+            AND (t.expire_at IS NULL OR t.expire_at > CURRENT_TIMESTAMP)
+        JOIN iam_user u ON u.tenant_id=r.tenant_id AND u.id=r.recorder_user_id AND u.deleted=0 AND u.status='ENABLED'
+        WHERE r.tenant_id=#{job.tenantId} AND r.id=#{job.id} AND r.attempt_token=#{job.attemptToken}
+          AND r.transcription_status='TRANSCRIBING' AND r.consent_withdrawn=0 AND r.consent_confirmed=1
+          AND r.recorder_user_id=#{job.recorderUserId} AND r.opportunity_id=#{job.opportunityId}
+          AND r.visit_appointment_id=#{job.visitAppointmentId} AND r.audio_digest=#{job.audioDigest}
+          AND (u.employee_id IS NULL OR u.employee_id=0 OR EXISTS (
+              SELECT 1 FROM iam_employee e WHERE e.tenant_id=u.tenant_id AND e.id=u.employee_id
+                AND e.deleted=0 AND e.employee_status='ACTIVE'))
+    </select>
+
+    <sql id="currentRole">
+        ur.tenant_id=#{tenant} AND ur.user_id=#{recorder} AND ur.deleted=0
+        AND (ur.expire_at IS NULL OR ur.expire_at > CURRENT_TIMESTAMP)
+    </sql>
+    <!-- Keep the two IAM grant sources separate to avoid merging across roles/tenants. -->
+    <select id="recorderPermissions" resultType="string">
+        SELECT CASE WHEN ur.tenant_id=1 AND ur.role_id=1 THEN 'ALL'
+                    WHEN m.permission_code IN ('*','*:*:*') THEN 'ALL'
+                    WHEN m.permission_code='biz_real_estate:visit' THEN 'VISIT'
+                    WHEN m.permission_code='biz_real_estate:query' THEN 'QUERY'
+                    WHEN m.permission_code IN ('biz_real_estate:manage','biz_real_estate:team') THEN 'MANAGE'
+                    ELSE 'NONE' END AS grant_code
+        FROM iam_user_role ur
+        JOIN iam_role r ON r.tenant_id=ur.tenant_id AND r.id=ur.role_id AND r.deleted=0 AND r.status='ENABLED'
+        LEFT JOIN iam_role_menu rm ON rm.tenant_id=ur.tenant_id AND rm.role_id=ur.role_id AND rm.deleted=0
+        LEFT JOIN iam_menu m ON m.tenant_id=ur.tenant_id AND m.id=rm.menu_id AND m.deleted=0 AND m.status='ENABLED'
+        WHERE <include refid="currentRole"/>
+        UNION
+        SELECT CASE WHEN ar.resource_code IN ('*','*:*:*') THEN 'ALL'
+                    WHEN ar.resource_code='biz_real_estate:visit' THEN 'VISIT'
+                    WHEN ar.resource_code='biz_real_estate:query' THEN 'QUERY'
+                    WHEN ar.resource_code IN ('biz_real_estate:manage','biz_real_estate:team') THEN 'MANAGE'
+                    ELSE 'NONE' END AS grant_code
+        FROM iam_user_role ur
+        JOIN iam_role r ON r.tenant_id=ur.tenant_id AND r.id=ur.role_id AND r.deleted=0 AND r.status='ENABLED'
+        JOIN iam_role_api ra ON ra.tenant_id=ur.tenant_id AND ra.role_id=ur.role_id AND ra.deleted=0
+        JOIN iam_api_resource ar ON ar.tenant_id=ra.tenant_id AND ar.id=ra.api_resource_id
+            AND ar.deleted=0 AND ar.status='ENABLED'
+        WHERE <include refid="currentRole"/>
+    </select>
+
+    <select id="onSaleNames" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReTranscriptionContextMapper$ProjectName">
+        SELECT p.project_name AS projectName, p.district
+        FROM biz_re_project p
+        WHERE p.tenant_id=#{tenant} AND p.deleted=0 AND p.sale_status='ON_SALE'
+          AND (p.project_code=#{project} OR p.project_code IN (
+              SELECT c.project_code FROM biz_re_opportunity_candidate_project c
+              WHERE c.tenant_id=#{tenant} AND c.opportunity_id=#{opportunity}
+                AND c.deleted=0 AND c.status='CONSIDERING'))
+        ORDER BY CASE WHEN p.project_code=#{project} THEN 0 ELSE 1 END, p.id DESC
+        LIMIT 16
+    </select>
+</mapper>

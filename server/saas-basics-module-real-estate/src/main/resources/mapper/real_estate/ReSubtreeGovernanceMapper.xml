@@ -40,7 +40,7 @@
           <include refid="orderFilter"/>) AS subscribedOrders,
       (SELECT COALESCE(SUM(r.amount), 0) FROM biz_re_receipt_record r
         JOIN biz_re_order ord ON ord.id = r.order_id AND ord.tenant_id = r.tenant_id
-        WHERE r.tenant_id = #{tenant} AND r.status = 'CONFIRMED'
+        WHERE r.tenant_id = #{tenant} AND r.status = 'CONFIRMED' AND r.receipt_kind IN ('HOUSING_CASH','COMPANY_HOUSING_CASH','AGENCY_SERVICE_FEE') AND r.settlement_channel NOT IN ('BARTER','OFFSET')
           AND DATE(r.received_at) BETWEEN #{startDate} AND #{endDate}
           <include refid="orderFilter"/>) AS cashReceived,
       (SELECT COUNT(*) FROM biz_re_visit_appointment v
@@ -438,17 +438,17 @@
     SELECT
       COALESCE((SELECT SUM(r.amount) FROM biz_re_receipt_record r
         JOIN biz_re_order ord ON ord.id = r.order_id AND ord.tenant_id = r.tenant_id
-        WHERE r.tenant_id = #{tenant} AND r.status = 'CONFIRMED'
+        WHERE r.tenant_id = #{tenant} AND r.status = 'CONFIRMED' AND r.receipt_kind IN ('HOUSING_CASH','COMPANY_HOUSING_CASH','AGENCY_SERVICE_FEE') AND r.settlement_channel NOT IN ('BARTER','OFFSET')
           AND DATE(r.received_at) BETWEEN #{startDate} AND #{endDate}
           <include refid="orderFilter"/>), 0) AS confirmedCash,
-      COALESCE((SELECT SUM(s.due_amount - s.paid_amount) FROM biz_re_payment_schedule s
+      COALESCE((SELECT SUM(s.due_amount - IF(ord.sale_mode='AGENCY',s.external_reported_amount,s.paid_amount)) FROM biz_re_payment_schedule s
         JOIN biz_re_order ord ON ord.id = s.order_id AND ord.tenant_id = s.tenant_id
-        WHERE s.tenant_id = #{tenant} AND s.due_date &lt; CURRENT_DATE AND s.paid_amount &lt; s.due_amount
+        WHERE s.tenant_id = #{tenant} AND s.due_date &lt; CURRENT_DATE AND s.status IN ('PENDING','PARTIAL') AND IF(ord.sale_mode='AGENCY',s.external_reported_amount,s.paid_amount) &lt; s.due_amount
           AND ord.deleted = 0 AND ord.order_status IN ('SUBSCRIBED', 'SIGNED')
           <include refid="orderFilter"/>), 0) AS overdueReceivable,
       (SELECT COUNT(*) FROM biz_re_payment_schedule s
         JOIN biz_re_order ord ON ord.id = s.order_id AND ord.tenant_id = s.tenant_id
-        WHERE s.tenant_id = #{tenant} AND s.due_date &lt; CURRENT_DATE AND s.paid_amount &lt; s.due_amount
+        WHERE s.tenant_id = #{tenant} AND s.due_date &lt; CURRENT_DATE AND s.status IN ('PENDING','PARTIAL') AND IF(ord.sale_mode='AGENCY',s.external_reported_amount,s.paid_amount) &lt; s.due_amount
           AND ord.deleted = 0 AND ord.order_status IN ('SUBSCRIBED', 'SIGNED')
           <include refid="orderFilter"/>) AS overdueScheduleCount,
       COALESCE((SELECT SUM(c.commission_amount) FROM biz_re_commission_ledger c
@@ -476,7 +476,7 @@
     JOIN biz_re_order ord ON ord.id = r.order_id AND ord.tenant_id = r.tenant_id
     LEFT JOIN biz_re_project p ON p.id = r.project_id AND p.tenant_id = r.tenant_id
     LEFT JOIN iam_user usr ON usr.id = ord.owner_user_id AND usr.tenant_id = r.tenant_id
-    WHERE r.tenant_id = #{tenant} AND r.status = 'CONFIRMED'
+    WHERE r.tenant_id = #{tenant} AND r.status = 'CONFIRMED' AND r.receipt_kind IN ('HOUSING_CASH','COMPANY_HOUSING_CASH','AGENCY_SERVICE_FEE') AND r.settlement_channel NOT IN ('BARTER','OFFSET')
       AND DATE(r.received_at) BETWEEN #{startDate} AND #{endDate}
       <include refid="orderFilter"/>
     ORDER BY r.received_at DESC
@@ -486,15 +486,15 @@
   <select id="listSubtreeOverdueSchedules" resultType="java.util.LinkedHashMap">
     SELECT s.id, ord.order_no AS orderNo, p.project_name AS projectName,
       COALESCE(usr.nickname, usr.username, '-') AS ownerName,
-      s.phase_kind AS phaseKind, s.due_amount AS dueAmount, s.paid_amount AS paidAmount,
-      (s.due_amount - s.paid_amount) AS unpaidAmount,
+      s.phase_kind AS phaseKind, s.due_amount AS dueAmount, IF(ord.sale_mode='AGENCY',s.external_reported_amount,s.paid_amount) AS paidAmount,
+      (s.due_amount - IF(ord.sale_mode='AGENCY',s.external_reported_amount,s.paid_amount)) AS unpaidAmount,
       DATE_FORMAT(s.due_date, '%Y-%m-%d') AS dueDate,
       DATEDIFF(CURRENT_DATE, s.due_date) AS overdueDays
     FROM biz_re_payment_schedule s
     JOIN biz_re_order ord ON ord.id = s.order_id AND ord.tenant_id = s.tenant_id
     LEFT JOIN biz_re_project p ON p.id = s.project_id AND p.tenant_id = s.tenant_id
     LEFT JOIN iam_user usr ON usr.id = ord.owner_user_id AND usr.tenant_id = s.tenant_id
-    WHERE s.tenant_id = #{tenant} AND s.due_date &lt; CURRENT_DATE AND s.paid_amount &lt; s.due_amount
+    WHERE s.tenant_id = #{tenant} AND s.due_date &lt; CURRENT_DATE AND s.status IN ('PENDING','PARTIAL') AND IF(ord.sale_mode='AGENCY',s.external_reported_amount,s.paid_amount) &lt; s.due_amount
       AND ord.deleted = 0 AND ord.order_status IN ('SUBSCRIBED', 'SIGNED')
       <include refid="orderFilter"/>
     ORDER BY overdueDays DESC

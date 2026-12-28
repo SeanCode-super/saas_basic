@@ -83,7 +83,7 @@
   }
 }
 
-.re-guest-ai {
+.re-guest-faq {
   margin-top: 18px;
   padding: 14px;
   border-radius: 12px;
@@ -91,26 +91,21 @@
   border: 1px solid #bfdbfe;
 }
 
-.re-guest-ai h4 {
+.re-guest-faq h4 {
   margin: 0 0 10px;
   font-size: 14px;
   font-weight: 700;
   color: #1e3a8a;
 }
 
-.re-guest-ai__chips {
+.re-guest-faq__chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 10px;
 }
 
-.re-guest-ai__row {
-  display: flex;
-  gap: 8px;
-}
-
-.re-guest-ai__reply {
+.re-guest-faq__reply {
   margin-top: 10px;
   padding: 10px 12px;
   border-radius: 8px;
@@ -118,16 +113,11 @@
   border: 1px solid #dbeafe;
 }
 
-.re-guest-ai__reply p {
+.re-guest-faq__reply p {
   margin: 0 0 6px;
   font-size: 13px;
   line-height: 1.6;
   color: #0f172a;
-}
-
-.re-guest-ai__reply small {
-  font-size: 11px;
-  color: #64748b;
 }
 
 /* --- 2. Public Floor Plan View --- */

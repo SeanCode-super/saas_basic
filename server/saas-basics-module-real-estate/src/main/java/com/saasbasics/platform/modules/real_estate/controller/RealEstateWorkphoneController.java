@@ -2,12 +2,17 @@ package com.saasbasics.platform.modules.real_estate.controller;
 
 import com.saasbasics.platform.common.api.ApiResponse;
 import com.saasbasics.platform.common.auth.RequirePermission;
+import com.saasbasics.platform.common.auth.RequireTenantFeature;
+import com.saasbasics.platform.modules.real_estate.service.RealEstateApplication;
 import com.saasbasics.platform.modules.real_estate.dto.ReWorkphoneDtos.*;
 import com.saasbasics.platform.modules.real_estate.service.RealEstateWorkphoneService;
+import com.saasbasics.platform.modules.real_estate.service.RealEstateWorkphoneService.AudioPayload;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -16,6 +21,8 @@ import org.springframework.web.multipart.MultipartFile;
  */
 @RestController
 @RequestMapping("/api/real-estate/workphone")
+@RequireTenantFeature(value = RealEstateApplication.APP_CODE, installedRevision = 1,
+        message = "当前租户尚未开通房地产销售平台或已被停用")
 public class RealEstateWorkphoneController {
 
     private final RealEstateWorkphoneService workphoneService;
@@ -109,6 +116,18 @@ public class RealEstateWorkphoneController {
     @RequirePermission("biz_real_estate:query")
     public ApiResponse<CallRecordDto> transcribeCallAudio(@PathVariable Long callId) {
         return ApiResponse.success(workphoneService.transcribeCallAudio(callId));
+    }
+
+    @GetMapping("/calls/{callId}/audio")
+    @RequirePermission("biz_real_estate:query")
+    public ResponseEntity<byte[]> streamCallAudio(@PathVariable Long callId) {
+        AudioPayload audio = workphoneService.loadAudioForCall(callId);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .contentLength(audio.bytes().length)
+                .contentType(MediaType.parseMediaType(audio.contentType()))
+                .body(audio.bytes());
     }
 
     @GetMapping("/wechat/paged")

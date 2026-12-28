@@ -1,3 +1,6 @@
+import { ReMobileAdvisorAiModal } from "@/components/real-estate/ReMobileAdvisorAiModal";
+import SalesBriefCard from "@/components/real-estate/SalesBriefCard";
+import { suggestedCall } from "@/utils/re-follow-up";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Taro, { useLoad } from "@tarojs/taro";
@@ -19,7 +22,6 @@ import {
   apiCreateReFollowUp,
   apiDropReOpportunityToPool,
   apiExtractReLeadFromChat,
-  apiGenerateReBuyerProposal,
   apiGenerateReDealCopilot,
   apiGetRealEstateOpportunityDetail,
   apiGetReOpportunityTimeline,
@@ -140,15 +142,28 @@ export default function RealEstateOpportunitiesPage() {
   const [keyword, setKeyword] = useState("");
   const [list, setList] = useState<MobileReOpportunitySummary[]>([]);
   const [sourceFilter, setSourceFilter] = useState<"ALL" | "COMPANY" | "SELF">("ALL");
-  const [detailTab, setDetailTab] = useState<"profile" | "workphone" | "timeline" | "followup">("profile");
+  const [detailTab, setDetailTab] = useState<"deal" | "profile" | "workphone" | "timeline" | "followup">("profile");
   const [timelineEvents, setTimelineEvents] = useState<ReMobileTimelineEvent[]>([]);
   const [timelineLoading, setTimelineLoading] = useState(false);
 
   const [showCreate, setShowCreate] = useState(initP?.intent === "create" && hasReAction("create"));
   const [showCreateMore, setShowCreateMore] = useState(false);
   const [quickNote, setQuickNote] = useState("");
+  const [manualDate, setManualDate] = useState<string>();
+  const [manualTime, setManualTime] = useState<string>();
+  const [nextStep, setNextStep] = useState<string>();
+  const suggested = useMemo(() => suggestedCall(quickNote), [quickNote]);
+  const dueDate = manualDate ?? suggested.date ?? "";
+  const dueTime = manualTime ?? suggested.time ?? "";
+  const clearFollowUp = () => {
+    setQuickNote("");
+    setManualDate(undefined);
+    setManualTime(undefined);
+    setNextStep(undefined);
+  };
   const [quickNoteBusy, setQuickNoteBusy] = useState(false);
   const [followUpRefreshKey, setFollowUpRefreshKey] = useState(0);
+  const [pricingId, setPricingId] = useState<number>();
   const [aiModalVisible, setAiModalVisible] = useState(false);
   const [aiModalTitle, setAiModalTitle] = useState("AI 签单副驾驶");
   const [aiModalContent, setAiModalContent] = useState("");
@@ -248,8 +263,6 @@ export default function RealEstateOpportunitiesPage() {
   );
 
   const go = (url: string) => void Taro.redirectTo({ url });
-  const openFollowup = (id: number) =>
-    void Taro.navigateTo({ url: mobileWorkUrl("visits", "followups") + "&opportunityId=" + id });
   const openQuote = (id: number) =>
     void Taro.navigateTo({ url: mobileWorkUrl("contracts", "quotes") + "&intent=quote&opportunityId=" + id });
   const openDemand = (id: number) =>
@@ -339,6 +352,8 @@ export default function RealEstateOpportunitiesPage() {
       const view = detailState.begin(id);
       if (view.changed || selectedDetailRef.current?.id !== id) {
         setSelectedDetail(null);
+        setDetailTab(hasReAction("query") ? "deal" : "profile");
+        clearFollowUp();
         setRevealedPhones({});
       }
       try {
@@ -410,16 +425,15 @@ export default function RealEstateOpportunitiesPage() {
         ? "IN_PERSON"
         : "PHONE";
     const effectiveComm = !/未接|挂断|关机|空号|拒接/.test(raw);
-    const nextAction = /复看|带看|看房/.test(raw)
-      ? "安排客户复看并准备对比报价单"
-      : /报价|价格|总价|首付|贷款/.test(raw)
-        ? "发送置业报价单与月供测算"
-        : "按约定回访跟进决策进度";
+    const nextAction = nextStep?.trim() || "";
+    const nextDueAt = dueDate + "T" + dueTime + ":00";
+    if (!nextAction || !dueDate || !dueTime || !(Date.parse(nextDueAt) > Date.now())) {
+      void Taro.showToast({ title: !nextAction ? "请填写下一步安排" : "请选择未来的回访日期和时间", icon: "none" });
+      return;
+    }
+    if (quickNoteBusy) return;
     setQuickNoteBusy(true);
     try {
-      const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
-      const pad = (n: number) => String(n).padStart(2, "0");
-      const nextDueAt = `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}T${pad(tomorrow.getHours())}:${pad(tomorrow.getMinutes())}:00`;
       await apiCreateReFollowUp({
         opportunityId: selectedDetail.id,
         channel,
@@ -428,10 +442,11 @@ export default function RealEstateOpportunitiesPage() {
         nextAction,
         nextDueAt
       });
-      setQuickNote("");
+      if (selectedDetailRef.current?.id !== selectedDetail.id) return;
+      clearFollowUp();
+      void openDetail(selectedDetail.id);
       setFollowUpRefreshKey((k) => k + 1);
-      void loadTimeline(selectedDetail.id);
-      void Taro.showToast({ title: "跟进已极速保存", icon: "success" });
+      void Taro.showToast({ title: "已安排 " + dueDate.slice(5) + " " + dueTime + " 回访", icon: "none" });
     } catch (err: any) {
       void Taro.showToast({ title: err?.message || "保存跟进失败", icon: "none" });
     } finally {
@@ -457,25 +472,6 @@ export default function RealEstateOpportunitiesPage() {
       setAiModalContent(lines.filter(Boolean).join("\n"));
     } catch (err: any) {
       setAiModalContent(err?.message || "AI 诊断暂不可用");
-    } finally {
-      setAiLoading(false);
-    }
-  };
-
-  const runAiProposal = async (oppId: number) => {
-    setAiModalTitle("AI 专属置业方案");
-    setAiModalContent("");
-    setAiModalVisible(true);
-    setAiLoading(true);
-    try {
-      const res = await apiGenerateReBuyerProposal(oppId, {
-        downPaymentPct: 20,
-        loanYears: 30,
-        annualRatePct: 3.1
-      });
-      setAiModalContent(res?.wechatCopy || res?.summary || "已生成专属置业方案");
-    } catch (err: any) {
-      setAiModalContent(err?.message || "生成专属方案失败");
     } finally {
       setAiLoading(false);
     }
@@ -1248,6 +1244,8 @@ export default function RealEstateOpportunitiesPage() {
 
           {!selectedDetail.summaryRestricted && (
             <View className="re-detail-tabs">
+              {hasReAction("query") && <Button className={`re-dtab ${detailTab === "deal" ? "active" : ""}`}
+                onClick={() => setDetailTab("deal")}>成交作战</Button>}
               <Button
                 className={`re-dtab ${detailTab === "profile" ? "active" : ""}`}
                 onClick={() => setDetailTab("profile")}
@@ -1326,19 +1324,36 @@ export default function RealEstateOpportunitiesPage() {
             <View className="re-detail-block">
               {hasReAction("followup") && (
                 <View className="re-quick-fu-card">
-                  <Text className="re-quick-fu-title">一句话速记跟进（自动识别渠道与提醒）</Text>
+                  <Text className="re-quick-fu-title">记录这次沟通</Text>
                   <Input
                     value={quickNote}
                     className="re-input"
                     placeholder="如：刚微信聊完，约周六复看"
+                    maxlength={500}
                     onInput={(e) => setQuickNote(e.detail.value)}
                   />
+                  <Text className="re-quick-fu-title">下一步和回访时间</Text>
+                  <View className="re-follow-choices">
+                    {["确认看房时间", "发送报价与月供", "约客户复看", "电话回访"].map((action) => (
+                      <Button key={action} size="mini" onClick={() => setNextStep(action)}>{action}</Button>
+                    ))}
+                  </View>
+                  <Input value={nextStep || ""} className="re-input" placeholder="选择上方安排或自己填写"
+                    onInput={(e) => setNextStep(e.detail.value)} />
+                  <View className="re-follow-when">
+                    <Picker mode="date" value={dueDate} onChange={(e) => setManualDate(String(e.detail.value))}>
+                      <View>{dueDate || "选择日期"}</View>
+                    </Picker>
+                    <Picker mode="time" value={dueTime} onChange={(e) => setManualTime(String(e.detail.value))}>
+                      <View>{dueTime || "选择时间"}</View>
+                    </Picker>
+                  </View>
                   <Button
                     className="re-submit-btn"
                     disabled={quickNoteBusy ? true : undefined}
                     onClick={() => void submitQuickFollowUp()}
                   >
-                    {quickNoteBusy ? "正在保存…" : "一键提交跟进"}
+                    {quickNoteBusy ? "正在保存…" : "确认时间并保存跟进"}
                   </Button>
                 </View>
               )}
@@ -1346,6 +1361,31 @@ export default function RealEstateOpportunitiesPage() {
                 key={`${selectedDetail.id}-${followUpRefreshKey}`}
                 opportunityId={selectedDetail.id}
               />
+            </View>
+          )}
+
+          {!selectedDetail.summaryRestricted && detailTab === "deal" && hasReAction("query") && (
+            <View className="re-detail-block">
+                <SalesBriefCard key={selectedDetail.id + "-" + selectedDetail.version} id={selectedDetail.id}
+                  profile={selectedDetail} onSaved={() => {
+                    setFollowUpRefreshKey(k => k+1);
+                    void openDetail(selectedDetail.id);
+                    void Taro.showToast({title:"跟进和勾选项已保存",icon:"success"});
+                  }}
+                  onAction={(action, view) => {
+                    const id = selectedDetail.id;
+                    if (action === "TRADE") openQuote(id);
+                    if (action === "VISIT") void Taro.navigateTo({ url: mobileWorkUrl("visits", "schedule") + "&intent=visit&opportunityId=" + id });
+                    if (action === "MATCH") void Taro.navigateTo({ url: mobileWorkUrl("matching", "recommendations") + "&opportunityId=" + id });
+                    if (action === "FOLLOW") {
+                      setNextStep((text) => text ?? view.nextAction);
+                      if (view.nextDueAt && manualDate == null && manualTime == null) {
+                        setManualDate(view.nextDueAt.slice(0, 10));
+                        setManualTime(view.nextDueAt.slice(11));
+                      }
+                      setDetailTab("followup");
+                    }
+                  }} />
             </View>
           )}
 
@@ -1473,7 +1513,7 @@ export default function RealEstateOpportunitiesPage() {
               {/* 主业务推进（不再重复出现“微信/通话录音”，顶部 Tab 已直达） */}
               <View className="re-detail-actions-primary">
                 {hasReAction("followup") && (
-                  <Button className="re-act-pill primary" onClick={() => openFollowup(selectedDetail.id)}>
+                  <Button className="re-act-pill primary" onClick={() => setDetailTab("followup")}>
                     记跟进
                   </Button>
                 )}
@@ -1494,8 +1534,8 @@ export default function RealEstateOpportunitiesPage() {
                 <Button className="re-act-pill ai" onClick={() => void runAiCopilot(selectedDetail.id)}>
                   AI 签单副驾驶
                 </Button>
-                <Button className="re-act-pill ai" onClick={() => void runAiProposal(selectedDetail.id)}>
-                  AI 专属方案
+                <Button className="re-act-pill ai" onClick={() => setPricingId(selectedDetail.id)}>
+                  购房费用试算
                 </Button>
               </View>
 
@@ -1637,6 +1677,8 @@ export default function RealEstateOpportunitiesPage() {
               })()
             : null}
 
+          {pricingId && pricingId===selectedDetail?.id && <ReMobileAdvisorAiModal key={pricingId}
+            visible initialTab="proposal" opportunityId={pricingId} onClose={() => setPricingId(undefined)} />}
           {aiModalVisible
             ? (() => {
                 const aiNode = (

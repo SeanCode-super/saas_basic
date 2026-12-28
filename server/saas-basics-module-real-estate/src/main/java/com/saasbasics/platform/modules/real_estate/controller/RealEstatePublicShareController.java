@@ -5,29 +5,32 @@ import com.saasbasics.platform.modules.real_estate.dto.ReAiEmpowermentDtos.Publi
 import com.saasbasics.platform.modules.real_estate.dto.ReAiEmpowermentDtos.PublicAdvisorResponse;
 import com.saasbasics.platform.modules.real_estate.dto.ReV13Dtos.*;
 import com.saasbasics.platform.modules.real_estate.service.RealEstateAiEmpowermentService;
+import com.saasbasics.platform.modules.real_estate.service.RealEstateChannelFeedback;
 import com.saasbasics.platform.modules.real_estate.service.RealEstateV13CompletionService;
+import com.saasbasics.platform.ratelimit.RateLimit;
+import com.saasbasics.platform.ratelimit.RateLimitType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import java.security.SecureRandom;
-import java.time.Duration;
-import java.util.Base64;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseCookie;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/public/real-estate/shares")
 public class RealEstatePublicShareController {
 
-    private static final String DEVICE_COOKIE = "re_family_feedback";
-    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String DEVICE_COOKIE = RealEstateShareBrowser.COOKIE;
+    private final RealEstateShareBrowser browsers;
     private final RealEstateV13CompletionService v13Service;
     private final RealEstateAiEmpowermentService aiEmpowermentService;
+    private final RealEstateChannelFeedback channelFeedback;
 
     public RealEstatePublicShareController(
             RealEstateV13CompletionService v13Service,
-            RealEstateAiEmpowermentService aiEmpowermentService) {
+            RealEstateAiEmpowermentService aiEmpowermentService,
+            RealEstateChannelFeedback channelFeedback, RealEstateShareBrowser browsers) {
+        this.browsers = browsers;
+        this.channelFeedback = channelFeedback;
         this.v13Service = v13Service;
         this.aiEmpowermentService = aiEmpowermentService;
     }
@@ -36,13 +39,21 @@ public class RealEstatePublicShareController {
         return ApiResponse.success(v13Service.viewGuestShare(token,phoneLast4));
     }
 
+    public ApiResponse<PublicShareGuestViewResponse> viewGuestShare(
+            String token, String phoneLast4, String device, HttpServletResponse response) {
+        return viewGuestShare(token,phoneLast4,device,null,response);
+    }
+
     @GetMapping("/{token}")
     public ApiResponse<PublicShareGuestViewResponse> viewGuestShare(
             @PathVariable String token, @RequestParam String phoneLast4,
             @CookieValue(name=DEVICE_COOKIE,required=false) String device,
-            HttpServletResponse response) {
+            HttpServletRequest request, HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL,"no-store");
-        return ApiResponse.success(v13Service.viewGuestShare(token,phoneLast4,device));
+        var receipt = browsers.read(token,phoneLast4,device,request);
+        var result = v13Service.viewGuestShare(token,phoneLast4,receipt.device());
+        browsers.write(result.shareToken(),result.channel()!=null,receipt,request,response);
+        return ApiResponse.success(result);
     }
 
     public ApiResponse<PublicShareGuestViewResponse> submitGuestFeedback(String token, PublicShareGuestFeedbackRequest req) {
@@ -55,19 +66,33 @@ public class RealEstatePublicShareController {
             @CookieValue(name=DEVICE_COOKIE,required=false) String device,
             HttpServletRequest request, HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL,"no-store");
-        if (device == null || !device.matches("[A-Za-z0-9_-]{43}")) {
-            byte[] entropy = new byte[32];
-            RANDOM.nextBytes(entropy);
-            device = Base64.getUrlEncoder().withoutPadding().encodeToString(entropy);
-        }
-        var result = v13Service.submitGuestFeedback(token,req,device);
-        var cookie = ResponseCookie.from(DEVICE_COOKIE,device).httpOnly(true).secure(request.isSecure())
-                .path("/api/public/real-estate/shares").sameSite("Strict").maxAge(Duration.ofDays(30)).build();
-        response.addHeader(HttpHeaders.SET_COOKIE,cookie.toString());
+        if (Boolean.TRUE.equals(req.allowChannelFeedback()) && request.getHeader(HttpHeaders.AUTHORIZATION)!=null)
+            throw new com.saasbasics.platform.common.exception.BizException("FORBIDDEN","请受邀客户在原浏览器中自主授权");
+        var receipt = browsers.read(token,req.phoneLast4(),device,request);
+        if (Boolean.TRUE.equals(req.allowChannelFeedback())) browsers.requireIssued(token,req.phoneLast4(),receipt);
+        var result = v13Service.submitGuestFeedback(token,req,receipt.device());
+        browsers.write(result.shareToken(),result.channel()!=null,receipt,request,response);
         return ApiResponse.success(result);
     }
 
-    @PostMapping("/{token}/ai-advisor")
+    public ApiResponse<RealEstateChannelFeedback.Withdrawn> withdrawChannelConsent(
+            String token, RealEstateChannelFeedback.Withdrawal request, String device, HttpServletResponse response) {
+        return withdrawChannelConsent(token,request,device,null,response);
+    }
+
+    @PostMapping("/{token}/channel-consent/revoke")
+    @RateLimit(type=RateLimitType.IP, permits=15, windowSeconds=60, message="操作太频繁，请稍后再试")
+    public ApiResponse<RealEstateChannelFeedback.Withdrawn> withdrawChannelConsent(
+            @PathVariable String token, @RequestBody RealEstateChannelFeedback.Withdrawal request,
+            @CookieValue(name=DEVICE_COOKIE, required=false) String device,
+            HttpServletRequest servletRequest, HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        var receipt = browsers.read(token,request.phoneLast4(),device,servletRequest);
+        return ApiResponse.success(channelFeedback.withdraw(token,request,receipt.device()));
+    }
+
+    @PostMapping({"/{token}/faq", "/{token}/ai-advisor"})
+    @RateLimit(type=RateLimitType.IP, permits=30, windowSeconds=60, message="操作太频繁，请稍后再试")
     public ApiResponse<PublicAdvisorResponse> askPublicAdvisor(
             @PathVariable String token,
             @RequestBody PublicAdvisorRequest req,

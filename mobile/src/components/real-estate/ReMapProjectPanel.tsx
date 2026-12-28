@@ -22,7 +22,6 @@ import { ReMapProjectRooms } from "./ReMapProjectRooms";
 import { ReMobileProjectNearby } from "./ReMobileProjectNearby";
 import ReMobileAmap3DSandtable from "./ReMobileAmap3DSandtable";
 import { normalizeToGcj02 } from "../../../../shared/real-estate/amap-3d-sandtable";
-import ReMobileModel from "./ReMobileModel";
 import "./mobile-maps.scss";
 
 interface ProjectDetails {

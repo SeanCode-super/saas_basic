@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReAiReportMapper">
+    <sql id="visibleCustomer">
+        o.tenant_id = #{tenant} AND o.deleted = 0 AND COALESCE(o.visibility_scope, '') &lt;&gt; 'SUMMARY_ONLY'
+    </sql>
+
+    <select id="customerCounts" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReAiReportMapper$Counts">
+        SELECT COUNT(*) AS total,
+               COUNT(CASE WHEN o.in_pool=0 AND o.intent_level &gt;= 4 THEN 1 END) AS highIntent,
+               COUNT(CASE WHEN o.in_pool=1 THEN 1 END) AS inPool
+        FROM biz_re_opportunity o
+        WHERE <include refid="visibleCustomer"/>
+    </select>
+
+    <select id="customers" resultType="java.util.LinkedHashMap">
+        SELECT o.id, o.opportunity_code, o.title, o.owner_user_name, o.stage, o.intent_level, o.in_pool,
+               o.budget_min, o.budget_max, o.purpose, o.blockers_text, o.next_action, o.protection_until, o.updated_at
+        FROM biz_re_opportunity o
+        WHERE <include refid="visibleCustomer"/>
+        <if test="keyword != null">
+            AND (o.title LIKE #{keyword} OR o.owner_user_name LIKE #{keyword}
+              OR o.opportunity_code LIKE #{keyword} OR o.blockers_text LIKE #{keyword})
+        </if>
+        <if test="minimum != null">AND o.intent_level &gt;= #{minimum}</if>
+        <if test="maximum != null">AND o.intent_level &lt;= #{maximum}</if>
+        ORDER BY o.intent_level DESC, o.updated_at DESC, o.id DESC LIMIT #{limit}
+    </select>
+
+    <select id="visits" resultType="long">
+        SELECT COUNT(*) FROM biz_re_visit_appointment a
+        JOIN biz_re_opportunity o ON o.tenant_id=a.tenant_id AND o.id=a.opportunity_id
+        WHERE <include refid="visibleCustomer"/> AND a.deleted=0
+        <if test="scheduledOnly">AND a.status IN ('SCHEDULED','CONFIRMED')</if>
+    </select>
+
+    <select id="followUps" resultType="long">
+        SELECT COUNT(*) FROM biz_re_follow_up a
+        JOIN biz_re_opportunity o ON o.tenant_id=a.tenant_id AND o.id=a.opportunity_id
+        WHERE <include refid="visibleCustomer"/> AND a.deleted=0
+    </select>
+
+    <select id="orders" resultType="long">
+        SELECT COUNT(*) FROM biz_re_order a
+        JOIN biz_re_opportunity o ON o.tenant_id=a.tenant_id AND o.id=a.opportunity_id
+        WHERE <include refid="visibleCustomer"/> AND a.deleted=0
+    </select>
+
+
+    <sql id="projectInventory">
+        FROM biz_re_project p
+        LEFT JOIN biz_re_unit u ON u.tenant_id=p.tenant_id AND u.project_id=p.id AND u.deleted=0
+        WHERE p.tenant_id=#{tenant} AND p.deleted=0
+    </sql>
+
+    <sql id="unitSummary">
+        COUNT(u.id) AS total_units,
+        COALESCE(SUM(CASE WHEN u.unit_status IN ('AVAILABLE','FOR_SALE') THEN 1 ELSE 0 END), 0) AS for_sale_units,
+        COALESCE(SUM(CASE WHEN u.unit_status IN ('SUBSCRIBED','SIGNED') THEN 1 ELSE 0 END), 0) AS sold_units,
+        ROUND(COALESCE(SUM(u.total_price),0) / 10000, 2) AS total_value_wan
+    </sql>
+
+    <select id="inventory" resultType="java.util.LinkedHashMap">
+        SELECT COUNT(DISTINCT p.id) AS project_count, <include refid="unitSummary"/>
+        <include refid="projectInventory"/>
+    </select>
+
+    <select id="projects" resultType="java.util.LinkedHashMap">
+        SELECT p.id, p.project_code, p.project_name, p.city, p.district, p.sale_mode, p.sale_status,
+               ROUND(MIN(u.total_price) / 10000, 2) AS min_price_wan,
+               ROUND(MAX(u.total_price) / 10000, 2) AS max_price_wan,
+               <include refid="unitSummary"/>
+        <include refid="projectInventory"/>
+        <if test="city != null">AND p.city LIKE #{city}</if>
+        <if test="keyword != null">
+            AND (p.project_name LIKE #{keyword} OR p.district LIKE #{keyword} OR p.address LIKE #{keyword})
+        </if>
+        GROUP BY p.id, p.project_code, p.project_name, p.city, p.district, p.sale_mode, p.sale_status
+        <if test="budget != null">HAVING MIN(u.total_price) &lt;= #{budget}</if>
+        ORDER BY total_value_wan DESC, p.id LIMIT 20
+    </select>
+
+    <select id="topProjects" resultType="java.util.LinkedHashMap">
+        SELECT p.project_name, p.city, COUNT(u.id) AS units, ROUND(COALESCE(SUM(u.total_price), 0) / 10000, 2) AS value_wan
+        <include refid="projectInventory"/>
+        GROUP BY p.id, p.project_name, p.city
+        ORDER BY value_wan DESC, p.id LIMIT 5
+    </select>
+
+    <select id="projectCount" resultType="long">
+        SELECT COUNT(*) FROM biz_re_project WHERE tenant_id=#{tenant} AND deleted=0
+    </select>
+</mapper>

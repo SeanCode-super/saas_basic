@@ -75,7 +75,7 @@ public class RealEstateEnterpriseController {
     }
 
     @PostMapping("/shares")
-    @RequirePermission("biz_real_estate:trade")
+    @RequirePermission("biz_real_estate:query")
     public ApiResponse<ShareGrantResponse> createShare(@Valid @RequestBody ShareGrantCreateRequest req) {
         return ApiResponse.success(enterpriseService.createShareGrant(req));
     }
@@ -89,8 +89,8 @@ public class RealEstateEnterpriseController {
     }
 
     @PostMapping("/shares/{shareId}/revoke")
-    @RequirePermission("biz_real_estate:trade")
-    public ApiResponse<ShareGrantResponse> revokeShare(@PathVariable Long shareId) {
+    @RequirePermission("biz_real_estate:query")
+    public ApiResponse<ShareRevocation> revokeShare(@PathVariable Long shareId) {
         return ApiResponse.success(enterpriseService.revokeShareGrant(shareId));
     }
 

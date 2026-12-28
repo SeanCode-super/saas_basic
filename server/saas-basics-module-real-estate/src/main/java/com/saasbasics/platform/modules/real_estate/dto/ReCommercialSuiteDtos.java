@@ -27,11 +27,11 @@ public class ReCommercialSuiteDtos {
             String layoutCode,
             String layoutName,
             String roomStructure,
-            int bedrooms,
+            Integer bedrooms,
             BigDecimal areaSqm,
             String orientation,
             BigDecimal efficiencyRate,
-            int balconyCount,
+            Integer balconyCount,
             BigDecimal priceMin,
             BigDecimal priceMax,
             List<String> highlights,
@@ -66,11 +66,11 @@ public class ReCommercialSuiteDtos {
             String layoutCode,
             String layoutName,
             String roomStructure,
-            int bedrooms,
+            Integer bedrooms,
             BigDecimal areaSqm,
             String orientation,
             BigDecimal efficiencyRate,
-            int balconyCount,
+            Integer balconyCount,
             List<String> highlights,
             String aiPitchScript,
             String modelUsed
@@ -207,11 +207,11 @@ public class ReCommercialSuiteDtos {
             String layoutCode,
             String layoutName,
             String roomStructure,
-            int bedrooms,
+            Integer bedrooms,
             BigDecimal areaSqm,
             String orientation,
             BigDecimal efficiencyRate,
-            int balconyCount,
+            Integer balconyCount,
             BigDecimal priceMin,
             BigDecimal priceMax,
             List<String> highlights,
@@ -223,12 +223,15 @@ public class ReCommercialSuiteDtos {
             String disclaimerText
     ) {}
 
+    public record FloorPlanPoster(String posterToken, LocalDateTime expiresAt) {}
+
     public record PublicFloorPlanInquiryRequest(
             @NotBlank(message = "请填写您的称呼") String customerName,
             @NotBlank(message = "请填写您的联系电话") String mobile,
             String visitDate,
             String remark,
-            Long advisorUserId
+            Long advisorUserId, // Legacy clients may send this value. It is never used for assignment.
+            String posterToken
     ) {}
 
     public record PublicFloorPlanInquiryResponse(
@@ -240,7 +243,6 @@ public class ReCommercialSuiteDtos {
 
     public record LatestShareLinkResponse(
             String shareToken,
-            String recipientPhoneLast4,
             LocalDateTime expiresAt
     ) {}
 }

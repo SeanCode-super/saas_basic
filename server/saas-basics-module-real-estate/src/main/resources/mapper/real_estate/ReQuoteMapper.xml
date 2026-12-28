@@ -22,4 +22,18 @@
   </if>
   ORDER BY q.id DESC LIMIT #{limit}
  </select>
+ <sql id="briefValid">
+     (<include refid="com.saasbasics.platform.modules.real_estate.mapper.ReQuoteMapper.canSubscribe"/> AND p.deleted=0 AND p.sale_status='ON_SALE'
+       AND u.currency=q.currency AND u.total_price=q.list_total_price
+       AND u.last_verified_at &gt;= TIMESTAMPADD(HOUR,-p.inventory_freshness_hours,CURRENT_TIMESTAMP))
+ </sql>
+ <select id="latestForBrief" resultType="com.saasbasics.platform.modules.real_estate.entity.ReQuoteEntity">
+   SELECT q.id,q.currency,q.payable_total_price,q.valid_until,
+     <include refid="briefValid"/> AS subscribable
+   FROM biz_re_quote q
+   LEFT JOIN biz_re_unit u ON u.tenant_id=q.tenant_id AND u.id=q.unit_id AND u.project_id=q.project_id
+   LEFT JOIN biz_re_project p ON p.tenant_id=q.tenant_id AND p.id=q.project_id
+   WHERE q.tenant_id=#{tenant} AND q.opportunity_id=#{opp} AND q.approval_status='APPROVED'
+   ORDER BY q.id DESC LIMIT 1
+ </select>
 </mapper>

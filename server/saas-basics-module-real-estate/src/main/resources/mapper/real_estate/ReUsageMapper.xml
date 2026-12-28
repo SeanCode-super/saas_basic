@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.saasbasics.platform.modules.real_estate.mapper.ReUsageMapper">
+    <select id="space" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReUsageMapper$Space" useCache="false" flushCache="true">
+        SELECT public_id,kind,seats,monthly_gift_fen FROM plat_workspace
+        WHERE local_tenant_id=#{tenant} AND kind IN ('PERSONAL','TEAM')
+        <if test="lock"> FOR UPDATE </if>
+    </select>
+    <insert id="saveAllowance">
+        INSERT INTO plat_estate_usage_allowance(tenant_id,workspace_id,period_code,kind,seats,base_gift_fen)
+        VALUES(#{tenant},#{space.workspace},#{period},#{space.kind},#{space.seats},#{space.giftFen})
+        ON DUPLICATE KEY UPDATE seats=#{space.seats},base_gift_fen=#{space.giftFen}
+    </insert>
+    <select id="allowance" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReUsageMapper$Space">
+        SELECT workspace_id,kind,seats,base_gift_fen FROM plat_estate_usage_allowance
+        WHERE tenant_id=#{tenant} AND workspace_id=#{workspace} AND period_code=#{period}
+    </select>
+    <select id="totals" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReUsageMapper$Total">
+        SELECT scene,state,SUM(units),SUM(gift_ticks) FROM plat_estate_usage_job
+        WHERE tenant_id=#{tenant} AND workspace_id=#{workspace} AND period_code=#{period}
+          AND state IN ('RESERVED','SENT','UNKNOWN','SETTLED')
+        GROUP BY scene,state
+    </select>
+    <sql id="fields">
+        SELECT job_id,workspace_id,tenant_id,actor_id,request_digest,input_digest,period_code,
+               scene,units,gift_ticks,state,attempt_id,started_at,expires_at FROM plat_estate_usage_job
+    </sql>
+    <select id="byKey" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReUsageMapper$Job">
+        <include refid="fields"/> WHERE tenant_id=#{tenant} AND workspace_id=#{workspace} AND request_digest=#{request} FOR UPDATE
+    </select>
+    <select id="job" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReUsageMapper$Job" useCache="false" flushCache="true">
+        <include refid="fields"/> WHERE tenant_id=#{tenant} AND job_id=#{id}
+        <if test="lock"> FOR UPDATE </if>
+    </select>
+    <insert id="create">
+        INSERT INTO plat_estate_usage_job(job_id,workspace_id,tenant_id,actor_id,request_digest,input_digest,
+            period_code,scene,units,gift_ticks,state,attempt_id,started_at,expires_at,changed_at,rate_version)
+        VALUES (#{id},#{workspace},#{tenant},#{actor},#{request},#{input},#{period},#{scene},#{units},#{ticks},
+            #{state},#{attempt},#{start},#{expires},#{start},'ESTATE-TRIAL-1')
+    </insert>
+    <update id="retry">
+        UPDATE plat_estate_usage_job SET state=#{state},attempt_id=#{attempt},expires_at=#{expires},changed_at=#{start}
+        WHERE tenant_id=#{tenant} AND job_id=#{id} AND state IN ('FAILED','EXPIRED')
+    </update>
+    <insert id="createAttempt">
+        INSERT INTO plat_estate_usage_attempt(attempt_id,tenant_id,job_id,state,created_at,changed_at)
+        VALUES (#{attempt},#{tenant},#{id},#{state},#{start},#{start})
+    </insert>
+    <insert id="log">
+        INSERT INTO plat_estate_usage_event(tenant_id,job_id,attempt_id,state,operator_id,evidence,created_at)
+        VALUES(#{tenant},#{job},#{attempt},#{state},#{operator},#{evidence},#{now})
+    </insert>
+    <update id="change">
+        UPDATE plat_estate_usage_job SET state=#{state},changed_at=#{now}
+        WHERE tenant_id=#{tenant} AND job_id=#{job} AND attempt_id=#{attempt}
+    </update>
+    <update id="changeAttempt">
+        UPDATE plat_estate_usage_attempt SET state=#{entry.state},changed_at=#{entry.now},model_code=COALESCE(#{model},model_code)
+        WHERE tenant_id=#{entry.tenant} AND job_id=#{entry.job} AND attempt_id=#{entry.attempt}
+    </update>
+    <update id="tokens">
+        UPDATE plat_estate_usage_attempt SET model_code=#{model},provider_ref=#{run},
+            prompt_tokens=#{prompt},completion_tokens=#{completion}
+        WHERE tenant_id=#{tenant} AND job_id=#{job} AND attempt_id=#{attempt} AND state='SENT'
+    </update>
+    <update id="deliver">
+        UPDATE plat_estate_usage_job SET result_cipher=#{result},result_scope=#{scope},result_until=#{until}
+        WHERE tenant_id=#{tenant} AND job_id=#{job} AND attempt_id=#{attempt} AND state='SENT' AND result_cipher IS NULL
+    </update>
+    <select id="result" resultType="string" useCache="false" flushCache="true">
+        SELECT result_cipher FROM plat_estate_usage_job
+        WHERE tenant_id=#{tenant} AND job_id=#{job} AND state='SETTLED' AND result_scope=#{scope} AND result_until&gt;#{now}
+    </select>
+    <update id="purge">
+        UPDATE plat_estate_usage_job SET result_cipher=NULL,result_scope=NULL,result_until=NULL
+        WHERE tenant_id=#{tenant} AND job_id=#{job} AND result_until&lt;=#{now}
+    </update>
+    <select id="expired" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReUsageMapper$Due" useCache="false">
+        SELECT tenant_id,job_id,attempt_id FROM plat_estate_usage_job
+        WHERE (state IN ('RESERVED','SENT') AND expires_at &lt;= #{now})
+           OR (state='UNKNOWN' AND expires_at &lt;= DATE_SUB(#{now},INTERVAL 24 HOUR))
+           OR result_until &lt;= #{now}
+        ORDER BY expires_at LIMIT 200
+    </select>
+    <select id="history" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReUsageMapper$History">
+        SELECT j.job_id,j.attempt_id,j.period_code,j.scene,j.units,j.gift_ticks,j.state,
+               j.started_at,j.changed_at,a.model_code,a.cost_cny IS NOT NULL
+        FROM plat_estate_usage_job j JOIN plat_estate_usage_attempt a ON a.tenant_id=j.tenant_id
+            AND a.job_id=j.job_id AND a.attempt_id=j.attempt_id
+        WHERE j.tenant_id=#{tenant} AND j.workspace_id=#{workspace} AND j.period_code=#{period}
+        <if test="actor!=null"> AND j.actor_id=#{actor} </if>
+        ORDER BY j.changed_at DESC,j.job_id LIMIT 30
+    </select>
+    <select id="attempt" resultType="com.saasbasics.platform.modules.real_estate.mapper.ReUsageMapper$Attempt">
+        SELECT job_id,attempt_id,state,cost_cny,cost_receipt,model_code,prompt_tokens,completion_tokens,provider_ref
+        FROM plat_estate_usage_attempt WHERE tenant_id=#{tenant} AND job_id=#{job} AND attempt_id=#{attempt} FOR UPDATE
+    </select>
+    <update id="reconcile">
+        UPDATE plat_estate_usage_attempt SET cost_cny=#{cost},cost_receipt=#{receipt},changed_at=#{now}
+        WHERE tenant_id=#{tenant} AND job_id=#{job} AND attempt_id=#{attempt} AND cost_cny IS NULL
+    </update>
+    <select id="recorded" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM plat_estate_usage_event
+            WHERE tenant_id=#{tenant} AND job_id=#{job} AND attempt_id=#{attempt} AND state=#{state} AND evidence=#{evidence})
+    </select>
+    <select id="tenantFor" resultType="long">
+        SELECT local_tenant_id FROM plat_workspace WHERE public_id=#{workspace} AND kind IN ('PERSONAL','TEAM')
+    </select>
+    <select id="unverified" resultType="com.saasbasics.platform.modules.real_estate.service.RealEstateUsage$Evidence">
+        SELECT j.job_id,a.attempt_id,j.period_code,a.state,j.scene,j.units,j.gift_ticks,a.model_code,
+               a.prompt_tokens,a.completion_tokens,a.provider_ref,a.cost_cny
+        FROM plat_estate_usage_job j JOIN plat_estate_usage_attempt a ON a.tenant_id=j.tenant_id AND a.job_id=j.job_id
+        WHERE j.tenant_id=#{tenant} AND j.workspace_id=#{workspace} AND
+            <choose>
+                <when test="jobId!=null">j.job_id=#{jobId} AND a.state IN ('UNKNOWN','SETTLED','REVERSED','FAILED')</when>
+                <otherwise>(a.state='UNKNOWN' OR (a.cost_cny IS NULL AND a.state IN ('SETTLED','REVERSED','FAILED')))</otherwise>
+            </choose>
+        ORDER BY (a.state='UNKNOWN') DESC,a.created_at,a.attempt_id LIMIT 100
+    </select>
+</mapper>

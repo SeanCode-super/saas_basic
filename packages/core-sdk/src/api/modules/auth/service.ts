@@ -105,9 +105,13 @@ export async function kickoutOnlineSession(sessionNo: string): Promise<void> {
   await http.delete<ApiResponse<null>>(`/auth/online-sessions/${sessionNo}`);
 }
 
-export async function fetchSsoAuthorizeUrl(channel: string, redirectUri?: string): Promise<{ channel: string; authorizeUrl: string; state: string }> {
+export async function fetchSsoAuthorizeUrl(
+  channel: string,
+  redirectUri?: string,
+  tenantCode?: string
+): Promise<{ channel: string; authorizeUrl: string; state: string }> {
   const response = await http.get<ApiResponse<{ channel: string; authorizeUrl: string; state: string }>>("/auth/sso/authorize-url", {
-    params: { channel, redirectUri }
+    params: { channel, redirectUri, tenantCode }
   });
   return response.data.data;
 }

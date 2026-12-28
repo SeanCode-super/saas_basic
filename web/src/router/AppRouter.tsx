@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { pluginRegistry } from "@saas-basics/plugin-sdk";
 import { buildPortalLoginQuery } from "@saas-basics/core-sdk";
-import { Skeleton } from "@saas-basics/ui";
+import { Button, Skeleton } from "@saas-basics/ui";
 import { ConsoleLayout } from "@/layouts/ConsoleLayout";
 import { useAuthStore } from "@/stores/auth";
 import { useMenuStore } from "@/stores/menu";
+import { isPilotWorkspace, useTenantStore } from "@/stores/tenant";
+import { allowedWorkspacePath, pilotLanding } from "./workspaceAccess";
+import { WorkspaceButton } from "@/components/workspaces/WorkspaceButton";
 import { LAZY_VIEWS } from "./prefetch";
 import { resolveMenuViewComponent } from "./routeResolver";
 
@@ -43,47 +46,78 @@ const DataScreenView = LAZY_VIEWS.dataScreen;
 
 function AuthShellGate({ children }: { children: ReactNode }) {
   const location = useLocation();
-  const { token, bootstrapped, bootstrap, isPlatformTenant } = useAuthStore();
-  const { bootstrapped: menusBootstrapped, bootstrap: bootstrapMenus } = useMenuStore();
+  const { token, bootstrapped, bootstrap, bootstrapError, logout, retiring, currentUser } = useAuthStore();
+  const { current } = useTenantStore();
+  const { bootstrapped: menusBootstrapped, bootstrap: bootstrapMenus, enabledMenus, error } = useMenuStore();
 
   useEffect(() => {
-    if (!bootstrapped) {
-      void bootstrap();
-    }
-  }, [bootstrapped, bootstrap]);
-
-  const revalidatedMenusRef = useRef(false);
+    if (!retiring && !bootstrapped) void bootstrap();
+  }, [bootstrapped, bootstrap, retiring]);
 
   useEffect(() => {
-    if (!bootstrapped || !token) {
-      revalidatedMenusRef.current = false;
-      return;
-    }
-    const hydrated = useMenuStore.getState().hydrateFromCache();
-    if (hydrated) {
-      if (!revalidatedMenusRef.current) {
-        revalidatedMenusRef.current = true;
-        void bootstrapMenus(true);
-      }
-    } else if (!menusBootstrapped) {
-      void bootstrapMenus();
-    }
-  }, [bootstrapped, token, menusBootstrapped, bootstrapMenus]);
+    if (!retiring && bootstrapped && !bootstrapError && token && !menusBootstrapped) void bootstrapMenus();
+  }, [bootstrapped, bootstrapError, token, retiring, menusBootstrapped, bootstrapMenus]);
 
-  const isTenantRouteBlocked =
-    bootstrapped &&
-    Boolean(token) &&
-    menusBootstrapped &&
-    !isPlatformTenant() &&
-    (location.pathname === "/tenant" || location.pathname.startsWith("/tenant/"));
+  const workspaceId = current?.workspacePublicId;
+  useEffect(() => {
+    if (!token || retiring || !bootstrapped || bootstrapError || !workspaceId || current?.kind === "PLATFORM") return;
+    let checking = false;
+    const recheck = () => {
+      const auth = useAuthStore.getState();
+      if (checking || document.hidden || auth.retiring || auth.switching || !navigator.onLine) return;
+      checking = true;
+      // Authentication failures retire the document in the HTTP bridge. A transient network
+      // failure alone does not authorize another workspace or discard unsaved work.
+      void auth.refreshWorkspaces().catch(() => undefined).finally(() => { checking = false; });
+    };
+    const timer = window.setInterval(recheck, 60_000);
+    document.addEventListener("visibilitychange", recheck);
+    window.addEventListener("online", recheck);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", recheck);
+      window.removeEventListener("online", recheck);
+    };
+  }, [token, retiring, bootstrapped, bootstrapError, workspaceId, current?.kind]);
+
+  // Mark each protected browser history entry with the session which opened it.
+  const scope = current && currentUser ? JSON.stringify([
+    current.workspacePublicId, currentUser.sessionPublicId || currentUser.sessionId, current.version
+  ]) : "";
+  const previousScope = window.history.state?.sbWorkspace;
+  const foreignEntry = Boolean(scope && previousScope && scope !== previousScope);
+  const denied = Boolean(current && menusBootstrapped && !allowedWorkspacePath(current, enabledMenus, location.pathname));
+  useLayoutEffect(() => {
+    if (scope && !foreignEntry && menusBootstrapped && !denied) {
+      window.history.replaceState({ ...window.history.state, sbWorkspace: scope }, "");
+    }
+  }, [scope, foreignEntry, location.key, menusBootstrapped, denied]);
 
   useEffect(() => {
-    if (isTenantRouteBlocked) {
-      toast.warning("当前企业空间无权访问平台运营中心");
-    }
-  }, [isTenantRouteBlocked]);
+    if (denied) toast.warning("当前工作区无权打开该页面");
+  }, [denied]);
 
-  if (!bootstrapped || (token && !menusBootstrapped)) {
+  useEffect(() => {
+    if (location.pathname !== "/login") {
+      const matched = enabledMenus.find((m) => m.routePath && location.pathname.startsWith(m.routePath.split("?")[0]));
+      const brand = location.pathname.startsWith("/apps/real_estate") ? "天枢房产销售平台" : "天枢协同云平台";
+      document.title = matched?.menuName ? `${matched.menuName} | ${brand}` : brand;
+    }
+  }, [location.pathname, enabledMenus]);
+
+  if (!retiring && (bootstrapError || (token && menusBootstrapped && error))) {
+    return (
+      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-canvas text-sm text-fg">
+        <p role="alert">{bootstrapError || "暂时无法读取授权菜单，请检查网络后重试。"}</p>
+        <div className="flex gap-2">
+          <Button onClick={() => void (bootstrapError ? bootstrap() : bootstrapMenus(true))}>重试</Button>
+          <Button variant="outline" onClick={() => void logout()}>退出登录</Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (retiring || !bootstrapped || (token && !menusBootstrapped)) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-canvas">
         <div className="flex w-64 flex-col items-center gap-3">
@@ -104,11 +138,33 @@ function AuthShellGate({ children }: { children: ReactNode }) {
     return <Navigate to={qs ? `/login?${qs}` : "/login"} replace />;
   }
 
-  if (isTenantRouteBlocked) {
+  if (foreignEntry || denied) {
     return <Navigate to="/dashboard" replace />;
   }
 
+  if (isPilotWorkspace(current) && ["/", "/dashboard", "/dashboard/"].includes(location.pathname)) {
+    const landing = pilotLanding(enabledMenus);
+    if (landing) return <Navigate to={landing} replace />;
+    return (
+      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-canvas text-sm text-fg">
+        <p>暂未获得房产业务菜单权限，可重新加载或切换工作区。</p>
+        <div className="flex gap-2">
+          <WorkspaceButton />
+          <Button variant="outline" onClick={() => void bootstrapMenus(true)}>重新加载</Button>
+          <Button variant="ghost" onClick={() => void logout()}>退出登录</Button>
+        </div>
+      </div>
+    );
+  }
   return <>{children}</>;
+}
+
+function LoginRedirect() {
+  const { search } = useLocation();
+  const redirect = new URLSearchParams(search).get("redirect") ?? "";
+  const safe = redirect.startsWith("/") && !redirect.startsWith("//") && !redirect.includes("\\") &&
+    !/^\/login(?:[?/#]|$)/i.test(redirect);
+  return <Navigate to={safe ? redirect : "/dashboard"} replace />;
 }
 
 export function AppRouter() {
@@ -136,7 +192,7 @@ export function AppRouter() {
 
   return (
     <Routes>
-      <Route path="/login" element={token ? <Navigate to="/dashboard" replace /> : <LoginView />} />
+      <Route path="/login" element={token ? <LoginRedirect /> : <LoginView />} />
       <Route
         path="/screen"
         element={
@@ -151,7 +207,7 @@ export function AppRouter() {
         .filter((r) => r.layout === "blank")
         .map((r) => {
           const Comp = r.component;
-          return <Route key={r.path} path={r.path} element={<Comp />} />;
+          return <Route key={r.path} path={r.path} element={r.public ? <Comp /> : <AuthShellGate><Comp /></AuthShellGate>} />;
         })}
 
       <Route

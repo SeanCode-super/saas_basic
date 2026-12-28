@@ -6,6 +6,16 @@
  <update id="businessText">UPDATE crm_business SET name=REPLACE(name,#{term},'已匿名成员'),customer_name=REPLACE(customer_name,#{term},'已匿名成员')
   WHERE tenant_id=#{t} AND id IN (SELECT crm_business_id FROM biz_re_opportunity WHERE tenant_id=#{t} AND family_id=#{family})</update>
  <update id="subjectEvidence">UPDATE biz_re_preference SET proposer_label='已匿名成员',content=REPLACE(content,#{term},'已匿名成员') WHERE tenant_id=#{t} AND proposer_member_id=#{member}</update>
+ <update id="scrubStudio">
+  UPDATE biz_re_studio_request SET salutation='',mobile_cipher=NULL,mobile_hash=CONCAT('erased-',id),
+    question='',budget_max=NULL,selection='',opportunity_id=NULL,state='CANCELLED',new_customer=0,handled_at=NOW()
+  WHERE tenant_id=#{t} AND mobile_hash IN
+    <foreach collection="hashes" item="h" open="(" close=")" separator=",">#{h}</foreach>
+ </update>
+ <delete id="forgetStudioGate">
+  DELETE FROM biz_re_studio_phone_gate WHERE tenant_id=#{t} AND mobile_hash IN
+    <foreach collection="hashes" item="h" open="(" close=")" separator=",">#{h}</foreach>
+ </delete>
  <update id="scrubReplay">UPDATE biz_re_idempotency_record SET response_json=JSON_OBJECT('id',JSON_EXTRACT(response_json,'$.id'))
   WHERE tenant_id=#{t} AND operation='CREATE_OPPORTUNITY' AND CAST(JSON_EXTRACT(response_json,'$.id') AS UNSIGNED) IN
   (SELECT id FROM biz_re_opportunity WHERE tenant_id=#{t} AND family_id=#{family})</update>

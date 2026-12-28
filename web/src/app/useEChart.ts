@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as echarts from "echarts";
-import type { ECharts, EChartsOption } from "echarts";
+import type { ECharts, EChartsOption, ECElementEvent } from "echarts";
 import { useThemeStore } from "@/stores/theme";
 
-export function useEChart(option: EChartsOption | null, onItemClick?: (params: any) => void) {
+export function useEChart(option: EChartsOption | null, onItemClick?: (params: ECElementEvent) => void) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const chartRef = useRef<ECharts | null>(null);
   const optionRef = useRef<EChartsOption | null>(option);
-  const onClickRef = useRef<((params: any) => void) | undefined>(onItemClick);
+  const onClickRef = useRef<((params: ECElementEvent) => void) | undefined>(onItemClick);
   optionRef.current = option;
   onClickRef.current = onItemClick;
   const isDark = useThemeStore((s) => s.isDark);
